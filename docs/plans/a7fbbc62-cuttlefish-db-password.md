@@ -87,3 +87,14 @@ This is operations on the Macs and production. The only repo change is this plan
 - On the Bald's Postgres 18, `cuttlefish` has `vector` and every migration on main applied. `manage.py check` and one local page load against it pass.
 - Edge cases: the worktrees' and the backup `.env` files are rotated too; a cron that is suspended still reads the group, so it is right if it is ever resumed; a skipped database (an active connection) is left and named.
 - The old password is refused by the pooler: a connection with it fails authentication, retried over the same 10 minutes until it does.
+
+## As built so far (2026-11-17, 15:20 UTC)
+
+- **Done:** the two leaking databases (the Bald and the Pirate) are dropped. Every log, transcript and editor snapshot holding the value is redacted in place: both Postgres 15 logs, a Codeium snapshot on each of those Macs, a Claude transcript on the Pirate, and the previous task's transcript on the Cowboy. A whole-home sweep on all four Macs leaves the value only in the `.env` files that use it.
+- **Dropped:** 111 leftover test databases (the Captain 88, the Bald 11, the Pirate 11), with none active. Also the Bald's Postgres 15 `cuttlefish`.
+- **Tom's steer (14:59 UTC):** the local server runs against the hosted database, so no fresh local database is built and step 6's `.env.local` change is dropped. Checked: the Bald's local settings reach the pooler, and a read-only read works.
+- **Not done, rotation stopped before it began.** There is no working Supabase access.
+  - The `.env.local` token is dead.
+  - The vault's saved dashboard session expired.
+  - Valor's Chrome cannot be driven: BYOB fails to attach (`cdp_attach_failed`, recurring since May in `~/.byob/bridge.log`), and System Events is denied. So the GitHub → Supabase sign-in could not be completed.
+  - The password is unchanged.
