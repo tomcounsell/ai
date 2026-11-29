@@ -63,7 +63,10 @@ record and wakes no session.
 A routine is deleted by deleting its directory. Every update's check of
 the Mac's setup (`core.permissions.ensure`) then boots out the routine's
 launchd job and deletes its plist, so it leaves every Mac's schedule as
-each Mac updates.
+each Mac updates. The same check installs a routine the checkout holds
+whose job has no plist: it writes `python -m core routine NAME --plist`'s
+job with the kernel's settings and loads it, so a new routine reaches every
+Mac at its next update. A plist already in place is left as written.
 
 ## How a run starts
 
@@ -151,9 +154,9 @@ The routines the kernel holds:
   A client's placement moves to another Mac only after its last run on the
   old one, with `since` set to the move date: the new Mac's record holds
   none of the last week's turns, and its run would delete their events.
-- **watch** (every 30 minutes, ceiling `act`; installed where
-  `VALOR_WATCH` names targets: on the Cowboy the other three Macs, on the
-  Captain the Cowboy; [the plan](plans/a4601299-db-self-recovery.md)):
+- **watch** (every 30 minutes, ceiling `act`; installed on every Mac, and
+  `nothing_due` where `VALOR_WATCH` names no targets; it names on the Cowboy
+  the other three Macs, on the Captain the Cowboy; [the plan](plans/a4601299-db-self-recovery.md)):
   reads each target's `python -m core health` over ssh (`BatchMode`, a
   10 s connect timeout), with no turn and no model. Healthy, it deletes
   `~/.config/brew-nightly/hold-<host>` on both Macs; broken, it writes

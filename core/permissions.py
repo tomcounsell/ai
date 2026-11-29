@@ -26,7 +26,12 @@ would otherwise read it only at the next login. A routine's job
 (`com.valor.routine.<name>`) whose routine the checkout no longer holds is
 booted out and its plist deleted first, so deleting a routine takes it off
 every Mac's schedule at its next update (the weekly `invoices`, Tom,
-2026-11-02); with no routines directory none is removed.
+2026-11-02). Last, a routine the checkout holds whose job has no plist is
+installed from `routines.plist`, printed in the kernel's process with its
+settings, and loaded, so a new routine reaches every Mac at its next update
+(`summary`, on no Mac for two weeks after it shipped, 2026-11-30). A plist
+already in place is left as it is. With no routines directory none is
+removed or installed.
 
 It also makes sure Slack is served where this Mac's projects list a
 Slack chat (`slack`, Tom, 2026-10-25): `python -m bridges.slack keys`
@@ -125,6 +130,7 @@ def ensure(
             fixed.append(f"{plist.stem}: not loaded")
         if why := reload(plist.stem, plist, plist.stem == own):
             failed.append(f"{plist.stem}: {why}")
+    install(agents, reload, fixed, failed)
     return {k: v for k, v in (("fixed", fixed), ("failed", failed)) if v}
 
 
@@ -190,6 +196,25 @@ def gone(agents: Path, bootout: Callable[[str], object], fixed: list[str]) -> No
             bootout(plist.stem)
             plist.unlink()
             fixed.append(f"{plist.stem}: removed, no such routine")
+
+
+def install(
+    agents: Path, reload: Callable[[str, Path, bool], str | None], fixed: list[str], failed: list[str]
+) -> None:
+    """Write and load the job of each routine the checkout holds that has no
+    plist here; none when there is no routines directory."""
+    from core import routines
+
+    if not Path(settings.routines_dir).is_dir():
+        return
+    for name in routines.names(settings.routines_dir):
+        plist = agents / f"{routines.LABEL}.{name}.plist"
+        if plist.exists():
+            continue
+        plist.write_bytes(routines.plist(routines.load(name, settings.routines_dir)))
+        fixed.append(f"{plist.stem}: installed")
+        if why := reload(plist.stem, plist, False):
+            failed.append(f"{plist.stem}: {why}")
 
 
 def _bootout(label: str) -> None:

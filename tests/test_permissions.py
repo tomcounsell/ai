@@ -68,7 +68,8 @@ def test_every_routine_runs_through_the_launcher():
     assert job["ProgramArguments"][0] == settings.launcher
 
 
-def test_ensure_puts_every_python_job_on_the_launcher_and_reloads_its_own_last(exe, tmp_path):
+def test_ensure_puts_every_python_job_on_the_launcher_and_reloads_its_own_last(exe, tmp_path, monkeypatch):
+    monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(tmp_path / "absent")))
     jobs = {
         "com.valor.kernel": ["/opt/homebrew/bin/python3.14", "-m", "core.serve"],
         "com.valor.voice": ["/opt/homebrew/bin/python3.14", "-m", "tools.voice"],
@@ -96,9 +97,10 @@ def test_ensure_puts_every_python_job_on_the_launcher_and_reloads_its_own_last(e
     assert permissions.ensure("com.valor.kernel", tmp_path, exe, reload, lambda label: True) == {}
 
 
-def test_ensure_loads_a_job_whose_plist_is_in_place_but_not_loaded(exe, tmp_path):
+def test_ensure_loads_a_job_whose_plist_is_in_place_but_not_loaded(exe, tmp_path, monkeypatch):
     """The Cowboy's com.valor.brew-nightly, put back from a turn's sandbox,
     which cannot bootstrap (2026-10-28): loaded as written, not wrapped."""
+    monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(tmp_path / "absent")))
     argv = [str(exe), "/bin/bash", "brew-nightly-update.sh"]
     for label in ("com.valor.brew-nightly", "com.valor.backup"):
         (tmp_path / f"{label}.plist").write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": argv}))
@@ -124,7 +126,7 @@ def test_ensure_takes_a_deleted_routines_job_off_the_mac_and_keeps_every_other(e
     held = tmp_path / "routines"
     for name in ("update", "verify"):
         (held / name).mkdir(parents=True)
-        (held / name / "routine.toml").write_text(f'name = "{name}"\n')
+        (held / name / "routine.toml").write_bytes((ROOT / "routines" / name / "routine.toml").read_bytes())
     agents = tmp_path / "agents"
     agents.mkdir()
     labels = ["com.valor.routine.update", "com.valor.routine.verify", "com.valor.routine.invoices",
@@ -173,6 +175,63 @@ def test_every_committed_routine_keeps_its_job(exe, tmp_path, monkeypatch):
         )
     assert "invoices" not in routines.names() and "update" in routines.names()
     assert permissions.ensure("com.valor.kernel", tmp_path, exe, None, lambda label: True, pytest.fail) == {}
+
+
+def test_ensure_installs_and_loads_each_routines_missing_job_and_leaves_a_present_one(
+    exe, tmp_path, monkeypatch
+):
+    """`summary` (P-024) shipped 2026-11-16 and was on no Mac on 2026-11-30:
+    updates removed deleted routines' jobs and never wrote a new one's."""
+    held = tmp_path / "routines"
+    for name in ("summary", "hours"):
+        (held / name).mkdir(parents=True)
+        (held / name / "routine.toml").write_bytes((ROOT / "routines" / name / "routine.toml").read_bytes())
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    present = agents / "com.valor.routine.hours.plist"
+    present.write_bytes(plistlib.dumps({"Label": present.stem, "ProgramArguments": [str(exe), "/bin/true"]}))
+    gone = agents / "com.valor.routine.invoices.plist"
+    gone.write_bytes(plistlib.dumps({"Label": gone.stem, "ProgramArguments": [str(exe), "/bin/true"]}))
+    before = present.read_bytes()
+    monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(held)))
+    loaded, reloaded, booted = {present.stem}, [], []
+
+    def ensure():
+        return permissions.ensure(
+            "com.valor.kernel", agents, exe, lambda label, plist, own: reloaded.append((label, own)),
+            lambda label: label in loaded, booted.append,
+        )  # fmt: skip
+
+    assert ensure() == {
+        "fixed": [
+            "com.valor.routine.invoices: removed, no such routine",
+            "com.valor.routine.summary: installed",
+        ]
+    }
+    assert reloaded == [("com.valor.routine.summary", False)] and booted == ["com.valor.routine.invoices"]
+    written = agents / "com.valor.routine.summary.plist"
+    assert written.read_bytes() == routines.plist(routines.load("summary", held))
+    job = plistlib.loads(written.read_bytes())
+    assert job["Label"] == "com.valor.routine.summary"
+    assert job["ProgramArguments"][0] == settings.launcher
+    assert job["ProgramArguments"][-4:] == ["-m", "core", "routine", "summary"]
+    assert job["StartCalendarInterval"] == {"Hour": 1, "Minute": 30}
+    assert present.read_bytes() == before and not gone.exists()
+    loaded.add(written.stem)
+    assert ensure() == {} and len(reloaded) == 1
+
+
+def test_ensure_installs_every_committed_routines_job_on_a_mac_with_none(exe, tmp_path, monkeypatch):
+    monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(ROOT / "routines")))
+    failed = permissions.ensure("com.valor.kernel", tmp_path, exe, lambda *a: "refused", lambda label: False)
+    labels = [f"{routines.LABEL}.{n}" for n in routines.names()]
+    assert (
+        sorted(p.stem for p in tmp_path.glob("*.plist")) == labels and "com.valor.routine.summary" in labels
+    )
+    assert failed == {
+        "fixed": [f"{lb}: installed" for lb in labels],
+        "failed": [f"{lb}: refused" for lb in labels],
+    }
 
 
 # -- Slack on every Mac whose projects list a Slack chat (Tom, 2026-10-25) ----

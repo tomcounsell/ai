@@ -219,9 +219,13 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    (with `VALOR_EMAIL_SINCE` the rollout date), `tools.voice` (`com.valor.voice`, which transcribes every
    bridge's audio; about 1.7 GB resident once used), `core backup` (into `~/valor-backups`, made first, or `VALOR_BACKUP_DIR` on an external disk),
    `ui` (`com.valor.ui`, the dashboard; stop a hand-started one on port
-   8790 first, `lsof -ti tcp:8790 | xargs kill`, or the job crash-loops),
-   and `core routine NAME` for each routine, `update`, `sentry`, `hours`, `summary` and `invites` included (a `task` routine starts work only on the Mac its project is placed on, `hours` writes only the calendars and `summary` only the summaries of the projects placed on its Mac, and `invites` handles only the invites of those projects, so each is installed on every Mac): `$PY -m ... --plist > $LA/<label>.plist`
+   8790 first, `lsof -ti tcp:8790 | xargs kill`, or the job crash-loops):
+   `$PY -m ... --plist > $LA/<label>.plist`
    with `VALOR_MACHINE` set, then `launchctl enable $D/<label>; launchctl bootstrap $D $LA/<label>.plist`.
+   No routine's job (`core routine NAME`) is written by hand: the kernel's
+   first update installs one for every routine, printed in the kernel's
+   process with its settings, and loads it (`core.permissions.install`).
+   Each is installed on every Mac: a `task` routine starts work only on the Mac its project is placed on, `hours` writes only the calendars and `summary` only the summaries of the projects placed on its Mac, and `invites` handles only the invites of those projects.
    `core serve`'s also needs `VALOR_OPERATOR_CHANNEL=slack` and
    `VALOR_OPERATOR_CHAT=<team>/<Tom's id>` (Tom's Slack DM, as the private
    `valor.toml` in `~/Desktop/Valor/projects/` lists it) on every
