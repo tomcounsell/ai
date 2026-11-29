@@ -77,7 +77,7 @@ so the update reinstalls it from the kernel's settings. Before updating, check e
 `com.valor.routine.*` plist on all four Macs for a `VALOR_PGPORT` or
 `VALOR_PGHOST` that differs from the kernel's plist, or a `VALOR_PG_PASSFILE`
 that does not exist. Treat each bad one like `hours`. Today only the Cowboy's
-`hours` carries 5445; the other Macs' plists were read and match their kernel's. Then run
+`hours` is known bad (5445); on the other three Macs only `hours` and `conditions` were read, and they match. Then run
 `python -m core routine summary` once by hand on each Mac (otherwise the
 first run is 01:30 tonight), and `hours` on the Cowboy. Confirm a summary
 file for each project placed on each Mac.
