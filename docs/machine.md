@@ -307,7 +307,8 @@ scheduler, supervisor, or watchdog on the machine.
   slot and its spend is metered like any other. `routine NAME --plist`
   prints the plist for this Mac; see [routines.md](routines.md). Every
   update boots out and deletes the job of a routine the checkout no
-  longer holds.
+  longer holds, and installs and loads the job of a routine that has no
+  plist on the Mac.
 - **Every job runs through Valor.app.** A plist's first argument is
   `settings.launcher`, `~/Applications/Valor.app`'s `valor-run`, which runs
   the rest as its child and exits as it did. macOS attaches a privacy grant
@@ -320,7 +321,9 @@ scheduler, supervisor, or watchdog on the machine.
   the checkout no longer holds, builds a missing app, puts the launcher first
   in any `com.valor.*` job still running a bare Python, and reloads it,
   and loads any `com.valor.*` job whose plist is in place but not loaded
-  (a turn's sandbox cannot bootstrap a job).
+  (a turn's sandbox cannot bootstrap a job), and last writes and loads the
+  job of each routine the checkout holds that has no plist here, printed in
+  the kernel's process with its settings (a plist in place is left as it is).
   The nightly Homebrew job (`com.valor.brew-nightly`, the vault's) runs
   through it too, and so does Yudame Tools' 04:00 job, which only cleans
   the disk there, its Homebrew Updates switched off ([rollout.md](rollout.md),
