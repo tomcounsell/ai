@@ -2635,7 +2635,8 @@ class Call:
             return again
         for renewed in (False, True):
             try:
-                await self.page.join()
+                # Which of Meet's buttons let Valor in ("Join here too" is Valor's account already in the call).
+                _log(f"call {self.id}: joined with Meet's {await self.page.join()!r}")
                 break
             except SignInNeeded as exc:
                 _log(f"call {self.id}: Meet stayed on Google's sign-in at {exc}")

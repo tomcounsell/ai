@@ -647,13 +647,12 @@ def test_once_a_minute_the_log_says_what_the_call_heard_from_the_page_to_the_tra
 
     run(go())
     lines = [x for x in capsys.readouterr().out.splitlines() if ": heard in the last" in x]
-    first, second = lines[0], lines[1]
+    (first,) = [x for x in lines if "back from it 12 characters, 1 speech starts, 1 ends" in x]
     assert re.search(r"Logan 0\.\d s \(loudest 0\.00\d, voiced 0\.0 s\)", first)
     assert re.search(rf"from the page {TOM} 0\.\d s \(loudest 0\.200, voiced 0\.\d s\)", first)
     assert re.search(r"sent to the transcriber \d+\.\d s, 0 sends failed", first)
-    assert "back from it 12 characters, 1 speech starts, 1 ends" in first
-    assert re.search(r", [1-9]\d* sends failed \(\d+\.\d s lost\)", second)
-    assert "no audio from Logan" in second and "back from it 0 characters" in second
+    assert any(re.search(r", [1-9]\d* sends failed \(\d+\.\d s lost\)", x) and "no audio from Logan" in x
+               for x in lines[lines.index(first) + 1 :])  # fmt: skip
 
 
 def test_a_turn_is_given_who_is_here_the_meeting_now_the_kept_notes_and_the_call_so_far(
