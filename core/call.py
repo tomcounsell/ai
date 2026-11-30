@@ -1400,6 +1400,7 @@ class Call:
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
         self.aloud: set[str] = set()  # the questions asked aloud, by their words
+        self.steered: set[str] = set()  # the questions a steer passed on: the chat session's own notes
         first = persona.identity(settings.persona_dir)["name"].split()[0].lower()
         # Run into the next word too ("ValorStop", the transcriber, 2026-11-25).
         self.named = re.compile(rf"(?i:\b(?:{re.escape(first)}|{MISHEARD}))(?:\b|(?=[A-Z]))")
@@ -2326,8 +2327,10 @@ class Call:
                 key = self._key(question)
                 self.asked[key] = answer
                 # Kept for every turn once posted; asked aloud, given when Valor next speaks.
-                self.posts.put_nowait(Post(None, f'On "{question}": {answer}', True, answer=(question, answer),
-                                           aloud=key in self.aloud))  # fmt: skip
+                # A steer's question is the chat session's note to Valor, never the room's to read
+                # ("'Vala' is your name misheard", call 601475057f23, 2026-11-30): its answer goes alone.
+                text = answer if key in self.steered else f'On "{question}": {answer}'
+                self.posts.put_nowait(Post(None, text, True, answer=(question, answer), aloud=key in self.aloud))
 
     async def _update_unless_asked(self) -> str | None:
         """An update of the state, unless a question comes while it runs:
@@ -2606,6 +2609,7 @@ class Call:
             question = text[len(LOOK_UP) :].strip() if text and text.lower().startswith(LOOK_UP) else ""
             if question:  # the call's worker looks it up; its answer is posted and said
                 self.aloud.add(self._key(question))
+                self.steered.add(self._key(question))
                 if self._key(question) not in self.asked:
                     self._ask(question)
             elif text:

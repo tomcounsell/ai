@@ -2495,7 +2495,9 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
     """2026-11-18: the chat session hands a question asked in
     the call to the call's worker. A `look up:` steer is a worker turn, asked
     once even when Live asks it too; it is not posted, and its answer is
-    posted and noted as one asked aloud."""
+    posted alone, never under the steer's words, the chat session's note
+    to Valor (call 601475057f23, 2026-11-30: "'Vala' is your name misheard"
+    would have been the room's to read), and noted as one asked aloud."""
     asked = []
 
     async def worker(question):
@@ -2508,7 +2510,7 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
             await ledger.append(
                 conn, c.the.id, "message.steered", {"text": "Look up: How many signups last week?"}
             )
-        assert await until(lambda: 'On "How many signups last week?": 212 signups.' in c.page.posts)
+        assert await until(lambda: "212 signups." in c.page.posts)
         c.gemini.minds += [[("ask", {"question": "How many signups last week?"})], ["212 last week."]]
         await says(c, LOGAN, "Valor, how many signups last week?")
         await settle(c.the)
@@ -2517,8 +2519,8 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
 
     c = run(go())
     assert asked == ["How many signups last week?"]
-    assert not any("Look up" in p or "look up" in p for p in c.page.posts)
-    assert 'On "How many signups last week?": 212 signups.' in c.page.posts
+    assert not any("Look up" in p or "look up" in p or "How many" in p for p in c.page.posts)
+    assert "212 signups." in c.page.posts
     # Given as one asked aloud: the next reply opens with it, then it is kept as answered.
     assert (
         call.SAY_ANSWER.format(question="How many signups last week?", answer="212 signups.")
