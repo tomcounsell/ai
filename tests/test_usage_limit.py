@@ -117,7 +117,18 @@ def test_a_limit_ends_the_run_of_ordinary_failures():
 # --- against the ledger ---
 
 
-def limited(text=LIMIT):
+def _ahead() -> tuple[str, str]:
+    """A limit resetting six hours from now in Bangkok, as the ledger tests' rows are written now:
+    a fixed "resets 2pm" is within the hour, or inside `limit.GRACE` after it, for part of each day,
+    and the tests failed then (06:31-07:06 UTC, 2026-11-30). Its message, and the hour said."""
+    at = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(hours=6)
+    hour = f"{at.hour % 12 or 12}{'am' if at.hour < 12 else 'pm'}"
+    return LIMIT.replace("resets 2pm", f"resets {hour}"), hour
+
+
+def limited(text=None):
+    text = text or _ahead()[0]
+
     async def runner(ctx):
         return {"status": "failed", "turn": {"outcome": "failed", "result": {"text": text, "is_error": True}}}
 
@@ -160,7 +171,7 @@ def test_the_incident_a_chat_session_on_its_limit_waits_and_tells_tom_once(dsn, 
     (notice,) = held(written)
     assert notice["action_type"] == "slack.send_message" and notice["target"] == "T1/D1"
     assert notice["payload"]["reply_to"] == "1700000000.000100"  # sent at the first failure
-    assert notice["payload"]["text"].startswith("I'm offline until 2pm Bangkok time")
+    assert notice["payload"]["text"].startswith(f"I'm offline until {_ahead()[1]} Bangkok time")
     assert notice["payload"]["text"].endswith(": I've hit my model usage limit. I'll pick this up then.")
     assert notice["quiet"] is True and all(p.get("quiet") for p in typed(written, "release.requested"))
     # Asleep until the reset; then due, its prompt holding the message and the notice.
@@ -199,8 +210,7 @@ def test_the_notices_rows_through_its_bridges_release_keep_the_session_asleep(ds
             assert tasks.failed_step(written) is not None
             last = next(r for r in reversed(written) if not ledger.quiet(r))
             assert last["type"] == "step.failed"
-            # Asleep until the reset it names: "resets 2pm" from 13:31 Bangkok is 29 minutes on, so a fixed
-            # half hour after failed every run from 06:31 UTC (2026-11-30).
+            # Asleep until the reset it names, never a fixed half hour after (failed from 06:31 UTC, 2026-11-30).
             reset = datetime.fromisoformat(last["payload"]["until"])
             assert not router.retry_due(written, now=reset - timedelta(minutes=1))
 
@@ -352,7 +362,10 @@ def test_who_is_told_the_reason(dsn, tmp_path, monkeypatch):
         (tmp_path / "projects" / "valor.toml").write_text(bridges.VALOR_SPEC)
         assert "usage limit" in run(told("Tom", "tom"))
         outside = run(told("Pat Client", "Pat Client"))
-        assert outside.startswith("I'm offline until 2pm Bangkok time") and "usage limit" not in outside
+        assert (
+            outside.startswith(f"I'm offline until {_ahead()[1]} Bangkok time")
+            and "usage limit" not in outside
+        )
         assert outside.endswith(" and will pick this up then.")
         monkeypatch.setattr(memory, "people", people)
         assert "usage limit" in run(told("Sam Teammate", "Sam Teammate"))
