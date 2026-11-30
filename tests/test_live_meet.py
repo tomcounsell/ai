@@ -16,6 +16,7 @@ open, as a note written before the decision would.
 """
 
 import asyncio
+import contextlib
 import itertools
 import json
 import os
@@ -53,13 +54,16 @@ DECIDE = "Valor, on the launch date: we go Thursday the 4th, not Monday. That's 
 ASK = "Valor, what did we decide on the launch date, and does it change anything else?"
 
 
-def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
+def live(tmp_path, monkeypatch, topics: str):
+    """The kernel's call path with a stub worker (its lookups `LOOKED_UP`,
+    its topics `topics`), Valor's Gemini key, and Kokoro for the other
+    devices' voices; what the call logs is kept in `seen["log"]`."""
     from kokoro_onnx import Kokoro
 
     from core import __main__ as kernel
 
     def turn_for(prompt, resume, b):
-        text = LOOKED_UP if prompt.startswith("Asked in the call:") else TOPICS
+        text = LOOKED_UP if prompt.startswith("Asked in the call:") else topics
 
         def build(url, brief, turn_id, news="", subagent=""):
             return runs.TurnCommand(argv=[sys.executable, "-c", "pass"], env={}, cwd=b.workspace,
@@ -68,55 +72,68 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
         return build
 
     monkeypatch.setattr(kernel, "_turn_for", turn_for)
-    monkeypatch.setattr(call, "EARS_S", 150.0)  # the transcriber reopens in the call, as at nine minutes
     keyfile = tmp_path / "keys" / "google-key"
     key = credentials.op_read(settings.google_key_ref, settings.vault_env)
     assert credentials.store_keys(keyfile, {call.GOOGLE_KEY: key})[call.GOOGLE_KEY] in ("written", "kept")
     monkeypatch.setattr(type(settings), "google_keyfile", property(lambda _: str(keyfile)))
-    chat = f"T0ABC/C{uuid.uuid4().hex[:8].upper()}"
     folder = Path(settings.tts_model_dir).expanduser()
     kokoro = Kokoro(str(folder / "kokoro-v1.0.onnx"), str(folder / "voices-v1.0.bin"))
     seen: dict = {"gaps": {}, "chat": [], "log": []}
     log = call._log
     monkeypatch.setattr(call, "_log", lambda text: (seen["log"].append(text), log(text)))
+    return kernel, kokoro, seen
+
+
+@contextlib.asynccontextmanager
+async def asked_call(tmp_path, dsn):
+    """A call asked for in a chat, on a new Meet: its link, the call's
+    session and the asking session."""
+    chat = f"T0ABC/C{uuid.uuid4().hex[:8].upper()}"
+    with bridges.operator(tmp_path, meet_profile=settings.meet_profile, database=settings.test_database,
+                          operator_name="Valor Engels", meetings_store=str(tmp_path / "store" / "Meetings"),
+                          summary_model=os.environ.get("VALOR_LIVE_SUMMARY_MODEL", settings.summary_model)):  # fmt: skip
+        (tmp_path / "projects" / "acme.toml").write_text(
+            f'name = "acme"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\nchats = ["slack:{chat}"]\n'
+        )
+        async with await db.connect(dsn) as conn:
+            await intake.receive(conn, intake.Inbound(
+                channel="slack", chat_id=chat, chat_kind="group", message_id="1790000000.000100",
+                sender_id="T0ABC/ULOGAN", sender_name="Logan", sent_at="2026-10-31T02:00:00Z",
+                text="Can we hop on a call about the launch?"))  # fmt: skip
+            await intake.bind(conn)
+            asking = await tasks.brief(conn, await intake.chat_session(conn, "slack", chat))
+
+        async def created(env=None):
+            nonlocal url
+            url, code = await meet_space()
+            return url, code
+
+        url, opened = None, []
+        async with await db.connect(dsn) as conn:
+            out = await broker.request(conn, broker.Performers(meet.MeetJoin(asking, dsn, create=created,
+                                                                             start=opened.append)),
+                                       asking.id, broker.Action("meet.join", "new", {
+                                           "reply_to": "1790000000.000100", "topic_id": None, "starts": None,
+                                           "prep": "Logan wants to talk about the launch: the import shipped "
+                                                   "Tuesday, the launch date is still open."}),
+                                       request_id=f"{uuid.uuid4().hex}/join.json")  # fmt: skip
+        assert out.kind == "done", out
+        (session,) = opened
+        work = tmp_path / "worker-copy"
+        work.mkdir()
+        async with await db.connect(dsn) as conn:
+            await ledger.append(
+                conn, session, "workspace.provisioned", {"fields": {"workspace": str(work)}}
+            )
+        yield url, session, asking
+
+
+def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    monkeypatch.setattr(call, "EARS_S", 150.0)  # the transcriber reopens in the call, as at nine minutes
 
     async def go():
-        with bridges.operator(tmp_path, meet_profile=settings.meet_profile, database=settings.test_database,
-                              operator_name="Valor Engels", meetings_store=str(tmp_path / "store" / "Meetings"),
-                              summary_model=os.environ.get("VALOR_LIVE_SUMMARY_MODEL", settings.summary_model)):  # fmt: skip
-            (tmp_path / "projects" / "acme.toml").write_text(
-                f'name = "acme"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\nchats = ["slack:{chat}"]\n'
-            )
-            async with await db.connect(dsn) as conn:
-                await intake.receive(conn, intake.Inbound(
-                    channel="slack", chat_id=chat, chat_kind="group", message_id="1790000000.000100",
-                    sender_id="T0ABC/ULOGAN", sender_name="Logan", sent_at="2026-10-31T02:00:00Z",
-                    text="Can we hop on a call about the launch?"))  # fmt: skip
-                await intake.bind(conn)
-                asking = await tasks.brief(conn, await intake.chat_session(conn, "slack", chat))
-
-            async def created(env=None):
-                nonlocal url
-                url, code = await meet_space()
-                return url, code
-
-            url, opened = None, []
-            async with await db.connect(dsn) as conn:
-                out = await broker.request(conn, broker.Performers(meet.MeetJoin(asking, dsn, create=created,
-                                                                                 start=opened.append)),
-                                           asking.id, broker.Action("meet.join", "new", {
-                                               "reply_to": "1790000000.000100", "topic_id": None, "starts": None,
-                                               "prep": "Logan wants to talk about the launch: the import shipped "
-                                                       "Tuesday, the launch date is still open."}),
-                                           request_id=f"{uuid.uuid4().hex}/join.json")  # fmt: skip
-            assert out.kind == "done", out
-            (session,) = opened
-            work = tmp_path / "worker-copy"
-            work.mkdir()
-            async with await db.connect(dsn) as conn:
-                await ledger.append(
-                    conn, session, "workspace.provisioned", {"fields": {"workspace": str(work)}}
-                )
+        async with asked_call(tmp_path, dsn) as (url, session, asking):
             a, b = Device(tmp_path / "a", seen), Device(tmp_path / "b", seen)
             calling = None
             try:
@@ -261,6 +278,73 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     assert [x for x in seen["log"] if "reopening the transcriber" in x] and gaps["after_reopen"] < 30
     assert reason == call.LEAVES["wrapped up"]
     assert "Gemini's summary of the call is" in report
+
+
+CHATTER = (
+    "So the import finished overnight and the numbers look fine to me.",
+    "Did anyone hear back from the printer about the flyers?",
+    "I think we should move the review to Thursday afternoon.",
+    "The new onboarding emails went out yesterday, about two hundred of them.",
+    "Let me share my screen in a minute, I just need to find the doc.",
+    "Honestly the support queue has been quiet this week.",
+)
+
+
+def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path, monkeypatch):
+    """Call 2154b7225746 (2026-11-30): Valor joined four people and a
+    notetaker who were already talking, and heard no one for 52 minutes.
+    Here three devices talk among themselves and a fourth is silent, as the
+    notetaker was, when Valor joins; then each asks Valor by name. Each is
+    heard (a `call.heard` row per device) and answered, and each minute's
+    hearing line names their audio."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    monkeypatch.setattr(call, "EMPTY_S", 5)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking):
+            devices = [Device(tmp_path / x, seen) for x in "abcd"]
+            talkers, calling, talking = devices[:3], None, True
+            try:
+                for d in devices:
+                    await d.join(url)
+
+                async def chatter():
+                    for line in itertools.cycle(CHATTER):
+                        if not talking:
+                            return
+                        d = talkers[CHATTER.index(line) % 3]
+                        end = await d.say(kokoro, line)
+                        await asyncio.sleep(max(0.0, end - time.time()) + 0.4)
+
+                chatting = asyncio.create_task(chatter())
+                await asyncio.sleep(8)
+                calling = asyncio.create_task(kernel._call(session))
+                await asyncio.sleep(45)  # Valor joins and the talk goes on
+                talking = False
+                await chatting
+                asks = ("Valor, are you hearing us?", "Vala, what did we say about the review?",
+                        "Valor, can you sum up what you have heard so far?")  # fmt: skip
+                gaps = [await d.ask(kokoro, text) for d, text in zip(talkers, asks, strict=True)]
+                await asyncio.sleep(70)  # a full minute's hearing line
+                for d in devices:
+                    await d.leave()
+                reason = await asyncio.wait_for(calling, 120)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                for d in devices:
+                    await d.close()
+            return session, gaps, reason, [d.me for d in talkers]
+
+    session, gaps, reason, ids = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    heard = [(r["payload"]["who"], r["payload"]["text"]) for r in rows if r["type"] == "call.heard"]
+    hearing = [x for x in seen["log"] if ": heard in the last" in x]
+    print(json.dumps({"gaps": gaps, "reason": reason, "heard": heard, "hearing": hearing}, indent=1))
+    assert {who for who, _ in heard} >= set(ids), (ids, heard)
+    assert all(g < 30 for g in gaps), gaps
+    assert any(x.count("(another device)") >= 3 for x in hearing), hearing
 
 
 class Device:
