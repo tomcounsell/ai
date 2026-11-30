@@ -7,7 +7,7 @@ Each run lists the primary calendar of each of Valor's Google accounts on
 this Mac (`google.Account.here`: own, and each a project placed here names)
 from now to `DAYS` ahead, single events, all before any is handled; a list
 that fails is a `calendar.unlisted` row and the others go on. An event counts when it has a `hangoutLink`, is not cancelled, and
-Valor (`self`) organizes it or is invited. Its project is the one spec whose
+Valor (`self`) is invited, or organizes it with anyone else in it. Its project is the one spec whose
 `invites` lists one of its addresses (an address beats its domain), with
 Yudame's own addresses never matching (Valor's on every account, own's
 domain, Tom's), since
@@ -137,13 +137,17 @@ async def _recorded(conn, objective: str, kind: str, key: str) -> bool:
 
 
 def _counts(event: dict[str, Any]) -> bool:
-    """An event this routine handles: a timed Meet, not cancelled, Valor's
-    own or one it is invited to."""
+    """An event this routine handles: a timed Meet, not cancelled, one Valor
+    is invited to or organizes with someone else in it. One he made alone
+    is no invitation: his own test Meets were reported to the dev chat as
+    calls to prep and join (three on 2026-11-30)."""
+    others = [p for p in [event.get("organizer") or {}, *(event.get("attendees") or [])] if not p.get("self")]
     return bool(
         event.get("hangoutLink")
         and event.get("status") != "cancelled"
         and "dateTime" in (event.get("start") or {})
         and (_mine(event) or (event.get("organizer") or {}).get("self"))
+        and others
     )
 
 

@@ -397,3 +397,22 @@ def test_with_no_calendar_read_the_run_fails_as_before(setup, fresh):
     client.fails(False)
     fire(fresh, own, START - timedelta(minutes=8))
     assert wakes(fresh) == []
+
+
+def test_a_meet_valor_made_with_no_one_else_in_it_is_no_invitation(setup, fresh):
+    """Valor's own test Meets ('Valor chat probe', 'Valor live test', 2026-11-30: organizer
+    valor@yuda.me, no attendees) were reported to the dev chat as invited calls to prep and join.
+    One he organizes with someone in it still is one."""
+    cal = setup
+    alone = {"email": "valor@yuda.me", "self": True}
+    cal.put("probe", organizer="valor@yuda.me", me=None)
+    cal.put("mine", organizer="valor@yuda.me", attendees=["jo@acme.com"], me=None,
+            start=START + timedelta(hours=1))  # fmt: skip
+    events = json.loads(cal.store.read_text())
+    for e in events.values():
+        e["organizer"] = alone
+    cal.store.write_text(json.dumps(events))
+    fire(fresh, cal, START - timedelta(minutes=8))
+    fire(fresh, cal, START + timedelta(minutes=52))
+    assert [w["chat"] for w in wakes(fresh)] == ["slack:T0A/C0ACMECALL"]
+    assert all("Call probe" not in w["text"] for w in wakes(fresh))
