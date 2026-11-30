@@ -687,6 +687,13 @@ NOW_GROUP = (
 NOW_UNCAUGHT = "{name}, the only one here, spoke to you, words you did not catch: say so in a few words."
 NOW_TYPED = "answer what {name} typed, the last line above; your reply is posted in the call's chat."
 UNPOSTED = "the call's chat failed, so the room has not seen this; say it aloud now, as it is: {text}"
+# A worker's answer the chat failed is retold, never read out whole: read out, one was a 37.6 s
+# monologue in a group call (call 601475057f23, 2026-11-30); the thread gets it whole.
+RETOLD = (
+    'your worker answered "{question}", and the call\'s chat failed, so the room has not read it: tell them '
+    "now in one to three short spoken sentences of your own, saying the full answer is in the thread the "
+    "call was asked from: {answer}"
+)
 TOOLS = [
     {"name": "ask", "description": "Ask your worker to look something up; the answer is posted in the call's "
      "chat and given to you.", "parameters": {"type": "object", "properties": {"question": {"type": "string"}},
@@ -1446,7 +1453,7 @@ class Call:
         self.barge = 0.0
         self.playing_until = 0.0
         self.posts: asyncio.Queue = asyncio.Queue()
-        self.unposted: list[str] = []  # posts the chat failed, for Valor to say aloud
+        self.unposted: list[str] = []  # what to say of posts the chat failed (`UNPOSTED`, `RETOLD`)
         self.questions: asyncio.Queue = asyncio.Queue()
         self.asking: list[str] = []
         self.asked: dict[
@@ -2019,8 +2026,8 @@ class Call:
         said aloud, once Valor is quiet, so it cuts no answer off."""
         if not self.unposted or self.out is not None or (self.turn is not None and not self.turn.done()):
             return
-        text, self.unposted = " ".join(self.unposted), []
-        self._answer(UNPOSTED.format(text=text), None)
+        now, self.unposted = " ".join(self.unposted), []
+        self._answer(now, None)
 
     # -- speaking --
 
@@ -2241,14 +2248,16 @@ class Call:
             payload = {"text": part, **({"settles": post.settles} if post.settles and i == 0 else {})}
             out = await self._effect("meet.send_message", payload, f"meet/{turn}/{i}/post")
             (done if out.kind == "done" else failed).append(part)
-        if failed:
-            self.unposted.append(" ".join(failed))
+        if failed and post.answer:
+            self.unposted.append(RETOLD.format(question=post.answer[0], answer=post.answer[1]))
+        elif failed:
+            self.unposted.append(UNPOSTED.format(text=" ".join(failed)))
         elif post.answer and post.aloud:
             self.say_next.append(post.answer)
         elif post.answer:
             self.told.append(ANSWERED.format(question=post.answer[0], answer=post.answer[1]))
-        if post.copy and done:
-            kind, payload, chat = self._copy(" ".join(done))
+        if post.copy:  # whole, whatever the call's chat took
+            kind, payload, chat = self._copy(post.text)
             await self._effect(kind, payload, f"meet/{turn}/copy", chat)
 
     def _copy(self, text: str) -> tuple[str, dict[str, Any], str]:

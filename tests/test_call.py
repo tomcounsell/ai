@@ -1057,20 +1057,31 @@ def test_an_answer_asked_aloud_opens_the_next_reply_and_is_never_a_turn_of_its_o
     assert not c.the.say_next
 
 
-def test_an_answer_whose_post_fails_is_said_as_unposted_and_never_kept_as_posted(dsn, team, quick):
+def test_an_answer_whose_post_fails_is_retold_in_valors_words_copied_whole_and_never_kept_as_posted(
+    dsn, team, quick
+):
+    """Call 601475057f23 (2026-11-30): the chat failed and a worker's
+    written answer was read out word for word, 37.6 s in a group call. The
+    mind is given it to retell in one to three sentences, the thread the
+    call was asked from gets it whole, and it is not kept as posted."""
+    answer = ("The import, on Tuesday. " + "It moved 12,000 rows and the error rate was 0.4 percent. " * 8).strip()
+
     async def go():
-        c = await in_call(dsn, team, worker=_answers("The import, on Tuesday."))
+        c = await in_call(dsn, team, worker=_answers(answer))
         await settle(c.the)
         c.page.post_ok = False
-        c.gemini.minds += [[("ask", {"question": "What did we ship?"})], ["I'll check."]]
+        c.gemini.minds += [[("ask", {"question": "What did we ship?"})], ["I'll check."], ["The import, Tuesday."]]
         await says(c, LOGAN, "Valor, what did we ship?")
         assert await until(lambda: len(c.gemini.prompts) == 2)
         await settle(c.the)
         await finish(c)
-        return c
+        return c, await effects(dsn, c.the.id)
 
-    c = run(go())
-    assert now_of(c.gemini.prompts[1]).endswith('On "What did we ship?": The import, on Tuesday.')
+    c, done_ = run(go())
+    assert now_of(c.gemini.prompts[1]) == call.RETOLD.format(question="What did we ship?", answer=answer)
+    assert call.UNPOSTED.split(":")[0] not in c.gemini.prompts[1]
+    copies = [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"]
+    assert copies == [f'On "What did we ship?": {answer}']
     assert not c.the.told and not c.the.say_next
 
 
