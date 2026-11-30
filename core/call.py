@@ -1239,6 +1239,10 @@ JOIN_S = 90  # to get through Meet's join screen
 LOBBY_S = 600  # waiting to be let in
 ALONE_S = 600  # with no one else ever there
 EMPTY_S = 120  # after the last other person left
+# A notetaker bot is in the call but is no person: not for leaving, nor for one other person against a
+# group. Told by its name alone, so a bot this misses is a word added here. Fathom's kept Valor in a
+# call 23 minutes after everyone said goodbye (call 601475057f23, 2026-11-30).
+NOTETAKER = re.compile(r"(?i)notetaker|\bfathom\b|\botter\b|fireflies|\bread\.ai\b|\btl;dv\b")
 SOCKET_S = 30  # without the page's audio, or out of the call
 WORKER_WAIT_S = 120  # for questions still with the worker after leaving
 RECONNECTS = 2  # failed opens of the transcriber in a row before the call leaves
@@ -2464,7 +2468,7 @@ class Call:
 
     async def watch(self) -> None:
         """Who is in the call, and the reasons to leave it."""
-        start, alone, down, seen, inside = self.clock(), None, None, set(), self.clock()
+        start, alone, down, seen, came, inside = self.clock(), None, None, set(), set(), self.clock()
         while not self.leaving.is_set():
             state = await self.page.state()
             if state["status"] in ("removed", "denied", "ended"):
@@ -2476,8 +2480,9 @@ class Call:
             elif self.clock() - inside >= SOCKET_S:
                 self.leave("Valor was no longer in the call")
                 break
-            others = [p for p in state["people"] if not p["me"]]
+            others = [p for p in state["people"] if not p["me"] and not NOTETAKER.search(p["name"] or "")]
             self.present = {p["id"] for p in others}
+            came |= self.present
             mine = next((p["name"] for p in state["people"] if p["me"]), None)
             for p in state["people"]:
                 if p["me"]:
@@ -2498,9 +2503,9 @@ class Call:
                         )
             now = self.clock()
             alone = None if others else alone or now
-            if seen and alone is not None and now - alone >= EMPTY_S:
+            if came and alone is not None and now - alone >= EMPTY_S:
                 self.leave("everyone else had left")
-            elif not seen and now - start >= ALONE_S + self.early:
+            elif not came and now - start >= ALONE_S + self.early:
                 self.leave("no one else came")
             up = self.socket is None or self.socket.up
             down = None if up else down or now

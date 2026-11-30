@@ -2567,6 +2567,59 @@ def test_removal_or_no_one_coming_ends_the_call_once(dsn, team, quick, monkeypat
     assert reason == why and [r["type"] for r in rows].count("call.ended") == 1
 
 
+ME = {"id": "devices/9", "name": "Valor Engels", "me": True}
+BOT = {"id": "devices/7", "name": "Fathom Notetaker", "me": False}
+
+
+def test_a_notetaker_is_no_person_so_with_tom_it_is_a_one_to_one_and_alone_with_it_the_call_leaves(
+    dsn, team, quick, monkeypatch
+):
+    """Call 601475057f23 (2026-11-30) stayed in the Meet 23 minutes after everyone said goodbye:
+    the Fathom notetaker still there counted as a person, so the room was never empty. A bot,
+    told by its name, is in no count: with Tom it is his one-to-one, and alone with it Valor
+    leaves as when everyone has left."""
+    monkeypatch.setattr(call, "EMPTY_S", 0.3)
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.page.people = [ME, {"id": TOMS, "name": TOM, "me": False}, BOT]
+        assert await until(lambda: c.the.present == {TOMS})
+        c.gemini.minds.append(["Yes."])
+        await says(c, TOMS, "Is the import done?")
+        await settle(c.the)
+        c.page.people = [ME, BOT]
+        reason = await asyncio.wait_for(c.running, 10)
+        return c, reason
+
+    c, reason = run(go())
+    assert now_of(c.gemini.prompts[0]) == call.NOW_SPOKEN.format(name=TOM)
+    assert c.gemini.prompts[0].startswith(f"Only {TOM} is here with you")
+    assert reason == "everyone else had left"
+
+
+def test_a_call_only_a_notetaker_came_to_is_one_no_one_came_to(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "ALONE_S", 0.3)
+
+    async def go():
+        page = Page()
+        page.people = [ME, BOT, {"id": "devices/8", "name": "Otter.ai", "me": False}]
+        brief, the = await a_call_of(dsn, team, page, Gemini())
+        return await asyncio.wait_for(the.run(), 10)
+
+    assert run(go()) == "no one else came"
+
+
+@pytest.mark.parametrize("name", ["Tom Counsell", "Ottervale Lee", "Logan Reyes", "Fathoms Deep"])
+def test_a_person_is_never_taken_for_a_notetaker(name):
+    assert not call.NOTETAKER.search(name)
+
+
+@pytest.mark.parametrize("name", ["Fathom Notetaker", "Otter.ai", "Fireflies.ai Notetaker", "Read.ai meeting notes",
+                                  "tl;dv Recorder", "Jamie's Notetaker"])  # fmt: skip
+def test_each_notetaker_named_is_one(name):
+    assert call.NOTETAKER.search(name)
+
+
 def test_down_to_16k_keeps_a_tone_across_frames():
     down = call.Down()
     t = np.arange(48000) / 48000
