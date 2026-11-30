@@ -226,6 +226,14 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    first update installs one for every routine, printed in the kernel's
    process with its settings, and loads it (`core.permissions.install`).
    Each is installed on every Mac: a `task` routine starts work only on the Mac its project is placed on, `hours` writes only the calendars and `summary` only the summaries of the projects placed on its Mac, and `invites` handles only the invites of those projects.
+   An installed job carries only the `PLIST_ENV` settings the kernel's own
+   job sets, and the kernel's sets no `VALOR_WATCH`, so an installed `watch`
+   watches nothing (`nothing_due`). On a Mac that watches others (the Cowboy
+   the other three, the Captain the Cowboy), print `watch`'s job by hand with
+   `VALOR_WATCH` set (`VALOR_WATCH=<hosts> $PY -m core routine watch --plist >
+   $LA/com.valor.routine.watch.plist`, keeping the job's other settings), then
+   bootout and bootstrap; an update leaves a plist in place as written. The
+   update routine's `VALOR_SNAPSHOT_DIR` on the Cowboy is the same (below).
    `core serve`'s also needs `VALOR_OPERATOR_CHANNEL=slack` and
    `VALOR_OPERATOR_CHAT=<team>/<Tom's id>` (Tom's Slack DM, as the private
    `valor.toml` in `~/Desktop/Valor/projects/` lists it) on every
