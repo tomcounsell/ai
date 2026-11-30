@@ -624,6 +624,32 @@ def test_in_a_group_vala_as_the_transcriber_writes_it_is_answered(dsn, team, qui
     assert [now_of(p) for p in c.gemini.prompts][:3] == [call.NOW_GROUP.format(name="Logan")] * 3
 
 
+def test_a_greeting_after_the_join_line_said_aloud_is_not_straight_on_from_an_answer(dsn, team, quick):
+    """Call 601475057f23 (2026-11-30): the join line, unposted, was said aloud; "He's back" after it
+    counted as straight on from Valor's answer and was answered, then Tom's "Hey Valor, you're
+    back?" too, two replies to one greeting that contradicted each other. The join line answers
+    no one: only what names him is put to the mind."""
+
+    async def go():
+        page = Page()
+        page.post_ok = False
+        gemini = Gemini()
+        gemini.minds.append(["Valor here, recording for notes."])
+        c = await in_call(dsn, team, page=page, gemini=gemini)
+        assert await until(lambda: any("Valor (spoke)" in x for x in c.the.lines))
+        await settle(c.the)
+        c.gemini.minds.append(["Yes, I'm back."])
+        await says(c, LOGAN, "Oh, okay. He's back. Oh, you're back.")
+        await settle(c.the)
+        await says(c, TOMS, "Hey Valor, you're back? What's up?")
+        await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [now_of(p) for p in c.gemini.prompts][1:] == [call.NOW_GROUP.format(name=TOM)]
+
+
 def test_once_a_minute_the_log_says_what_the_call_heard_from_the_page_to_the_transcriber_and_back(
     dsn, team, quick, monkeypatch, capsys
 ):

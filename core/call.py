@@ -1293,6 +1293,7 @@ class Reply:
     started: float | None = None  # on the recording's clock
     generated: bool = False
     ack: bool = False  # one of `ACKS`
+    to: str | None = None  # whose words it answers; none for what the chat failed to post
     over: asyncio.Future | None = None
     said: asyncio.Task | None = None
 
@@ -1434,6 +1435,7 @@ class Call:
         self.out: Reply | None = None  # the reply whose audio is playing
         self.answering: str | None = None  # whose words the reply playing answers
         self.went_on: str | None = None  # who went on speaking before Valor's first sound, dropping his turn
+        self.spoke_to: str | None = None  # whose words Valor's last spoken line answered
         self.acks: list[tuple[str, bytes]] = []  # `ACKS` in Valor's voice (`_voice_acks`)
         self.acked = 0  # acknowledgements said, for the next of `ACKS`
         self.barge = 0.0
@@ -1592,8 +1594,12 @@ class Call:
             if alone and energy and not self.leaving.is_set():
                 self._answer(NOW_UNCAUGHT.format(name=name), who)
             return
-        # Straight on from his answer, or going on from words whose turn they talked over.
-        follows = (bool(self.lines) and "] Valor (spoke" in self.lines[-1]) or who == self.went_on
+        # Straight on from his answer to someone, or going on from words whose turn they talked over. The
+        # join line said aloud answers no one: "He's back" after it was answered, then Tom's "Hey Valor"
+        # too, two replies to one greeting (call 601475057f23, 2026-11-30).
+        follows = (bool(self.lines) and "] Valor (spoke" in self.lines[-1] and self.spoke_to is not None) or (
+            who == self.went_on
+        )
         self.went_on = None
         await self._heard(who or "", name, text, "spoke")
         self.segments.append({"speaker": name, "start": round(at if at is not None else self.now(), 2),
@@ -1724,7 +1730,7 @@ class Call:
         if self.turn is not None and not self.turn.committed and not self.turn.dropped:
             self._drop(self.turn, "a newer turn")
         t = Turn(ledger.new_id(), now, typed, who, after=self.turn)
-        t.reply = Reply(t.id)
+        t.reply = Reply(t.id, to=who)
         self.turn = t
         if ack:
             self._acknowledge(t)
@@ -2070,6 +2076,7 @@ class Call:
         # after an "Ok." went to the mind, which spoke its reasoning for 72 s (the live Meet test, 2026-11-28).
         if spoken and not reply.ack:
             self.lines.append(f"[{_clock(self.now())}] Valor (spoke{', cut off' if cut else ''}): {spoken}")
+            self.spoke_to = reply.to
         if spoken:
             self.segments.append({"speaker": "Valor Engels", "start": round(reply.started or 0.0, 2),
                                   "end": round(self.now(), 2), "text": spoken, "channel": "mic"})  # fmt: skip
