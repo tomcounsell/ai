@@ -682,8 +682,9 @@ TURN = "{here}\n\n{state}\n\n{kept}{reading}The call so far:\n{so_far}\n\nNow: {
 NOW_SPOKEN = "answer what {name} said last, above."
 NOW_GROUP = (
     "{name} spoke last, above. Answer only if it names you or follows straight on from your own answer; "
-    "a question without your name is to the person they were talking with: then write nothing. Two people "
-    "talking at once run together in one line: answer the part said to you."
+    "a question without your name is to the person they were talking with: then write nothing. Your name "
+    "inside what one person says to another (a question about you, what you might do) is not said to you: "
+    "write nothing. Two people talking at once run together in one line: answer the part said to you."
 )
 NOW_UNCAUGHT = "{name}, the only one here, spoke to you, words you did not catch: say so in a few words."
 NOW_TYPED = "answer what {name} typed, the last line above; your reply is posted in the call's chat."
@@ -1332,6 +1333,8 @@ class Turn:
     dropped: bool = False
     task: asyncio.Task | None = None
     ack: Reply | None = None  # the acknowledgement said for it (`ACKS`)
+    ok: tuple[str, bytes] | None = None  # the one to say should the mind call a tool before any word
+    quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
 
     def done(self) -> bool:
         return (self.task is None or self.task.done()) and (
@@ -1762,18 +1765,27 @@ class Call:
         t.task.add_done_callback(self.jobs.discard)
 
     def _acknowledge(self, t: Turn) -> None:
-        """One of `ACKS` for a turn Valor will answer, said as a reply of its
-        own on the one voice path (its `meet.say`, the same playback and
-        cut-off) once `ACK_AFTER_S` has passed since anyone spoke, unless
-        someone spoke since, Valor is speaking, or the answer has begun. The
-        mind is told one may have been said, so the turn is answered; its
-        first sound waits for one that is playing (`_commit`)."""
+        """One of `ACKS` for a turn Valor may answer, said (`_ok`) only once
+        the mind calls a tool before writing a word: it has taken the turn
+        as his, and its answer is a round away. Fired on his name alone, it
+        said "One sec." to Tom being asked about Valor, and then nothing
+        (call 601475057f23, 2026-11-30 04:40 UTC); words first are the
+        answer itself. The mind is told one may have been said."""
         if not self.acks:
             return
-        text, pcm = self.acks[self.acked % len(self.acks)]
+        t.ok, t.quiet_from = self.acks[self.acked % len(self.acks)], self.last_voice
         self.acked += 1
-        t.now += ACKED.format(ack=text)
-        self._spawn(self._ack_when_quiet(t, text, pcm, self.last_voice))
+        t.now += ACKED.format(ack=t.ok[0])
+
+    def _ok(self, t: Turn) -> None:
+        """The acknowledgement chosen for `t`, said as a reply of its own on
+        the one voice path (its `meet.say`, the same playback and cut-off)
+        once `ACK_AFTER_S` has passed since anyone spoke, unless someone
+        spoke since, Valor is speaking, or the answer has begun; the turn's
+        first sound waits for one that is playing (`_commit`)."""
+        if t.ok is not None and not t.reply.text:
+            (text, pcm), t.ok = t.ok, None
+            self._spawn(self._ack_when_quiet(t, text, pcm, t.quiet_from))
 
     async def _ack_when_quiet(self, t: Turn, text: str, pcm: bytes, spoke: float) -> None:
         await asyncio.sleep(max(0.0, spoke + ACK_AFTER_S - self.now()))
@@ -1914,6 +1926,7 @@ class Call:
             parts.append(got["part"])
             if "call" in got:
                 calls.append(got["call"])
+                self._ok(t)
                 continue
             wrote += got["text"]
             said, left = sentences(left + got["text"])

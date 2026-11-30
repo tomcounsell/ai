@@ -166,6 +166,7 @@ class Gemini:
         self.asked_again: list[str] = []  # what a turn's mind was asked after a round, in words
         self.voice_s = 0.5
         self.think_gate = self.speak_gate = self.hear_gate = None
+        self.then_gate = None  # holds a turn's rounds after its first
         self.held_sentences: set[str] | None = None  # only these wait on `speak_gate`, when set
         self.notes = notes or {"topic": "Launch plan", "summary": "Shipping is Monday, after PR 12.",
                                "decisions": [{"decision": "Ship Monday", "by": ["Logan Reyes"]}], "actions": [{"task": "Book QA", "owner": "Logan"}],
@@ -199,6 +200,8 @@ class Gemini:
             self.asked_again += [p["text"] for p in contents[-1]["parts"] if "text" in p]
         if self.think_gate is not None:
             await self.think_gate.wait()
+        if self.then_gate is not None and len(contents) > 1:
+            await self.then_gate.wait()
         self.words_only.append(words_only)
         for item in self.minds.pop(0) if self.minds else []:
             if isinstance(item, Exception):
@@ -3891,19 +3894,22 @@ def acks(monkeypatch):
     monkeypatch.setattr(call, "ACK_AFTER_S", 0.4)
 
 
-def test_a_turn_valor_answers_is_acknowledged_once_all_are_quiet_on_the_one_voice_path_then_answered(
+LOOKUP = ("open_decisions", {})  # a tool the mind calls before any word: its answer is a round away
+
+
+def test_a_turn_whose_mind_looks_something_up_first_is_acknowledged_once_all_are_quiet_then_answered(
     dsn, team, quick, acks
 ):
     async def go():
         page = Page()
         c = await in_call(dsn, team, page)
         assert await until(lambda: len(c.the.acks) == 2)
-        c.gemini.think_gate = asyncio.Event()
-        c.gemini.minds.append(["Monday."])
+        c.gemini.then_gate = asyncio.Event()
+        c.gemini.minds += [[LOOKUP], ["Monday."]]
         await says(c, LOGAN, "Valor, when do we ship?", quiet=0.5)  # its end of turn comes after the quiet
         assert await until(lambda: page.streams)
         acked = (len(page.streams), list(c.gemini.prompts))
-        c.gemini.think_gate.set()
+        c.gemini.then_gate.set()
         await settle(c.the)
         c.gemini.minds.append(["Noted."])
         await says(c, TOMS, "Logan, lunch after?", quiet=0.5)  # straight on from his answer, not naming him
@@ -3919,20 +3925,53 @@ def test_a_turn_valor_answers_is_acknowledged_once_all_are_quiet_on_the_one_voic
     assert c.gemini.spoken[:2] == ["Ok.", "Sure."]  # made once, as the call started
 
 
-def test_an_acknowledgement_said_is_followed_by_a_line_when_the_mind_wrote_nothing(dsn, team, quick, acks):
-    """Call 601475057f23 (2026-11-30 04:40 UTC): Valor named to someone else,
-    "One sec." was said and then nothing. The mind is asked once more, in
-    words only, and its line is said."""
+def test_no_acknowledgement_for_a_turn_the_mind_answers_in_words_or_leaves_unanswered(dsn, team, quick, acks):
+    """Call 601475057f23 (2026-11-30 04:40 UTC): a teammate asked Tom "do I
+    message Valer and tell him to remove him?"; "One sec." was said on the
+    name alone, and then the mind, rightly, wrote nothing. Words first are
+    the answer itself, and a turn left empty says nothing at all."""
 
     async def go():
         page = Page()
         c = await in_call(dsn, team, page)
         assert await until(lambda: len(c.the.acks) == 2)
         c.gemini.think_gate = asyncio.Event()
-        c.gemini.minds += [[""], ["I thought I was asked; I'll leave it to you."]]
+        c.gemini.minds += [[""]]
+        await says(c, TOMS, "So do I message Valor and tell him to remove him or?", quiet=0.5)
+        await asyncio.sleep(0.8)  # past when the acknowledgement was due
+        held = len(page.streams)
+        c.gemini.think_gate.set()
+        await settle(c.the)
+        c.gemini.think_gate = asyncio.Event()
+        c.gemini.minds += [["Monday."]]
+        await says(c, LOGAN, "Valor, when do we ship?", quiet=0.5)
+        await asyncio.sleep(0.8)
+        c.gemini.think_gate.set()
+        await settle(c.the)
+        await finish(c)
+        return c, held, await effects(dsn, c.the.id)
+
+    c, held, done_ = run(go())
+    assert held == 0
+    assert said_texts(done_) == ["Monday."]
+    assert c.gemini.asked_again == []
+
+
+def test_an_acknowledgement_said_is_followed_by_a_line_when_the_mind_wrote_nothing(dsn, team, quick, acks):
+    """Named inside what one person asked another, the mind looked something
+    up (so "Ok." was said) and then wrote nothing: it is asked once more, in
+    words only, and its line is said, so no "Ok." hangs unanswered (call
+    601475057f23, 2026-11-30 04:40 UTC)."""
+
+    async def go():
+        page = Page()
+        c = await in_call(dsn, team, page)
+        assert await until(lambda: len(c.the.acks) == 2)
+        c.gemini.then_gate = asyncio.Event()
+        c.gemini.minds += [[LOOKUP], [""], ["I thought I was asked; I'll leave it to you."]]
         await says(c, TOMS, "So do I message Valor and tell him to remove him?", quiet=0.5)
         assert await until(lambda: page.streams)  # the "Ok." plays while the mind writes
-        c.gemini.think_gate.set()
+        c.gemini.then_gate.set()
         await settle(c.the)
         await finish(c)
         return c, await effects(dsn, c.the.id)
@@ -3940,7 +3979,7 @@ def test_an_acknowledgement_said_is_followed_by_a_line_when_the_mind_wrote_nothi
     c, done_ = run(go())
     assert said_texts(done_)[:2] == ["Ok.", "I thought I was asked; I'll leave it to you."]
     assert c.gemini.asked_again == [call.AFTER_ACK.format(ack="Ok.")]
-    assert c.gemini.words_only[1] is True
+    assert c.gemini.words_only[2] is True
 
 
 def test_no_acknowledgement_when_someone_speaks_before_it_is_due_or_the_answer_is_ready(
@@ -3952,14 +3991,14 @@ def test_no_acknowledgement_when_someone_speaks_before_it_is_due_or_the_answer_i
     async def go():
         c = await in_call(dsn, team)
         assert await until(lambda: len(c.the.acks) == 2)
-        c.gemini.think_gate = asyncio.Event()
-        c.gemini.minds += [["Monday."], ["Tuesday."]]
+        c.gemini.then_gate = asyncio.Event()
+        c.gemini.minds += [[LOOKUP], ["Monday."], [LOOKUP], ["Tuesday."]]
         await says(c, LOGAN, "Valor, when do we ship?")
         await talk(c.the, TOMS, 0.2)  # someone speaks before it is due
         await asyncio.sleep(0.6)
-        c.gemini.think_gate.set()
-        await settle(c.the)
-        c.gemini.think_gate = None
+        c.gemini.then_gate.set()
+        await settle(c.the, 6)
+        c.gemini.then_gate = None
         monkeypatch.setattr(call, "ACK_AFTER_S", 1.5)
         await says(c, LOGAN, "Valor, and the emails?")  # answered before it is due
         await settle(c.the)
@@ -3977,13 +4016,21 @@ def test_the_person_going_on_cuts_the_acknowledgement_and_drops_the_turn(dsn, te
         page.ahead, page.played = 30.0, 0.2
         c = await in_call(dsn, team, page)
         assert await until(lambda: len(c.the.acks) == 2)
-        c.gemini.think_gate = asyncio.Event()
+        c.gemini.then_gate = asyncio.Event()
+        c.gemini.minds += [[LOOKUP]]
         await says(c, LOGAN, "Valor, let's go with A", quiet=0.5)
         assert await until(lambda: c.the.out is not None)
         await talk(c.the, LOGAN, 0.6)  # they go on
-        c.gemini.think_gate.set()
+        c.gemini.then_gate.set()
         await asyncio.sleep(0.3)
         return c
 
     c = run(go())
     assert c.page.stops == 1 and c.the.turn.dropped
+
+
+def test_a_group_turn_tells_the_mind_its_name_said_to_someone_else_is_not_to_it():
+    """Call 601475057f23 (2026-11-30 04:33 UTC): a teammate told Tom that, worst case, "hey, Valor, do
+    the other thing", and Valor answered "That is noted"."""
+    now = call.NOW_GROUP.format(name="Logan")
+    assert "inside what one person says to another" in now and "write nothing" in now
