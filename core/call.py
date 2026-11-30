@@ -649,8 +649,8 @@ INSTRUCTIONS = (
     "Topics come in any order: follow the person. A decided or covered topic stays decided: never ask or "
     "raise it again, under any name, whatever an older line says. Asked what was decided, answer from the "
     "meeting now, with no tool.\n"
-    "- When the person you answer decides something just now (picks an option, says yes to a choice, says it "
-    "is decided), call `settle` once, before you write: the read-back, `by` who decided, and the ids of the "
+    "- When anyone decided something since your last reply (picks an option, says yes or no, says it is "
+    "decided), call `settle` once, before you write, for each: the read-back, `by` who decided, and the ids of the "
     "open decisions it settles (`open_decisions`), if any. Choosing what to discuss, a proposal and your own "
     "recommendation are no decision. The ids are only those `open_decisions` returned; with none, give none. "
     "Then read the decision back in a sentence. Only Tom settles open decisions; a correction is a new `settle`. With only one person here, "
@@ -765,7 +765,8 @@ UPDATE = (
     "Update the state of this call; nothing you write is posted: it reaches Valor's voice as its one note on "
     "the meeting, replacing the last. Write the topics: every topic of the call, from the notes before it, "
     "the state now and the call so far, each once under the label the call uses, in the order they matter "
-    "now. For each, its state (open; decided, and what; parked) and what it touches; where a decision in this "
+    "now. For each, its state (open; decided, only as the decided list or your `Decided:` lines below have it; "
+    "parked) and what it touches; where a decision in this "
     "call changes it, `changed:` and how. Everything decided in this call is decided under any name, even "
     "where it adds work: never open again and no catch on it, since Valor raising it reopens it. "
     "Then, for the next two open topics the call has not reached: what it is and what it changes, in the "
@@ -773,10 +774,18 @@ UPDATE = (
     "their answer (a departure, a real choice or a risk); its case (what happened, when, where it is "
     "recorded; observed, reported or assumed), the numbers, and the two or three follow-ups likely asked, "
     "each answered a level below the last (an example, the mechanism, the step). Name each decision once, "
-    "under the label the call uses. Answer only `no change` when the state needs none.\n\n"
+    "under the label the call uses. Then, for each decision someone made in the numbered lines below that is "
+    "not in the decided list, one line `Decided: #n: the read-back`, `#n` the line it was said in: a "
+    "decision is what a person there said is decided, chose, or said no to, never a suggestion or your own "
+    "reading. Answer only `no change` when nothing needs changing.\n\n"
     "Decided in this call (each stays decided, under any name):\n{decided}\n\n"
-    "The state now:\n{topics}\n\nThe notes before the call:\n{prep}\n\nThe call so far:\n{so_far}"
+    "The state now:\n{topics}\n\nThe notes before the call:\n{prep}\n\nThe call since the last update, "
+    "each line numbered:\n{so_far}"
 )
+# An update's decision: the line it was said in, and its read-back; that line's speaker.
+DECIDED = re.compile(r"^[ \t*-]*Decided: #(\d+):[ \t]*(.+)$\n?", re.MULTILINE)
+SPEAKER = re.compile(r"\[([^\]]*)\] (.+?) \((?:spoke|typed)")
+UPDATE_LINES = 20  # lines heard since the last update kept that ask for one
 STATE = (
     "The meeting now (replaces every earlier note on the meeting, the notes before the call included; say "
     "nothing about this note).\nDecided in this call (each is decided: never ask it again, under any name):\n"
@@ -1334,6 +1343,7 @@ class Turn:
     task: asyncio.Task | None = None
     ack: Reply | None = None  # the acknowledgement said for it (`ACKS`)
     ok: tuple[str, bytes] | None = None  # the one to say should the mind call a tool before any word
+    lines_at: int = 0  # the call's lines its prompt held
     quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
 
     def done(self) -> bool:
@@ -1413,6 +1423,8 @@ class Call:
         # worker's topics (`_update`), read by every turn of the mind (`prompt`).
         self.decided: list[dict[str, Any]] = []
         self.topics = ""
+        self.upto = 0  # the call's lines the last update kept had read
+        self.cited: set[int] = set()  # lines (numbered from 1) a decision was recorded from
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
         self.aloud: set[str] = set()  # the questions asked aloud, by their words
@@ -1644,6 +1656,8 @@ class Call:
             await ledger.append(conn, self.id, "call.heard", {"turn_id": ledger.new_id(), "who": who,
                                 "name": name, "via": via, "text": text})  # fmt: skip
         self.lines.append(f"[{_clock(self.now())}] {name} ({via}): {text}")
+        if len(self.lines) - self.upto >= UPDATE_LINES:  # a call talking on with Valor silent (`prepare`)
+            self.prepare()
         if name == settings.operator_name and LEAVE.search(text):
             self.leave("Tom asked Valor to leave")
 
@@ -1831,7 +1845,7 @@ class Call:
             if sum(len(k) + 3 for k in [*kept, text]) > CALL_SO_FAR // 4:
                 break
             kept.insert(0, text)
-        t.say = list(self.say_next)
+        t.say, t.lines_at = list(self.say_next), len(self.lines)
         kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in t.say]
         notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) + "\n" if kept else ""
         here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
@@ -1862,7 +1876,7 @@ class Call:
                 # The last round writes: Flash-Lite called `settle` round after round and said nothing (2026-11-25).
                 parts, calls, wrote = await self._write(t, contents, tools, usage, words_only=n == MIND_ROUNDS - 1)
                 written = f"{written} {wrote}" if written and wrote else written + wrote
-                results = []
+                results, held = [], len(t.held)
                 for (
                     name,
                     args,
@@ -1874,6 +1888,11 @@ class Call:
                         else await self._tool(t, name, args)
                     )
                     done.add(key)
+                # Called in the round whose words began the reply: it has committed, so they are done now.
+                # Held for a commit that had passed, a `settle` written with its read-back was never done.
+                if t.committed:
+                    for name, args in t.held[held:]:
+                        await self._do(t, name, args)
                 # Words written with only acts called need no round more: each one is a model call, 2-4 s
                 # (the live tests, 2026-11-25).
                 if not calls or (wrote.strip() and all(name in ACTS for name, _ in calls)):
@@ -2043,16 +2062,28 @@ class Call:
         elif name == "post":
             self.posts.put_nowait(Post(t.id, args["text"], True))
         elif name == "settle":
-            day = self.started_at.astimezone().strftime("%Y-%m-%d")
-            decision = {"decision": args["readback"], "by": args["by"], "at": _clock(self.now()),
-                        "settles": args["settles"],
-                        "source": f"Meet call {self.info['code']} {day}, read back at {_clock(self.now())}"}  # fmt: skip
-            self.decided.append(decision)
-            self._spawn(self._record(decision))
-            self.posts.put_nowait(Post(t.id, args["readback"], True, args["settles"]))
+            # Its deciders' lines since Valor last spoke are the ones it settles from: the state's update
+            # names none of them again.
+            start = next((i + 1 for i in range(t.lines_at - 1, -1, -1) if "] Valor (" in self.lines[i]), 0)
+            firsts = {n.split()[0].lower() for n in args["by"] if n.split()}
+            self.cited.update(
+                n for n in range(start + 1, t.lines_at + 1)
+                if (who := SPEAKER.match(self.lines[n - 1])) and who[2].split()[0].lower() in firsts
+            )
+            self._decide(t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}")
             self.prepare()
         elif name == "leave":
             self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
+
+    def _decide(self, turn: str | None, readback: str, by: list[str], settles: list, said: str) -> None:
+        """A decision of the call: in the state at once, a fact of the
+        project (`_record`), and its read-back posted."""
+        day = self.started_at.astimezone().strftime("%Y-%m-%d")
+        decision = {"decision": readback, "by": by, "at": _clock(self.now()), "settles": settles,
+                    "source": f"Meet call {self.info['code']} {day}, {said}"}  # fmt: skip
+        self.decided.append(decision)
+        self._spawn(self._record(decision))
+        self.posts.put_nowait(Post(turn, readback, True, settles))
 
     async def _leave_after(self, t: Turn, reason: str) -> None:
         """Leave once the turn that said goodbye is over."""
@@ -2429,9 +2460,12 @@ class Call:
 
     def prepare(self) -> None:
         """Ask for an update of the state: after the reading (or as an
-        invited call starts), after each of Valor's turns that spoke, and
-        each time the voice moves through the queue (`settle`, `backlog`,
-        `open_decisions`); never on a timer. Asks while one waits are one."""
+        invited call starts), after each of Valor's turns that spoke, each
+        time the voice moves through the queue (`settle`, `backlog`,
+        `open_decisions`), and once `UPDATE_LINES` lines have come since the
+        last update kept (31 minutes with no update while Valor was silent,
+        call 601475057f23, 2026-11-30); never on a timer. Asks while one
+        waits are one."""
         if self.preparer is not None and not self.prep_queued:
             self.prep_queued = True
             self.questions.put_nowait(PREP)
@@ -2452,31 +2486,49 @@ class Call:
     async def _update(self) -> None:
         """The worker's state of the meeting (P-041): the topics rewritten
         from the decisions, the state now, the notes before the call and
-        the call so far, then shown; never posted. "no change" changes
-        nothing, and an update written before a settle is dropped: the
-        settle asked for another (2026-11-25: notes written before Tom's no
-        relisted the item, and it was asked again)."""
+        the call's lines since the last update kept, numbered, then shown;
+        never posted. Each `Decided: #n:` line it writes is a decision of
+        the call when line n is a person's that no decision came from
+        (`DECIDED`): what the call said without Valor's name was never
+        recorded, and the worker's prose had "decided" what nobody had
+        (call 601475057f23, 2026-11-30). "no change" changes nothing, and
+        an update written before a settle is dropped whole: the settle asked
+        for another, over the same lines (2026-11-25: notes written before
+        Tom's no relisted the item, and it was asked again)."""
         if self.left:
             return
-        decided = len(self.decided)
+        decided, start, end = len(self.decided), self.upto, len(self.lines)
+        lines = [f"#{n} {line}" for n, line in enumerate(self.lines[start:end], start + 1)]
+        while lines and sum(len(x) + 1 for x in lines) > CALL_SO_FAR:
+            lines.pop(0)
         prompt = UPDATE.format(
             decided="\n".join(f"- {d['decision']}" for d in self.decided) or "(nothing yet)",
             topics=self.topics or "(nothing yet)",
             prep=self.info.get("prep") or "(none)",
-            so_far="\n".join(self.lines[-40:]) or "(nothing yet)",
+            so_far="\n".join(lines) or "(nothing yet)",
         )
         began = time.monotonic()
         try:
-            topics = (await self.preparer(prompt)).strip()
+            got = (await self.preparer(prompt)).strip()
         except tasks.TaskStopped:
             return
         except Exception as exc:  # noqa: BLE001  an update that fails leaves the state as it was
             _log(f"call {self.id}: the worker's update failed: {exc!r}")
             return
         _log(f"call {self.id}: the worker's update took {time.monotonic() - began:.1f} s")
-        if len(self.decided) != decided or self.left or not topics or "no change" in topics.lower()[:40]:
+        if len(self.decided) != decided or self.left:
             return
-        self.topics = topics
+        self.upto = end
+        for n, readback in DECIDED.findall(got):
+            n = int(n)
+            who = SPEAKER.match(self.lines[n - 1]) if start < n <= end else None
+            if who is None or who[2] == "Valor" or n in self.cited:
+                continue
+            self.cited.add(n)
+            self._decide(None, readback.strip(), [who[2]], [], f"said at {who[1]}")
+        topics = DECIDED.sub("", got).strip()
+        if topics and "no change" not in topics.lower()[:40]:
+            self.topics = topics
 
     async def _record(self, decision: dict[str, Any]) -> None:
         """A decision as a fact of the project the moment it is made, with

@@ -2214,6 +2214,182 @@ def test_a_turn_valor_spoke_asks_the_worker_for_an_update_and_one_that_said_noth
     assert first == silent == 1 and spoke == 2
 
 
+NOT_SENT = "It has not gone to the client yet. No, we're not sending that email."
+
+
+def line_of(prompt, words):
+    """The number an update's prompt gives the line holding `words`."""
+    return next(re.match(r"#(\d+) ", x)[1] for x in prompt.splitlines() if words in x and x.startswith("#"))
+
+
+async def an_invited_call(dsn, team, preparer, **kw):
+    starts = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    c = await in_call(dsn, team, preparer=preparer, starts=starts, **kw)
+    await settle(c.the)
+    return c
+
+
+def test_a_settle_written_with_its_readback_in_one_round_is_done(dsn, team, quick):
+    """The reply's first sound commits the turn as its words stream; the
+    tool calls of that round were held after it, and never done: the
+    decision was spoken and not recorded."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds.append([("settle", {"readback": "We ship Thursday.", "by": [TOM]}), "Thursday it is."])
+        await says(c, TOMS, "Valor, we ship Thursday, that's decided.")
+        await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [d["decision"] for d in c.the.decided] == ["We ship Thursday."] and "We ship Thursday." in c.page.posts
+
+
+def test_talk_without_valor_asks_for_an_update_over_every_line_since_the_last(dsn, team, quick, monkeypatch):
+    """Call 601475057f23 (2026-11-30): the state was updated only after Valor
+    spoke, and read the last 40 lines: 31 minutes of talk went into no
+    update, and the one after said "I have no transcript from 3:38 to
+    25:31". Every `UPDATE_LINES` lines ask for one, over all of them."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 25)
+    updates = []
+
+    async def preparer(prompt):
+        updates.append(prompt)
+        return "Topics: the reports."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer)
+        first = len(updates)
+        for n in range(24):  # with the join line, 25
+            await push(c.ears, *ended(f"Line {n} of the talk among themselves."))
+        await settle(c.the, 6)
+        await finish(c)
+        return c, first
+
+    c, first = run(go())
+    assert len(updates) == first + 1 and not c.gemini.prompts
+    for n in range(24):
+        assert f"Line {n} of the talk among themselves." in updates[-1]
+    assert "Line 0 of the talk" not in c.the.topics and c.the.upto == len(c.the.lines)
+
+
+def test_a_decision_said_without_valors_name_is_recorded_from_the_update_citing_its_line(
+    dsn, team, quick, monkeypatch
+):
+    """Call 601475057f23 (2026-11-30): Tom decided, to the room, that the
+    email was not going to the client; no turn of Valor's settled it, and
+    nothing was recorded all call. The update names it by the line it was
+    said in; it is in the state, a fact of the project and posted."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 1)
+
+    async def preparer(prompt):
+        if NOT_SENT not in prompt:
+            return "Topics: the email to the client, open."
+        return f"Topics: the email to the client.\nDecided: #{line_of(prompt, NOT_SENT)}: The email to the client is not sent."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer)
+        await says(c, LOGAN, "So did the email go to the client?")
+        await says(c, TOMS, NOT_SENT)
+        await settle(c.the, 6)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [(d["decision"], d["by"]) for d in c.the.decided] == [("The email to the client is not sent.", [TOM])]
+    assert c.the.decided[0].get("fact")  # a fact of the project
+    assert c.the.decided[0]["source"].startswith(f"Meet call {CODE} ")
+    assert "The email to the client is not sent." in c.page.posts
+    assert "Decided:" not in c.the.topics and "Decided in this call" in c.the.state()
+    assert not c.gemini.prompts
+
+
+@pytest.mark.parametrize("cite", ["#1", "#99", "Logan"])
+def test_an_update_decision_citing_no_persons_line_is_none(dsn, team, quick, monkeypatch, cite):
+    """The worker's prose listed as decided a rule nobody had decided (call
+    601475057f23, 2026-11-30): a `Decided:` line citing Valor's own line
+    (#1, the join line), a line there is not, or none is no decision."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 2)
+
+    async def preparer(prompt):
+        n = "Logan" if cite == "Logan" else cite[1:]
+        return f"Topics: the fallback rule.\nDecided: #{n}: The fallback rule applies."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer)
+        await says(c, LOGAN, "Could a fallback rule work for the few left over?")
+        await says(c, TOMS, "I'm skeptical. I think we can avoid needing one.")
+        await settle(c.the, 6)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert c.the.decided == [] and not any("The fallback rule applies." in p for p in c.page.posts)
+
+
+def test_a_decision_valor_settled_is_not_recorded_again_from_the_update(dsn, team, quick, monkeypatch):
+    """Call 601475057f23 (2026-11-30 04:02 UTC): Tom decided to the room,
+    then asked Valor by name; the mind settles what was decided since its last
+    reply, and the update naming the same line records nothing more."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 50)  # updated only after Valor spoke
+
+    async def preparer(prompt):
+        if NOT_SENT not in prompt:
+            return "Topics: the email to the client, open."
+        return f"Topics: the email.\nDecided: #{line_of(prompt, NOT_SENT)}: Nothing goes to the client."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer)
+        await says(c, TOMS, NOT_SENT)
+        c.gemini.minds += [[("settle", {"readback": "The email to the client is not sent.", "by": [TOM]}),
+                            "Noted: it is not sent. Nothing else blocks the reports."]]  # fmt: skip
+        await says(c, TOMS, "So Valar, back to you. What is the blocker?")
+        await settle(c.the, 6)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [d["decision"] for d in c.the.decided] == ["The email to the client is not sent."]
+    assert "since your last reply" in c.gemini.instructions[0]
+
+
+def test_an_update_overtaken_by_a_settle_is_dropped_and_the_next_records_its_decision(
+    dsn, team, quick, monkeypatch
+):
+    """An update written while a settle lands is dropped whole (it was
+    written without that decision); the settle asks for another, over the
+    same lines, and the decision said without Valor's name comes in that."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 1)
+    gate, calls, held = asyncio.Event(), [], []
+
+    async def preparer(prompt):
+        calls.append(prompt)
+        if NOT_SENT not in prompt:
+            return "Topics: open."
+        if not held:
+            held.append(prompt)
+            await gate.wait()
+        return f"Topics: the email.\nDecided: #{line_of(prompt, NOT_SENT)}: The email to the client is not sent."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer)
+        await says(c, LOGAN, "So did the email go to the client?")
+        await says(c, TOMS, NOT_SENT)
+        assert await until(lambda: held)  # the update over Tom's words, held
+        c.gemini.minds += [[("settle", {"readback": "Logan books QA for Friday.", "by": ["Logan"]}), "Noted."]]
+        await says(c, LOGAN, "Valor, I'll book QA for Friday, that's decided.")
+        assert await until(lambda: len(c.the.decided) == 1)
+        gate.set()
+        await settle(c.the, 8)
+        await finish(c)
+        return c, calls
+
+    c, calls = run(go())
+    assert [d["decision"] for d in c.the.decided] == ["Logan books QA for Friday.", "The email to the client is not sent."]
+    assert NOT_SENT in calls[-1]
+
+
 def test_a_long_state_reaches_every_turn_whole_and_the_call_so_far_is_cut_instead(dsn, team):
     """A state over a quarter of `CALL_SO_FAR` is in each turn whole, beside
     the newest of the call so far."""
@@ -3572,7 +3748,7 @@ def test_the_worker_prepares_after_the_reading_as_a_note_never_posted(dsn, team,
 
     async def preparer(prompt):
         order.append("prep")
-        assert "next two open topics" in prompt and "The call so far:" in prompt
+        assert "next two open topics" in prompt and "each line numbered:" in prompt
         return "Dossiers: 14 people recorded, 3 internal (ledger, 2026-11-16)."
 
     async def go():
