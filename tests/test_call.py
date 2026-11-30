@@ -325,6 +325,9 @@ async def push(ears, *messages):
 async def says(c, who, text, seconds=0.4, quiet=0.0):
     """`who` speaks `text` and the transcriber ends their turn, `quiet` later."""
     await talk(c.the, who, seconds)
+    # Ended only once the mixer has taken all they said: under load it took the last of it after the
+    # end, as their going on, and dropped the answer (the kernel's suite run, 2026-11-30 06:30 UTC).
+    await until(lambda: not len(c.the.buffers.get(who, ())))
     await asyncio.sleep(quiet)
     await push(c.ears, *ended(text))
 
@@ -1191,13 +1194,19 @@ def test_an_answer_whose_post_fails_is_retold_in_valors_words_copied_whole_and_n
     written answer was read out word for word, 37.6 s in a group call. The
     mind is given it to retell in one to three sentences, the thread the
     call was asked from gets it whole, and it is not kept as posted."""
-    answer = ("The import, on Tuesday. " + "It moved 12,000 rows and the error rate was 0.4 percent. " * 8).strip()
+    answer = (
+        "The import, on Tuesday. " + "It moved 12,000 rows and the error rate was 0.4 percent. " * 8
+    ).strip()
 
     async def go():
         c = await in_call(dsn, team, worker=_answers(answer))
         await settle(c.the)
         c.page.post_ok = False
-        c.gemini.minds += [[("ask", {"question": "What did we ship?"})], ["I'll check."], ["The import, Tuesday."]]
+        c.gemini.minds += [
+            [("ask", {"question": "What did we ship?"})],
+            ["I'll check."],
+            ["The import, Tuesday."],
+        ]
         await says(c, LOGAN, "Valor, what did we ship?")
         assert await until(lambda: len(c.gemini.prompts) == 2)
         await settle(c.the)
@@ -2263,7 +2272,9 @@ def test_a_settle_written_with_its_readback_in_one_round_is_done(dsn, team, quic
         return c
 
     c = run(go())
-    assert [d["decision"] for d in c.the.decided] == ["We ship Thursday."] and "We ship Thursday." in c.page.posts
+    assert [d["decision"] for d in c.the.decided] == [
+        "We ship Thursday."
+    ] and "We ship Thursday." in c.page.posts
 
 
 def test_talk_without_valor_asks_for_an_update_over_every_line_since_the_last(dsn, team, quick, monkeypatch):
@@ -2397,7 +2408,9 @@ def test_an_update_overtaken_by_a_settle_is_dropped_and_the_next_records_its_dec
         await says(c, LOGAN, "So did the email go to the client?")
         await says(c, TOMS, NOT_SENT)
         assert await until(lambda: held)  # the update over Tom's words, held
-        c.gemini.minds += [[("settle", {"readback": "Logan books QA for Friday.", "by": ["Logan"]}), "Noted."]]
+        c.gemini.minds += [
+            [("settle", {"readback": "Logan books QA for Friday.", "by": ["Logan"]}), "Noted."]
+        ]
         await says(c, LOGAN, "Valor, I'll book QA for Friday, that's decided.")
         assert await until(lambda: len(c.the.decided) == 1)
         gate.set()
@@ -2406,7 +2419,10 @@ def test_an_update_overtaken_by_a_settle_is_dropped_and_the_next_records_its_dec
         return c, calls
 
     c, calls = run(go())
-    assert [d["decision"] for d in c.the.decided] == ["Logan books QA for Friday.", "The email to the client is not sent."]
+    assert [d["decision"] for d in c.the.decided] == [
+        "Logan books QA for Friday.",
+        "The email to the client is not sent.",
+    ]
     assert NOT_SENT in calls[-1]
 
 
@@ -4070,14 +4086,36 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
     named = run(go())
     assert all(
         named.search(x)
-        for x in ("Valor, hi", "val, look", "Valar, please", "Valour, tell", "ValorStop, wait",
-                  "Vala, what is the blocker?", "Vala, you there?", "Hey Vala.", "Valla, hi", "Valah?",
-                  "Valo, look", "Valer, please", "Vallor, now")
+        for x in (
+            "Valor, hi",
+            "val, look",
+            "Valar, please",
+            "Valour, tell",
+            "ValorStop, wait",
+            "Vala, what is the blocker?",
+            "Vala, you there?",
+            "Hey Vala.",
+            "Valla, hi",
+            "Valah?",
+            "Valo, look",
+            "Valer, please",
+            "Vallor, now",
+        )
     )
     assert not any(
         named.search(x)
-        for x in ("the value of it", "a valid point", "Valerie, coffee", "valorous", "the valley", "a valve",
-                  "valuable", "the vale", "Valhalla", "Valencia")
+        for x in (
+            "the value of it",
+            "a valid point",
+            "Valerie, coffee",
+            "valorous",
+            "the valley",
+            "a valve",
+            "valuable",
+            "the vale",
+            "Valhalla",
+            "Valencia",
+        )
     )
 
 
