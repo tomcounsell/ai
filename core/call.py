@@ -1247,9 +1247,10 @@ EARS_HANDOVER_S = 2.0  # a transcriber let go hears out what it was hearing this
 # Tom's call (2026-11-06) were 0.22-0.24 s of sound he did not go on from;
 # the one he meant ran 0.5 s and on.
 BARGE_S = 0.4
-# Valor's name as a transcript writes it down, misheard too ("Val", "Valer", 2026-11-18; "Valar",
-# "Valour", 2026-11-25).
-MISHEARD = ("valer", "val", "valar", "valour")
+# Valor's name as a transcript writes it down, misheard too, as one family: "Val", "Valer"
+# (2026-11-18), "Valar", "Valour" (2026-11-25), "Vala" (three times unanswered in a group,
+# 2026-11-30), and the like ("Valla", "Valah", "Valo"); never "value", "valid", "Valerie", "valley".
+MISHEARD = r"val+(?:a+[hr]?|e[rh]|o(?:u?r)?|u?r)?"
 # Characters of the call so far in each turn: at about four a token, the
 # context Live's compression held (`CALL_CONTEXT`).
 CALL_SO_FAR = CALL_CONTEXT
@@ -1385,7 +1386,7 @@ class Call:
         self.aloud: set[str] = set()  # the questions asked aloud, by their words
         first = persona.identity(settings.persona_dir)["name"].split()[0].lower()
         # Run into the next word too ("ValorStop", the transcriber, 2026-11-25).
-        self.named = re.compile(rf"(?i:\b(?:{'|'.join(map(re.escape, (first, *MISHEARD)))}))(?:\b|(?=[A-Z]))")
+        self.named = re.compile(rf"(?i:\b(?:{re.escape(first)}|{MISHEARD}))(?:\b|(?=[A-Z]))")
         self.sheet: str | None = None  # the project's backlog Sheet, read as the call starts (`run`)
         self.instruction = ""  # the mind's (`system`), as the call starts
         self.socket, self.clock = socket, clock

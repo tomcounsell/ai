@@ -604,6 +604,23 @@ def test_in_a_group_valor_answers_what_names_him_or_follows_his_answer_and_nothi
     assert c.gemini.prompts[0].startswith(f"In the call with you: Logan, {TOM}. Open the next item only")
 
 
+def test_in_a_group_vala_as_the_transcriber_writes_it_is_answered(dsn, team, quick):
+    """2026-11-30, a group call: "Vala, what is the current blocker?", "Vala, you there?" and
+    "Hey Vala." went unanswered, the transcriber's spelling not counted as Valor's name."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        for words in ("Vala, what is the current blocker on the reports?", "Vala, you there?", "Hey Vala."):
+            c.gemini.minds.append(["Here."])
+            await says(c, LOGAN, words)
+            await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [now_of(p) for p in c.gemini.prompts][:3] == [call.NOW_GROUP.format(name="Logan")] * 3
+
+
 def test_a_turn_is_given_who_is_here_the_meeting_now_the_kept_notes_and_the_call_so_far(
     dsn, team, quick, monkeypatch
 ):
@@ -3614,7 +3631,8 @@ def test_a_round_rate_limited_per_minute_is_asked_again(monkeypatch):
 
 
 def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn, team):
-    """2026-11-25: "Valar", "Valour" and "ValorStop" in one live call."""
+    """2026-11-25: "Valar", "Valour" and "ValorStop" in one live call; 2026-11-30: "Vala", three
+    times unanswered in a group call."""
 
     async def go():
         _, the = await a_call_of(dsn, team, Page(), Gemini())
@@ -3623,10 +3641,14 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
     named = run(go())
     assert all(
         named.search(x)
-        for x in ("Valor, hi", "val, look", "Valar, please", "Valour, tell", "ValorStop, wait")
+        for x in ("Valor, hi", "val, look", "Valar, please", "Valour, tell", "ValorStop, wait",
+                  "Vala, what is the blocker?", "Vala, you there?", "Hey Vala.", "Valla, hi", "Valah?",
+                  "Valo, look", "Valer, please", "Vallor, now")  # fmt: skip
     )
     assert not any(
-        named.search(x) for x in ("the value of it", "a valid point", "Valerie, coffee", "valorous")
+        named.search(x)
+        for x in ("the value of it", "a valid point", "Valerie, coffee", "valorous", "the valley", "a valve",
+                  "valuable", "the vale", "Valhalla", "Valencia")  # fmt: skip
     )
 
 
