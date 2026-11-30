@@ -409,7 +409,8 @@ async def end(
             lines = [
                 f"The call {call.get('url')} ended: {reason}.",
                 (
-                    f"{why}: say so in the thread it was asked in ({thread}), in one line; write no summary "
+                    f"{why}: say so, and why the call ended, in the thread it was asked in ({thread}), in one "
+                    "line; write no summary "
                     f"of your own. Its transcript, where any task given in the call is: `valor-record call {code}`."
                 ),
             ]
@@ -865,6 +866,22 @@ SUMMARY_SCHEMA = {
 GOOGLE_KEY = "GOOGLE_API_KEY"
 
 
+# Google refusing the key, not a dropped line: a 402, its spend cap (the 429 RESOURCE_EXHAUSTED and
+# the Live 1011 both said "Your project has exceeded its monthly spending cap", call 963b41414886,
+# 2026-11-30), or a day's or month's quota with no wait to retry after. A per-minute 429 says
+# "current quota ... billing details" too, with a `retryDelay`: that one passes, and is retried.
+CAP = re.compile(r"spending cap", re.IGNORECASE)
+LONG_QUOTA = re.compile(r"Per(?:Day|Month)")
+
+
+def key_refused(exc: BaseException) -> bool:
+    """Whether `exc` is Google refusing the key (`CAP`) rather than a failure to try again."""
+    text = str(exc)
+    if getattr(exc, "code", None) == 402 or CAP.search(text):
+        return True
+    return "RESOURCE_EXHAUSTED" in text and "retryDelay" not in text and bool(LONG_QUOTA.search(text))
+
+
 HEDGE = 2  # copies of each round of the mind asked at once (`Gemini.think`)
 RETRY_S = (1.0, 3.0)  # waits before asking a failed round again
 
@@ -993,7 +1010,7 @@ class Gemini:
                         else:
                             yield {"part": part, "text": "" if part.thought else part.text or ""}
             except errors.APIError as exc:
-                if began or wait is None or not (exc.code == 429 or exc.code >= 500):
+                if began or wait is None or not (exc.code == 429 or exc.code >= 500) or key_refused(exc):
                     raise
                 _log(f"the mind's round failed ({exc.code}); asking again in {wait} s")
                 await asyncio.sleep(wait)
@@ -1201,6 +1218,16 @@ LEAVE = re.compile(
 )
 JOIN_LINE = "Valor here, recording for notes."
 LOST_LINE = "I've lost my hearing connection; leaving, the summary will follow in the thread."
+# A refused key (`key_refused`) is said as one: no summary can come of it (call 963b41414886, 2026-11-30).
+REFUSED_LINE = (
+    "Google has refused my Gemini key (it is over its spending cap, quota or billing), so I can't hear or "
+    "speak, and no summary of this call can be made. Leaving; whoever owns the key can raise the cap at "
+    "https://ai.studio/spend, and then I can be asked back."
+)
+REFUSED_REASON = (
+    "Google refused Valor's Gemini key (over its spending cap, quota or billing; raised at "
+    "https://ai.studio/spend), so Valor could not hear or speak"
+)
 JOIN_S = 90  # to get through Meet's join screen
 LOBBY_S = 600  # waiting to be let in
 ALONE_S = 600  # with no one else ever there
@@ -1558,7 +1585,8 @@ class Call:
         hears out what it was hearing for `EARS_HANDOVER_S`. One that drops
         is opened again, what is said meanwhile kept for it (`_tick`). After
         `RECONNECTS` failed opens in a row (6 of 55 opens timed out on the
-        handshake, 2026-11-25), one line in the chat and the call leaves."""
+        handshake, 2026-11-25), one line in the chat and the call leaves; a
+        refused key (`key_refused`) leaves at once, saying so (`_refused`)."""
         failed, current = 0, None  # (the session's context, its receiver)
         try:
             while not self.leaving.is_set():
@@ -1570,6 +1598,9 @@ class Call:
                 except Exception as exc:  # noqa: BLE001  a refused open is tried again, or the call leaves
                     failed += 1
                     _log(f"call {self.id}: the transcriber failed to open: {exc!r}")
+                    if key_refused(exc):
+                        self._refused()
+                        return
                     if failed >= RECONNECTS:
                         self.posts.put_nowait(Post(None, LOST_LINE, False))
                         self.leave("Valor lost its hearing connection")
@@ -1792,6 +1823,8 @@ class Call:
             raise
         except Exception as exc:  # noqa: BLE001  a turn that fails says nothing, and the call goes on
             _log(f"call {self.id}: turn {t.id} failed: {''.join(traceback.format_exception(exc)).rstrip()}")
+            if key_refused(exc):
+                self._refused()
         finally:
             reply.generated = True
             if call_id is not None:
@@ -2334,6 +2367,12 @@ class Call:
 
     # -- the call's life --
 
+    def _refused(self) -> None:
+        """Google refused the key: one line in the chat saying so, and the call leaves."""
+        if not self.leaving.is_set():
+            self.posts.put_nowait(Post(None, REFUSED_LINE, False))
+            self.leave(REFUSED_REASON)
+
     def leave(self, reason: str, *, hard: bool = False) -> None:
         if not self.leaving.is_set():
             self.reason, self.hard = reason, hard
@@ -2608,8 +2647,13 @@ class Call:
         except Exception as exc:  # noqa: BLE001  the report says the summary failed
             _log(f"call {self.id}: the summary failed: {''.join(traceback.format_exception(exc)).rstrip()}")
             # Kept beside the store, not in it: the app reads only the folders it can.
+            lead = (
+                "Google refused Valor's Gemini key (raised at https://ai.studio/spend): "
+                if key_refused(exc)
+                else ""
+            )
             return {
-                "error": f"{type(exc).__name__}: {str(exc)[:300]}; the call's files are kept in {staging}"
+                "error": f"{lead}{type(exc).__name__}: {str(exc)[:300]}; the call's files are kept in {staging}"
             }
         title, code = self._title(notes.get("topic")), self.info["code"]
         day = self.started_at.astimezone().strftime("%Y-%m-%d")

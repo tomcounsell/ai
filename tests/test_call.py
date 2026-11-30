@@ -153,6 +153,8 @@ class Gemini:
     def __init__(self, notes=None):
         self.ears: list[Ears] = []
         self.fail = 0
+        self.fail_with: Exception = ConnectionError("refused")  # what a failed open raises
+        self.voice_error: Exception | None = None  # what `speak` raises, when set
         self.minds: list[list] = []
         self.prompts: list[str] = []  # each turn's prompt
         self.instructions: list[str] = []
@@ -176,7 +178,7 @@ class Gemini:
             await self.hear_gate.wait()
         if self.fail:
             self.fail -= 1
-            raise ConnectionError("refused")
+            raise self.fail_with
         ears = Ears()
         self.ears.append(ears)
         try:
@@ -196,6 +198,8 @@ class Gemini:
             await self.think_gate.wait()
         self.words_only.append(words_only)
         for item in self.minds.pop(0) if self.minds else []:
+            if isinstance(item, Exception):
+                raise item
             if words_only and not isinstance(item, str):
                 continue
             if isinstance(item, str):
@@ -207,6 +211,8 @@ class Gemini:
 
     async def speak(self, text):
         self.spoken.append(text)
+        if self.voice_error is not None:
+            raise self.voice_error
         if self.speak_gate is not None and (self.held_sentences is None or text in self.held_sentences):
             await self.speak_gate.wait()
         yield b"\x01\x00" * int(self.voice_s * call.OUT_RATE)
@@ -1459,6 +1465,152 @@ def test_two_failed_opens_of_the_transcriber_post_one_line_and_leave(dsn, team, 
     c, reason = run(go())
     assert reason == "Valor lost its hearing connection"
     assert c.page.posts.count(call.LOST_LINE) == 1 and len(c.gemini.ears) == 1
+
+
+# Google's own words, as meet.log has them for call 963b41414886 (2026-11-30 02:58 UTC).
+CAP_MESSAGE = (
+    "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend "
+    "to manage your project spend cap. Learn more at "
+    "https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. "
+)
+# Gemini's per-minute rate limit: "quota" and "billing" in its words, and a wait to retry after.
+PER_MINUTE = {"error": {
+    "code": 429, "status": "RESOURCE_EXHAUSTED",
+    "message": "You exceeded your current quota, please check your plan and billing details. For more "
+               "information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits.",
+    "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{
+            "quotaMetric": "generativelanguage.googleapis.com/generate_content_paid_tier_input_token_count",
+            "quotaId": "GenerateContentPaidTierInputTokensPerModelPerMinute", "quotaValue": "4000000"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "36s"}]}}  # fmt: skip
+
+
+def opened(code, reason):
+    """The error the Live API raises when its socket closes, as `live.py` raises it."""
+    from google.genai import errors
+
+    try:
+        errors.APIError.raise_error(code, reason, None)
+    except errors.APIError as exc:
+        return exc
+
+
+def cap_429():
+    from google.genai import errors
+
+    body = json.dumps({"error": {"code": 429, "message": CAP_MESSAGE, "status": "RESOURCE_EXHAUSTED"}})
+    return errors.ClientError(429, {"message": body, "status": "Too Many Requests"})
+
+
+def per_minute():
+    from google.genai import errors
+
+    return errors.ClientError(429, PER_MINUTE)
+
+
+def ended_report(rows) -> str:
+    (ended,) = [r["payload"]["text"] for r in rows
+                if r["type"] == "child.reported" and r["payload"]["about_key"].endswith(":ended")]  # fmt: skip
+    return ended
+
+
+@pytest.mark.parametrize(
+    "error,refused",
+    [(opened(1011, CAP_MESSAGE[:120]), True), (opened(1011, "Internal error encountered."), False)],
+)  # fmt: skip
+def test_a_transcriber_google_refuses_the_key_says_so_and_promises_no_summary(
+    dsn, team, quick, error, refused
+):
+    """The case: call 963b41414886 (2026-11-30) could not open its
+    transcriber over the project's spend cap, posted LOST_LINE ("the summary
+    will follow") and left. A refused key is said as one, with what clears it;
+    a 1011 that is not a refusal is still a lost line."""
+
+    async def go():
+        c = await in_call(dsn, team, gemini=Gemini(notes=cap_429() if refused else None))
+        c.gemini.fail, c.gemini.fail_with = 5, error
+        await push(c.ears, ConnectionError("dropped"))
+        reason = await asyncio.wait_for(c.running, 15)
+        return c, reason, ended_report(await bridges.rows(dsn, c.brief.id))
+
+    c, reason, report = run(go())
+    if refused:
+        assert reason == call.REFUSED_REASON and c.page.posts.count(call.REFUSED_LINE) == 1
+        assert call.LOST_LINE not in c.page.posts and "https://ai.studio/spend" in call.REFUSED_LINE
+        assert len(c.gemini.ears) == 1  # tried once more at most: a refusal is not a drop
+        assert f"ended: {call.REFUSED_REASON}." in report and "summary will follow" not in report
+        assert "Gemini could not summarise it (Google refused Valor's Gemini key (raised at" in report
+        assert "say so, and why the call ended, in the thread" in report
+    else:
+        assert reason == "Valor lost its hearing connection" and c.page.posts.count(call.LOST_LINE) == 1
+        assert call.REFUSED_LINE not in c.page.posts
+
+
+@pytest.mark.parametrize("where", ["mind", "voice"])
+def test_a_turn_google_refuses_the_key_says_so_once_and_leaves(dsn, team, quick, where):
+    """Over its cap mid-call, the mind (a 429 with the cap message) or the
+    voice (a 402) fails: the call says why and leaves, rather than going
+    silent until its transcriber is next reopened."""
+    from google.genai import errors
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        if where == "mind":
+            c.gemini.minds.append([cap_429()])
+        else:
+            c.gemini.minds.append(["Monday."])
+            c.gemini.voice_error = errors.ClientError(402, {"error": {"code": 402, "message": "Your prepayment "
+                                                        "credits are depleted.", "status": "FAILED_PRECONDITION"}})  # fmt: skip
+        await says(c, TOMS, "Valor, when do we ship?")
+        return c, await asyncio.wait_for(c.running, 15)
+
+    c, reason = run(go())
+    assert reason == call.REFUSED_REASON and c.page.posts.count(call.REFUSED_LINE) == 1
+
+
+def test_a_turn_rate_limited_per_minute_fails_alone_and_the_call_goes_on(dsn, team, quick):
+    async def go():
+        c = await in_call(dsn, team, alone())
+        c.gemini.minds += [[per_minute()], ["Still here."]]
+        await says(c, TOMS, "Valor?")
+        await settle(c.the)
+        left = c.the.leaving.is_set()
+        await says(c, TOMS, "Valor, there?")
+        await settle(c.the)
+        await finish(c)
+        return c, left, await effects(dsn, c.the.id)
+
+    c, left, done_ = run(go())
+    assert not left and call.REFUSED_LINE not in c.page.posts and said_texts(done_) == ["Still here."]
+
+
+def test_a_refused_summary_says_so_in_plain_words(dsn, team, quick):
+    async def go():
+        c = await in_call(dsn, team, gemini=Gemini(notes=cap_429()))
+        await says(c, LOGAN, "Hello?")
+        await settle(c.the)
+        await finish(c)
+        return ended_report(await bridges.rows(dsn, c.brief.id))
+
+    report = run(go())
+    assert "Gemini could not summarise it (Google refused Valor's Gemini key (raised at " in report
+    assert "https://ai.studio/spend): ClientError: 429" in report and "write no summary of your own" in report
+
+
+@pytest.mark.parametrize(
+    "error,refused",
+    [(cap_429, True), (per_minute, False)],
+)  # fmt: skip
+def test_key_refused_is_the_cap_a_402_or_a_long_quota_and_never_a_per_minute_limit(error, refused):
+    from google.genai import errors
+
+    day = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota.",
+                     "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                                  "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel"}]}]}}  # fmt: skip
+    assert call.key_refused(error()) is refused
+    assert call.key_refused(errors.ClientError(429, day)) and call.key_refused(opened(1011, CAP_MESSAGE))
+    assert not call.key_refused(errors.ServerError(503, {"error": {"message": "high demand"}}))
+    assert not call.key_refused(ConnectionError("dropped"))
 
 
 @pytest.mark.parametrize(
@@ -3413,6 +3565,51 @@ def test_a_round_google_refuses_is_asked_again_and_each_copy_is_charged_its_inpu
     usages = [x["usage"] for x in got if "usage" in x]
     assert len(usages) == call.HEDGE and usages[0]["candidates_token_count"] == 5
     assert all(u["prompt_token_count"] == 100 and "candidates_token_count" not in u for u in usages[1:])
+
+
+def test_a_round_refused_over_the_cap_is_not_asked_again(monkeypatch):
+    monkeypatch.setattr(call, "RETRY_S", (0.01, 0.01))
+    asked = []
+
+    class Models:
+        async def generate_content_stream(self, model, contents, config):
+            asked.append(model)
+            raise cap_429()
+
+    the = call.Gemini.__new__(call.Gemini)
+    the.client = SimpleNamespace(aio=SimpleNamespace(models=Models()))
+
+    async def go():
+        async for _ in the.think("instruction", [{"role": "user", "parts": [{"text": "When?"}]}], call.TOOLS):
+            pass
+
+    with pytest.raises(Exception, match="spending cap"):
+        run(go())
+    assert len(asked) == call.HEDGE  # one ask, its copies
+
+
+def test_a_round_rate_limited_per_minute_is_asked_again(monkeypatch):
+    monkeypatch.setattr(call, "RETRY_S", (0.01, 0.01))
+    asked = []
+
+    class Models:
+        async def generate_content_stream(self, model, contents, config):
+            asked.append(model)
+            if len(asked) <= call.HEDGE:
+                raise per_minute()
+
+            async def chunks():
+                yield _chunk("Monday.")
+
+            return chunks()
+
+    the = call.Gemini.__new__(call.Gemini)
+    the.client = SimpleNamespace(aio=SimpleNamespace(models=Models()))
+
+    async def go():
+        return [x async for x in the.think("i", [{"role": "user", "parts": [{"text": "When?"}]}], call.TOOLS)]
+
+    assert [x["text"] for x in run(go()) if "text" in x] == ["Monday."] and len(asked) == 2 * call.HEDGE
 
 
 def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn, team):
