@@ -965,7 +965,9 @@ def test_a_post_in_a_calendar_events_call_types_into_its_embedded_google_chat(mo
         monkeypatch.setattr(meet, "EMBEDDED_CHAT", f"{base}/embed/")
         try:
             async with async_playwright() as p:
-                browser = await p.chromium.launch(channel="chrome", headless=True, args=list(meet.CHROME_ARGS))
+                browser = await p.chromium.launch(
+                    channel="chrome", headless=True, args=list(meet.CHROME_ARGS)
+                )
                 page = meet.Page("unused")
                 page.page = await browser.new_page()
                 await page.page.add_init_script(meet.script(port))
