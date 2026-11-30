@@ -55,6 +55,11 @@ NAVIGATIONS = 3
 # Google's own redirects through accounts.google.com pass within fewer.
 SETTLE_TRIES = 6
 MEET_HOME = "https://meet.google.com/"
+# A calendar event's call chats in Google Chat, embedded: its frame, and its
+# message box ("History is on" its label then), waited for as the frame loads.
+EMBEDDED_CHAT = "https://chat.google.com/embed/"
+CHAT_BOX = '[role="textbox"][contenteditable="true"]'
+CHAT_WAIT_MS = 10_000
 # Google's sign-in for the profile's account, continuing to a page.
 SIGN_IN_AT = "https://accounts.google.com/ServiceLogin?continue="
 # What `CLICK_JOIN` returns for Meet's "You can't join this video call".
@@ -357,7 +362,27 @@ class Page:
         return await self.evaluate("window.valorState()")
 
     async def post(self, text: str) -> bool:
-        return bool(await self.evaluate("(t) => window.sendChatMessage(t)", text))
+        """Type `text` into the call's chat: Meet's own box, or, in a
+        calendar event's call, the Google Chat Meet embeds as a frame, which
+        has no box in Meet's page (every post of call 601475057f23 and the
+        two before it on 2026-11-30 failed so). Its panel opens on the
+        payload's click while the frame loads."""
+        if self._chat() is None and await self.evaluate("(t) => window.sendChatMessage(t)", text):
+            return True
+        if (chat := self._chat()) is None:
+            return False
+        from playwright.async_api import Error
+
+        box = chat.locator(CHAT_BOX).first
+        try:
+            await box.fill(text, timeout=CHAT_WAIT_MS)
+            await box.press("Enter")
+        except Error:
+            return False
+        return True
+
+    def _chat(self):
+        return next((f for f in self.page.frames if f.url.startswith(EMBEDDED_CHAT)), None)
 
     async def stream(self, pcm: bytes, rate: int, fresh: bool) -> float:
         """Queue `pcm` (16-bit mono at `rate`) after what is playing;

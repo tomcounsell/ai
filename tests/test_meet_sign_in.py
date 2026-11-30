@@ -931,3 +931,56 @@ def test_sign_in_for_another_account_wants_that_account_not_any(tmp_path, meet_a
                         poll_s=0.05, say=said.append)  # fmt: skip
     assert code == 1 and "signed in as valor@yuda.me, not valor@client.example" in said[0]
     assert "meet-sign-in --account valor@client.example" in said[-1]
+
+
+# A calendar event's call as Meet showed it (call 601475057f23, 2026-11-30): the chat
+# panel open, no box in Meet's page, the chat a Google Chat frame with its own box.
+EMBEDDED = """<!doctype html><html><body>
+<button aria-label="Chat with everyone" aria-expanded="true"></button>
+<iframe src="/embed/space/A?shell=12"></iframe></body></html>"""
+FRAME = """<!doctype html><html><body><script>window.sent = [];</script>
+<div role="textbox" contenteditable="true" aria-label="History is on"
+ onkeydown="if (event.key === 'Enter') window.sent.push(this.innerText)"></div></body></html>"""
+
+
+def test_a_post_in_a_calendar_events_call_types_into_its_embedded_google_chat(monkeypatch):
+    """Every post of call 601475057f23 failed with "the call's chat box was
+    not there": a calendar event's call chats in an embedded Google Chat,
+    and Meet's page has no box. `Page.post` types into the frame's box and
+    sends it, at once."""
+    from aiohttp import web
+    from playwright.async_api import async_playwright
+
+    async def go():
+        sock = meet.Socket(lambda *a: None, lambda *a: None, lambda *a: None)
+        port = await sock.start()
+        app = web.Application()
+        app.router.add_get("/", lambda _: web.Response(text=EMBEDDED, content_type="text/html"))
+        app.router.add_get("/embed/space/A", lambda _: web.Response(text=FRAME, content_type="text/html"))
+        runner = web.AppRunner(app, access_log=None)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        base = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+        monkeypatch.setattr(meet, "EMBEDDED_CHAT", f"{base}/embed/")
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(channel="chrome", headless=True, args=list(meet.CHROME_ARGS))
+                page = meet.Page("unused")
+                page.page = await browser.new_page()
+                await page.page.add_init_script(meet.script(port))
+                await page.page.goto(base + "/")
+                await page.page.wait_for_load_state("load")
+                began = asyncio.get_running_loop().time()
+                ok = await page.post("Valor here, recording for notes.")
+                took = asyncio.get_running_loop().time() - began
+                sent = await page._chat().evaluate("window.sent")
+                await browser.close()
+            return ok, took, sent
+        finally:
+            await runner.cleanup()
+            await sock.close()
+
+    ok, took, sent = asyncio.run(go())
+    assert ok and sent == ["Valor here, recording for notes."]
+    assert took < 3  # never Meet's own box's 10 s wait first
