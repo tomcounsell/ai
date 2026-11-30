@@ -199,7 +199,10 @@ def test_the_notices_rows_through_its_bridges_release_keep_the_session_asleep(ds
             assert tasks.failed_step(written) is not None
             last = next(r for r in reversed(written) if not ledger.quiet(r))
             assert last["type"] == "step.failed"
-            assert not router.retry_due(written, now=last["at"] + timedelta(minutes=30))
+            # Asleep until the reset it names: "resets 2pm" from 13:31 Bangkok is 29 minutes on, so a fixed
+            # half hour after failed every run from 06:31 UTC (2026-11-30).
+            reset = datetime.fromisoformat(last["payload"]["until"])
+            assert not router.retry_due(written, now=reset - timedelta(minutes=1))
 
 
 def test_a_later_limit_window_sends_again(dsn, tmp_path):
