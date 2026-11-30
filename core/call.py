@@ -1236,6 +1236,10 @@ SOCKET_S = 30  # without the page's audio, or out of the call
 WORKER_WAIT_S = 120  # for questions still with the worker after leaving
 RECONNECTS = 2  # failed opens of the transcriber in a row before the call leaves
 STATE_S = 2.0
+# Once this often, one log line of what the call heard: the page's audio per person, how loud
+# against `SPEAKING`, what reached the transcriber and what came back. A call heard no one for
+# 52 minutes and its log said nothing of why (call 2154b7225746, 2026-11-30).
+HEARING_S = 60.0
 # The transcriber streams ten minutes at most: it is reopened by `EARS_S`, at
 # a quiet moment (`EARS_QUIET_S`) in the last `EARS_EARLY_S` before it.
 EARS_S = 540.0
@@ -1445,6 +1449,7 @@ class Call:
         self.staging: Path | None = None
         self.started_at = datetime.now(UTC)
         self.t0 = clock()
+        self.tally = self._tally_start()  # what was heard since the last hearing line (`HEARING_S`)
 
     def now(self) -> float:
         """Seconds into the recording."""
@@ -1456,6 +1461,7 @@ class Call:
         if not who or who == self.me:
             return
         x = self.downs.setdefault(who, Down())(samples, rate)
+        self.tally["got"][who] = self.tally["got"].get(who, 0.0) + len(x) / RATE
         buf = np.concatenate([self.buffers.get(who, np.zeros(0, np.float32)), x])
         self.buffers[who] = buf[-int(BACKLOG_S * RATE) :]
 
@@ -1499,11 +1505,43 @@ class Call:
         else:
             from google.genai import types
 
-            with contextlib.suppress(Exception):  # a dropped session is `listen`'s to reopen
+            try:
                 for i in range(0, len(sending), RATE // 25):  # in 40 ms chunks, as the mix sends
                     await self.ears.send_realtime_input(audio=types.Blob(
                         data=pcm16(sending[i : i + RATE // 25]), mime_type=f"audio/pcm;rate={RATE}"))  # fmt: skip
+                self.tally["sent"] += len(sending) / RATE
+            except Exception:  # noqa: BLE001  a dropped session is `listen`'s to reopen
+                self.tally["failed"] += 1
+                self.tally["lost"] += len(sending) / RATE
+        for who, v in loud.items():
+            self.tally["loudest"][who] = max(self.tally["loudest"].get(who, 0.0), v)
+            if v >= SPEAKING:
+                self.tally["voiced"][who] = self.tally["voiced"].get(who, 0.0) + due / RATE
+        if self.clock() - self.tally["at"] >= HEARING_S:
+            _log(f"call {self.id}: {self._hearing()}")
         await self._speakers(loud, due / RATE)
+
+    def _tally_start(self) -> dict[str, Any]:
+        return {"at": self.clock(), "got": {}, "loudest": {}, "voiced": {}, "sent": 0.0, "failed": 0,
+                "lost": 0.0, "words": 0, "starts": 0, "ends": 0}  # fmt: skip
+
+    def _hearing(self) -> str:
+        """What the call heard since the last time this was said: each
+        person's seconds of audio from the page, the loudest and the seconds
+        at `SPEAKING` or above; who here sent none; the seconds sent to the
+        transcriber, the sends that failed; and the characters, speech starts
+        and ends it gave back. Starts the next count."""
+        t, self.tally = self.tally, self._tally_start()
+        heard = [f"{self.names.get(w, w)} {s:.1f} s (loudest {t['loudest'].get(w, 0.0):.3f}, voiced "
+                 f"{t['voiced'].get(w, 0.0):.1f} s)" for w, s in sorted(t["got"].items())]  # fmt: skip
+        silent = sorted(self.names.get(w, w) for w in self.present - set(t["got"]))
+        return (
+            f"heard in the last {self.clock() - t['at']:.0f} s: from the page "
+            + (", ".join(heard) or "no one's audio")
+            + (f"; no audio from {', '.join(silent)}" if silent and heard else "")
+            + f"; sent to the transcriber {t['sent']:.1f} s, {t['failed']} sends failed ({t['lost']:.1f} s lost)"
+            + f"; back from it {t['words']} characters, {t['starts']} speech starts, {t['ends']} ends"
+        )
 
     async def _speakers(self, loud: dict[str, float], seconds: float) -> None:
         """Who is speaking: each person's speech in the turn being heard,
@@ -1660,10 +1698,14 @@ class Call:
                 sc = m.server_content
                 if sc is not None and sc.input_transcription and sc.input_transcription.text:
                     self.heard += sc.input_transcription.text
+                    self.tally["words"] += len(sc.input_transcription.text)
                 kind = m.voice_activity.voice_activity_type if m.voice_activity else None
-                if kind == types.VoiceActivityType.ACTIVITY_START and self.heard_at is None:
-                    self.heard_at = self.now()
+                if kind == types.VoiceActivityType.ACTIVITY_START:
+                    self.tally["starts"] += 1
+                    if self.heard_at is None:
+                        self.heard_at = self.now()
                 elif kind == types.VoiceActivityType.ACTIVITY_END:
+                    self.tally["ends"] += 1
                     await self._turn_end()
 
     # -- the mind --

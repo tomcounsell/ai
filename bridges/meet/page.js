@@ -29,6 +29,38 @@
     };
     window.RTCPeerConnection.prototype = Made.prototype;
 
+    // What the page hears, once a minute, for the call's log: whether the
+    // payload is sending, Meet's live audio tracks, the speakers Meet
+    // reported on them and the audio streams it mapped to people, and the
+    // samples sent for each person. A call that saw everyone and heard no one
+    // for 52 minutes logged nothing of which of these was missing (the
+    // Cowboy, 2026-11-30).
+    if (window.top === window) {
+        const samples = {};
+        const send = window.ws.sendPerParticipantAudio.bind(window.ws);
+        window.ws.sendPerParticipantAudio = (id, data) => {
+            if (window.ws.mediaSendingEnabled) samples[id] = (samples[id] || 0) + data.length;
+            send(id, data);
+        };
+        setInterval(() => {
+            const receivers = window.receiverManager ? window.receiverManager.receiverMap : new Map();
+            let sources = 0;
+            for (const s of receivers.values()) sources += (s || []).length;
+            const outputs = window.userManager ? [...window.userManager.deviceOutputMap.values()] : [];
+            const tracks = window.styleManager ? window.styleManager.audioTracks : [];
+            window.ws.sendJson({
+                type: "ValorHearing",
+                sending: !!window.ws.mediaSendingEnabled,
+                tracks: tracks.filter((t) => t.readyState === "live").length,
+                receivers: receivers.size,
+                sources,
+                outputs: outputs.filter((o) => o.outputType === 1 && !o.disabled).length,
+                samples: { ...samples },
+            });
+            for (const k of Object.keys(samples)) delete samples[k];
+        }, 60000);
+    }
+
     // Gemini Live's speech, a chunk at a time: each Int16 PCM chunk
     // (base64, at `rate`) starts where the last one ends, so a turn plays
     // without gaps. `fresh` starts a new turn's count of seconds played.

@@ -110,6 +110,7 @@ class Socket:
         self.rate = 48_000
         self.up = False
         self.port = 0
+        self.documents = 0  # the top frame's sockets opened: a new one for each document Meet loads
         self._runner: web.AppRunner | None = None
 
     async def start(self) -> int:
@@ -141,6 +142,10 @@ class Socket:
                         if not said.get("top"):
                             break
                         top = self.up = True
+                        self.documents += 1
+                        if self.documents > 1:
+                            print(f"the page's document {self.documents} opened: Meet loaded the call's page again",
+                                  file=sys.stderr, flush=True)  # fmt: skip
                     elif top:
                         self.read(said)
                 elif kind == PER_PARTICIPANT_AUDIO and top:
@@ -150,6 +155,7 @@ class Socket:
         finally:
             if top:
                 self.up = False
+                print(f"the page's document {self.documents} closed its socket", file=sys.stderr, flush=True)
         return ws
 
     def read(self, said: dict[str, Any]) -> None:
@@ -160,6 +166,17 @@ class Socket:
             self.chat(str(said.get("participant_uuid") or ""), str(said.get("text") or ""))
         elif kind == "UsersUpdate":
             self.people(said)
+        elif kind == "ValorHearing":
+            sent = ", ".join(
+                f"{who} {n / self.rate:.1f} s" for who, n in sorted((said.get("samples") or {}).items())
+            )
+            print(
+                f"the page in the last minute: media sending {'on' if said.get('sending') else 'off'}, "
+                f"{said.get('tracks')} live audio tracks, {said.get('sources')} speakers on "
+                f"{said.get('receivers')} receivers, {said.get('outputs')} people's audio streams known; "
+                f"audio sent for {sent or 'no one'}",
+                file=sys.stderr, flush=True,
+            )  # fmt: skip
         elif kind == "ValorMedia":
             print(
                 f"media connection {said.get('connection')}: {said.get('state')}", file=sys.stderr, flush=True

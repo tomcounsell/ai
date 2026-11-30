@@ -23,6 +23,7 @@ import contextlib
 import dataclasses
 import inspect
 import json
+import re
 import shutil
 import sys
 from datetime import UTC, datetime, timedelta
@@ -619,6 +620,38 @@ def test_in_a_group_vala_as_the_transcriber_writes_it_is_answered(dsn, team, qui
 
     c = run(go())
     assert [now_of(p) for p in c.gemini.prompts][:3] == [call.NOW_GROUP.format(name="Logan")] * 3
+
+
+def test_once_a_minute_the_log_says_what_the_call_heard_from_the_page_to_the_transcriber_and_back(
+    dsn, team, quick, monkeypatch, capsys
+):
+    """Call 2154b7225746 (2026-11-30) heard no one for 52 minutes and its log
+    said only that the transcriber reopened. Each line names each person's
+    audio from the page, its loudest and seconds voiced, who sent none, the
+    audio sent to the transcriber and the sends that failed, and what came
+    back."""
+    monkeypatch.setattr(call, "HEARING_S", 0.6)
+
+    async def go():
+        c = await in_call(dsn, team)
+        await talk(c.the, TOMS, 0.3)
+        c.the.hear(LOGAN, np.full(2400, 0.001, np.float32), 48_000)  # under `SPEAKING`
+        await push(c.ears, activity("ACTIVITY_START"), *ended("Morning all."))
+        await asyncio.sleep(0.7)
+        c.ears.send_realtime_input = None  # the transcriber's sends fail
+        await talk(c.the, TOMS, 0.2)
+        await asyncio.sleep(0.7)
+        await finish(c)
+
+    run(go())
+    lines = [x for x in capsys.readouterr().out.splitlines() if ": heard in the last" in x]
+    first, second = lines[0], lines[1]
+    assert re.search(r"Logan 0\.\d s \(loudest 0\.00\d, voiced 0\.0 s\)", first)
+    assert re.search(rf"from the page {TOM} 0\.\d s \(loudest 0\.200, voiced 0\.\d s\)", first)
+    assert re.search(r"sent to the transcriber \d+\.\d s, 0 sends failed", first)
+    assert "back from it 12 characters, 1 speech starts, 1 ends" in first
+    assert re.search(r", [1-9]\d* sends failed \(\d+\.\d s lost\)", second)
+    assert "no audio from Logan" in second and "back from it 0 characters" in second
 
 
 def test_a_turn_is_given_who_is_here_the_meeting_now_the_kept_notes_and_the_call_so_far(
@@ -2554,7 +2587,7 @@ def test_a_calls_worker_takes_no_turn_slot(dsn, tmp_path, monkeypatch):
 # -- the page's player ---------------------------------------------------------------
 
 STUB = """
-window.ws = { ws: { addEventListener() {} }, sendJson() {} };
+window.ws = { ws: { addEventListener() {} }, sendJson() {}, sendPerParticipantAudio() {} };
 const ctx = new AudioContext();
 window.botOutputManager = {
     audioContext: ctx, gainNode: ctx.createGain(), _createSourceAudioTrack() {}, ensureMicOn() {},
@@ -3643,12 +3676,12 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
         named.search(x)
         for x in ("Valor, hi", "val, look", "Valar, please", "Valour, tell", "ValorStop, wait",
                   "Vala, what is the blocker?", "Vala, you there?", "Hey Vala.", "Valla, hi", "Valah?",
-                  "Valo, look", "Valer, please", "Vallor, now")  # fmt: skip
+                  "Valo, look", "Valer, please", "Vallor, now")
     )
     assert not any(
         named.search(x)
         for x in ("the value of it", "a valid point", "Valerie, coffee", "valorous", "the valley", "a valve",
-                  "valuable", "the vale", "Valhalla", "Valencia")  # fmt: skip
+                  "valuable", "the vale", "Valhalla", "Valencia")
     )
 
 
