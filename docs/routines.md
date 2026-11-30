@@ -122,7 +122,8 @@ The routines the kernel holds:
   `calendar.unlisted`, and the others go on; the run fails when no
   account's calendar could be read) and, for each event (its copies
   on several calendars, by `iCalUID`, once) with a Meet link that Valor
-  organizes or is invited to, whose project (by the specs' `invites`) is
+  is invited to, or organizes with anyone else in it (one he made alone,
+  such as his own test Meets, is no invitation), whose project (by the specs' `invites`) is
   placed on this Mac, patches Valor's `needsAction` to `accepted` on the
   series with `sendUpdates=all`, through the account whose calendar holds
   it (`calendar.accepted` on the objective,

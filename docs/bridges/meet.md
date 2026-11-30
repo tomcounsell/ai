@@ -269,7 +269,10 @@ against a new Meet with a second device of Valor's account
   ("History is on") is not in Meet's page: `Page.post` types into the
   frame's box when the frame is there (every post of call 601475057f23
   and the two before it failed "the call's chat box was not there",
-  2026-11-30).
+  2026-11-30). That chat names a post by its account, under any
+  of its devices, so text Valor posted is never read as a typed line,
+  whoever the chat names (his own post came back as another device's
+  line and was answered, the live test, 2026-11-30).
 - **After the call**, the recording (two channels, Valor and the others)
   goes to Gemini (`settings.summary_model`, through the Files API) with
   the transcript; the call is moved whole into Yudame Tools' meetings
