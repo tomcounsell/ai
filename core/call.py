@@ -868,8 +868,8 @@ GOOGLE_KEY = "GOOGLE_API_KEY"
 
 # Google refusing the key, not a dropped line: a 402, its spend cap (the 429 RESOURCE_EXHAUSTED and
 # the Live 1011 both said "Your project has exceeded its monthly spending cap", call 963b41414886,
-# 2026-11-30), or a day's or month's quota with no wait to retry after. A per-minute 429 says
-# "current quota ... billing details" too, with a `retryDelay`: that one passes, and is retried.
+# 2026-11-30), or a day's or month's quota, which no wait it names clears. A per-minute 429 says
+# "current quota ... billing details" too: that one passes, and is retried.
 CAP = re.compile(r"spending cap", re.IGNORECASE)
 LONG_QUOTA = re.compile(r"Per(?:Day|Month)")
 
@@ -879,7 +879,7 @@ def key_refused(exc: BaseException) -> bool:
     text = str(exc)
     if getattr(exc, "code", None) == 402 or CAP.search(text):
         return True
-    return "RESOURCE_EXHAUSTED" in text and "retryDelay" not in text and bool(LONG_QUOTA.search(text))
+    return "RESOURCE_EXHAUSTED" in text and bool(LONG_QUOTA.search(text))
 
 
 HEDGE = 2  # copies of each round of the mind asked at once (`Gemini.think`)

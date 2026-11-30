@@ -1606,7 +1606,8 @@ def test_key_refused_is_the_cap_a_402_or_a_long_quota_and_never_a_per_minute_lim
 
     day = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota.",
                      "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
-                                  "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel"}]}]}}  # fmt: skip
+                                  "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel"}]},
+                                 {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "40s"}]}}  # fmt: skip
     assert call.key_refused(error()) is refused
     assert call.key_refused(errors.ClientError(429, day)) and call.key_refused(opened(1011, CAP_MESSAGE))
     assert not call.key_refused(errors.ServerError(503, {"error": {"message": "high demand"}}))
