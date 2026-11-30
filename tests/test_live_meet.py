@@ -87,7 +87,7 @@ def live(tmp_path, monkeypatch, topics: str):
 @contextlib.asynccontextmanager
 async def asked_call(tmp_path, dsn):
     """A call asked for in a chat, on a new Meet: its link, the call's
-    session and the asking session."""
+    session, the asking session, and `join` to ask for another."""
     chat = f"T0ABC/C{uuid.uuid4().hex[:8].upper()}"
     with bridges.operator(tmp_path, meet_profile=settings.meet_profile, database=settings.test_database,
                           operator_name="Valor Engels", meetings_store=str(tmp_path / "store" / "Meetings"),
@@ -109,23 +109,29 @@ async def asked_call(tmp_path, dsn):
             return url, code
 
         url, opened = None, []
-        async with await db.connect(dsn) as conn:
-            out = await broker.request(conn, broker.Performers(meet.MeetJoin(asking, dsn, create=created,
-                                                                             start=opened.append)),
-                                       asking.id, broker.Action("meet.join", "new", {
-                                           "reply_to": "1790000000.000100", "topic_id": None, "starts": None,
-                                           "prep": "Logan wants to talk about the launch: the import shipped "
-                                                   "Tuesday, the launch date is still open."}),
-                                       request_id=f"{uuid.uuid4().hex}/join.json")  # fmt: skip
-        assert out.kind == "done", out
-        (session,) = opened
-        work = tmp_path / "worker-copy"
-        work.mkdir()
-        async with await db.connect(dsn) as conn:
-            await ledger.append(
-                conn, session, "workspace.provisioned", {"fields": {"workspace": str(work)}}
-            )
-        yield url, session, asking
+
+        async def join(target: str) -> str:
+            """A `meet.join` asked in the chat, `target` "new" or the Meet's link: the call's session."""
+            async with await db.connect(dsn) as conn:
+                out = await broker.request(conn, broker.Performers(meet.MeetJoin(asking, dsn, create=created,
+                                                                                 start=opened.append)),
+                                           asking.id, broker.Action("meet.join", target, {
+                                               "reply_to": "1790000000.000100", "topic_id": None, "starts": None,
+                                               "prep": "Logan wants to talk about the launch: the import shipped "
+                                                       "Tuesday, the launch date is still open."}),
+                                           request_id=f"{uuid.uuid4().hex}/join.json")  # fmt: skip
+            assert out.kind == "done", out
+            session = opened[-1]
+            work = tmp_path / f"worker-copy-{session}"
+            work.mkdir()
+            async with await db.connect(dsn) as conn:
+                await ledger.append(
+                    conn, session, "workspace.provisioned", {"fields": {"workspace": str(work)}}
+                )
+            return session
+
+        session = await join("new")
+        yield url, session, asking, join
 
 
 def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
@@ -133,7 +139,7 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     monkeypatch.setattr(call, "EARS_S", 150.0)  # the transcriber reopens in the call, as at nine minutes
 
     async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, asking):
+        async with asked_call(tmp_path, dsn) as (url, session, asking, _join):
             a, b = Device(tmp_path / "a", seen), Device(tmp_path / "b", seen)
             calling = None
             try:
@@ -290,18 +296,32 @@ CHATTER = (
 )
 
 
-def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path, monkeypatch):
+@pytest.mark.parametrize("after_refused", [False, True])
+def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path, monkeypatch, after_refused):
     """Call 2154b7225746 (2026-11-30): Valor joined four people and a
-    notetaker who were already talking, and heard no one for 52 minutes.
-    Here three devices talk among themselves and a fourth is silent, as the
-    notetaker was, when Valor joins; then each asks Valor by name. Each is
-    heard (a `call.heard` row per device) and answered, and each minute's
-    hearing line names their audio."""
+    notetaker who were already talking, and heard no one for 52 minutes; it
+    came minutes after call 963b41414886 on the same Meet had left on a
+    refused transcriber (`after_refused`). Here three devices talk among
+    themselves and a fourth is silent, as the notetaker was, when Valor
+    joins; then each asks Valor by name. Each is heard (a `call.heard` row
+    per device) and answered, and each minute's hearing line names their
+    audio."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
     monkeypatch.setattr(call, "EMPTY_S", 5)
+    hear, refuse = call.Gemini.hear, [after_refused]
+
+    @contextlib.asynccontextmanager
+    async def refusing():
+        raise RuntimeError("1011 None. Your project has exceeded its monthly spending cap.")
+        yield
+
+    def refused_once(self):
+        return refusing() if refuse and refuse.pop() else hear(self)
+
+    monkeypatch.setattr(call.Gemini, "hear", refused_once)
 
     async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking):
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, join):
             devices = [Device(tmp_path / x, seen) for x in "abcd"]
             talkers, calling, talking = devices[:3], None, True
             try:
@@ -318,11 +338,14 @@ def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path,
 
                 chatting = asyncio.create_task(chatter())
                 await asyncio.sleep(8)
+                if after_refused:  # the call before leaves, and Valor is asked back to the same Meet
+                    assert (await asyncio.wait_for(kernel._call(session), 120)) == call.REFUSED_REASON
+                    session = await join(url)
                 calling = asyncio.create_task(kernel._call(session))
                 await asyncio.sleep(45)  # Valor joins and the talk goes on
                 talking = False
                 await chatting
-                asks = ("Valor, are you hearing us?", "Vala, what did we say about the review?",
+                asks = ("Valor, are you hearing us?", "Valor, what did we say about the review?",
                         "Valor, can you sum up what you have heard so far?")  # fmt: skip
                 gaps = [await d.ask(kokoro, text) for d, text in zip(talkers, asks, strict=True)]
                 await asyncio.sleep(70)  # a full minute's hearing line
