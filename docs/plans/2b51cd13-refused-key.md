@@ -4,9 +4,19 @@ Two defects from the 2026-11-30 spend-cap outage (task 1c02fb298d4b's report).
 Bug fixes: a commit with a test each, no new check, gate or guard. This file is
 removed in the last commit, as the earlier fixes did.
 
-**Refused** means what the brief says: HTTP 402, or a 429 / RESOURCE_EXHAUSTED /
-Live 1011 whose message names a spending cap, quota, billing or credits.
-Other 429s and 5xxs are transient, and keep the retries they have now.
+**Refused** means one of these:
+- HTTP 402. Observed: "prepayment credits are depleted" on another vault key, 2026-11-30.
+- An error whose text says "spending cap". This is the observed body, verbatim
+  from meet.log on 2026-11-30, as a 429 RESOURCE_EXHAUSTED and as the Live 1011:
+  "Your project has exceeded its monthly spending cap. Please go to AI Studio at
+  https://ai.studio/spend ...".
+- A RESOURCE_EXHAUSTED quota error with no RetryInfo `retryDelay`, whose quotaId
+  names a per-day or per-month limit.
+
+Anything else is transient and keeps the retries it has now. That includes
+Gemini's ordinary per-minute 429 ("You exceeded your current quota, please check
+your plan and billing details", with a PerMinute quotaId and a `retryDelay`).
+Its words "quota" and "billing" do not make it a refusal.
 
 ## 1. The call (`core/call.py`)
 
@@ -18,25 +28,24 @@ same message. `listen` posted `LOST_LINE`, which promises a summary, and left
 with the reason "Valor lost its hearing connection".
 
 **Fix.**
-- `refused(exc) -> bool` reads the exception's code and text as defined above.
-  One module-level regex. No new branch in any caller except the three below.
+- `key_refused(exc) -> bool` reads the exception's code and text as defined
+  above. It is named apart from `bridges.meet.Refused`, which `run` imports. No new branch in any caller except the three below.
 - `REFUSED_LINE`, posted in the Meet chat: "Google has refused my Gemini key
   (over its spending cap, quota or billing), so I can't hear or speak, and no
   summary can be made. Leaving; whoever owns the key can clear it at
   https://ai.studio/spend." `REFUSED_REASON` is the plain reason given to
   `leave()`. It lands in `call.ended` and in the ended report's "The call …
   ended: {reason}." line.
-- `listen`: when the open that reaches `RECONNECTS` failed as `refused`, it
+- `listen`: when the open that reaches `RECONNECTS` failed as `key_refused`, it
   posts `REFUSED_LINE` and leaves with `REFUSED_REASON`. Otherwise it posts
   `LOST_LINE` as before.
-- A turn whose mind or voice is `refused` (the `except` at the turn's end) posts
+- A turn whose mind or voice is `key_refused` (the `except` at the turn's end) posts
   the same line and leaves the same way, once. `Gemini.think` does not retry a
-  refused 429. Today a cap reached mid-call leaves a silent call until the
+  `key_refused` 429. Today a cap reached mid-call leaves a silent call until the
   transcriber's next reopen, up to 9 minutes later.
-- `summarise`: a `refused` failure returns `{"error": "Google refused Valor's
-  Gemini key over its spending cap, quota or billing (cleared at
-  https://ai.studio/spend); the call's files are kept in …"}`. `end` then
-  reports it in those words.
+- `summarise`: its error already carries Google's message (`str(exc)[:300]`).
+  The one change: a `key_refused` failure's error opens with "Google refused
+  Valor's Gemini key (cleared at https://ai.studio/spend)" before that text.
 - `end`'s no-summary line asks the chat session to say that no summary was
   made **and why the call ended**, in one line. Today the session is told only
   "say so".
@@ -48,7 +57,9 @@ with the reason "Valor lost its hearing connection".
 - a 1011 that is not a cap (a plain drop) still gives `LOST_LINE`;
 - a mind turn raising a 429 RESOURCE_EXHAUSTED cap error → the line once, the
   call leaves, and the mind is not retried;
-- a plain 429 with no cap or quota message on the mind is still retried;
+- Gemini's real per-minute 429 body (the "current quota … plan and billing
+  details" message, a PerMinute quotaId, a RetryInfo `retryDelay`) on the mind
+  is retried, and the call does not leave;
 - a 402 on the voice → the line;
 - the summary refused → the report's wording.
 
@@ -61,7 +72,8 @@ three retries of a 429, then the exit "gemini TTS failed after 3 tries
 (HTTP 429)". Kokoro was never tried.
 
 **Fix.**
-- `Gemini.wav` raises `Refused` (a new exception class) on a refused reply,
+- `Gemini.wav` raises `Refused` (a new exception class) on a reply refused
+  by the definition at the top (the same three rules, on the HTTP code and body),
   without retrying. A plain 429 or 5xx keeps `GEMINI_TRIES`. Other 4xx still
   exit at once, as now ("API key not valid" stays an exit).
 - `main`, under `--engine auto`: on `Refused`, the stderr line "tts: gemini
@@ -73,13 +85,14 @@ three retries of a 429, then the exit "gemini TTS failed after 3 tries
 - `--engine gemini`: `Refused` exits, saying Google refused the key and why.
 
 **Tests (`tests/check_tts_engine.py`):**
-- a 429 with the cap message under auto → one request, Kokoro speaks, JSON says
+- a 429 with the spend-cap body verbatim from meet.log under auto → one request, Kokoro speaks, JSON says
   kokoro/am_michael;
 - a 402 under auto → the same;
 - scenes refused on the second scene → all scenes respoken by Kokoro, and the
   manifest says kokoro;
 - with no Kokoro, it falls through to say;
-- a plain 429 (no cap message) → retried, then speaks with Gemini;
+- Gemini's real per-minute 429 body (as in the call's test) → retried after its
+  `retryDelay`, then Gemini speaks, with no fallback;
 - `--engine gemini` with a cap 429 → exits with the message, one request.
 
 The existing checks keep passing.
