@@ -395,7 +395,10 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     monkeypatch.setattr(Page, "state", named)
 
     async def go():
-        async with calendar_space() as make, asked_call(tmp_path, dsn, make) as (url, session, _asking, _join):
+        async with (
+            calendar_space() as make,
+            asked_call(tmp_path, dsn, make) as (url, session, _asking, _join),
+        ):
             a, b, c, d = (Device(tmp_path / x, seen) for x in "abcd")
             calling, out = None, {}
             try:
@@ -432,7 +435,9 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
                 out["aside_end"] = time.time()
                 # A decision to the room, then he is asked by name.
                 await a.quiet()
-                end = await a.say(kokoro, "Okay, it's decided then: we launch on Thursday the 4th, not Monday.")
+                end = await a.say(
+                    kokoro, "Okay, it's decided then: we launch on Thursday the 4th, not Monday."
+                )
                 await asyncio.sleep(max(0.0, end - time.time()) + 1)
                 end = await b.say(kokoro, "Agreed, Thursday it is.")
                 await asyncio.sleep(max(0.0, end - time.time()) + 2)
@@ -463,7 +468,9 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     assert posts and all(kinds.get(e) == "done" for _, e in posts), posts
     assert call.JOIN_LINE in seen["chat"]
     # One reply to the greeting, before "Vala".
-    replies = [x for x in says if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in call.ACKS]
+    replies = [
+        x for x in says if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in call.ACKS
+    ]
     assert len(replies) == 1, replies
     # "Vala" answered.
     assert out["vala"] < 30

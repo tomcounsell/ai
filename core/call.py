@@ -1877,7 +1877,9 @@ class Call:
             written, done = "", set()
             for n in range(MIND_ROUNDS):
                 # The last round writes: Flash-Lite called `settle` round after round and said nothing (2026-11-25).
-                parts, calls, wrote = await self._write(t, contents, tools, usage, words_only=n == MIND_ROUNDS - 1)
+                parts, calls, wrote = await self._write(
+                    t, contents, tools, usage, words_only=n == MIND_ROUNDS - 1
+                )
                 written = f"{written} {wrote}" if written and wrote else written + wrote
                 results, held = [], len(t.held)
                 for (
@@ -1978,7 +1980,10 @@ class Call:
         `ACK_AFTER_S`; False, the turn dropped, when that has not come in
         `QUIET_WAIT_S` or the turn was dropped meanwhile."""
         began = self.now()
-        while self.now() - max((at for w, at in self.voiced_at.items() if w != t.answering), default=-math.inf) < ACK_AFTER_S:
+        while (
+            self.now() - max((at for w, at in self.voiced_at.items() if w != t.answering), default=-math.inf)
+            < ACK_AFTER_S
+        ):
             if t.dropped:
                 return False
             if self.now() - began >= QUIET_WAIT_S:
@@ -2070,10 +2075,13 @@ class Call:
             start = next((i + 1 for i in range(t.lines_at - 1, -1, -1) if "] Valor (" in self.lines[i]), 0)
             firsts = {n.split()[0].lower() for n in args["by"] if n.split()}
             self.cited.update(
-                n for n in range(start + 1, t.lines_at + 1)
+                n
+                for n in range(start + 1, t.lines_at + 1)
                 if (who := SPEAKER.match(self.lines[n - 1])) and who[2].split()[0].lower() in firsts
             )
-            self._decide(t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}")
+            self._decide(
+                t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}"
+            )
             self.prepare()
         elif name == "leave":
             self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
@@ -2414,7 +2422,9 @@ class Call:
                 # A steer's question is the chat session's note to Valor, never the room's to read
                 # ("'Vala' is your name misheard", call 601475057f23, 2026-11-30): its answer goes alone.
                 text = answer if key in self.steered else f'On "{question}": {answer}'
-                self.posts.put_nowait(Post(None, text, True, answer=(question, answer), aloud=key in self.aloud))
+                self.posts.put_nowait(
+                    Post(None, text, True, answer=(question, answer), aloud=key in self.aloud)
+                )
 
     async def _update_unless_asked(self) -> str | None:
         """An update of the state, unless a question comes while it runs:
