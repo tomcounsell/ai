@@ -77,7 +77,10 @@ against a new Meet with a second device of Valor's account
   (`settings.call_mind_model`, `gemini-3.8-flash` by default; Flash-Lite
   recorded a decision no one made in the live Meet test, 2026-11-25): with
   one other person here, all they say; in a group, what names him (as
-  transcripts write it too, "Val"), what follows straight on from his
+  transcripts write it too, one family of spellings, `MISHEARD`: "Val",
+  "Vala", "Valla", "Valer", "Valar", "Valour"; never "value", "valid",
+  "Valerie"; "Vala" went unanswered three times in a group call,
+  2026-11-30), what follows straight on from his
   answer, or the rest of a turn its person went on from; words the
   transcriber did not catch from the only person here are asked for again.
   The mind is told, each turn, who is here, the call's one live state
@@ -159,7 +162,10 @@ against a new Meet with a second device of Valor's account
   kept in the call's transcript but not in the call so far the mind
   reads: taken there as an answer of his, the next words to someone else
   counted as following on from it, and the mind spoke its reasoning for
-  72 s (the live Meet test, 2026-11-28).
+  72 s (the live Meet test, 2026-11-28). When the mind writes nothing
+  after one was said, it is asked once more, in words only, for a line
+  (`AFTER_ACK`): "One sec." and then silence, when Tom named Valor to
+  someone else (2026-11-30).
   Each whole sentence goes to the voice as it is written
   (`settings.call_voice_model`, voice `settings.call_voice`), with only
   the names it says wrong respelled in what it is sent (`call.SAYS`:
@@ -208,7 +214,16 @@ against a new Meet with a second device of Valor's account
   local edit to the vendored payload) and `page.js` says hello then. Each of Meet's media
   connections writes its state to `meet.log` ("media connection 2:
   connected"): audio, the call's chat and who sends which stream come
-  over them; who is in the call does not. Valor's speech is streamed into
+  over them; who is in the call does not. Once a minute the page writes
+  what it heard ("the page in the last minute: media sending on, 3 live
+  audio tracks, 4 speakers on 4 receivers, 4 people's audio streams
+  known; audio sent for ..."), a document Meet loads again says so, and
+  the call writes its own line (`HEARING_S`: each person's seconds of
+  audio from the page, the loudest and the seconds at `SPEAKING`, who sent
+  none, the seconds sent to the transcriber and the sends that failed,
+  and the characters, speech starts and ends that came back), with which
+  join button let Valor in: a group call heard no one for 52 minutes and
+  its log said nothing of which link was empty (2026-11-30). Valor's speech is streamed into
   the virtual microphone a chunk at a time (`valorStream`) and stopped at
   once (`valorStop`, which says how much played). Meet may have Valor's
   microphone off (it mutes a joiner of a large call, and a profile last
