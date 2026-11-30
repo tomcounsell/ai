@@ -255,6 +255,8 @@ def quick(monkeypatch):
     monkeypatch.setattr(call, "STATE_S", 0.05)
     monkeypatch.setattr(call, "MIX_S", 0.02)
     monkeypatch.setattr(call, "ACKS", ())  # the acknowledgement's own tests set them
+    monkeypatch.setattr(call, "ACK_AFTER_S", 0.3)  # the quiet a first sound and an ok wait for
+    monkeypatch.setattr(call, "QUIET_WAIT_S", 2.0)
 
 
 async def until(check, s=5.0):
@@ -830,8 +832,8 @@ def test_someone_else_talking_before_valors_first_sound_drops_nothing(dsn, team,
 
 
 def test_a_reply_waits_for_others_to_be_quiet_before_its_first_sound(dsn, team, quick):
-    """Call 601475057f23 (2026-11-30): Valor's answer to a teammate began while
-    Tom was still talking, and another over a teammate mid-sentence. Hold for the
+    """Call 601475057f23 (2026-11-30): Valor's answer to a teammate began
+    while Tom was still talking, and another over a teammate mid-sentence. Hold for the
     next chance to talk (Tom, 2026-11-19): his first sound waits until no one
     but the person answered has spoken for `ACK_AFTER_S`."""
 
@@ -841,7 +843,7 @@ def test_a_reply_waits_for_others_to_be_quiet_before_its_first_sound(dsn, team, 
         c.page.on_stream = lambda: c.__dict__.setdefault("first", c.the.clock())
         c.gemini.think_gate = asyncio.Event()
         await says(c, LOGAN, "Valor, when do we ship?")
-        tom = asyncio.create_task(talk(c.the, TOMS, 1.5))  # Tom talks on as the answer is ready
+        tom = asyncio.create_task(talk(c.the, TOMS, 0.8))  # Tom talks on as the answer is ready
         await asyncio.sleep(0.3)
         c.gemini.think_gate.set()
         await tom
@@ -856,14 +858,14 @@ def test_a_reply_waits_for_others_to_be_quiet_before_its_first_sound(dsn, team, 
 
 
 def test_a_reply_others_never_leave_quiet_for_is_dropped_unsaid(dsn, team, quick, monkeypatch):
-    monkeypatch.setattr(call, "QUIET_WAIT_S", 1.0)
+    monkeypatch.setattr(call, "QUIET_WAIT_S", 0.8)
 
     async def go():
         c = await in_call(dsn, team)
         c.gemini.minds.append(["Monday."])
         c.gemini.think_gate = asyncio.Event()
         await says(c, LOGAN, "Valor, when do we ship?")
-        tom = asyncio.create_task(talk(c.the, TOMS, 2.0))  # the moment passes while Tom talks on
+        tom = asyncio.create_task(talk(c.the, TOMS, 1.4))  # the moment passes while Tom talks on
         await asyncio.sleep(0.2)
         c.gemini.think_gate.set()
         await tom
@@ -875,7 +877,9 @@ def test_a_reply_others_never_leave_quiet_for_is_dropped_unsaid(dsn, team, quick
     assert said_texts(done_) == [] and c.page.streams == []
 
 
-def test_the_person_answered_going_on_while_the_reply_is_held_drops_it(dsn, team, quick):
+def test_the_person_answered_going_on_while_the_reply_is_held_drops_it(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "ACK_AFTER_S", 1.0)  # held past the person going on
+
     async def go():
         c = await in_call(dsn, team)
         c.gemini.minds.append(["Monday."])
@@ -2294,11 +2298,10 @@ def test_talk_without_valor_asks_for_an_update_over_every_line_since_the_last(ds
     async def go():
         c = await an_invited_call(dsn, team, preparer)
         first = len(updates)
-        for n in range(24):  # with the join line, 25
-            await push(c.ears, *ended(f"Line {n} of the talk among themselves."))
+        await push(c.ears, *[m for n in range(24) for m in ended(f"Line {n} of the talk among themselves.")])
         assert await until(lambda: any("Line 0 of the talk" in u for u in updates))
-        for n in range(5):  # heard while it runs: no second update until 25 more
-            await push(c.ears, *ended(f"Then {n}."))
+        await push(c.ears, *[m for n in range(5) for m in ended(f"Then {n}.")])  # heard as it runs: no second
+        assert await until(lambda: c.the.upto)  # the update kept
         await settle(c.the, 6)
         await finish(c)
         return c, first
@@ -2333,7 +2336,9 @@ def test_a_decision_said_without_valors_name_is_recorded_from_the_update_citing_
         return c
 
     c = run(go())
-    assert [(d["decision"], d["by"]) for d in c.the.decided] == [("The email to the client is not sent.", [TOM])]
+    assert [(d["decision"], d["by"]) for d in c.the.decided] == [
+        ("The email to the client is not sent.", [TOM])
+    ]
     assert c.the.decided[0].get("fact")  # a fact of the project
     assert c.the.decided[0]["source"].startswith(f"Meet call {CODE} ")
     assert "The email to the client is not sent." in c.page.posts
@@ -2406,7 +2411,9 @@ def test_an_update_overtaken_by_a_settle_is_dropped_and_the_next_records_its_dec
         if not held:
             held.append(prompt)
             await gate.wait()
-        return f"Topics: the email.\nDecided: #{line_of(prompt, NOT_SENT)}: The email to the client is not sent."
+        return (
+            f"Topics: the email.\nDecided: #{line_of(prompt, NOT_SENT)}: The email to the client is not sent."
+        )
 
     async def go():
         c = await an_invited_call(dsn, team, preparer)
@@ -4177,14 +4184,14 @@ def test_no_acknowledgement_for_a_turn_the_mind_answers_in_words_or_leaves_unans
         c.gemini.think_gate = asyncio.Event()
         c.gemini.minds += [[""]]
         await says(c, TOMS, "So do I message Valor and tell him to remove him or?", quiet=0.5)
-        await asyncio.sleep(0.8)  # past when the acknowledgement was due
+        await asyncio.sleep(0.5)  # past when the acknowledgement was due
         held = len(page.streams)
         c.gemini.think_gate.set()
         await settle(c.the)
         c.gemini.think_gate = asyncio.Event()
         c.gemini.minds += [["Monday."]]
         await says(c, LOGAN, "Valor, when do we ship?", quiet=0.5)
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(0.5)
         c.gemini.think_gate.set()
         await settle(c.the)
         await finish(c)

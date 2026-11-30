@@ -100,18 +100,11 @@ against a new Meet with a second device of Valor's account
   in a chat, the worker's reading is the state's first topics, never added
   to the notes before the call (until it is in, each turn is told Valor is
   still reading up); until the state has topics it carries those notes,
-  and a reading that fails keeps them. The reading is the worker's own
-  turn, reading the thread and the record: the call gives it no times of
-  earlier sessions on the same Meet, and its first state put a drop at
-  "about 02:15" that was 02:58, citing the dev thread, where no message
-  says 02:15 (call 601475057f23, 2026-11-30; no code cause, not changed;
-  should it recur, the reading is given each earlier session's join, end
-  and reason from the ledger). Lines heard while an update runs ask for
-  none until `UPDATE_LINES` more have come. The worker updates the topics
+  and a reading that fails keeps them. The worker updates the topics
   (`UPDATE`) after the reading (or as an invited call starts), after each
   turn Valor spoke, after each `settle`, `backlog` or
   `open_decisions`, and once `UPDATE_LINES` (20) lines have been heard
-  since the last update kept (31 minutes of talk went into none while
+  since the last update kept or begun (31 minutes of talk went into none while
   Valor was silent, call 601475057f23, 2026-11-30), never on a timer,
   coalesced (`Call.prepare`; P-038). An update reads every line since the
   last one kept, numbered, and writes each decision someone made in them

@@ -430,7 +430,9 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
                 await asyncio.sleep(4)
                 # His name inside what one person asks another.
                 out["aside_at"] = time.time()
-                await a.say(kokoro, "Sam, should I ask Valor to move the new items to the other list, or not?")
+                await a.say(
+                    kokoro, "Sam, should I ask Valor to move the new items to the other list, or not?"
+                )
                 await asyncio.sleep(12)
                 out["aside_end"] = time.time()
                 # A decision to the room, then he is asked by name.
