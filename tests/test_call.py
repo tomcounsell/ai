@@ -1203,6 +1203,44 @@ def test_what_valor_hears_is_transcribed_as_english_at_the_transcribers_quick_en
     assert detect.end_of_speech_sensitivity == types.EndSensitivity.END_SENSITIVITY_HIGH
 
 
+@pytest.mark.parametrize(
+    "said, sent",
+    [
+        ("This is Valor from Yudame.", "This is Valor from Yoo-dah-may."),
+        (
+            "Yudame Tools and YUDAME Research are ours.",
+            "Yoo-dah-may Tools and Yoo-dah-may Research are ours.",
+        ),
+        ("Yudame's plan is in yudame/skills.", "Yoo-dah-may's plan is in Yoo-dah-may/skills."),
+        ("Valor Engels, at yuda.me.", "Valor Engels, at yuda.me."),
+    ],
+)
+def test_the_voice_is_sent_yudame_respelled_and_nothing_else_is_changed(said, sent):
+    """Tom, 2026-11-30: Yudame as Spanish "ayudame" without the a. Only the
+    text sent to the voice is respelled; the sentence spoken stays as written."""
+    got = []
+
+    class Models:
+        async def generate_content_stream(self, model, contents, config):
+            got.append(contents)
+
+            async def none():
+                return
+                yield
+
+            return none()
+
+    the = call.Gemini.__new__(call.Gemini)
+    the.client = SimpleNamespace(aio=SimpleNamespace(models=Models()))
+    text = said
+
+    async def speak():
+        return [x async for x in the.speak(text)]
+
+    assert asyncio.run(speak()) == [{"usage": {}}]
+    assert got == [sent] and text == said
+
+
 def test_a_missing_persona_section_is_unreadable(tmp_path):
     from core import persona
 

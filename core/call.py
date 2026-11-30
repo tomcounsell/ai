@@ -912,6 +912,14 @@ async def first_of(starts: list[Callable[[], Any]]):
         await asyncio.gather(*runs, return_exceptions=True)
 
 
+# Names Gemini's voice says wrong (Yudame came out "Udemy", 2026-11-30; Tom: as
+# Spanish "ayudame" without the a), respelled in the text it is sent only: the
+# model takes no phonemes and refuses a system instruction. The present skill's
+# tts.py (yudame/skills) speaks voice notes and videos through the same table.
+SAYS = {"yudame": "Yoo-dah-may"}
+SAYS_NAMES = re.compile("|".join(map(re.escape, SAYS)), re.IGNORECASE)
+
+
 class Gemini:
     """Valor's Gemini API (the key `python -m core google-key` copies from
     the vault): a call's ears, mind and voice, and its summary."""
@@ -1000,7 +1008,7 @@ class Gemini:
     async def speak(self, text: str):
         """`text` in Valor's voice (`settings.call_voice` on
         `settings.call_voice_model`): 16-bit PCM at `OUT_RATE` as it comes,
-        then `{"usage"}`."""
+        then `{"usage"}`. Only the text sent is respelled (`SAYS`)."""
         from google.genai import types
 
         config = types.GenerateContentConfig(
@@ -1013,7 +1021,9 @@ class Gemini:
         )
         usage = None
         async for got in await self.client.aio.models.generate_content_stream(
-            model=settings.call_voice_model, contents=text, config=config
+            model=settings.call_voice_model,
+            contents=SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
+            config=config,
         ):
             usage = got.usage_metadata or usage
             content = got.candidates[0].content if got.candidates else None

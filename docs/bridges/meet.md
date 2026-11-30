@@ -154,7 +154,10 @@ against a new Meet with a second device of Valor's account
   counted as following on from it, and the mind spoke its reasoning for
   72 s (the live Meet test, 2026-11-28).
   Each whole sentence goes to the voice as it is written
-  (`settings.call_voice_model`, voice `settings.call_voice`); a turn is
+  (`settings.call_voice_model`, voice `settings.call_voice`), with only
+  the names it says wrong respelled in what it is sent (`call.SAYS`:
+  Yudame as "Yoo-dah-may", Tom, 2026-11-30; the present skill's `tts.py`
+  has the same table); a turn is
   one `meet.say`, requested at its first sound, its audio held until
   released and settled with what played; the answer to a typed line is
   posted, never said, once (not again when the mind posted it itself). The call cuts Valor off when the person he answers
