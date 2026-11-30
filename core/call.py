@@ -1424,6 +1424,7 @@ class Call:
         self.decided: list[dict[str, Any]] = []
         self.topics = ""
         self.upto = 0  # the call's lines the last update kept had read
+        self.taking = 0  # the call's lines the update last begun reads
         self.cited: set[int] = set()  # lines (numbered from 1) a decision was recorded from
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
@@ -1659,7 +1660,7 @@ class Call:
             await ledger.append(conn, self.id, "call.heard", {"turn_id": ledger.new_id(), "who": who,
                                 "name": name, "via": via, "text": text})  # fmt: skip
         self.lines.append(f"[{_clock(self.now())}] {name} ({via}): {text}")
-        if len(self.lines) - self.upto >= UPDATE_LINES:  # a call talking on with Valor silent (`prepare`)
+        if len(self.lines) - max(self.upto, self.taking) >= UPDATE_LINES:  # talk on with Valor silent
             self.prepare()
         if name == settings.operator_name and LEAVE.search(text):
             self.leave("Tom asked Valor to leave")
@@ -2512,6 +2513,7 @@ class Call:
         if self.left:
             return
         decided, start, end = len(self.decided), self.upto, len(self.lines)
+        self.taking = end  # lines heard while it runs ask for none until `UPDATE_LINES` more
         lines = [f"#{n} {line}" for n, line in enumerate(self.lines[start:end], start + 1)]
         while lines and sum(len(x) + 1 for x in lines) > CALL_SO_FAR:
             lines.pop(0)

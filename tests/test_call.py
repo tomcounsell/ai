@@ -2287,6 +2287,8 @@ def test_talk_without_valor_asks_for_an_update_over_every_line_since_the_last(ds
 
     async def preparer(prompt):
         updates.append(prompt)
+        if "Line 0 of the talk" in prompt:
+            await asyncio.sleep(0.5)  # lines are heard while it runs
         return "Topics: the reports."
 
     async def go():
@@ -2294,15 +2296,18 @@ def test_talk_without_valor_asks_for_an_update_over_every_line_since_the_last(ds
         first = len(updates)
         for n in range(24):  # with the join line, 25
             await push(c.ears, *ended(f"Line {n} of the talk among themselves."))
+        assert await until(lambda: any("Line 0 of the talk" in u for u in updates))
+        for n in range(5):  # heard while it runs: no second update until 25 more
+            await push(c.ears, *ended(f"Then {n}."))
         await settle(c.the, 6)
         await finish(c)
         return c, first
 
     c, first = run(go())
-    assert len(updates) == first + 1 and not c.gemini.prompts
+    assert len(updates) == first + 1 and not c.gemini.prompts  # lines heard while it ran asked for no second
     for n in range(24):
         assert f"Line {n} of the talk among themselves." in updates[-1]
-    assert "Line 0 of the talk" not in c.the.topics and c.the.upto == len(c.the.lines)
+    assert "Line 0 of the talk" not in c.the.topics and c.the.upto == 25
 
 
 def test_a_decision_said_without_valors_name_is_recorded_from_the_update_citing_its_line(
