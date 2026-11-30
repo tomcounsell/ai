@@ -85,7 +85,7 @@ def live(tmp_path, monkeypatch, topics: str):
 
 
 @contextlib.asynccontextmanager
-async def asked_call(tmp_path, dsn):
+async def asked_call(tmp_path, dsn, space=None):
     """A call asked for in a chat, on a new Meet: its link, the call's
     session, the asking session, and `join` to ask for another."""
     chat = f"T0ABC/C{uuid.uuid4().hex[:8].upper()}"
@@ -105,7 +105,7 @@ async def asked_call(tmp_path, dsn):
 
         async def created(env=None):
             nonlocal url
-            url, code = await meet_space()
+            url, code = await (space or meet_space)()
             return url, code
 
         url, opened = None, []
@@ -370,6 +370,118 @@ def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path,
     assert any(x.count("(another device)") >= 3 for x in hearing), hearing
 
 
+def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkeypatch):
+    """The group call of 2026-11-30 (call 601475057f23, a calendar event's
+    Meet, three people and Fathom's notetaker), its bugs each tried: the
+    chat's posts land (the event's chat is an embedded Google Chat); a
+    greeting after the join line is answered once; "Vala" is taken as his
+    name; his answer waits for a third person to finish; his name inside
+    what one person asks another gets no "ok" and no answer; a decision
+    said to the room without his name is recorded once he is next asked;
+    and with only the notetaker left the call leaves. The notetaker is a
+    fourth device the call's page names "Fathom Notetaker"."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    monkeypatch.setattr(call, "EMPTY_S", 5)
+    bot: dict = {}
+    state = Page.state
+
+    async def named(self):
+        got = await state(self)
+        for p in got.get("people") or []:
+            if p["id"] == bot.get("id"):
+                p["name"] = "Fathom Notetaker"
+        return got
+
+    monkeypatch.setattr(Page, "state", named)
+
+    async def go():
+        async with calendar_space() as make, asked_call(tmp_path, dsn, make) as (url, session, _asking, _join):
+            a, b, c, d = (Device(tmp_path / x, seen) for x in "abcd")
+            calling, out = None, {}
+            try:
+                for x in (a, b, c, d):
+                    await x.join(url)
+                bot["id"] = d.me
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(6)
+                # One reply to one greeting after the join line.
+                out["greet_at"] = time.time()
+                await a.say(kokoro, "Oh, okay. He's back.")
+                await asyncio.sleep(3)
+                out["greet"] = await b.ask(kokoro, "Hey Valor, you're back? What's up?")
+                await asyncio.sleep(4)
+                out["vala_at"] = time.time()
+                out["vala"] = await a.ask(kokoro, "Vala, what is the launch date?")
+                # His answer waits for a third person to finish.
+                await b.quiet()
+                end = await b.say(kokoro, "Valor, in two sentences, what did the import do?")
+                await asyncio.sleep(max(0.0, end - time.time()) + 0.3)
+                over = await c.say(kokoro, "Sorry, before that, I just want to say the printer called back about "
+                                   "the flyers and they will be ready on Wednesday morning.")  # fmt: skip
+                out["third"] = (end + 0.3, over)
+                await b.answered(over)
+                await asyncio.sleep(4)
+                # His name inside what one person asks another.
+                out["aside_at"] = time.time()
+                await a.say(kokoro, "Sam, should I ask Valor to move the new items to the other list, or not?")
+                await asyncio.sleep(12)
+                out["aside_end"] = time.time()
+                # A decision to the room, then he is asked by name.
+                await a.quiet()
+                end = await a.say(kokoro, "Okay, it's decided then: we launch on Thursday the 4th, not Monday.")
+                await asyncio.sleep(max(0.0, end - time.time()) + 1)
+                end = await b.say(kokoro, "Agreed, Thursday it is.")
+                await asyncio.sleep(max(0.0, end - time.time()) + 2)
+                out["next"] = await a.ask(kokoro, "Valor, what's left on the launch now?")
+                await asyncio.sleep(8)
+                for x in (a, b, c):
+                    await x.leave()
+                out["reason"] = await asyncio.wait_for(calling, 120)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                for x in (a, b, c, d):
+                    await x.close()
+            return session, out
+
+    session, out = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
+            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
+    posts = [(r["payload"]["payload"]["text"], r["payload"]["effect_id"]) for r in rows
+             if r["type"] == "effect.held" and r["payload"]["action_type"] == "meet.send_message"]  # fmt: skip
+    kinds = {r["payload"]["effect_id"]: r["payload"]["kind"] for r in rows if r["type"] == "effect.outcome"}
+    print(json.dumps({"out": out, "says": says, "posts": [(t, kinds.get(e)) for t, e in posts],
+                      "chat": seen["chat"], "log": [x for x in seen["log"] if "dropped" in x or "called" in x]},
+                     indent=1, default=str))  # fmt: skip
+    # Chat posts land, the join line first, through the event's embedded chat.
+    assert posts and all(kinds.get(e) == "done" for _, e in posts), posts
+    assert call.JOIN_LINE in seen["chat"]
+    # One reply to the greeting, before "Vala".
+    replies = [x for x in says if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in call.ACKS]
+    assert len(replies) == 1, replies
+    # "Vala" answered.
+    assert out["vala"] < 30
+    # No sound of his while the third person talked.
+    start, stop = out["third"]
+    assert not [x for x in says if start < x["at"] - x["played_s"] < stop], (start, stop)
+    # No ok and no answer to his name inside an aside.
+    assert not [x for x in says if out["aside_at"] < x["at"] - x["played_s"] < out["aside_end"]]
+    # Every ok was followed by an answer.
+    for x in says:
+        if x["spoken_text"] in call.ACKS:
+            assert [y for y in says if y["at"] > x["at"] and y["spoken_text"] not in call.ACKS], x
+    # The decision said to the room recorded, its read-back posted.
+    assert [t for t, _ in posts if re.search(r"thursday", t, re.IGNORECASE)], posts
+    # Only the notetaker left: the call leaves.
+    assert out["reason"] == "everyone else had left"
+
+
 class Device:
     """Another device of Valor's account in the call, from a copy of the
     profile: it speaks clips, types, and hears who else speaks."""
@@ -529,6 +641,41 @@ class Device:
         if self.socket is not None:
             await self.socket.close()
         shutil.rmtree(self.home, ignore_errors=True)
+
+
+@contextlib.asynccontextmanager
+async def calendar_space():
+    """A calendar event's Meet, as Tom's calls are, whose chat is the Google
+    Chat Meet embeds: `make` it; the event is deleted after."""
+    made = []
+
+    async def make() -> tuple[str, str]:
+        start = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
+        proc = await asyncio.create_subprocess_exec(
+            "gws", "calendar", "events", "insert", "--params",
+            json.dumps({"calendarId": "primary", "conferenceDataVersion": 1, "sendUpdates": "none"}),
+            "--json", json.dumps({"summary": "Valor live test", "start": {"dateTime": start},
+                                  "end": {"dateTime": end}, "conferenceData": {"createRequest": {
+                                      "requestId": uuid.uuid4().hex,
+                                      "conferenceSolutionKey": {"type": "hangoutsMeet"}}}}),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        out, _ = await proc.communicate()
+        event = json.loads(out[out.index(b"{") :])
+        made.append(event["id"])
+        return event["hangoutLink"], event["hangoutLink"].rsplit("/", 1)[1]
+
+    try:
+        yield make
+    finally:
+        for event in made:
+            proc = await asyncio.create_subprocess_exec(
+                "gws", "calendar", "events", "delete", "--params",
+                json.dumps({"calendarId": "primary", "eventId": event, "sendUpdates": "none"}),
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            )  # fmt: skip
+            await proc.wait()
 
 
 async def meet_space() -> tuple[str, str]:

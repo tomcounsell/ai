@@ -1037,6 +1037,26 @@ def test_a_typed_line_is_answered_in_the_chat_never_aloud(dsn, team, quick):
     assert not c.the.aloud and not c.the.say_next  # asked in the chat, answered in the chat
 
 
+def test_valors_own_post_coming_back_under_another_device_is_not_a_typed_line(dsn, team, quick):
+    """A calendar event's embedded Google Chat names a post by its account, under any of its devices:
+    Valor's own post came back as another device's typed line, and was answered (the live test,
+    2026-11-30). Text Valor posted is his, whoever the chat names."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.the.chat(LOGAN, call.JOIN_LINE)
+        await settle(c.the)
+        c.gemini.minds.append(["Tuesday."])
+        c.the.chat(LOGAN, "Valor, when do we ship?")
+        await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [now_of(p) for p in c.gemini.prompts] == [call.NOW_TYPED.format(name="Logan")]
+    assert not any(x.endswith(f"Logan (typed): {call.JOIN_LINE}") for x in c.the.lines)
+
+
 def test_a_typed_answer_the_mind_posted_itself_is_not_posted_again(dsn, team, quick):
     """Posted twice in the live Meet test (2026-11-25)."""
 

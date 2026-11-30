@@ -1428,6 +1428,7 @@ class Call:
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
         self.aloud: set[str] = set()  # the questions asked aloud, by their words
+        self.posted: set[str] = set()  # the texts Valor posted in the call's chat
         self.steered: set[str] = set()  # the questions a steer passed on: the chat session's own notes
         first = persona.identity(settings.persona_dir)["name"].split()[0].lower()
         # Run into the next word too ("ValorStop", the transcriber, 2026-11-25).
@@ -1509,7 +1510,9 @@ class Call:
         self.buffers[who] = buf[-int(BACKLOG_S * RATE) :]
 
     def chat(self, who: str, text: str) -> None:
-        if who == self.me or not text.strip():
+        # A calendar event's embedded Google Chat names a post by its account, under any device of it: Valor's
+        # own came back as another's typed line, and its answer was a turn (the live test, 2026-11-30).
+        if who == self.me or not text.strip() or text.strip() in self.posted:
             return
         self._spawn(self._typed(who, text.strip()))
 
@@ -2367,6 +2370,7 @@ class Call:
         if not await self.page.post(payload["text"]):
             raise broker.Failed("the call's chat box was not there")
         self.lines.append(f"[{_clock(self.now())}] Valor (typed): {payload['text']}")
+        self.posted.add(payload["text"].strip())
         return {"posted": payload["text"]}
 
     # -- the worker --
