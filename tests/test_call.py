@@ -823,6 +823,110 @@ def test_someone_else_talking_before_valors_first_sound_drops_nothing(dsn, team,
     assert said_texts(run(go())) == ["Monday."]
 
 
+def test_a_reply_waits_for_others_to_be_quiet_before_its_first_sound(dsn, team, quick):
+    """Call 601475057f23 (2026-11-30): Valor's answer to a teammate began while
+    Tom was still talking, and another over a teammate mid-sentence. Hold for the
+    next chance to talk (Tom, 2026-11-19): his first sound waits until no one
+    but the person answered has spoken for `ACK_AFTER_S`."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds.append(["Monday."])
+        c.page.on_stream = lambda: c.__dict__.setdefault("first", c.the.clock())
+        c.gemini.think_gate = asyncio.Event()
+        await says(c, LOGAN, "Valor, when do we ship?")
+        tom = asyncio.create_task(talk(c.the, TOMS, 1.5))  # Tom talks on as the answer is ready
+        await asyncio.sleep(0.3)
+        c.gemini.think_gate.set()
+        await tom
+        tom_done = c.the.clock()
+        await settle(c.the, 6)
+        await finish(c)
+        return c, tom_done, await effects(dsn, c.the.id)
+
+    c, tom_done, done_ = run(go())
+    assert said_texts(done_) == ["Monday."]
+    assert c.first - tom_done >= call.ACK_AFTER_S - 0.2
+
+
+def test_a_reply_others_never_leave_quiet_for_is_dropped_unsaid(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "QUIET_WAIT_S", 1.0)
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds.append(["Monday."])
+        c.gemini.think_gate = asyncio.Event()
+        await says(c, LOGAN, "Valor, when do we ship?")
+        tom = asyncio.create_task(talk(c.the, TOMS, 2.0))  # the moment passes while Tom talks on
+        await asyncio.sleep(0.2)
+        c.gemini.think_gate.set()
+        await tom
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == [] and c.page.streams == []
+
+
+def test_the_person_answered_going_on_while_the_reply_is_held_drops_it(dsn, team, quick):
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds.append(["Monday."])
+        c.gemini.think_gate = asyncio.Event()
+        await says(c, LOGAN, "Valor, when do we ship?")
+        tom = asyncio.create_task(talk(c.the, TOMS, 0.6))  # held for Tom
+        await asyncio.sleep(0.2)
+        c.gemini.think_gate.set()
+        await tom
+        await talk(c.the, LOGAN, 0.6)  # and Logan goes on
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == [] and c.page.streams == []
+
+
+def test_with_one_other_person_a_reply_ready_after_they_stop_is_not_held(dsn, team, quick):
+    async def go():
+        c = await in_call(dsn, team, alone())
+        c.gemini.minds.append(["Monday."])
+        c.gemini.think_gate = asyncio.Event()
+        await says(c, TOMS, "When do we ship?")
+        ended_at = c.the.clock()
+        await asyncio.sleep(0.5)
+        c.gemini.think_gate.set()
+        assert await until(lambda: c.page.streams)
+        first = c.the.clock()
+        await settle(c.the)
+        await finish(c)
+        return first - ended_at
+
+    assert run(go()) < 1.5
+
+
+def test_what_the_chat_failed_said_aloud_stops_for_anyone(dsn, team, quick):
+    """A reply answering no one has no person answered to cut it off: the
+    join line, said aloud as the chat failed, ran on over everyone."""
+
+    async def go():
+        page = Page()
+        page.post_ok, page.ahead, page.played = False, 30.0, 1.0
+        gemini = Gemini()
+        gemini.minds.append(["Valor here, recording for notes."])
+        c = await in_call(dsn, team, page=page, gemini=gemini)
+        assert await until(lambda: c.the.out is not None)
+        await talk(c.the, TOMS, 0.6)
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert c.page.stops == 1
+    assert [e["result"]["cut"] for e in done_ if e["type"] == "meet.say"] == [True]
+
+
 def test_a_call_repeated_in_a_turn_is_done_once_and_its_last_round_writes_words(dsn, team, quick):
     """Flash-Lite called `settle` round after round, recorded it each time
     and said nothing (the live tests, 2026-11-25): one call twice in a turn

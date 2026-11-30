@@ -50,6 +50,7 @@ its recording, kept in Yudame Tools' meeting store.
 import asyncio
 import contextlib
 import json
+import math
 import os
 import re
 import shutil
@@ -1269,6 +1270,11 @@ EARS_HANDOVER_S = 2.0  # a transcriber let go hears out what it was hearing this
 # Tom's call (2026-11-06) were 0.22-0.24 s of sound he did not go on from;
 # the one he meant ran 0.5 s and on.
 BARGE_S = 0.4
+# A reply's first sound waits for `ACK_AFTER_S` of quiet from everyone but the person it answers (whose
+# words drop it), Tom's "hold for the next opportunity to talk" (2026-11-19): it started over Tom and
+# over a teammate mid-sentence (call 601475057f23, 2026-11-30). Held this long with no such quiet, the
+# moment has passed and it is dropped.
+QUIET_WAIT_S = 10.0
 # Valor's name as a transcript writes it down, misheard too, as one family: "Val", "Valer"
 # (2026-11-18), "Valar", "Valour" (2026-11-25), "Vala" (three times unanswered in a group,
 # 2026-11-30), and the like ("Valla", "Valah", "Valo"); never "value", "valid", "Valerie", "valley".
@@ -1440,6 +1446,7 @@ class Call:
         self.heard = ""  # the transcriber's words of that turn so far
         self.heard_at: float | None = None
         self.last_voice = 0.0
+        self.voiced_at: dict[str, float] = {}  # when each person last spoke
         self.lines: list[str] = []  # the call so far, for the mind, the worker and the summary
         self.segments: list[dict[str, Any]] = []  # the spoken transcript, for the store
         self.turn: Turn | None = None  # the mind's newest turn
@@ -1571,7 +1578,10 @@ class Call:
         what the chat failed to post, said once he is quiet."""
         voiced = {w: v for w, v in loud.items() if v >= SPEAKING}
         t = self.turn
-        over = self.out is not None and self.answering in voiced
+        # A reply answering no one (what the chat failed to post) stops for anyone.
+        over = self.out is not None and (
+            self.answering in voiced if self.answering is not None else bool(voiced)
+        )
         early = t is not None and not t.committed and not t.dropped and t.answering in voiced
         self.barge = self.barge + seconds if over or early else 0.0
         if self.barge >= BARGE_S:
@@ -1583,6 +1593,7 @@ class Call:
                 self.went_on = t.answering
         for who, v in voiced.items():
             self.energy[who] = self.energy.get(who, 0.0) + v * seconds
+            self.voiced_at[who] = self.now()
         if voiced:
             self.last_voice = self.now()
         await self._say_unposted()
@@ -1922,8 +1933,24 @@ class Call:
                 await self._meter(settings.call_voice_model, got["usage"])
                 continue
             if not t.committed:
+                if not await self._quiet(t):
+                    return
                 await self._commit(t, spoken=True)
             await self._audio(t.reply, got)
+
+    async def _quiet(self, t: Turn) -> bool:
+        """Until no one but the person `t` answers has spoken for
+        `ACK_AFTER_S`; False, the turn dropped, when that has not come in
+        `QUIET_WAIT_S` or the turn was dropped meanwhile."""
+        began = self.now()
+        while self.now() - max((at for w, at in self.voiced_at.items() if w != t.answering), default=-math.inf) < ACK_AFTER_S:
+            if t.dropped:
+                return False
+            if self.now() - began >= QUIET_WAIT_S:
+                self._drop(t, "the moment passed: others talked on")
+                return False
+            await asyncio.sleep(0.05)
+        return not t.dropped
 
     async def _commit(self, t: Turn, *, spoken: bool) -> None:
         """The turn is said, or done with no words: once the reply before it
