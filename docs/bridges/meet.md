@@ -65,7 +65,13 @@ against a new Meet with a second device of Valor's account
   for `EARS_HANDOVER_S` (an utterance begun as one was closed was never
   heard, the live Meet test, 2026-11-25); one that drops is opened again,
   and what is said while none is open is sent to the next. Two failed
-  opens in a row post one line and leave.
+  opens in a row post one line and leave. Google refusing the key
+  (`call.key_refused`: a 402, its spending cap, or a day's or month's
+  quota) is not a drop: an open, a mind round or the voice refused posts
+  `REFUSED_LINE` once (no summary can be made; the cap is raised at
+  ai.studio/spend) and leaves with `REFUSED_REASON`, which the ended
+  report gives (call 963b41414886 promised a summary that could not come,
+  2026-11-30).
   Each turn it ends is one `call.heard` row, said by whoever spoke most in
   it. A turn that is Valor's starts a turn of the mind
   (`settings.call_mind_model`, `gemini-3.8-flash` by default; Flash-Lite
@@ -120,7 +126,8 @@ against a new Meet with a second device of Valor's account
   other charged its
   input; a round Google refuses (429, 5xx: four turns of one live run
   ended in silence on "503 high demand", 2026-11-25) is asked again after
-  1 s and 3 s. Tried and not kept (2026-11-25): caching the instruction
+  1 s and 3 s; a refused key (`call.key_refused`) is not asked again
+  (a per-minute 429 is). Tried and not kept (2026-11-25): caching the instruction
   (Google already caches about half of it on its own), thinking off,
   speaking the first clause (the first sentence comes whole), and starting
   the mind on the transcriber's words so far (they lack the turn's last
@@ -229,7 +236,9 @@ against a new Meet with a second device of Valor's account
   lines beside it. The summary's actions (each task given or taken in the
   call, with the one to do it) are listed in the call's report as tasks
   for the asking session to take, hand on or decline; with no summary, the
-  report points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out); the recorded ones and the others are the decisions in `notes.md`, `summary.json` and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
+  report asks the session to say so, and why the call ended, in one line
+  (a summary Google refused the key for says that, with ai.studio/spend),
+  and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out); the recorded ones and the others are the decisions in `notes.md`, `summary.json` and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
 
 ## Setup per Mac
 
