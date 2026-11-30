@@ -2603,7 +2603,7 @@ def test_a_call_only_a_notetaker_came_to_is_one_no_one_came_to(dsn, team, quick,
     async def go():
         page = Page()
         page.people = [ME, BOT, {"id": "devices/8", "name": "Otter.ai", "me": False}]
-        brief, the = await a_call_of(dsn, team, page, Gemini())
+        _brief, the = await a_call_of(dsn, team, page, Gemini())
         return await asyncio.wait_for(the.run(), 10)
 
     assert run(go()) == "no one else came"
