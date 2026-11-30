@@ -205,8 +205,6 @@ def install(
     plist here; none when there is no routines directory."""
     from core import routines
 
-    if not Path(settings.routines_dir).is_dir():
-        return
     for name in routines.names(settings.routines_dir):
         plist = agents / f"{routines.LABEL}.{name}.plist"
         if plist.exists():
