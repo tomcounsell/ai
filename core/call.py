@@ -718,6 +718,13 @@ TOOLS = [
 # 7s of “thinking time” can we get a spoken “ok” at least?"), in his voice, made as the call starts.
 ACKS = ("Ok.", "Sure.", "One sec.")
 ACKED = " A short “{ack}” may already have been said aloud for you: do not say it again; answer it."
+# Asked once more when the mind wrote nothing after the acknowledgement was said: "One sec." and
+# then silence on Tom naming Valor to someone else (call 601475057f23, 2026-11-30 04:40 UTC).
+AFTER_ACK = (
+    "You have said “{ack}” aloud, so the room is waiting on you, and you wrote nothing. Say one short "
+    "line now: your answer; or, if it was not said to you, that you thought you were asked and will "
+    "leave it to them."
+)
 # It waits this long after anyone last spoke, and is not said if anyone spoke since: said 1.6 s after
 # the last word it sounded inside a mid-thought pause of 1.4 s the transcriber had ended a turn in
 # (the live Meet test, 2026-11-28); step 1 found no such cut-off with Valor's first sound 2.6 s on.
@@ -1809,27 +1816,11 @@ class Call:
                 return
             contents: list = [{"role": "user", "parts": [{"text": prompt}]}]
             tools = [*TOOLS, *([BACKLOG] if self.sheet else [])]
-            written, left, done = "", "", set()
+            written, done = "", set()
             for n in range(MIND_ROUNDS):
-                parts, calls, wrote = [], [], ""
                 # The last round writes: Flash-Lite called `settle` round after round and said nothing (2026-11-25).
-                last = n == MIND_ROUNDS - 1
-                async for got in self.gemini.think(self.instruction, contents, tools, words_only=last):
-                    if "usage" in got:
-                        usage.append(got["usage"])
-                        continue
-                    parts.append(got["part"])
-                    if "call" in got:
-                        calls.append(got["call"])
-                        continue
-                    wrote += got["text"]
-                    said, left = sentences(left + got["text"])
-                    for sentence in said:
-                        await self._sentence(t, sentence)
+                parts, calls, wrote = await self._write(t, contents, tools, usage, words_only=n == MIND_ROUNDS - 1)
                 written = f"{written} {wrote}" if written and wrote else written + wrote
-                if left.strip():  # a round's end ends its sentence
-                    await self._sentence(t, left.strip())
-                left = ""
                 results = []
                 for (
                     name,
@@ -1849,8 +1840,10 @@ class Call:
                 contents += [{"role": "model", "parts": parts}, {"role": "user", "parts": [
                     {"function_response": {"name": n, "response": {"result": r}}}
                     for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
-            if left.strip():
-                await self._sentence(t, left.strip())
+            if not written.strip() and t.ack is not None:
+                contents += [*([{"role": "model", "parts": parts}] if parts else []),
+                             {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.ack.text)}]}]  # fmt: skip
+                written = (await self._write(t, contents, tools, usage, words_only=True))[2]
             _log(
                 f"call {self.id}: turn {t.id} written in {self.clock() - began:.1f} s: {written.strip()[:80]!r}"
             )
@@ -1878,6 +1871,28 @@ class Call:
                 await self._finish(reply, cut=t.dropped)
             elif reply.released and not reply.over.done():
                 self._spawn(self._played_out(reply))
+
+    async def _write(
+        self, t: Turn, contents: list, tools: list[dict], usage: list, *, words_only: bool
+    ) -> tuple[list, list, str]:
+        """One round of the mind, each whole sentence said as it comes and
+        its last at the round's end: its parts, its tool calls and its words."""
+        parts, calls, wrote, left = [], [], "", ""
+        async for got in self.gemini.think(self.instruction, contents, tools, words_only=words_only):
+            if "usage" in got:
+                usage.append(got["usage"])
+                continue
+            parts.append(got["part"])
+            if "call" in got:
+                calls.append(got["call"])
+                continue
+            wrote += got["text"]
+            said, left = sentences(left + got["text"])
+            for sentence in said:
+                await self._sentence(t, sentence)
+        if left.strip():
+            await self._sentence(t, left.strip())
+        return parts, calls, wrote
 
     async def _sentence(self, t: Turn, sentence: str) -> None:
         """One sentence in Valor's voice: its first sound commits the turn."""

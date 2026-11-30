@@ -163,6 +163,7 @@ class Gemini:
         self.results: list[tuple[str, str]] = []  # each tool's answer, as the mind was given it
         self.spoken: list[str] = []
         self.words_only: list[bool] = []  # each round's
+        self.asked_again: list[str] = []  # what a turn's mind was asked after a round, in words
         self.voice_s = 0.5
         self.think_gate = self.speak_gate = self.hear_gate = None
         self.held_sentences: set[str] | None = None  # only these wait on `speak_gate`, when set
@@ -194,7 +195,8 @@ class Gemini:
             self.tools.append([t["name"] for t in tools])
         else:
             self.results += [(p["function_response"]["name"], p["function_response"]["response"]["result"])
-                             for p in contents[-1]["parts"]]  # fmt: skip
+                             for p in contents[-1]["parts"] if "function_response" in p]  # fmt: skip
+            self.asked_again += [p["text"] for p in contents[-1]["parts"] if "text" in p]
         if self.think_gate is not None:
             await self.think_gate.wait()
         self.words_only.append(words_only)
@@ -3720,6 +3722,30 @@ def test_a_turn_valor_answers_is_acknowledged_once_all_are_quiet_on_the_one_voic
     assert said_texts(done_) == ["Ok.", "Monday.", "Noted."]
     assert prompts[0].endswith(call.ACKED.format(ack="Ok."))
     assert c.gemini.spoken[:2] == ["Ok.", "Sure."]  # made once, as the call started
+
+
+def test_an_acknowledgement_said_is_followed_by_a_line_when_the_mind_wrote_nothing(dsn, team, quick, acks):
+    """Call 601475057f23 (2026-11-30 04:40 UTC): Valor named to someone else,
+    "One sec." was said and then nothing. The mind is asked once more, in
+    words only, and its line is said."""
+
+    async def go():
+        page = Page()
+        c = await in_call(dsn, team, page)
+        assert await until(lambda: len(c.the.acks) == 2)
+        c.gemini.think_gate = asyncio.Event()
+        c.gemini.minds += [[""], ["I thought I was asked; I'll leave it to you."]]
+        await says(c, TOMS, "So do I message Valor and tell him to remove him?", quiet=0.5)
+        assert await until(lambda: page.streams)  # the "Ok." plays while the mind writes
+        c.gemini.think_gate.set()
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_)[:2] == ["Ok.", "I thought I was asked; I'll leave it to you."]
+    assert c.gemini.asked_again == [call.AFTER_ACK.format(ack="Ok.")]
+    assert c.gemini.words_only[1] is True
 
 
 def test_no_acknowledgement_when_someone_speaks_before_it_is_due_or_the_answer_is_ready(
