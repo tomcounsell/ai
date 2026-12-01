@@ -779,10 +779,10 @@ def _routine_runners() -> dict:
     from routines.conditions import runner as conditions
     from routines.hours import runner as hours
     from routines.invites import runner as invites
-    from routines.restart import runner as restart
     from routines.summary import runner as summary
     from routines.verify import runner as verify
     from routines.watch import runner as watch
+    from routines.weekly_restart import runner as restart
 
     # No business data source is granted yet (Stripe, Google Analytics), so
     # the conditions runner has no adapters and records each condition unread.

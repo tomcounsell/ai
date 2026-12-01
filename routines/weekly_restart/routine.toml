@@ -1,0 +1,15 @@
+name = "weekly_restart"
+runner = "restart"
+ceiling = "act"
+model = "frontier"  # required by every routine; this one calls no model
+mission_item = "Tom's ask (rule 2): the Macs restart weekly and come back working without him"
+need = [
+  "Tom, 2026-12-01 (Slack DM): \"I'd like get in the habit of restarting all the valor machines every week or so\"",
+  "Tom, 2026-12-01 (Slack DM): \"probably best if I'm in the room when it happens. you can schedule it as a calendar event that I accept to represent my agreement to be present\"",
+  "Audit 2026-12-01 (task b4f234ac029d): the Cowboy up 42 days, nothing drained work before a restart, and nobody knew what a restart breaks",
+]
+created = 2026-12-01
+instruction = "In a weekly slot of the restart event that Tom has accepted, one Mac at a time with the Cowboy last: hold new work and let running work end, install the pending macOS update of this release when the slot leaves time, and restart with FileVault's one-time unlock; skip while a call is live or the Mac is not set up."
+
+[schedule]
+interval = 300

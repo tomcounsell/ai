@@ -1,33 +1,46 @@
-"""This Mac's weekly restart (docs/plans/e1a05a13-weekly-restart.md): one Mac
-a night at 05:15 Bangkok after the nightly jobs, so three stay up.
+"""This Mac's weekly restart (docs/plans/e1a05a13-weekly-restart.md), with
+Tom in the room: in the weekly slot of the calendar event `EVENT` on
+Valor's own calendar, in a week whose occurrence Tom has accepted (Tom,
+2026-12-01: "you can schedule it as a calendar event that I accept to
+represent my agreement to be present"). Declined, tentative or no answer:
+nothing restarts that week.
 
-The `restart` routine (`routines/restart`) runs every day and does nothing
-unless its own job carries `VALOR_RESTART=on` (`settings.restart`) and today
-is this Mac's night (`NIGHTS`). The switch is off on every Mac until Tom has
-watched a first restart there, which he starts at the Mac with
-`VALOR_RESTART=now` (docs/rollout.md). On its night it:
+The `restart` routine (`routines/weekly_restart`) fires every few minutes on every
+Mac. The Cowboy, last in `ORDER` and the one whose session hears Tom, reads
+the occurrence and walks `ORDER` one Mac at a time: it writes `GO` on the
+next Mac over ssh and starts that Mac's routine, waits until the Mac is
+back (its health read over ssh shows a boot inside the slot, recorded as
+`restart.back`) or ended its try otherwise (`restart.last`), or reports it
+not back after `NOT_BACK` (`NOT_BACK_UPDATE` when it was let install an
+update), then the next. A Mac starts only with `MAC_FIT` of the slot left,
+and installs an update only with `UPDATE_FIT` left; the rest waits for the
+next accepted week. The Cowboy restarts itself last, in its own firing.
 
-1. skips the night when a call is live here (`call.in_progress`);
-2. downloads the pending macOS updates of the release this Mac runs
-   (`pending`; another major release is left to Tom), so the hold that
-   follows covers only the install and the restart;
-3. writes `restart.requested` on `STREAM` (`update`: whether it installs);
-   the kernel then starts no job and lets running ones end (`open_request`,
-   `core/serve.py`), cancelling background turns only `CANCEL_AFTER` in, and
-   writes `restart.drained`; the routine waits for that, and for the vault's
-   nightly Homebrew run to exit, at most `WAIT`, then goes on: an
-   interrupted turn resumes after the start;
-4. checks for a live call again: one that began meanwhile ends the request
-   `skipped`;
-5. reads this Mac's login password from Valor's 1Password (`PASSWORD_REF`)
-   and gives it only on stdin: `softwareupdate --install ... --restart
-   --stdinpass` with updates, else `fdesetup authrestart -inputplist`, both
-   through `sudo -n` (`SUDOERS`, the one line Tom installs at each Mac).
+A Mac given `GO` (`local`):
+
+1. skips when a call is live here (`call.in_progress`);
+2. skips, `not set up`, when sudo would ask for a password for the restart
+   (`sudo -n -l`: the one sudoers line, `SUDOERS`, not yet installed) or
+   its login password is not in Valor's 1Password (`PASSWORD_REF`); a Mac
+   not set up is tried again `RETRY` later in the same slot;
+3. downloads the pending macOS updates of the release it runs (`pending`;
+   another major release is left to Tom), when it may install;
+4. writes `restart.requested` on `STREAM` (`update`); the kernel then starts
+   no job and lets running ones end (`open_request`, `core/serve.py`),
+   cancelling background turns `CANCEL_AFTER` in, and writes
+   `restart.drained`; the routine waits for that, and for the vault's
+   nightly Homebrew run, at most `WAIT`, then goes on: an interrupted turn
+   resumes after the start;
+5. checks for a call again (`skipped`);
+6. gives the password only on stdin: `softwareupdate --install ...
+   --restart --stdinpass` with updates, else `fdesetup authrestart
+   -inputplist`, both through `sudo -n`.
 
 FileVault stays on: `authrestart` unlocks the disk once for the next boot.
 A failure ends the request `failed`, which lifts the hold; health's
-`restart.last` carries it, with its reason, as a need the watch reports. The kernel's first wake after the boot ends
-the request `done` (`kern.boottime` later than the request); a kernel that
+`restart.last` carries a failure or `not set up`, with its reason, as a
+need the watch reports. The kernel's first wake after the boot ends the
+request `done` (`kern.boottime` later than the request); a kernel that
 restarted without a boot (a rollout, a Python move) still holds. A request
 open `LAPSE` holds nothing, so a routine that died never holds a Mac.
 """
@@ -38,17 +51,25 @@ import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 from core import ledger
 
 STREAM = "restart"
-# Python's weekday of each Mac's night, in Bangkok: Monday to Thursday.
-NIGHTS = {"Valor the Pirate": 0, "Valor the Bald": 1, "Valor the Captain": 2, "Valor the Cowboy": 3}
-DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-AT = (5, 15)  # the routine's hour and minute, Bangkok (`routines/restart/routine.toml`)
-WAIT = timedelta(minutes=30)
-CANCEL_AFTER = timedelta(minutes=25)
+# One Mac at a time, the Cowboy last: it reads the calendar and hears Tom.
+ORDER = ("Valor the Pirate", "Valor the Bald", "Valor the Captain", "Valor the Cowboy")
+EVENT = "g2ed21mular7bef4ld9qr6qmo4"  # "Weekly restart of Valor's Macs (Tom in the room)"
+GO = Path.home() / ".config/valor/restart-go"
+LABEL = "com.valor.routine.weekly_restart"
+# A Mac is started only with this much of the slot left; with this much it may install an update.
+MAC_FIT = timedelta(minutes=15)
+UPDATE_FIT = timedelta(minutes=45)
+NOT_BACK = timedelta(minutes=20)
+NOT_BACK_UPDATE = timedelta(minutes=50)
+RETRY = timedelta(minutes=5)
+WAIT = timedelta(minutes=5)
+CANCEL_AFTER = timedelta(minutes=4)
 LAPSE = timedelta(minutes=90)
 PASSWORD_REF = "op://Valor env/Mac login - {machine}/password"
 SUDO = ("/usr/bin/sudo", "-n")
@@ -57,10 +78,6 @@ SOFTWAREUPDATE = "/usr/sbin/softwareupdate"
 # The sudoers line Tom installs at each Mac (`visudo -f /etc/sudoers.d/valor-restart`):
 # a command given with arguments matches only those, so it is `FDESETUP` byte for byte.
 SUDOERS = f"{{user}} ALL=(root) NOPASSWD: {' '.join(FDESETUP)}, {SOFTWAREUPDATE}"
-
-
-def night(machine: str) -> int | None:
-    return NIGHTS.get(machine)
 
 
 @cache
@@ -134,13 +151,10 @@ async def drained(conn, request_id: str, cancelled: int) -> None:
     await ledger.append(conn, STREAM, "restart.drained", {"request_id": request_id, "cancelled": cancelled})
 
 
-def state(
-    machine: str, switch: bool, request: dict[str, Any] | None, ended: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    """Health's `restart`: the switch, this Mac's night, the open request,
-    and the latest ended night (`last`), whose failure is a `needs` item."""
-    n = night(machine)
-    out: dict[str, Any] = {"switch": "on" if switch else "off", "night": None if n is None else DAYS[n]}
+def state(request: dict[str, Any] | None, ended: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Health's `restart`: when this Mac booted, the open request, and the
+    latest ended try (`last`), whose failure or `not set up` is a `needs` item."""
+    out: dict[str, Any] = {"booted": boot_time().isoformat(timespec="seconds")}
     if request is not None:
         out["request"] = {
             "at": request["at"].isoformat(timespec="seconds"),
@@ -149,6 +163,25 @@ def state(
     if ended is not None:
         out["last"] = ended
     return out
+
+
+def occurrence(
+    items: list[dict[str, Any]], now: datetime, operator: tuple[str, ...]
+) -> dict[str, Any] | None:
+    """The occurrence of `EVENT` (`gws calendar events instances`' `items`)
+    whose slot holds `now`: `start`, `end`, and `answer`, Tom's response on
+    it (`accepted` alone lets it run)."""
+    for i in items:
+        start = datetime.fromisoformat(i["start"]["dateTime"])
+        end = datetime.fromisoformat(i["end"]["dateTime"])
+        if start <= now < end and i.get("status") != "cancelled":
+            answers = [
+                a.get("responseStatus")
+                for a in i.get("attendees") or ()
+                if a.get("email", "").lower() in operator
+            ]
+            return {"id": i["id"], "start": start, "end": end, "answer": answers[0] if answers else None}
+    return None
 
 
 def pending(listing: str, version: str) -> list[str]:

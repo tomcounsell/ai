@@ -815,6 +815,7 @@ def test_health_fix_reopens_tailscale_at_once_and_shares_the_spacing_with_the_ke
     monkeypatch.setattr(health.db, "connect", lambda dsn: _no_conn())
     monkeypatch.setattr(health.restart, "open_request", lambda conn, settle: probe())
     monkeypatch.setattr(health.restart, "last", lambda conn: probe())
+    monkeypatch.setattr(health.restart, "boot_time", lambda: datetime(2026, 12, 1, tzinfo=UTC))
     monkeypatch.setattr(health, "latest_grants", lambda conn: probe())
     monkeypatch.setattr(health, "claude", lambda: None)
     monkeypatch.setattr(health, "apps", dict)

@@ -56,8 +56,8 @@ it (a call's Chrome is started by the kernel, through Valor.app), so it is
 shown and not reported. macOS's periodic "keep recording the
 screen?" approval is not in those databases, so a grant that reads allowed
 can still wait on it. None of it is part of `healthy`: it holds no upgrade
-and `--fix` does nothing about it. `report` also gives this Mac's restart
-switch, night and open request (`core/restart.py`).
+and `--fix` does nothing about it. `report` also gives this Mac's boot time,
+open restart request and latest ended try (`core/restart.py`).
 
 `services` lists this Mac's launchd services (a loaded `com.valor.*` job
 whose plist keeps it alive) with each one's pid, None when it is not
@@ -108,7 +108,6 @@ CLAUDE = Path.home() / ".local/bin/claude"
 CLAUDE_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest"
 # More releases behind than this is a hand's work: the nightly update did not update it.
 CLAUDE_BEHIND = 3
-RESTART_JOB = "com.valor.routine.restart"
 UNKNOWN = "unknown"
 # The apps a working Mac has open, each by its process's path (`apps`).
 APPS = {
@@ -469,15 +468,6 @@ async def latest_grants(conn) -> dict[str, Any] | None:
     return None if row is None else {"grants": row[0]["grants"], "at": row[1]}
 
 
-def switch(agents: Path = AGENTS) -> bool:
-    """Whether this Mac's restart routine is switched on: its job's own setting."""
-    try:
-        job = plistlib.loads((agents / f"{RESTART_JOB}.plist").read_bytes())
-    except OSError, plistlib.InvalidFileException:
-        return False
-    return (job.get("EnvironmentVariables") or {}).get("VALOR_RESTART") == "on"
-
-
 def needs(h: dict[str, Any]) -> list[str]:
     """What on this Mac needs a person, each with what to do there. Read
     by the watch; it holds nothing and fixes nothing."""
@@ -497,8 +487,9 @@ def needs(h: dict[str, Any]) -> list[str]:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
                                  f"Security > {name}, turn on {app}")  # fmt: skip
     last = (h.get("restart") or {}).get("last") or {}
-    if last.get("outcome") == "failed":
-        found.append(f"its weekly restart failed at {last['at']} UTC: {last.get('reason')}")
+    if last.get("outcome") in ("failed", "not set up"):
+        found.append(f"its weekly restart {last['outcome'].replace('not set up', 'was skipped, not set up')} "
+                     f"at {last['at']} UTC: {last.get('reason')}")  # fmt: skip
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
         # The installed version alone: a Mac still behind is not reported again at each new release.
@@ -570,7 +561,7 @@ async def report(dsn: str | None = None, *, fix: bool = False, agents: Path = AG
         if g is not None:
             out["grants"] = {"at": g["at"].astimezone(UTC).isoformat(timespec="seconds"),
                              "current": g["at"] >= restart.boot_time(), "grants": g["grants"]}  # fmt: skip
-    out["restart"] = restart.state(settings.machine, switch(agents), request, ended)
+    out["restart"] = restart.state(request, ended)
     out["needs"] = needs(out)
     if fix:
         fixed: dict[str, Any] = {}

@@ -350,11 +350,13 @@ chat bridge ([bridges/local.md](bridges/local.md)).
 
 ## The weekly restart: once at each Mac
 
-Each Mac restarts on its own night at 05:15 Bangkok (Pirate Monday, Bald
-Tuesday, Captain Wednesday, Cowboy Thursday; `routines/restart`,
-[machine.md](machine.md#launchd)). The routine is installed everywhere and
-switched off. A Mac is switched on only after these steps, done by someone
-at its keyboard, in Terminal:
+The Macs restart with Tom in the room, in the slot of the weekly event
+"Weekly restart of Valor's Macs (Tom in the room)" on Valor's calendar
+(Thursdays 14:00-14:45 Bangkok), only in a week he has accepted
+(`routines/weekly_restart`, [machine.md](machine.md#launchd)). One Mac at
+a time: Pirate, Bald, Captain, then the Cowboy. A Mac whose setup is not
+done is skipped and tried again five minutes later, so the first accepted
+session is also the setup visit. At each Mac, in Terminal, before its turn:
 
 1. **Its password in 1Password.** In the `Valor env` vault, add a Login
    item titled `Mac login - Valor the Pirate` (that Mac's name), with this
@@ -365,40 +367,21 @@ at its keyboard, in Terminal:
        valorengels ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, /usr/sbin/softwareupdate
 
    Save and quit (`:wq`). `sudo -k; sudo -n -l` should then list both commands.
-3. **The Cowboy only.** Check the old Tailscale system job: `sudo launchctl
-   print system/sh.brew.tailscale | grep -E "state|last exit"`. Note what it
-   says. Then remove it: `sudo launchctl bootout system/sh.brew.tailscale;
-   sudo rm /Library/LaunchDaemons/sh.brew.tailscale.plist`. The Tailscale
-   app keeps the Cowboy on the tailnet.
-4. **The first restart, watched.** At a quiet time, run:
+3. **The Pirate only.** System Settings > Privacy & Security > Full Disk
+   Access: turn on Valor.
+4. **The Cowboy only.** Check the old Tailscale system job: `sudo launchctl
+   print system/sh.brew.tailscale | grep -E "state|last exit"`, and note
+   what it says. Then remove it: `sudo launchctl bootout
+   system/sh.brew.tailscale; sudo rm /Library/LaunchDaemons/sh.brew.tailscale.plist`.
+   The Tailscale app keeps the Cowboy on the tailnet.
 
-       cd ~/src/ai && VALOR_RESTART=now .venv/bin/python -m core routine restart
-
-   It holds new work, waits up to 30 minutes for running work, and
-   restarts. On the Cowboy it also installs macOS 26.7.3, the update path's
-   first run. Then note three things:
-   - Where the Mac landed: the desktop, the login window, or the
-     disk-password screen.
-   - Whether another Mac reached it before anyone typed anything:
-     `ssh valor-the-pirate true` from the Cowboy, or from the Captain for
-     the Cowboy.
-   - Once logged in, `cd ~/src/ai && .venv/bin/python -m core health`:
-     `logged_in`, `apps` and `needs`.
-5. **Switch it on only if it came back logged in and on the tailnet by
-   itself:**
-
-       P=~/Library/LaunchAgents/com.valor.routine.restart.plist
-       plutil -insert EnvironmentVariables.VALOR_RESTART -string on $P
-       launchctl bootout gui/$(id -u)/com.valor.routine.restart; launchctl bootstrap gui/$(id -u) $P
-
-   If it stopped at a password screen, leave it off. Weekly restarts then
-   need someone to type the password at it, or FileVault off with
-   automatic login, which is Tom's call. To switch it off again, use
-   `plutil -remove EnvironmentVariables.VALOR_RESTART $P`, then the same
-   two `launchctl` commands.
-
-Upgrading the Cowboy to macOS 27 is not the routine's job. The routine
-installs only updates of the release a Mac already runs.
+When a Mac restarts, note where it lands (the desktop, the login window,
+or the disk-password screen) and type the password if it asks. Each Mac
+waits up to five minutes for running work first. A Mac with a pending
+update of its macOS release installs it only with 45 minutes of the slot
+left; the Cowboy, last, has macOS 26.7.3 pending, so in a 45-minute slot it
+restarts without it. Upgrading the Cowboy to macOS 27 is not the routine's
+job: it installs only updates of the release a Mac already runs.
 
 ## Phones, for mobile work (planned)
 

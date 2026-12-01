@@ -36,12 +36,8 @@ Each item of a health's `needs` (what needs a person: logged out, an app
 not open, a privacy grant lost, Claude Code behind) is reported once when
 it first appears (`watch.needs`), for this Mac's own health and each
 target's, only where the operator session hears it: the Cowboy, which reads
-the other three. A target whose last read had its weekly restart switched
-on and that goes unreachable on its night after 05:15 is reported after
-`NOT_BACK` (two hours, time for a macOS install), not a day: it is
-likely at its password screen. The Cowboy's own is seen only by the
-Captain, as a Sentry event, since the session it would reach runs on the
-Cowboy.
+the other three. A Mac not back from its weekly restart is the restart
+routine's to report (`core/restart.py`), in the slot Tom is present for.
 
 A row is written only when a target's state changes. A report goes to the
 operator chat's session (`notices.request`), Valor's own voice in Tom's DM;
@@ -53,13 +49,13 @@ import json
 import shlex
 import shutil
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import sentry_sdk
 
-from core import health, intake, ledger, machine, notices, restart, tasks
+from core import health, intake, ledger, machine, notices, tasks
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
 from core.settings import settings
@@ -68,12 +64,6 @@ HOLDS = "~/.config/brew-nightly"
 UNREACHABLE_REPORT = timedelta(hours=24)
 HEALTH = f"{KERNEL} health"
 STREAM = "watch"
-# A Mac switched on for its weekly restart (`core/restart.py`) that does not
-# come back within this of going unreachable on its night is reported. The
-# watch reads a Mac at most every 30 min and seldom sees its short-lived
-# request, so every night gets the time a macOS install takes.
-NOT_BACK = timedelta(hours=2)
-NOT_BACK_UNTIL = 8  # the hour, local, after which a Mac gone on its night is not the restart's
 STATES = ("watch.healthy", "watch.held", "watch.fixed", "watch.failed", "watch.unreachable")
 # Below this much free disk a Mac is reported, once a day (Tom, 2026-10-22).
 DISK_LOW_GB = 15
@@ -177,22 +167,6 @@ async def _needs(ctx, heard, host: str, items: list[str] | None, was: dict[str, 
                               text=f"{host} needs a hand: {item}.")  # fmt: skip
 
 
-def _not_back(now: datetime, down: datetime, r: dict[str, Any] | None) -> bool:
-    """Whether a Mac unreachable since `down` is its weekly restart not
-    coming back: its last read (`r`, health's `restart`) had the switch on,
-    it went down on its night between 05:15 and `NOT_BACK_UNTIL`, and has
-    been down `NOT_BACK`, long enough for a macOS install."""
-    if not r or r.get("switch") != "on" or r.get("night") is None:
-        return False
-    local = down.astimezone()
-    start = local.replace(hour=restart.AT[0], minute=restart.AT[1], second=0, microsecond=0)
-    if restart.DAYS[local.weekday()] != r["night"] or not start <= local < local.replace(
-        hour=NOT_BACK_UNTIL, minute=0
-    ):
-        return False
-    return now - down >= NOT_BACK
-
-
 REPAIR = (
     "{host}'s update has failed since {since} UTC, at {step}: {reason}. It takes no merged change until "
     'that is cleared. Repair it yourself; Tom is not told (2026-11-24: "don\'t report to me. self-heal"). '
@@ -291,32 +265,22 @@ def runner(
             return Ran(None, "nothing_due", "this Mac watches no other")
         here = holds or Path(HOLDS).expanduser()
         last = await _last(ctx.conn, ctx.objective)
-        restarts = await _last(ctx.conn, ctx.objective, ("watch.restart",))
         said = []
         await _disk(ctx, settings.machine, shutil.disk_usage(Path.home()).free / 1e9)
         for host in watched:
             was = last.get(host) or {}
-            state, detail, h = await _watch(ctx, remote, host, was, here, restarts.get(host))
+            state, detail, h = await _watch(ctx, remote, host, was, here)
             said.append(f"{host}: {state}")
             if state != was.get("type", "watch.healthy").removeprefix("watch."):
                 await ledger.append(ctx.conn, ctx.objective, f"watch.{state}", {"host": host, **detail})
             if h is not None:
                 await _repair(ctx, host, h)
                 await _needs(ctx, heard, host, h.get("needs"), needs.get(host))
-                kept = ("switch", "night")  # `last` and `request` are health's, read for needs
-                r = {k: v for k, v in (h.get("restart") or {}).items() if k in kept}
-                if r and r != {k: v for k, v in (restarts.get(host) or {}).items() if k in kept}:
-                    await ledger.append(ctx.conn, ctx.objective, "watch.restart", {"host": host, **r})
         return Ran(None, "finished", "; ".join(said))
 
-    async def _watch(ctx, remote, host, was, here, r) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
+    async def _watch(ctx, remote, host, was, here) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
         h = await _health(remote, host)
         if h is None:
-            if was.get("type") == "watch.unreachable" and _not_back(ctx.now, was["at"], r):
-                await _tell(ctx.conn, f"watch:{host}:not-back:{was['id']}",
-                            f"{host} restarted for its weekly restart at {was['at'].astimezone():%H:%M} and has not "
-                            "come back: it is likely waiting at its password screen. Someone at it types its "
-                            "password; until then nothing reaches it.")  # fmt: skip
             if was.get("type") == "watch.unreachable" and ctx.now - was["at"] >= UNREACHABLE_REPORT:
                 await _tell(ctx.conn, f"watch:{host}:unreachable:{was['id']}",
                             f"I have not been able to reach {host} since {was['at']:%Y-%m-%d %H:%M} UTC "

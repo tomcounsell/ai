@@ -7,85 +7,71 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
 
 ## What is built
 
-1. **`core/restart.py`, `routines/restart/`** (05:15 daily, `act`): Pirate
-   Mon, Bald Tue, Captain Wed, Cowboy Thu (Bangkok). `nothing_due` unless
-   `VALOR_RESTART=on` (`PLIST_ENV`; **off on all four**) and it is this
-   Mac's night. Then: skip on a live call; `sudo -n softwareupdate
-   --download` same-major updates; write `restart.requested {update}`; wait
-   up to 30 min for `restart.drained` and the vault's brew run; recheck the
-   call (`skipped`); read `op://Valor env/Mac login - <machine>/password`
-   (stdin only); `sudo -n softwareupdate --install … --restart --user
-   valorengels --stdinpass`, else `sudo -n fdesetup authrestart
-   -inputplist`. Any failure: `restart.ended failed`, hold lifted; health
-   carries it as a need (item 3), reported by the watch.
-   The sudoers line is a constant (`restart.SUDOERS`) matching the argv
-   byte for byte, printed in docs/rollout.md.
+1. **`core/restart.py`, `routines/weekly_restart/`** (every 5 min, `act`),
+   revised for Tom's 2026-12-01 ask, "a calendar event that I accept to
+   represent my agreement to be present": the restart runs only in the slot
+   of event `g2ed21mular7bef4ld9qr6qmo4` (Thu 14:00-14:45 Bangkok) in a
+   week Tom accepted it. The 05:15 nights and `VALOR_RESTART` are gone; the
+   rename takes the 05:15 job off each Mac at its update. The Cowboy (last,
+   it reads the calendar and hears Tom) walks Pirate, Bald, Captain, itself:
+   it gives a Mac its turn over ssh (`~/.config/valor/restart-go`, then
+   kickstart), waits for it to be back (health: boot inside the slot,
+   `restart.back`) or to end its turn otherwise, or reports it not back
+   after 20 min (50 when it may update). A Mac starts with 15 min left and
+   may update with 45 left. On its turn: skip on a live call; `not set up`
+   when `sudo -n -l` refuses or no 1Password item (tried again after 5 min);
+   download same-major updates; `restart.requested`; wait up to 5 min for
+   `restart.drained`; recheck the call; `sudo -n softwareupdate --install …
+   --stdinpass`, else `sudo -n fdesetup authrestart -inputplist`, password
+   on stdin only. Failures and `not set up` reach Tom as health needs.
 2. **Hold** (`core/serve.py` `_holding`): an open request starts no job.
    Jobs finish; `restart.drained` when none runs. Background turns are
-   cancelled only at 25 min. A start ends the request `done` only when
+   cancelled at 4 min. A start ends the request `done` only when
    `kern.boottime` is after it. The request lapses at 90 min.
 3. **Health** (`core/health.py` `report`, the one mechanism `watch` reads)
    adds `logged_in`, `apps` (Yudame Tools, everyday Chrome; Tailscale is
    the existing `tailscale`), `claude` (releases behind npm `latest`; across
-   a minor bump, the new minor's patches and its .0), `restart` (switch,
-   night, open request with `update`, `last` ended night) and `grants`. ssh
+   a minor bump, the new minor's patches and its .0), `restart` (boot
+   time, open request with `update`, `last` ended turn) and `grants`. ssh
    cannot read TCC, so the kernel reads Valor.app's grants and Chrome's
    (`com.google.Chrome`: Microphone, ScreenCapture) hourly, writing
    `health.grants` on change; health shows that row with its time. These
    feed a `needs` list with each item's click path: logged out, Tailscale
    waiting on a sign-in, an app not open, a grant refused (a row saying no,
    or Valor.app's Full Disk Access when the system TCC.db will not open),
-   Claude more than 3 behind, a failed last night. A grant with no row is
+   Claude more than 3 behind, a last turn failed or not set up. A grant with no row is
    shown, not a need (`unknown` while a database will not open). Outside
    `healthy`: they hold nothing and fix nothing. The screen-recording
    re-ask is not in TCC.db, and docs say so.
 4. **Watch:** each new `needs` item is reported once, only where the
    operator session hears it: the Cowboy, for itself (read in-process) and
-   the three it reads; the Captain reports none. A peer reports a target as not back only when its last
-   read had the switch on: 2 h after the first failed read after 05:15
-   (time for an install). Otherwise it waits 24 h. A Cowboy that
-   does not come back is seen only as the Captain's Sentry event.
+   the three it reads; the Captain reports none. Not back is the restart
+   routine's report (item 1).
 5. **Chrome at login:** `permissions.ensure` installs `com.valor.chrome`
    (RunAtLoad, `open -g -a "Google Chrome"`) when it is missing.
 6. **Cowboy, by hand:** confirm which Ollama serves :11434, then `brew
    services stop ollama tailscale`, both failing since boot. The
    Tailscale system daemon needs sudo, so it is Tom's step.
-7. **Missed jobs:** every vault job (03:00, 04:00) and routine but `sentry`
-   (06:00) and `memory-bench` (07:00 on the 1st) start before 05:15.
-   Neither loses work when skipped, so there is no fix.
-8. **Docs:** `docs/machine.md`. `docs/rollout.md` holds Tom's steps per
-   Mac: the 1Password item, the sudoers line, the daemon, the first watched
-   restart and what to note, and the rule: switch on only if the Mac came
-   back logged in and on the tailnet unaided. If not, Tom chooses between
-   typed passwords and FileVault off. The update path is unverified until
-   the Cowboy's first watched restart.
+7. **Missed jobs:** none; the slot is in the afternoon.
+8. **Docs:** `docs/machine.md`; `docs/rollout.md` and the event's
+   description hold Tom's setup steps per Mac (1Password item, sudoers
+   line, the Pirate's Full Disk Access, the Cowboy's old Tailscale job).
 
-**Out of scope until Tom is at each Mac:** any restart, the switch,
-FileVault, sudoers, the login password, and any macOS install.
+**Out of scope:** restarting a Mac by hand, FileVault, sudoers, the login
+password, and installing a macOS update outside the routine.
 
-## Tests (made-up names; stubs for op, sudo, softwareupdate, npm, TCC)
+## Tests (made-up names; stubs for op, sudo, softwareupdate, gws, ssh, TCC)
 
-- **Hold:**
-  - A request starts no job.
-  - A background turn runs on to 25 min.
-  - A boot before the request leaves it open.
-  - It lapses at 91 min.
-- **Routine:**
-  - Off or not its night: no row.
-  - A live call before, or during the wait, skips the night.
-  - The download comes before the request; another major is ignored.
-  - authrestart runs when no update is pending.
-  - Any failure lifts the hold and ends the night `failed`.
-  - The password appears in stdin only.
-  - The fdesetup argv equals the docs' sudoers line.
-- **Health:**
-  - Each `needs` case is reported, and `healthy` is unchanged.
-  - A grants row from before boot is not shown as current.
-  - Chrome's rows are its own.
-- **Watch:**
-  - A Mac's own item is reported once, with no ssh.
-  - With the switch on: a peer is reported at 2 h, not before.
-  - With the switch off: 24 h.
+- **Hold:** no new job; a background turn cancelled at 4 min; open until a
+  later boot; lapses at 90 min.
+- **A Mac's turn:** none given or past the slot: nothing; a live call,
+  before or during the wait, skips; sudoers or 1Password missing: `not set
+  up`; download before the request; no update without time for one; the
+  password on stdin only; failures lift the hold; argv equals the docs'
+  sudoers line.
+- **The Cowboy's walk:** unaccepted, declined, tentative or no slot: no
+  turn given; accepted: one Mac at a time, the Cowboy last; not back
+  reported once and the next goes on; not set up retried; no time left:
+  waits.
+- **Health and watch:** each need reported once; grants as before.
 - **ensure:** the Chrome job is written once.
-- **Live:** `core health` on all four shows the fields; the routine logs
-  `nothing_due`.

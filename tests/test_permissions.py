@@ -226,7 +226,7 @@ def test_ensure_installs_every_committed_routines_job_on_a_mac_with_none(exe, tm
     failed = permissions.ensure("com.valor.kernel", tmp_path, exe, lambda *a: "refused", lambda label: False)
     labels = [f"{routines.LABEL}.{n}" for n in routines.names()]
     assert sorted(p.stem for p in tmp_path.glob("*.plist")) == [permissions.CHROME_JOB, *labels]
-    assert "com.valor.routine.summary" in labels and "com.valor.routine.restart" in labels
+    assert "com.valor.routine.summary" in labels and "com.valor.routine.weekly_restart" in labels
     assert failed == {
         "fixed": [f"{permissions.CHROME_JOB}: not loaded", *(f"{lb}: installed" for lb in labels)],
         "failed": [f"{lb}: refused" for lb in [permissions.CHROME_JOB, *labels]],

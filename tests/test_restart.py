@@ -1,8 +1,9 @@
 """The weekly restart (docs/plans/e1a05a13-weekly-restart.md): the kernel's
-hold, the routine's night, the permissions check health gives after a
+hold, a Mac's turn, the Cowboy's walk of Tom's accepted slot, the permissions check health gives after a
 start, the watch's reports of it, and Chrome at login. Made-up Macs."""
 
 import asyncio
+import json
 import plistlib
 import sqlite3
 from dataclasses import replace
@@ -21,8 +22,8 @@ pytestmark = pytest.mark.spend(usd=0)
 
 run = asyncio.run
 ROOT = Path(__file__).resolve().parent.parent
-# Monday 2026-12-07, 05:15 in Bangkok: the Pirate's night.
-MONDAY = datetime(2026, 12, 6, 22, 15, tzinfo=UTC)
+# Thursday 2026-12-03, 14:01 in Bangkok: in the first slot.
+NOW = datetime(2026, 12, 3, 7, 1, tzinfo=UTC)
 PASSWORD = "not-a-real-password-7731"
 LISTING = """Software Update found the following new or updated software:
 * Label: Safari27.2TahoeAuto-27.2
@@ -114,16 +115,16 @@ def test_health_reads_the_request_without_ending_it(fresh):
     at = run(opened(fresh))["at"]
     assert run(opened(fresh, booted=at + timedelta(minutes=1), settle=False)) is None
     assert typed(run(rows(fresh, restart.STREAM)), "restart.ended") == []
-    state = restart.state("Valor the Pirate", True, run(opened(fresh)))
-    assert state == {"switch": "on", "night": "Monday", "request": {"at": at.isoformat(timespec="seconds"),
-                                                                   "update": True}}  # fmt: skip
+    state = restart.state(run(opened(fresh)))
+    assert state["request"] == {"at": at.isoformat(timespec="seconds"), "update": True} and state["booted"]
 
 
-# -- the routine --------------------------------------------------------------------------
+# -- a Mac's turn ----------------------------------------------------------------------------
 
 
 class Mac:
-    """Stand-in shell: what each command answers, and every call with its stdin."""
+    """Stand-in shell: what each command answers, and every call with its stdin.
+    `refuse` fails the first command holding it, as sudo without its line does."""
 
     def __init__(self, dsn, *, listing="", refuse=None, drain=False):
         self.dsn, self.listing, self.refuse, self.drain = dsn, listing, refuse, drain
@@ -149,12 +150,16 @@ class Mac:
         return 0, ""
 
 
-@pytest.fixture
-def night(monkeypatch):
-    """The Pirate's routine, switched on, no call live."""
-    from routines.restart import runner
+SETUP = ["/usr/bin/sudo", "-n", "-l", *restart.FDESETUP]
 
-    monkeypatch.setattr(runner, "settings", replace(settings, restart="on", machine="Valor the Pirate"))
+
+@pytest.fixture
+def mac(monkeypatch, tmp_path):
+    """The Pirate, no call live, its turn file in `tmp_path`."""
+    from routines.weekly_restart import runner
+
+    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Pirate"))
+    monkeypatch.setattr(restart, "GO", tmp_path / "restart-go")
 
     async def no_call(conn):
         return None
@@ -164,111 +169,112 @@ def night(monkeypatch):
     return SimpleNamespace(runner=runner)
 
 
-def restart_once(dsn, mac, now=MONDAY, secret=lambda ref: PASSWORD, **kw):
-    from routines.restart import runner
+def turn(dsn, shell, *, update=True, until=None, secret=lambda ref: PASSWORD, **kw):
+    """The Pirate's routine fired once with its turn given (`update=None`: none given)."""
+    from routines.weekly_restart import runner
+
+    if update is not None:
+        restart.GO.write_text(json.dumps({"until": (until or NOW + timedelta(minutes=40)).isoformat(),
+                                          "update": update}))  # fmt: skip
 
     async def go():
         objective = await new_task(dsn)
         async with await db.connect(dsn) as conn:
-            ctx = SimpleNamespace(conn=conn, objective=objective, now=now)
-            return await runner.runner(shell=mac, secret=secret, poll_s=0, **kw)(ctx)
+            ctx = SimpleNamespace(conn=conn, objective=objective, now=NOW)
+            return await runner.runner(shell=shell, secret=secret, poll_s=0, **kw)(ctx)
 
     return run(go())
 
 
-def test_switched_off_or_not_its_night_the_routine_does_nothing(fresh, night, monkeypatch):
-    mac = Mac(fresh)
-    assert restart_once(fresh, mac, now=MONDAY + timedelta(days=1)).outcome == "nothing_due"
-    monkeypatch.setattr(night.runner, "settings", replace(settings, restart="", machine="Valor the Pirate"))
-    assert restart_once(fresh, mac).outcome == "nothing_due"
-    assert mac.calls == [] and run(rows(fresh, restart.STREAM)) == []
-    # The first watched restart, started at the Mac: whatever the night.
-    monkeypatch.setattr(
-        night.runner, "settings", replace(settings, restart="now", machine="Valor the Pirate")
-    )
-    assert restart_once(fresh, Mac(fresh, drain=True), now=MONDAY + timedelta(days=1)).summary == "restarting"
+def ends(dsn):
+    return typed(run(rows(dsn, restart.STREAM)), "restart.ended")
 
 
-def test_a_live_call_skips_the_night_and_one_that_begins_while_work_ends_lifts_the_hold(
-    fresh, night, monkeypatch
+def test_a_mac_not_given_a_turn_or_given_one_past_its_slot_does_nothing(fresh, mac):
+    shell = Mac(fresh)
+    assert turn(fresh, shell, update=None).outcome == "nothing_due"
+    assert turn(fresh, shell, until=NOW - timedelta(minutes=1)).outcome == "nothing_due"
+    assert shell.calls == [] and run(rows(fresh, restart.STREAM)) == [] and not restart.GO.exists()
+
+
+def test_a_live_call_skips_the_turn_and_one_that_begins_while_work_ends_lifts_the_hold(
+    fresh, mac, monkeypatch
 ):
     live = [{"session_id": "s1"}]
 
     async def call(conn):
         return live[0]
 
-    monkeypatch.setattr(night.runner.call, "in_progress", call)
-    mac = Mac(fresh)
-    assert restart_once(fresh, mac).summary == "skipped: a call is live"
-    assert mac.calls == [] and run(rows(fresh, restart.STREAM)) == []
+    monkeypatch.setattr(mac.runner.call, "in_progress", call)
+    shell = Mac(fresh)
+    assert turn(fresh, shell).summary == "skipped: a call is live"
+    assert shell.calls == [] and [e["outcome"] for e in ends(fresh)] == ["skipped"]
 
     later = [None, {"session_id": "s2"}]
 
     async def begins(conn):
         return later.pop(0)
 
-    monkeypatch.setattr(night.runner.call, "in_progress", begins)
-    assert restart_once(fresh, mac, wait=timedelta(seconds=1)).summary.startswith("skipped: a call began")
-    (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
-    assert ended["outcome"] == "skipped" and run(opened(fresh)) is None
-    assert not any(a[0] == "/usr/bin/sudo" and "--download" not in a for a, _ in mac.calls)
+    monkeypatch.setattr(mac.runner.call, "in_progress", begins)
+    assert turn(fresh, shell, wait=timedelta(seconds=1)).summary.startswith("skipped: a call began")
+    assert ends(fresh)[-1]["outcome"] == "skipped" and run(opened(fresh)) is None
+    assert not any(a[0] == "/usr/bin/sudo" and a[2] not in ("-l", "--download") for a, _ in shell.calls)
+
+
+def test_a_mac_whose_setup_is_not_done_is_skipped_with_what_to_do(fresh, mac):
+    """sudo asking for a password is the sudoers line missing: a plain skip."""
+    shell = Mac(fresh, refuse="authrestart")
+    assert turn(fresh, shell).summary.startswith("not set up: sudo asks for a password")
+    (ended,) = ends(fresh)
+    assert ended["outcome"] == "not set up" and restart.SUDOERS.format(user="pirate") in ended["reason"]
+    assert (
+        shell.calls == [(SETUP, None)] and typed(run(rows(fresh, restart.STREAM)), "restart.requested") == []
+    )
+    turn(fresh, Mac(fresh), secret=lambda ref: None)
+    assert ends(fresh)[-1] == {"request_id": None, "outcome": "not set up",
+                               "reason": "its login password is not in 1Password as "
+                               "op://Valor env/Mac login - Valor the Pirate/password"}  # fmt: skip
 
 
 def test_an_update_of_this_release_is_downloaded_before_the_hold_then_installed_with_the_password_on_stdin(
-    fresh, night
+    fresh, mac
 ):
-    mac = Mac(fresh, listing=LISTING, drain=True)
-    did = restart_once(fresh, mac)
+    shell = Mac(fresh, listing=LISTING, drain=True)
+    did = turn(fresh, shell)
     assert did.outcome == "finished" and "macOS Tahoe 26.7.3" in did.summary
     label = "macOS Tahoe 26.7.3-25G342"  # 27.2.1 is another major release: Tom's
-    download = [a for a, _ in mac.calls if "--download" in a]
+    download = [a for a, _ in shell.calls if "--download" in a]
     assert download == [["/usr/bin/sudo", "-n", restart.SOFTWAREUPDATE, "--download", label]]
-    assert mac.requested_at_download == 0  # downloaded before the request held anything
-    argv, stdin = mac.calls[-1]
+    assert shell.requested_at_download == 0  # downloaded before the request held anything
+    argv, stdin = shell.calls[-1]
     assert argv == ["/usr/bin/sudo", "-n", restart.SOFTWAREUPDATE, "--install", label, "--restart",
                     "--user", "pirate", "--stdinpass"]  # fmt: skip
     assert stdin == f"{PASSWORD}\n".encode()
-    (req,) = typed(run(rows(fresh, restart.STREAM)), "restart.requested")
-    assert req["update"] == [label]
 
 
-def test_with_no_update_it_waits_out_the_drain_then_authrestarts_and_the_password_is_only_on_stdin(
-    fresh, night
+def test_a_turn_with_no_time_for_an_update_reads_none_and_authrestarts_with_the_password_only_on_stdin(
+    fresh, mac
 ):
-    mac = Mac(fresh)  # nothing drains: it goes on once the wait is up
-    assert restart_once(fresh, mac, wait=timedelta(seconds=0.05)).summary == "restarting"
-    argv, stdin = mac.calls[-1]
+    shell = Mac(fresh, listing=LISTING)  # nothing drains: it goes on once the wait is up
+    assert turn(fresh, shell, update=False, wait=timedelta(seconds=0.05)).summary == "restarting"
+    assert not any(restart.SOFTWAREUPDATE in a for a, _ in shell.calls)
+    argv, stdin = shell.calls[-1]
     assert argv == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
     assert plistlib.loads(stdin) == {"Username": "pirate", "Password": PASSWORD}
-    assert any(a[0] == "/usr/bin/pgrep" for a, _ in mac.calls)
-    for a, _ in mac.calls:
+    for a, _ in shell.calls:
         assert PASSWORD not in " ".join(a)
     written = ledger.render(run(rows(fresh, restart.STREAM)))
     assert PASSWORD not in written and "restart.restarting" in written
 
 
 @pytest.mark.parametrize(
-    "why, kw",
-    [
-        ("sudo refused", {"refuse": "authrestart"}),
-        ("the install failed", {"refuse": "--install", "listing": LISTING}),
-    ],
+    "refuse, kw", [("--install", {"listing": LISTING}), ("--download", {"listing": LISTING})]
 )
-def test_a_failed_restart_lifts_the_hold_and_ends_the_night_failed(fresh, night, why, kw):
-    restart_once(fresh, Mac(fresh, drain=True, **kw))
-    (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
+def test_a_failed_install_or_download_ends_the_turn_failed_and_lifts_the_hold(fresh, mac, refuse, kw):
+    turn(fresh, Mac(fresh, drain=True, refuse=refuse, **kw))
+    (ended,) = ends(fresh)
     assert ended["outcome"] == "failed" and "password is required" in ended["reason"]
-    assert run(opened(fresh)) is None
-    assert PASSWORD not in ended["reason"]
-
-
-def test_no_password_in_1password_fails_the_night_and_says_where_it_goes(fresh, night):
-    restart_once(fresh, Mac(fresh, drain=True), secret=lambda ref: None)
-    (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
-    assert (
-        ended["outcome"] == "failed"
-        and "op://Valor env/Mac login - Valor the Pirate/password" in ended["reason"]
-    )
+    assert run(opened(fresh)) is None and PASSWORD not in ended["reason"]
 
 
 def test_the_sudoers_line_in_the_rollout_doc_is_the_routines_own_argv():
@@ -278,15 +284,156 @@ def test_the_sudoers_line_in_the_rollout_doc_is_the_routines_own_argv():
     assert " ".join(restart.FDESETUP) in line and restart.restart_argv([], "x")[2:] == list(restart.FDESETUP)
 
 
-def test_the_restart_routine_loads_at_0515_and_its_job_carries_the_switch_only_when_set(monkeypatch):
+def test_the_routine_fires_every_five_minutes_under_a_new_name_so_updates_replace_the_0515_job():
     from core import routines
 
-    r = routines.load("restart")
-    assert r.runner == "restart" and r.schedule == {"hour": 5, "minute": 15}
-    monkeypatch.delenv("VALOR_RESTART", raising=False)
-    assert "VALOR_RESTART" not in plistlib.loads(routines.plist(r))["EnvironmentVariables"]
-    monkeypatch.setenv("VALOR_RESTART", "on")
-    assert plistlib.loads(routines.plist(r))["EnvironmentVariables"]["VALOR_RESTART"] == "on"
+    r = routines.load("weekly_restart")
+    assert r.runner == "restart" and r.interval == 300 and restart.LABEL == f"{routines.LABEL}.weekly_restart"
+    assert "restart" not in routines.names()
+
+
+# -- the Cowboy's walk of the slot ------------------------------------------------------------
+
+
+def slot(answer, start=NOW - timedelta(minutes=1), minutes=45):
+    end = start + timedelta(minutes=minutes)
+    return [{"id": "ev_1", "status": "confirmed",
+             "start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()},
+             "attendees": [{"email": "valor@yuda.me", "responseStatus": "accepted"},
+                           {"email": "Tom@example.com", "responseStatus": answer}]}]  # fmt: skip
+
+
+class Macs:
+    """Stand-in ssh to the Pirate, the Bald and the Captain: each one's
+    health (None: unreachable), and every command sent."""
+
+    def __init__(self):
+        old = (NOW - timedelta(days=9)).isoformat()
+        self.health = {h: {"restart": {"booted": old}, "needs": []} for h in
+                       ("valor-the-pirate", "valor-the-bald", "valor-the-captain")}  # fmt: skip
+        self.sent: list[str] = []
+
+    async def __call__(self, host, command):
+        if command.endswith(" health"):
+            h = self.health[host]
+            return (255, "no route") if h is None else (0, json.dumps(h))
+        self.sent.append(host)
+        return 0, ""
+
+    def back(self, host, at):
+        self.health[host] = {"restart": {"booted": at.isoformat()}, "needs": ["Google Chrome is not open"]}
+
+    def ended(self, host, outcome, at):
+        self.health[host]["restart"]["last"] = {"outcome": outcome, "at": at.isoformat(), "reason": "r"}
+
+
+@pytest.fixture
+def cowboy(monkeypatch, tmp_path):
+    from routines.weekly_restart import runner
+
+    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Cowboy",
+                                                    operator_email=("tom@example.com",)))  # fmt: skip
+    monkeypatch.setattr(restart, "GO", tmp_path / "restart-go")
+    monkeypatch.setattr(restart, "boot_time", lambda: NOW - timedelta(days=9))
+    told = []
+
+    async def notice(conn, task_id, **kw):
+        told.append(kw["about_key"])
+
+    monkeypatch.setattr(runner.notices, "request", notice)
+    return SimpleNamespace(runner=runner, told=told)
+
+
+def walk(dsn, objective, macs, items, now, shell=None):
+    from routines.weekly_restart import runner
+
+    async def calendar(at):
+        return items
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            ctx = SimpleNamespace(conn=conn, objective=objective, now=now)
+            return await runner.runner(shell=shell or Mac(dsn), secret=lambda ref: PASSWORD, remote=macs,
+                                       calendar=calendar, poll_s=0, wait=timedelta(0))(ctx)  # fmt: skip
+
+    return run(go())
+
+
+@pytest.mark.parametrize("answer", ["needsAction", "declined", "tentative", None])
+def test_a_week_tom_has_not_accepted_restarts_nothing(fresh, cowboy, answer):
+    macs = Macs()
+    items = slot(answer) if answer else []
+    did = walk(fresh, run(new_task(fresh)), macs, items, NOW)
+    assert did.outcome == "nothing_due" and macs.sent == []
+
+
+def test_an_accepted_week_restarts_one_mac_at_a_time_the_cowboy_last(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    walk(fresh, objective, macs, items, NOW)
+    assert macs.sent == ["valor-the-pirate"]
+    macs.health["valor-the-pirate"] = None  # restarting
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
+    assert macs.sent == ["valor-the-pirate"]  # the next waits
+    macs.back("valor-the-pirate", NOW + timedelta(minutes=6))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
+    (back,) = typed(run(rows(fresh, objective)), "restart.back")
+    assert back["host"] == "Valor the Pirate" and back["needs"] == ["Google Chrome is not open"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=11))  # Bald draining: reachable, not ended
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
+    macs.ended("valor-the-bald", "skipped", NOW + timedelta(minutes=12))  # a call was live there
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))
+    assert macs.sent[-1] == "valor-the-captain"
+    macs.back("valor-the-captain", NOW + timedelta(minutes=20))
+    shell = Mac(fresh, drain=True)
+    did = walk(fresh, objective, macs, items, NOW + timedelta(minutes=24), shell)
+    assert did.summary == "restarting" and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
+    sent = typed(run(rows(fresh, objective)), "restart.sent")
+    assert [s["host"] for s in sent][-1] == "Valor the Cowboy" and not sent[-1]["update"]  # 20 min left
+
+
+def test_a_mac_not_back_is_reported_once_and_the_next_goes_on(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
+    walk(fresh, objective, macs, items, NOW)
+    macs.health["valor-the-pirate"] = None
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=49))  # it may be installing an update
+    assert macs.sent == ["valor-the-pirate"] and cowboy.told == []
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=51))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=52))
+    assert cowboy.told == ["not-back:ev_1:Valor the Pirate"] and macs.sent == [
+        "valor-the-pirate",
+        "valor-the-bald",
+    ]
+
+
+def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_while_none_restarts(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    walk(fresh, objective, macs, items, NOW)
+    macs.ended("valor-the-pirate", "not set up", NOW + timedelta(minutes=1))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=2))
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=8))  # Bald still on its turn
+    assert macs.sent[-1] == "valor-the-bald"
+    macs.back("valor-the-bald", NOW + timedelta(minutes=9))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-pirate"]
+
+
+def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, cowboy):
+    objective, macs = run(new_task(fresh)), Macs()
+    items = slot("accepted", start=NOW - timedelta(minutes=31))  # 14 minutes left
+    did = walk(fresh, objective, macs, items, NOW)
+    assert macs.sent == [] and did.summary.endswith("Valor the Pirate waits for the next accepted week")
+
+
+def test_the_turn_command_writes_the_slot_end_and_starts_the_macs_routine():
+    from routines.weekly_restart import runner
+
+    command = runner._go(NOW, True)
+    assert command.startswith("mkdir -p ~/.config/valor && printf %s ")
+    assert f'"until": "{NOW.isoformat()}"' in command and '"update": true' in command
+    assert command.endswith(f"launchctl kickstart gui/$(id -u)/{restart.LABEL}")
 
 
 # -- health: the permissions check ----------------------------------------------------------
@@ -314,7 +461,7 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
     assert h["healthy"] is True and h["grants"]["current"] is True
     # Refused is reported; no row (perhaps held under the app that launched it) is shown, not reported.
     assert h["grants"]["grants"]["Google Chrome"]["Screen & System Audio Recording"] is None
-    assert h["restart"] == {"switch": "off", "night": None}
+    assert set(h["restart"]) == {"booted"}
     assert h["needs"] == [
         "nobody is logged in: at the Mac, log in",
         "Tailscale is NeedsLogin: at the Mac, open Tailscale and sign in",
@@ -420,13 +567,6 @@ def test_the_kernel_writes_the_grants_when_they_change_and_once_each_boot(fresh,
         {"Valor": {"Full Disk Access": True}},
         {"Valor": {"Full Disk Access": False}},
     ]
-
-
-def test_the_switch_is_the_restart_jobs_own_setting(tmp_path):
-    assert health.switch(tmp_path) is False
-    job = {"Label": health.RESTART_JOB, "EnvironmentVariables": {"VALOR_RESTART": "on"}}
-    (tmp_path / f"{health.RESTART_JOB}.plist").write_bytes(plistlib.dumps(job))
-    assert health.switch(tmp_path) is True
 
 
 def test_pending_takes_only_macos_updates_of_the_running_major_release():
@@ -537,58 +677,6 @@ def test_a_mac_no_session_hears_reports_no_needs_and_a_peer_with_only_needs_is_n
     assert not any("touch" in c for _, c in peers.commands)
 
 
-def test_a_switched_on_mac_not_back_from_its_night_is_reported_from_its_first_failed_read():
-    from routines.watch import runner as w
-
-    on = {"switch": "on", "night": "Monday"}
-    down = datetime(2026, 12, 7, 5, 30).astimezone()  # Monday 05:30 local
-    # Two hours, long enough for a macOS install, whatever the night held.
-    assert not w._not_back(down + timedelta(minutes=119), down, on)
-    assert w._not_back(down + timedelta(minutes=121), down, on)
-    # Switched off, another night, or before 05:15 or after 08:00: the day's wait as before.
-    assert not w._not_back(down + timedelta(hours=3), down, {**on, "switch": "off"})
-    assert not w._not_back(down + timedelta(hours=3), down, {**on, "night": "Tuesday"})
-    assert not w._not_back(down + timedelta(hours=3), down - timedelta(minutes=20), on)
-    assert not w._not_back(down + timedelta(hours=5), down + timedelta(hours=3), on)
-
-
-def test_the_watch_keeps_each_targets_restart_state_and_reports_a_mac_not_back_once(
-    fresh, heard, monkeypatch
-):
-    from routines.watch import runner as w
-
-    told, seen = [], []
-
-    async def tell(conn, key, text):
-        told.append(key)
-
-    def not_back(now, down, r):
-        seen.append(r)
-        return True
-
-    monkeypatch.setattr(w, "_tell", tell)
-    monkeypatch.setattr(w, "_not_back", not_back)
-    objective = run(new_task(fresh))
-    # `last`, once a night has ended, is no change of the switch, night or request.
-    last = {"outcome": "done", "at": "2026-12-07T22:40:00+00:00", "reason": None}
-    state = {"switch": "on", "night": "Monday", "last": last}
-    peers = Peers(pirate={"healthy": True, "probe": None, "services": {}, "free_gb": 80, "restart": state})
-
-    async def nothing():
-        return {}
-
-    for _ in range(4):
-        watch(fresh, objective, peers, nothing, targets=("pirate",))
-    assert typed(run(rows(fresh, objective)), "watch.restart") == [
-        {"host": "pirate", "switch": "on", "night": "Monday"}
-    ]
-    peers.states["pirate"] = None
-    for _ in range(3):
-        watch(fresh, objective, peers, nothing, targets=("pirate",))
-    assert {k for k in told if ":not-back:" in k} and len(set(told)) == 1
-    assert seen[-1]["switch"] == "on" and seen[-1]["night"] == "Monday"
-
-
 # -- Chrome at login ------------------------------------------------------------------------
 
 
@@ -620,36 +708,30 @@ def test_ensure_writes_the_chrome_login_job_once_and_never_rewrites_it(tmp_path,
     ]
 
 
-def test_a_failed_night_on_a_mac_no_session_hears_reaches_the_watch_through_health(
-    fresh, night, monkeypatch, tmp_path
+def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_otherwise(
+    fresh, mac, monkeypatch, tmp_path
 ):
-    """The notice of a failed night is quiet where no session hears it (the
-    Pirate, the Bald, the Captain): its health carries it as a need, which
-    the Cowboy's watch reports."""
-    restart_once(fresh, Mac(fresh, drain=True), secret=lambda ref: None)
+    """A Mac's own notice no session hears (the Pirate, the Bald, the Captain):
+    its health carries it as a need, which the Cowboy's watch reports."""
+    turn(fresh, Mac(fresh), secret=lambda ref: None)
     monkeypatch.setattr(health, "services", lambda agents: {})
     monkeypatch.setattr(health, "logged_in", lambda: True)
     monkeypatch.setattr(health, "apps", dict)
     monkeypatch.setattr(health, "claude", lambda: None)
     monkeypatch.setattr(health, "tailscale", lambda: "Running")
     h = run(health.report(fresh, agents=tmp_path))
-    assert h["restart"]["last"]["outcome"] == "failed"
+    assert h["restart"]["last"]["outcome"] == "not set up" and h["restart"]["booted"]
     (need,) = h["needs"]
     assert (
-        need.startswith("its weekly restart failed at ")
-        and "op://Valor env/Mac login - Valor the Pirate" in need
+        need.startswith("its weekly restart was skipped, not set up at ")
+        and "Mac login - Valor the Pirate" in need
     )
 
-    # The next night that restarts clears it.
-    async def done():
+    async def ended(outcome):
         async with await db.connect(fresh) as conn:
-            await restart.end(conn, "r2", "done")
+            await restart.end(conn, "r2", outcome, reason="exit 1")
 
-    run(done())
+    run(ended("failed"))
+    assert run(health.report(fresh, agents=tmp_path))["needs"][0].startswith("its weekly restart failed at ")
+    run(ended("done"))
     assert run(health.report(fresh, agents=tmp_path))["needs"] == []
-
-
-def test_a_download_that_fails_before_any_request_still_ends_the_night_failed(fresh, night):
-    restart_once(fresh, Mac(fresh, listing=LISTING, refuse="--download"))
-    (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
-    assert ended["outcome"] == "failed" and ended["request_id"] is None and "downloading" in ended["reason"]

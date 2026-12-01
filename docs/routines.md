@@ -19,7 +19,7 @@ reads it from `settings.routines_dir` and never from a task's workspace.
 
 | Key | Holds | Serves |
 |---|---|---|
-| `name`, `runner` | the directory name, and which of the kernel's runners does the work (`expiry`, `conditions`, `verify`, `hours`, `invites`, `restart`, `update`, `watch`, `task`) | Mac native (launchd for scheduling) |
+| `name`, `runner` | the directory name, and which of the kernel's runners does the work (`expiry`, `conditions`, `verify`, `hours`, `invites`, `restart` (the `weekly_restart` routine's), `update`, `watch`, `task`) | Mac native (launchd for scheduling) |
 | `ceiling`, `model` | the effect class every run's tree is capped at, and the model seat | Bounded authority, metered spending |
 | `mission_item`, `need` | the mission item it serves and the demonstrated need, shown on the status page and never enforced | Mission item 5 |
 | `created`, `instruction` | the date, and the text a run is given | Mission item 5 |
@@ -39,8 +39,7 @@ that must match the kernel's so a routine's turns share Tom's turn slots and
 resolve the same paths (`VALOR_MACHINE`, `VALOR_WORK`, `VALOR_PROJECTS`), and
 Tom's addresses (`VALOR_OPERATOR_EMAIL`), which match no project's invites,
 the Macs `watch` reads (`VALOR_WATCH`), where `update` snapshots the Valor
-folder (`VALOR_SNAPSHOT_DIR`), whether this Mac's weekly restart is on
-(`VALOR_RESTART`), and the operator chat its reports go
+folder (`VALOR_SNAPSHOT_DIR`), and the operator chat its reports go
 to (`VALOR_OPERATOR_CHANNEL`, `VALOR_OPERATOR_CHAT`, `VALOR_OPERATOR_SLACK_IDS`). It
 names no script and carries no secret. launchd starts a job missed during sleep once
 on wake and coalesces several missed intervals into one run, so a laptop
@@ -192,10 +191,8 @@ The routines the kernel holds:
   failing Mac's session, after three tries, stays as it is.
   Where the operator chat's session hears it (the Cowboy), each new item of
   a read health's `needs`, its own Mac's and each target's, is reported once
-  with the Mac and what to click (`watch.needs`), and a target switched on
-  for its weekly restart that went unreachable after 05:15 on its night is
-  reported as not back after two hours ([machine.md](machine.md#launchd), The
-  permissions check after a start).
+  with the Mac and what to click (`watch.needs`) ([machine.md](machine.md#launchd),
+  The permissions check after a start).
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project
   placed on this Mac, the Bangkok days after its last summary's `through`
@@ -214,13 +211,15 @@ The routines the kernel holds:
   days again. The latest is carried in every working and chat session's
   Brief in that project (`core/record.py` `summary`); it is posted to no one
   (Tom, 2026-11-16).
-- **restart** (05:15 daily, ceiling `act`, installed on every Mac and
-  switched off; [the plan](plans/e1a05a13-weekly-restart.md)): on this
-  Mac's night (Pirate Mon, Bald Tue, Captain Wed, Cowboy Thu), when its job
-  carries `VALOR_RESTART=on`, holds new work, lets running work end, and
-  restarts the Mac with FileVault's one-time unlock, installing a pending
-  update of its macOS release. It skips a night with a live call
-  ([machine.md](machine.md#launchd), The weekly restart). Starts no task.
+- **weekly_restart** (every 5 minutes, ceiling `act`, installed on every
+  Mac; [the plan](plans/e1a05a13-weekly-restart.md)): in the slot of the
+  weekly restart event on Valor's calendar, in a week Tom accepted it, the
+  Cowboy gives each Mac its turn, one at a time with itself last; a Mac on
+  its turn holds new work, lets running work end, and restarts with
+  FileVault's one-time unlock, installing a pending update of its macOS
+  release when the slot leaves time. It skips while a call is live or the
+  Mac is not set up ([machine.md](machine.md#launchd), The weekly restart).
+  Starts no task.
 - **update** (03:00 daily, ceiling `act`): asks the resident kernel to roll
   this Mac to its branch's tip (`intake.request_update`, `by: routine`), as
   `python -m core update` does, and starts no task. It also starts `uv cache prune`
