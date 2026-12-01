@@ -32,8 +32,7 @@ A Mac given `GO` (`local`):
    installs; the kernel then starts
    no job and lets running ones end (`open_request`, `core/serve.py`),
    cancelling background turns `CANCEL_AFTER` in, and writes
-   `restart.drained`; the routine waits for that, and for the vault's
-   nightly Homebrew run, at most `WAIT`, then goes on: an interrupted turn
+   `restart.drained`; the routine waits for that, at most `WAIT`, then goes on: an interrupted turn
    resumes after the start;
 5. checks for a call again (`skipped`);
 6. gives the password only on stdin: `softwareupdate --install ...
@@ -72,6 +71,9 @@ LABEL = "com.valor.routine.weekly_restart"
 # fires within 5 min of the start); the Cowboy, last, needs a slot of about 90 min.
 MAC_FIT = timedelta(minutes=15)
 LAST_FIT = timedelta(minutes=7)
+# After its slot ends, an occurrence is still read this long, so a Mac given its turn
+# near the end is still found back or reported not back; no turn is given then.
+SETTLE = timedelta(minutes=50)
 UPDATE_FIT = timedelta(minutes=40)
 NOT_BACK = timedelta(minutes=20)
 NOT_BACK_UPDATE = timedelta(minutes=50)
@@ -177,12 +179,12 @@ def occurrence(
     items: list[dict[str, Any]], now: datetime, operator: tuple[str, ...]
 ) -> dict[str, Any] | None:
     """The occurrence of `EVENT` (`gws calendar events instances`' `items`)
-    whose slot holds `now`: `start`, `end`, and `answer`, Tom's response on
-    it (`accepted` alone lets it run)."""
+    whose slot holds `now`, or ended within `SETTLE`: `start`, `end`, and
+    `answer`, Tom's response on it (`accepted` alone lets it run)."""
     for i in items:
         start = datetime.fromisoformat(i["start"]["dateTime"])
         end = datetime.fromisoformat(i["end"]["dateTime"])
-        if start <= now < end and i.get("status") != "cancelled":
+        if start <= now < end + SETTLE and i.get("status") != "cancelled":
             answers = [
                 a.get("responseStatus")
                 for a in i.get("attendees") or ()

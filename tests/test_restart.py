@@ -137,8 +137,8 @@ class Mac:
     """Stand-in shell: what each command answers, and every call with its stdin.
     `refuse` fails the first command holding it, as sudo without its line does."""
 
-    def __init__(self, dsn, *, listing="", refuse=None, drain=False):
-        self.dsn, self.listing, self.refuse, self.drain = dsn, listing, refuse, drain
+    def __init__(self, dsn, *, listing="", refuse=None):
+        self.dsn, self.listing, self.refuse = dsn, listing, refuse
         self.calls: list[tuple[list[str], bytes | None]] = []
         self.requested_at_download: int | None = None
 
@@ -150,12 +150,6 @@ class Mac:
             return 0, self.listing
         if "--download" in argv:
             self.requested_at_download = len(typed(await rows(self.dsn, restart.STREAM), "restart.requested"))
-        if argv[0] == "/usr/bin/pgrep":
-            if self.drain:
-                async with await db.connect(self.dsn) as conn:
-                    found = await restart.open_request(conn)
-                    await restart.drained(conn, found["request_id"], 0)
-            return 1, ""
         if self.refuse and self.refuse in argv:
             return 1, "sudo: a password is required\n"
         return 0, ""
@@ -192,7 +186,9 @@ def turn(dsn, shell, *, update=True, until=None, secret=lambda ref: PASSWORD, **
         objective = await new_task(dsn)
         async with await db.connect(dsn) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=NOW)
-            return await runner.runner(shell=shell, secret=secret, poll_s=0, **kw)(ctx)
+            return await runner.runner(
+                shell=shell, secret=secret, poll_s=0, **{"wait": timedelta(seconds=0.05), **kw}
+            )(ctx)
 
     return run(go())
 
@@ -250,7 +246,7 @@ def test_a_mac_whose_setup_is_not_done_is_skipped_with_what_to_do(fresh, mac):
 def test_an_update_of_this_release_is_downloaded_before_the_hold_then_installed_with_the_password_on_stdin(
     fresh, mac
 ):
-    shell = Mac(fresh, listing=LISTING, drain=True)
+    shell = Mac(fresh, listing=LISTING)
     did = turn(fresh, shell)
     assert did.outcome == "finished" and "macOS Tahoe 26.7.3" in did.summary
     label = "macOS Tahoe 26.7.3-25G342"  # 27.2.1 is another major release: Tom's
@@ -282,7 +278,7 @@ def test_a_turn_with_no_time_for_an_update_reads_none_and_authrestarts_with_the_
     "refuse, kw", [("--install", {"listing": LISTING}), ("--download", {"listing": LISTING})]
 )
 def test_a_failed_install_or_download_ends_the_turn_failed_and_lifts_the_hold(fresh, mac, refuse, kw):
-    turn(fresh, Mac(fresh, drain=True, refuse=refuse, **kw))
+    turn(fresh, Mac(fresh, refuse=refuse, **kw))
     (ended,) = ends(fresh)
     assert ended["outcome"] == "failed" and "password is required" in ended["reason"]
     assert run(opened(fresh)) is None and PASSWORD not in ended["reason"]
@@ -399,7 +395,7 @@ def test_an_accepted_week_restarts_one_mac_at_a_time_the_cowboy_last(fresh, cowb
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))
     assert macs.sent[-1] == "valor-the-captain"
     macs.back("valor-the-captain", NOW + timedelta(minutes=20))
-    shell = Mac(fresh, drain=True)
+    shell = Mac(fresh)
     did = walk(fresh, objective, macs, items, NOW + timedelta(minutes=24), shell)
     assert did.summary == "restarting" and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
     assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
@@ -448,7 +444,7 @@ def test_the_cowboy_last_goes_with_7_minutes_left_where_another_mac_would_wait(f
     for h in macs.health:
         macs.back(h, old + timedelta(minutes=1))
     items = slot("accepted", start=old, minutes=37)  # 7 minutes left at NOW
-    shell = Mac(fresh, drain=True)
+    shell = Mac(fresh)
     assert walk(fresh, objective, macs, items, NOW, shell).summary == "restarting"
     assert walk(fresh, run(new_task(fresh)), Macs(), items, NOW).summary.endswith(
         "Valor the Pirate waits for the next accepted week"
@@ -475,6 +471,39 @@ def test_a_turn_whose_ssh_fails_is_not_recorded_as_given(fresh, cowboy):
     macs.health["valor-the-pirate"] = None  # still gone at the next firing: unreachable, and the Bald goes
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
     assert macs.sent == ["valor-the-bald"] and cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
+
+
+def test_a_turn_given_near_the_end_and_never_back_is_still_reported_after_the_slot(fresh, cowboy):
+    objective, macs = run(new_task(fresh)), Macs()
+    for h in ("valor-the-pirate", "valor-the-bald"):
+        macs.back(h, NOW - timedelta(minutes=10))
+    items = slot("accepted", start=NOW - timedelta(minutes=29))  # 16 minutes left
+    walk(fresh, objective, macs, items, NOW)
+    assert macs.sent == ["valor-the-captain"]
+    macs.health["valor-the-captain"] = None
+    for m in (5, 15, 19):
+        walk(fresh, objective, macs, items, NOW + timedelta(minutes=m))
+    assert cowboy.told == []
+    did = walk(fresh, objective, macs, items, NOW + timedelta(minutes=21))  # 5 minutes past the end
+    assert cowboy.told == ["not-back:ev_1:Valor the Captain"] and did.summary.endswith("the slot has ended")
+    assert macs.sent == ["valor-the-captain"]  # no turn past the end, the Cowboy's included
+
+
+def test_a_reachable_mac_that_neither_restarts_nor_ends_its_turn_is_reported_and_the_next_goes(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    walk(fresh, objective, macs, items, NOW)  # the Pirate given its turn, may update: 50 min
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=30))
+    assert macs.sent == ["valor-the-pirate"] and cowboy.told == []
+    restart_sent = typed(run(rows(fresh, objective)), "restart.sent")
+    assert restart_sent[0]["update"]
+    objective, macs = run(new_task(fresh)), Macs()
+    items = slot("accepted", start=NOW - timedelta(minutes=6))  # 39 left: no update, so 20 min
+    walk(fresh, objective, macs, items, NOW)
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=21))
+    assert cowboy.told == ["not-back:ev_1:Valor the Pirate"] and macs.sent == [
+        "valor-the-pirate",
+        "valor-the-bald",
+    ]
 
 
 def test_the_turn_command_writes_the_slot_end_and_starts_the_macs_routine():

@@ -17,7 +17,9 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    it gives a Mac its turn over ssh (`~/.config/valor/restart-go`, then
    kickstart), waits for it to be back (health: boot inside the slot,
    `restart.back`) or to end its turn otherwise, or reports it not back
-   after 20 min (50 when it may update); one it cannot reach before its turn
+   after 20 min (50 when it may update), whether unreachable or reachable and
+   stuck, the occurrence still read 50 min past its end (no new turn
+   then); one it cannot reach before its turn
    is reported once and skipped, and a turn counts only once its ssh
    succeeded. A Mac starts with 15 min left (the last, 7) and may update
    with 40 left: in a 45-min slot only the first; the Cowboy's update and

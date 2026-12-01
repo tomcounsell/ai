@@ -20,7 +20,6 @@ from core.settings import settings
 Shell = Callable[[list[str], bytes | None], Awaitable[tuple[int, str]]]
 Remote = Callable[[str, str], Awaitable[tuple[int, str]]]
 Calendar = Callable[[datetime], Awaitable[list[dict[str, Any]]]]
-BREW_NIGHTLY = "brew-nightly-update.sh"  # the vault's nightly Homebrew run (docs/machine.md)
 
 
 async def _shell(argv: list[str], stdin: bytes | None = None) -> tuple[int, str]:
@@ -36,12 +35,13 @@ def _secret(ref: str) -> str | None:
 
 
 async def _calendar(now: datetime) -> list[dict[str, Any]]:
-    """The occurrences of `restart.EVENT` whose slot holds `now`, read as Valor
-    (the `invites` routine's `gws` call)."""
+    """The occurrences of `restart.EVENT` whose slot holds `now`, or ended
+    within `restart.SETTLE` (Macs given a turn are still settled), read as
+    Valor (the `invites` routine's `gws` call)."""
     from bridges.meet.google import Account
     from routines.invites.runner import _gws
 
-    params = {"calendarId": "primary", "eventId": restart.EVENT, "timeMin": now.isoformat(),
+    params = {"calendarId": "primary", "eventId": restart.EVENT, "timeMin": (now - restart.SETTLE).isoformat(),
               "timeMax": (now + timedelta(seconds=1)).isoformat()}  # fmt: skip
     return (await _gws(settings.gws, Account.own(), "instances", params)).get("items") or []
 
@@ -105,8 +105,7 @@ def runner(
         request_id = await restart.request(ctx.conn, update)
         deadline = time.monotonic() + wait.total_seconds()
         while time.monotonic() < deadline:
-            brew = (await shell(["/usr/bin/pgrep", "-f", BREW_NIGHTLY], None))[0] == 0
-            if not brew and (await restart.open_request(ctx.conn, settle=False) or {}).get("drained"):
+            if (await restart.open_request(ctx.conn, settle=False) or {}).get("drained"):
                 break
             await asyncio.sleep(poll_s)
         if await call.in_progress(ctx.conn):
@@ -168,11 +167,19 @@ def runner(
                                         {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "needs": h.get("needs") or []})  # fmt: skip
             elif go is None:
                 states[name] = "due"
-            elif h is None:
+            else:
+                last = (r.get("last") or {}) if h is not None else {}
+                ended_turn = bool(last) and datetime.fromisoformat(last["at"]) >= since
                 late = restart.NOT_BACK_UPDATE if go["update"] else restart.NOT_BACK
-                if ctx.now - since < late:
-                    states[name] = "restarting"
-                else:
+                if ended_turn:
+                    retry = (
+                        last["outcome"] == "not set up"
+                        and ctx.now - datetime.fromisoformat(last["at"]) >= restart.RETRY
+                    )
+                    states[name] = "due" if retry else last["outcome"]
+                elif ctx.now - since < late:
+                    states[name] = "restarting"  # given its turn, not yet back or ended it
+                else:  # unreachable, or reachable and neither restarted nor ended its turn
                     states[name] = "not back"
                     if "restart.not_back" not in mine:
                         await ledger.append(
@@ -184,20 +191,12 @@ def runner(
                         await notices.request(
                             ctx.conn, restart.STREAM, kind="rollout", about_key=f"not-back:{occ['id']}:{name}",
                             text=f"{name} has not come back from its restart, given its turn at "
-                            f"{since.astimezone():%H:%M}: someone at it types its password. The others go on.",
+                            f"{since.astimezone():%H:%M}: someone at it checks it (it may be at its password "
+                            "screen). The others go on.",
                         )  # fmt: skip
-            else:
-                last = r.get("last") or {}
-                if not last or datetime.fromisoformat(last["at"]) < since:
-                    states[name] = "restarting"  # given its turn, not yet ended it
-                elif (
-                    last["outcome"] == "not set up"
-                    and ctx.now - datetime.fromisoformat(last["at"]) >= restart.RETRY
-                ):
-                    states[name] = "due"
-                else:
-                    states[name] = last["outcome"]
         said = "; ".join(f"{n}: {s}" for n, s in states.items())
+        if ctx.now >= occ["end"]:
+            return Ran(None, "finished", f"{said}; the slot has ended")  # settled, no new turn
         if "restarting" in states.values():
             return Ran(None, "finished", said)  # one Mac at a time
         name = next((n for n in restart.ORDER if states[n] == "due"), None)

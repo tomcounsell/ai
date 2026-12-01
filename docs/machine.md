@@ -303,9 +303,14 @@ scheduler, supervisor, or watchdog on the machine.
   whether it may install an update, then `launchctl kickstart` of its
   routine). It waits until that Mac is back (its health over ssh shows a
   boot inside the slot, recorded with its needs as `restart.back`), or
-  ended its turn otherwise (`restart.last`). A Mac unreachable 20 minutes
-  (50 when it may install an update) after its turn is reported as not
-  back, once, and the next goes on. A Mac it cannot reach before its turn
+  ended its turn otherwise (`restart.last`). A Mac neither back nor ended
+  20 minutes (50 when it may install an update) after its turn, whether
+  unreachable or reachable and stuck, is reported as not back, once, and
+  the next goes on. The occurrence is still read for 50 minutes after the
+  slot ends, so a Mac given its turn near the end is still found back or
+  reported; no new turn is given then. The Cowboy's own restart, last, is
+  reported by nothing: its routine is what would report it, and Tom is in
+  the room. A Mac it cannot reach before its turn
   is reported once as unreachable and skipped; a turn counts as given only
   once its ssh succeeded. A Mac starts only with 15 minutes of the slot
   left (the Cowboy, last, with 7: it needs only its drain and the command
@@ -327,8 +332,8 @@ scheduler, supervisor, or watchdog on the machine.
   Otherwise it downloads the pending macOS updates of the running release
   when it may install, and writes `restart.requested`. The kernel then
   starts no job, lets running ones end, cancels background turns four
-  minutes in, and writes `restart.drained`. The routine waits for that and
-  the nightly Homebrew run, at most five minutes. It checks for a call
+  minutes in, and writes `restart.drained`. The routine waits for that, at
+  most five minutes. It checks for a call
   again, then gives the password only on stdin to `sudo -n softwareupdate
   --install ... --restart --stdinpass`, or with no update to `sudo -n
   fdesetup authrestart -inputplist`. FileVault stays on: authrestart
