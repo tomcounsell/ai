@@ -349,6 +349,8 @@ def test_claude_is_behind_by_releases_and_an_unreadable_registry_gives_no_latest
     monkeypatch.setattr(health, "CLAUDE", fake)
     assert health.claude("2.1.333") == {"version": "2.1.318", "latest": "2.1.333", "behind": 15}
     assert health.claude("2.1.318")["behind"] == 0
+    # A new minor the nightly has not had its run on yet: one behind, not a hand's work.
+    assert health.claude("2.2.0")["behind"] == 1 and health.claude("3.0.4")["behind"] == 5
     monkeypatch.setattr(health, "CLAUDE_LATEST", "http://127.0.0.1:9/latest")
     assert health.claude() == {"version": "2.1.318"}
     monkeypatch.setattr(health, "CLAUDE", tmp_path / "absent")
@@ -434,7 +436,7 @@ def test_pending_takes_only_macos_updates_of_the_running_major_release():
 # -- the watch's reports --------------------------------------------------------------------
 
 
-def watch(dsn, objective, peers, own, targets=(), heard="session"):
+def watch(dsn, objective, peers, own, targets=()):
     from routines.watch import runner as w
 
     async def go():
@@ -588,3 +590,38 @@ def test_ensure_writes_the_chrome_login_job_once_and_never_rewrites_it(tmp_path,
     assert plistlib.loads((tmp_path / "com.valor.chrome.plist").read_bytes())["Kept"] and reloaded == [
         "com.valor.chrome"
     ]
+
+
+def test_a_failed_night_on_a_mac_no_session_hears_reaches_the_watch_through_health(
+    fresh, night, monkeypatch, tmp_path
+):
+    """The notice of a failed night is quiet where no session hears it (the
+    Pirate, the Bald, the Captain): its health carries it as a need, which
+    the Cowboy's watch reports."""
+    restart_once(fresh, Mac(fresh, drain=True), secret=lambda ref: None)
+    monkeypatch.setattr(health, "services", lambda agents: {})
+    monkeypatch.setattr(health, "logged_in", lambda: True)
+    monkeypatch.setattr(health, "apps", dict)
+    monkeypatch.setattr(health, "claude", lambda: None)
+    monkeypatch.setattr(health, "tailscale", lambda: "Running")
+    h = run(health.report(fresh, agents=tmp_path))
+    assert h["restart"]["last"]["outcome"] == "failed"
+    (need,) = h["needs"]
+    assert (
+        need.startswith("its weekly restart failed at ")
+        and "op://Valor env/Mac login - Valor the Pirate" in need
+    )
+
+    # The next night that restarts clears it.
+    async def done():
+        async with await db.connect(fresh) as conn:
+            await restart.end(conn, "r2", "done")
+
+    run(done())
+    assert run(health.report(fresh, agents=tmp_path))["needs"] == []
+
+
+def test_a_download_that_fails_before_any_request_still_ends_the_night_failed(fresh, night):
+    restart_once(fresh, Mac(fresh, listing=LISTING, refuse="--download"))
+    (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
+    assert ended["outcome"] == "failed" and ended["request_id"] is None and "downloading" in ended["reason"]

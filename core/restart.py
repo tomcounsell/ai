@@ -103,13 +103,30 @@ async def open_request(
     return {**payload, "at": at, "drained": drained}
 
 
+LAST = "SELECT payload, at FROM events WHERE task_id = %s AND type = 'restart.ended' ORDER BY id DESC LIMIT 1"
+
+
+async def last(conn) -> dict[str, Any] | None:
+    """This Mac's latest ended night: `outcome`, `at`, and `reason` when it failed."""
+    row = await (await conn.execute(LAST, (STREAM,))).fetchone()
+    if row is None:
+        return None
+    payload, at = row
+    return {
+        "outcome": payload["outcome"],
+        "at": at.isoformat(timespec="seconds"),
+        "reason": payload.get("reason"),
+    }
+
+
 async def request(conn, update: list[str]) -> str:
     request_id = ledger.new_id()
     await ledger.append(conn, STREAM, "restart.requested", {"request_id": request_id, "update": update})
     return request_id
 
 
-async def end(conn, request_id: str, outcome: str, **more: Any) -> None:
+async def end(conn, request_id: str | None, outcome: str, **more: Any) -> None:
+    """The night's end; a failure before any request (the download) has no `request_id`."""
     await ledger.append(conn, STREAM, "restart.ended", {"request_id": request_id, "outcome": outcome, **more})
 
 
@@ -117,8 +134,11 @@ async def drained(conn, request_id: str, cancelled: int) -> None:
     await ledger.append(conn, STREAM, "restart.drained", {"request_id": request_id, "cancelled": cancelled})
 
 
-def state(machine: str, switch: bool, request: dict[str, Any] | None) -> dict[str, Any]:
-    """Health's `restart`: the switch, this Mac's night, the open request."""
+def state(
+    machine: str, switch: bool, request: dict[str, Any] | None, ended: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Health's `restart`: the switch, this Mac's night, the open request,
+    and the latest ended night (`last`), whose failure is a `needs` item."""
     n = night(machine)
     out: dict[str, Any] = {"switch": "on" if switch else "off", "night": None if n is None else DAYS[n]}
     if request is not None:
@@ -126,6 +146,8 @@ def state(machine: str, switch: bool, request: dict[str, Any] | None) -> dict[st
             "at": request["at"].isoformat(timespec="seconds"),
             "update": bool(request["update"]),
         }
+    if ended is not None:
+        out["last"] = ended
     return out
 
 

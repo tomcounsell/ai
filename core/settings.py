@@ -515,11 +515,11 @@ class Settings:
     watch: tuple[str, ...] = field(default_factory=lambda: _addresses(_env("VALOR_WATCH", "")))
     # Where the update routine copies the Valor folder each night, a folder
     # in a git vault (`core/snapshot.py`); set on one Mac, the Cowboy.
+    snapshot_dir: str | None = field(default_factory=lambda: _env("VALOR_SNAPSHOT_DIR", "") or None)
     # This Mac's weekly restart (`routines/restart`): "on" in that routine's
     # job only, set by hand once Tom has watched a first restart there;
     # "now" for that first one, run at the Mac whatever the night.
     restart: str = field(default_factory=lambda: _env("VALOR_RESTART", ""))
-    snapshot_dir: str | None = field(default_factory=lambda: _env("VALOR_SNAPSHOT_DIR", "") or None)
     # Where operator notices go: the channel, and the chat on it (the
     # Telegram group "Valor rebuild", by its -100... id; `local` for the
     # local chat page; `<team id>/<channel id>` on Slack).

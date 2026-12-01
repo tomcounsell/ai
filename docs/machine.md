@@ -325,8 +325,15 @@ scheduler, supervisor, or watchdog on the machine.
   or none was written since the boot. Health shows that row with its time,
   as current only when written since the boot. macOS's periodic "keep
   recording the screen?" approval is not in those databases, so a grant
-  that reads allowed can still be waiting on it. Each thing that needs a
-  person is a `needs` item with what to click. None is part of `healthy`:
+  that reads allowed can still be waiting on it. A grant is a need only
+  when refused: a row that says no, or Valor.app's Full Disk Access when
+  the system database will not open. A grant with no row is shown, not
+  reported, and reads `unknown` while a database will not open (the Captain
+  has no per-user one). A failed last night (`restart.last`, with its
+  reason) is a need too, so a Mac whose own notice no session hears still
+  reaches Tom. Claude Code counts across a minor release as the new
+  minor's patches and its .0, so a fresh 2.2.0 is one behind. Each thing
+  that needs a person is a `needs` item with what to click. None is part of `healthy`:
   none holds an upgrade, and `--fix` does nothing about them. The watch
   reports each new item once, only where the operator session hears it:
   the Cowboy, for itself and the three it reads. A target whose last read

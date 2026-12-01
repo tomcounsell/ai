@@ -16,7 +16,8 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    call (`skipped`); read `op://Valor env/Mac login - <machine>/password`
    (stdin only); `sudo -n softwareupdate --install … --restart --user
    valorengels --stdinpass`, else `sudo -n fdesetup authrestart
-   -inputplist`. Any failure: `restart.ended failed`, hold lifted, one notice.
+   -inputplist`. Any failure: `restart.ended failed`, hold lifted, one notice
+   (quiet where no session hears it; health carries it, item 3).
    The sudoers line is a constant (`restart.SUDOERS`) matching the argv
    byte for byte, printed in docs/rollout.md.
 2. **Hold** (`core/serve.py` `_holding`): an open request starts no job.
@@ -24,17 +25,23 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    cancelled only at 25 min. A start ends the request `done` only when
    `kern.boottime` is after it. The request lapses at 90 min.
 3. **Health** (`core/health.py` `report`, the one mechanism `watch` reads)
-   adds `logged_in`, `apps` (Tailscale, Yudame Tools, everyday Chrome),
-   `claude` (releases behind npm `latest`), `restart` (switch, night, open
-   request with `update`) and `grants`. ssh cannot read TCC, so the kernel
-   reads Valor.app's grants and Chrome's (`com.google.Chrome`: Microphone,
-   ScreenCapture) hourly. It writes `machine.grants` on change, and health
-   shows that row with its time. These feed a `needs` list with each item's
-   click path. They sit outside `healthy`, so they hold nothing and fix
-   nothing. The screen-recording re-ask is not in TCC.db, and docs say so.
-4. **Watch:** each Mac reports **its own** `needs` items, read locally, once
-   each, as `_disk` does. The Cowboy's reach Tom, and the Captain's go to
-   Sentry as today. A peer reports a target as not back only when its last
+   adds `logged_in`, `apps` (Yudame Tools, everyday Chrome; Tailscale is
+   the existing `tailscale`), `claude` (releases behind npm `latest`; across
+   a minor bump, the new minor's patches and its .0), `restart` (switch,
+   night, open request with `update`, `last` ended night) and `grants`. ssh
+   cannot read TCC, so the kernel reads Valor.app's grants and Chrome's
+   (`com.google.Chrome`: Microphone, ScreenCapture) hourly, writing
+   `health.grants` on change; health shows that row with its time. These
+   feed a `needs` list with each item's click path: logged out, Tailscale
+   waiting on a sign-in, an app not open, a grant refused (a row saying no,
+   or Valor.app's Full Disk Access when the system TCC.db will not open),
+   Claude more than 3 behind, a failed last night. A grant with no row is
+   shown, not a need (`unknown` while a database will not open). Outside
+   `healthy`: they hold nothing and fix nothing. The screen-recording
+   re-ask is not in TCC.db, and docs say so.
+4. **Watch:** each new `needs` item is reported once, only where the
+   operator session hears it: the Cowboy, for itself (read in-process) and
+   the three it reads; the Captain reports none. A peer reports a target as not back only when its last
    read had the switch on: 1 h after the first failed read after 05:15, or
    2 h when an update was pending. Otherwise it waits 24 h. A Cowboy that
    does not come back is seen only as the Captain's Sentry event.

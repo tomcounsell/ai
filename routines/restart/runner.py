@@ -49,8 +49,7 @@ def runner(
     """The `restart` runner; tests give their own shell, secret and wait."""
 
     async def failed(ctx: Context, request_id: str | None, why: str) -> Ran:
-        if request_id is not None:
-            await restart.end(ctx.conn, request_id, "failed", reason=why)
+        await restart.end(ctx.conn, request_id, "failed", reason=why)
         await notices.request(
             ctx.conn, restart.STREAM, kind="rollout", about_key=f"restart:{settings.machine}:{ctx.now:%Y-%m-%d}",
             text=f"{settings.machine} did not restart tonight: {why}. It kept running and holds no work; "

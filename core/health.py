@@ -381,7 +381,8 @@ def _version(text: str) -> tuple[int, ...] | None:
 
 def claude(latest: str | None = None) -> dict[str, Any] | None:
     """This Mac's Claude Code against the latest published: `version`,
-    `latest`, `behind` (releases by patch number); None when not installed,
+    `latest`, `behind` (releases by patch number, or across a minor or
+    major release at least the new one's patches and its .0); None when not installed,
     and no `latest` when the registry cannot be read."""
     try:
         out = subprocess.run(
@@ -402,7 +403,11 @@ def claude(latest: str | None = None) -> dict[str, Any] | None:
     newest = _version(latest or "")
     if newest is not None:
         found["latest"] = ".".join(map(str, newest))
-        found["behind"] = 0 if newest <= mine else newest[2] - mine[2] if newest[:2] == mine[:2] else 99
+        # Across a minor or major release, at least the new one's patches and
+        # its .0: a fresh 2.2.0 is 1 behind, not a hand's work before a nightly ran.
+        found["behind"] = (
+            0 if newest <= mine else newest[2] - mine[2] if newest[:2] == mine[:2] else newest[2] + 1
+        )
     return found
 
 
@@ -492,6 +497,9 @@ def needs(h: dict[str, Any]) -> list[str]:
                 if ok is False:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
                                  f"Security > {name}, turn on {app} ({panes.get(name, name)})")  # fmt: skip
+    last = (h.get("restart") or {}).get("last") or {}
+    if last.get("outcome") == "failed":
+        found.append(f"its weekly restart failed at {last['at']} UTC: {last.get('reason')}")
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
         found.append(f"Claude Code is {c['version']} and {c['latest']} is out, so the nightly update did not "
@@ -552,16 +560,17 @@ async def report(dsn: str | None = None, *, fix: bool = False, agents: Path = AG
     out["logged_in"] = await asyncio.to_thread(logged_in)
     out["apps"] = await asyncio.to_thread(apps)
     out["claude"] = await asyncio.to_thread(claude)
-    request = None
+    request = ended = None
     if failed is None:
         async with await db.connect(dsn) as conn:
             out["update"], out["kept"] = await failing_update(conn), await kept(conn)
             request = await restart.open_request(conn, settle=False)
+            ended = await restart.last(conn)
             g = await latest_grants(conn)
         if g is not None:
             out["grants"] = {"at": g["at"].astimezone(UTC).isoformat(timespec="seconds"),
                              "current": g["at"] >= restart.boot_time(), "grants": g["grants"]}  # fmt: skip
-    out["restart"] = restart.state(settings.machine, switch(agents), request)
+    out["restart"] = restart.state(settings.machine, switch(agents), request, ended)
     out["needs"] = needs(out)
     if fix:
         fixed: dict[str, Any] = {}
