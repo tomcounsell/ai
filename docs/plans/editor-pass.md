@@ -11,7 +11,7 @@ Done when Tom has read messages from Valor written this way on real work.
 
 ## What is built
 
-The source text is the Doc as exported to `deliverables/gdoc/final.md`
+The source text is the Doc as exported to `~/Desktop/Valor/projects/valor/editor-pass/gdoc/final.md`
 (sha256 d3654414…49b7; export again with `gws drive files export` if it is
 gone). Wording is taken from it unchanged, apart from markdown cleanup.
 
