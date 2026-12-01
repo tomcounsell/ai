@@ -45,25 +45,38 @@ nightly vault job's (task 7ea4d88e3894), not here.
    `watch` reads) adds `logged_in` (console user is this user), `apps`
    (Tailscale, Yudame Tools, everyday Chrome: `/Applications/Google
    Chrome.app` without `--user-data-dir`), `grants` and `claude` (installed
-   `~/.local/bin/claude --version` against npm's `latest`, releases behind).
+   `~/.local/bin/claude --version` against npm's `latest`, releases behind)
+   and `restart` (the switch and this Mac's night).
    ssh cannot read TCC (Captain, 2026-12-01: every grant read `None`), so
    the kernel, which has Full Disk Access, reads Valor.app's four
-   (`permissions.granted`) and Chrome's Microphone and Screen Recording at
-   start and hourly, writing `machine.grants` on change; health shows the
-   latest row with its time. Logged out, no grant item is given as current.
+   (`permissions.granted`, given a `client` and service list, default
+   Valor.app's `GRANTS`) and Chrome's (`com.google.Chrome`:
+   `kTCCServiceMicrophone`, `kTCCServiceScreenCapture`) at start and hourly,
+   writing `machine.grants` on change; health shows the latest row with its
+   time. Logged out, no grant item is given as current. macOS's periodic
+   "keep recording the screen?" approval is not in TCC.db's access table, so
+   a row of 2 can hide it; docs/machine.md says the item cannot see it.
    These form a `needs` list with each item's click path, outside
    `healthy`: no upgrade held, no `--fix`.
 4. **Watch:** a `needs` change gets a `watch.needs` row; each new item is
    reported once to the operator session, naming the Mac and the click.
-   Claude counts at more than 3 releases behind. A Mac unreachable in its
-   own window (05:15–08:00 on its night) is reported after 1 h, not 24 h:
-   "at the X: type the password".
+   Claude counts at more than 3 releases behind. A Mac whose last read said
+   `restart` on, unreachable in its window (05:15–08:00 on its night), is
+   reported after 1 h, not 24 h: "the X restarted and did not come back:
+   someone at it types the password". Switch off: 24 h as before.
 5. **Chrome at login:** `permissions.ensure` writes `com.valor.chrome`
    (RunAtLoad, `open -g -a "Google Chrome"`) when missing and loads it,
    reaching all four at the update. It does not use System Events, whose
    Automation prompt hung over ssh (2026-12-01).
 6. **Cowboy, by hand over ssh:** confirm which Ollama answers :11434 and
-   that the Tailscale app holds the tailnet. Then `brew services stop ollama
+   that the Tailscale app holds the tailnet. The app is the standalone
+   variant (`io.tailscale.ipn.macsys`, its network extension active,
+   observed 2026-12-01). Whether the Homebrew system daemon is loaded and
+   connected needs `sudo launchctl print system/<label>`, Tom's step at
+   the Cowboy before he removes it. If nothing keeps the Cowboy on the
+   tailnet before login, removing the daemon is still right (the Brief
+   orders it), but a Cowboy at the login window is then unreachable, not
+   visible; the delivery says so. Then `brew services stop ollama
    tailscale`; the user agents have failed since boot (exit codes 1 and
    78). `/Library/LaunchDaemons/sh.brew.tailscale.plist` needs sudo and
    goes in Tom's Cowboy steps.
@@ -76,7 +89,20 @@ nightly vault job's (task 7ea4d88e3894), not here.
 8. **Docs:** `docs/machine.md` (restart, health fields, Chrome job) and
    `docs/rollout.md` (Tom's steps per Mac, turning the switch on).
 
-## Tom's steps at each Mac (written in the delivery)
+## Tom's steps at each Mac (in the delivery and docs/rollout.md)
+
+**What the first watched restart decides.** The kernel, routines and
+Tailscale.app all run only after login, so a Mac at the login window is off
+the tailnet and the peer reads nothing. Its `logged_in=false` is visible only
+to Tom at the screen. He notes three things. Where it landed: desktop, login
+window, or FileVault screen. Whether a peer could `ssh` to it before anyone
+typed. Once logged in, `core health`'s `logged_in`, `apps` and `needs`.
+The outcome goes in the record. **Switch on only if it came back logged in
+and on the tailnet unaided.** Otherwise that Mac's switch stays off, and Tom
+gets the choice in plain terms: weekly restarts that need someone to type
+the password, or FileVault off with automatic login. The second is a
+one-way door and his to open.
+
 
 There is no "Mac login" item in 1Password (checked 2026-12-01, titles only),
 so he adds one per Mac. He adds a sudoers rule naming `/usr/bin/fdesetup
@@ -122,10 +148,13 @@ opening apps.
   - Logged out with a grants row from before boot: the item shows its time
     and is not current.
   - npm unreadable: no item.
+- **Grants:** Chrome's own rows are read, and Valor.app's rows are not
+  counted as Chrome's.
 - **Watch:**
   - Each item is reported once.
   - A Mac with only `needs` is not held.
-  - Unreachable in its window: reported at 1 h; otherwise at 24 h.
+  - Last read with the switch on, unreachable in its window: reported at
+    1 h. With the switch off, or outside the window: 24 h.
 - **ensure and plist:** the Chrome job is written once and never rewritten,
   and `--plist` carries `VALOR_RESTART` when it is set.
 - **Live:** `core health` on all four shows the new fields, and each Mac's
