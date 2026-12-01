@@ -305,8 +305,8 @@ scheduler, supervisor, or watchdog on the machine.
   stdin to `sudo -n softwareupdate --install ... --restart --stdinpass`,
   or with no update to `sudo -n fdesetup authrestart -inputplist`.
   FileVault stays on: authrestart unlocks the disk once for the next
-  boot. A failure ends the request `failed` and lifts the hold, with one
-  notice. The kernel ends the request `done` only after a boot later than
+  boot. A failure ends the request `failed` and lifts the hold; health
+  reports it as a need (below), the one path on all four Macs. The kernel ends the request `done` only after a boot later than
   it, and one open 90 minutes holds nothing.
 
   Before 05:15 run the vault's backup (03:00), Homebrew (04:00) and every

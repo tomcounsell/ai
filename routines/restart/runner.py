@@ -9,7 +9,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
-from core import call, credentials, ledger, notices, restart
+from core import call, credentials, ledger, restart
 from core.routines import Context, Ran
 from core.settings import settings
 
@@ -39,12 +39,8 @@ def runner(
     """The `restart` runner; tests give their own shell, secret and wait."""
 
     async def failed(ctx: Context, request_id: str | None, why: str) -> Ran:
+        # Reported by health's `restart.last`, which the Cowboy's watch reads for every Mac.
         await restart.end(ctx.conn, request_id, "failed", reason=why)
-        await notices.request(
-            ctx.conn, restart.STREAM, kind="rollout", about_key=f"restart:{settings.machine}:{ctx.now:%Y-%m-%d}",
-            text=f"{settings.machine} did not restart tonight: {why}. It kept running and holds no work; "
-            "it tries again on its night next week.",
-        )  # fmt: skip
         return Ran(None, "failed", why)
 
     async def run(ctx: Context) -> Ran:

@@ -25,8 +25,8 @@ watched a first restart there, which he starts at the Mac with
    through `sudo -n` (`SUDOERS`, the one line Tom installs at each Mac).
 
 FileVault stays on: `authrestart` unlocks the disk once for the next boot.
-A failure ends the request `failed`, which lifts the hold, with one notice
-naming the Mac and what to do. The kernel's first wake after the boot ends
+A failure ends the request `failed`, which lifts the hold; health's
+`restart.last` carries it, with its reason, as a need the watch reports. The kernel's first wake after the boot ends
 the request `done` (`kern.boottime` later than the request); a kernel that
 restarted without a boot (a rollout, a Python move) still holds. A request
 open `LAPSE` holds nothing, so a routine that died never holds a Mac.

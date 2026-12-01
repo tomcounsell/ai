@@ -151,22 +151,17 @@ class Mac:
 
 @pytest.fixture
 def night(monkeypatch):
-    """The Pirate's routine, switched on, no call live, its notices kept."""
+    """The Pirate's routine, switched on, no call live."""
     from routines.restart import runner
 
     monkeypatch.setattr(runner, "settings", replace(settings, restart="on", machine="Valor the Pirate"))
-    told = []
-
-    async def notice(conn, task_id, **kw):
-        told.append(kw)
 
     async def no_call(conn):
         return None
 
-    monkeypatch.setattr(runner.notices, "request", notice)
     monkeypatch.setattr(runner.call, "in_progress", no_call)
     monkeypatch.setattr(restart, "user", lambda: "pirate")
-    return SimpleNamespace(runner=runner, told=told)
+    return SimpleNamespace(runner=runner)
 
 
 def restart_once(dsn, mac, now=MONDAY, secret=lambda ref: PASSWORD, **kw):
@@ -259,14 +254,12 @@ def test_with_no_update_it_waits_out_the_drain_then_authrestarts_and_the_passwor
         ("the install failed", {"refuse": "--install", "listing": LISTING}),
     ],
 )
-def test_a_failed_restart_lifts_the_hold_with_one_notice_naming_the_mac(fresh, night, why, kw):
+def test_a_failed_restart_lifts_the_hold_and_ends_the_night_failed(fresh, night, why, kw):
     restart_once(fresh, Mac(fresh, drain=True, **kw))
     (ended,) = typed(run(rows(fresh, restart.STREAM)), "restart.ended")
     assert ended["outcome"] == "failed" and "password is required" in ended["reason"]
     assert run(opened(fresh)) is None
-    (told,) = night.told
-    assert told["text"].startswith("Valor the Pirate did not restart tonight")
-    assert PASSWORD not in told["text"] + ended["reason"]
+    assert PASSWORD not in ended["reason"]
 
 
 def test_no_password_in_1password_fails_the_night_and_says_where_it_goes(fresh, night):

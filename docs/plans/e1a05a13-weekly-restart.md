@@ -16,8 +16,8 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    call (`skipped`); read `op://Valor env/Mac login - <machine>/password`
    (stdin only); `sudo -n softwareupdate --install … --restart --user
    valorengels --stdinpass`, else `sudo -n fdesetup authrestart
-   -inputplist`. Any failure: `restart.ended failed`, hold lifted, one notice
-   (quiet where no session hears it; health carries it, item 3).
+   -inputplist`. Any failure: `restart.ended failed`, hold lifted; health
+   carries it as a need (item 3), reported by the watch.
    The sudoers line is a constant (`restart.SUDOERS`) matching the argv
    byte for byte, printed in docs/rollout.md.
 2. **Hold** (`core/serve.py` `_holding`): an open request starts no job.
@@ -75,7 +75,7 @@ FileVault, sudoers, the login password, and any macOS install.
   - A live call before, or during the wait, skips the night.
   - The download comes before the request; another major is ignored.
   - authrestart runs when no update is pending.
-  - Any failure lifts the hold, with one notice.
+  - Any failure lifts the hold and ends the night `failed`.
   - The password appears in stdin only.
   - The fdesetup argv equals the docs' sudoers line.
 - **Health:**
