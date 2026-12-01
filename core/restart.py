@@ -12,7 +12,10 @@ next Mac over ssh and starts that Mac's routine, waits until the Mac is
 back (its health read over ssh shows a boot inside the slot, recorded as
 `restart.back`) or ended its try otherwise (`restart.last`), or reports it
 not back after `NOT_BACK` (`NOT_BACK_UPDATE` when it was let install an
-update), then the next. A Mac starts only with `MAC_FIT` of the slot left,
+update), then the next. A Mac it cannot reach before its turn is reported
+once as `restart.unreachable` and skipped while it stays so; a turn is
+recorded (`restart.sent`) only once the ssh that gives it succeeded. A Mac
+starts only with `MAC_FIT` of the slot left (the last, `LAST_FIT`),
 and installs an update only with `UPDATE_FIT` left; the rest waits for the
 next accepted week. The Cowboy restarts itself last, in its own firing.
 
@@ -25,7 +28,8 @@ A Mac given `GO` (`local`):
    not set up is tried again `RETRY` later in the same slot;
 3. downloads the pending macOS updates of the release it runs (`pending`;
    another major release is left to Tom), when it may install;
-4. writes `restart.requested` on `STREAM` (`update`); the kernel then starts
+4. writes `restart.requested` on `STREAM`, its `update` the labels it
+   installs; the kernel then starts
    no job and lets running ones end (`open_request`, `core/serve.py`),
    cancelling background turns `CANCEL_AFTER` in, and writes
    `restart.drained`; the routine waits for that, and for the vault's
@@ -63,8 +67,12 @@ EVENT = "g2ed21mular7bef4ld9qr6qmo4"  # "Weekly restart of Valor's Macs (Tom in 
 GO = Path.home() / ".config/valor/restart-go"
 LABEL = "com.valor.routine.weekly_restart"
 # A Mac is started only with this much of the slot left; with this much it may install an update.
+# The last Mac, with no one after it, needs only its drain and the command in the slot.
+# An install takes 30-40 min: in a 45-min slot only the first Mac can (the routine
+# fires within 5 min of the start); the Cowboy, last, needs a slot of about 90 min.
 MAC_FIT = timedelta(minutes=15)
-UPDATE_FIT = timedelta(minutes=45)
+LAST_FIT = timedelta(minutes=7)
+UPDATE_FIT = timedelta(minutes=40)
 NOT_BACK = timedelta(minutes=20)
 NOT_BACK_UPDATE = timedelta(minutes=50)
 RETRY = timedelta(minutes=5)

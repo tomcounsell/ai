@@ -304,10 +304,21 @@ scheduler, supervisor, or watchdog on the machine.
   routine). It waits until that Mac is back (its health over ssh shows a
   boot inside the slot, recorded with its needs as `restart.back`), or
   ended its turn otherwise (`restart.last`). A Mac unreachable 20 minutes
-  (50 when it may install an update) is reported as not back, once, and
-  the next goes on. A Mac starts only with 15 minutes of the slot left,
-  and may install an update only with 45 left; the rest waits for the next
-  accepted week.
+  (50 when it may install an update) after its turn is reported as not
+  back, once, and the next goes on. A Mac it cannot reach before its turn
+  is reported once as unreachable and skipped; a turn counts as given only
+  once its ssh succeeded. A Mac starts only with 15 minutes of the slot
+  left (the Cowboy, last, with 7: it needs only its drain and the command
+  inside the slot), and may install an update only with 40 left; the rest
+  waits for the next accepted week.
+
+  **Does 45 minutes fit?** Four Macs without updates, yes, just: each
+  takes about 10 minutes (up to 5 to drain, the restart, and the next
+  firing seeing it back), so the Cowboy's turn comes around 14:30-14:35
+  with 10-15 minutes left, over its 7. An install takes 30-40 minutes, so
+  in a 45-minute slot only the first Mac can take one; the Cowboy, last,
+  installs its pending update only in a slot of about 90 minutes. The
+  first session, which includes the setup at each Mac, needs about 90.
 
   On its turn a Mac skips while a call is live. It skips as `not set up`
   when `sudo -n -l` says the restart's sudoers line is missing or its

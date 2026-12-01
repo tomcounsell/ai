@@ -378,9 +378,11 @@ session is also the setup visit. At each Mac, in Terminal, before its turn:
 When a Mac restarts, note where it lands (the desktop, the login window,
 or the disk-password screen) and type the password if it asks. Each Mac
 waits up to five minutes for running work first. A Mac with a pending
-update of its macOS release installs it only with 45 minutes of the slot
-left; the Cowboy, last, has macOS 26.7.3 pending, so in a 45-minute slot it
-restarts without it. Upgrading the Cowboy to macOS 27 is not the routine's
+update of its macOS release installs it only with 40 minutes of the slot
+left, which in a 45-minute slot only the first Mac has. The Cowboy, last,
+has macOS 26.7.3 pending: it installs it only in a slot of about 90
+minutes, which the first session, with the setup at each Mac, also needs.
+Four Macs without updates fit in 45 minutes. Upgrading the Cowboy to macOS 27 is not the routine's
 job: it installs only updates of the release a Mac already runs.
 
 ## Phones, for mobile work (planned)

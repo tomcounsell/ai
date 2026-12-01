@@ -5,7 +5,6 @@ environment, a row or a log."""
 
 import asyncio
 import json
-import os
 import shlex
 import subprocess
 import time
@@ -37,23 +36,14 @@ def _secret(ref: str) -> str | None:
 
 
 async def _calendar(now: datetime) -> list[dict[str, Any]]:
-    """The occurrences of `restart.EVENT` whose slot holds `now`, read as Valor."""
+    """The occurrences of `restart.EVENT` whose slot holds `now`, read as Valor
+    (the `invites` routine's `gws` call)."""
     from bridges.meet.google import Account
+    from routines.invites.runner import _gws
 
-    when = {"timeMin": now.isoformat(), "timeMax": (now + timedelta(seconds=1)).isoformat()}
-    argv = [settings.gws, "calendar", "events", "instances", "--params",
-            json.dumps({"calendarId": "primary", "eventId": restart.EVENT, **when})]  # fmt: skip
-    done = await asyncio.to_thread(
-        subprocess.run,
-        argv,
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, **Account.own().env},
-    )
-    if done.returncode != 0 or "{" not in done.stdout:
-        raise RuntimeError(f"gws calendar events instances: {(done.stderr or done.stdout).strip()[:300]}")
-    return json.loads(done.stdout[done.stdout.index("{") :]).get("items") or []
+    params = {"calendarId": "primary", "eventId": restart.EVENT, "timeMin": now.isoformat(),
+              "timeMax": (now + timedelta(seconds=1)).isoformat()}  # fmt: skip
+    return (await _gws(settings.gws, Account.own(), "instances", params)).get("items") or []
 
 
 async def _health(remote: Remote, name: str) -> dict[str, Any] | None:
@@ -137,7 +127,7 @@ def runner(
         found: dict[str, dict[str, Any]] = {}
         for row in await ledger.read(ctx.conn, ctx.objective):
             if (
-                row["type"] in ("restart.sent", "restart.back", "restart.not_back")
+                row["type"] in ("restart.sent", "restart.back", "restart.not_back", "restart.unreachable")
                 and row["payload"]["occurrence"] == occ
             ):
                 found.setdefault(row["payload"]["host"], {})[row["type"]] = row["payload"]
@@ -161,7 +151,17 @@ def runner(
             r = (h or {}).get("restart") or {}
             go = mine.get("restart.sent")
             since = datetime.fromisoformat(go["at"]) if go else ctx.now
-            if r.get("booted") and datetime.fromisoformat(r["booted"]) >= occ["start"]:
+            if go is None and h is None:
+                states[name] = "unreachable"  # never given its turn: reported once, the next goes on
+                if "restart.unreachable" not in mine:
+                    await ledger.append(ctx.conn, ctx.objective, "restart.unreachable",
+                                        {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name})  # fmt: skip
+                    await notices.request(
+                        ctx.conn, restart.STREAM, kind="rollout", about_key=f"unreachable:{occ['id']}:{name}",
+                        text=f"I could not reach {name} for its weekly restart, so it was not restarted. "
+                        "The others go on; it is tried again while the slot lasts.",
+                    )  # fmt: skip
+            elif r.get("booted") and datetime.fromisoformat(r["booted"]) >= occ["start"]:
                 states[name] = "back"
                 if "restart.back" not in mine:
                     await ledger.append(ctx.conn, ctx.objective, "restart.back",
@@ -204,23 +204,18 @@ def runner(
         if name is None:
             return Ran(None, "finished", said)
         left = occ["end"] - ctx.now
-        if left < restart.MAC_FIT:
+        if left < (restart.LAST_FIT if name == restart.ORDER[-1] else restart.MAC_FIT):
             return Ran(None, "finished", f"{said}; {name} waits for the next accepted week")
         update = left >= restart.UPDATE_FIT
-        await ledger.append(
-            ctx.conn,
-            ctx.objective,
-            "restart.sent",
-            {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "update": update},
-        )
+        turn = {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "update": update}
         if name == settings.machine:
+            await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
             return await local(ctx, update)
         status, out = await remote(host(name), _go(occ["end"], update))
-        return Ran(
-            None,
-            "finished",
-            f"{said}; {name} given its turn" + ("" if status == 0 else f", but ssh said: {out[-200:]}"),
-        )
+        if status != 0:  # not given its turn: unreachable at the next firing, reported there
+            return Ran(None, "finished", f"{said}; {name} could not be given its turn: {out.strip()[-200:]}")
+        await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
+        return Ran(None, "finished", f"{said}; {name} given its turn")
 
     async def run(ctx: Context) -> Ran:
         if restart.GO.exists():

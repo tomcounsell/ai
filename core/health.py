@@ -488,8 +488,9 @@ def needs(h: dict[str, Any]) -> list[str]:
                                  f"Security > {name}, turn on {app}")  # fmt: skip
     last = (h.get("restart") or {}).get("last") or {}
     if last.get("outcome") in ("failed", "not set up"):
-        found.append(f"its weekly restart {last['outcome'].replace('not set up', 'was skipped, not set up')} "
-                     f"at {last['at']} UTC: {last.get('reason')}")  # fmt: skip
+        # No time: a Mac still not set up, retried every 5 min, is one item, reported once.
+        found.append(f"its weekly restart {last['outcome'].replace('not set up', 'was skipped, not set up')}: "
+                     f"{last.get('reason')}")  # fmt: skip
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
         # The installed version alone: a Mac still behind is not reported again at each new release.

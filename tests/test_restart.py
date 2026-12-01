@@ -74,16 +74,27 @@ def test_a_restart_request_starts_no_job_and_lets_a_running_one_end_before_it_is
     assert after is None  # ended: scheduling goes on
 
 
-def test_a_background_turn_runs_on_until_the_request_is_25_minutes_old_then_is_cancelled(fresh, monkeypatch):
+def test_a_background_turn_runs_on_until_the_request_is_4_minutes_old_then_is_cancelled(fresh, monkeypatch):
+    clock = []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(serve, "datetime", Clock)
+
     async def go():
         kernel = serve.Kernel(Stand(), {}, None, fresh)
         kernel.jobs["bg"] = job = asyncio.create_task(asyncio.Event().wait())
         kernel.background.add("bg")
         await request(fresh)
+        at = (await opened(fresh))["at"]
         async with await db.connect(fresh) as conn:
+            clock[:] = [at + timedelta(minutes=3, seconds=59)]
             await kernel.hold(conn)
             assert not job.cancelled() and not kernel.restarting["drained"]
-            monkeypatch.setattr(restart, "CANCEL_AFTER", timedelta(0))
+            clock[:] = [at + timedelta(minutes=4)]
             await kernel.hold(conn)
         return job
 
@@ -312,11 +323,14 @@ class Macs:
         self.health = {h: {"restart": {"booted": old}, "needs": []} for h in
                        ("valor-the-pirate", "valor-the-bald", "valor-the-captain")}  # fmt: skip
         self.sent: list[str] = []
+        self.refused: set[str] = set()  # reachable for health, but the turn's ssh fails
 
     async def __call__(self, host, command):
         if command.endswith(" health"):
             h = self.health[host]
             return (255, "no route") if h is None else (0, json.dumps(h))
+        if host in self.refused:
+            return 255, "ssh: connect to host: Operation timed out"
         self.sent.append(host)
         return 0, ""
 
@@ -390,7 +404,8 @@ def test_an_accepted_week_restarts_one_mac_at_a_time_the_cowboy_last(fresh, cowb
     assert did.summary == "restarting" and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
     assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
     sent = typed(run(rows(fresh, objective)), "restart.sent")
-    assert [s["host"] for s in sent][-1] == "Valor the Cowboy" and not sent[-1]["update"]  # 20 min left
+    # 44 min left at the Pirate's turn: it may install; 20 at the Cowboy's: it may not, and still goes.
+    assert sent[0]["update"] and sent[-1]["host"] == "Valor the Cowboy" and not sent[-1]["update"]
 
 
 def test_a_mac_not_back_is_reported_once_and_the_next_goes_on(fresh, cowboy):
@@ -425,6 +440,41 @@ def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, 
     items = slot("accepted", start=NOW - timedelta(minutes=31))  # 14 minutes left
     did = walk(fresh, objective, macs, items, NOW)
     assert macs.sent == [] and did.summary.endswith("Valor the Pirate waits for the next accepted week")
+
+
+def test_the_cowboy_last_goes_with_7_minutes_left_where_another_mac_would_wait(fresh, cowboy):
+    objective, macs = run(new_task(fresh)), Macs()
+    old = NOW - timedelta(minutes=30)
+    for h in macs.health:
+        macs.back(h, old + timedelta(minutes=1))
+    items = slot("accepted", start=old, minutes=37)  # 7 minutes left at NOW
+    shell = Mac(fresh, drain=True)
+    assert walk(fresh, objective, macs, items, NOW, shell).summary == "restarting"
+    assert walk(fresh, run(new_task(fresh)), Macs(), items, NOW).summary.endswith(
+        "Valor the Pirate waits for the next accepted week"
+    )
+
+
+def test_a_mac_offline_at_its_turn_is_reported_once_as_unreachable_and_the_next_goes_on(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    macs.health["valor-the-pirate"] = None
+    walk(fresh, objective, macs, items, NOW)
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=1))
+    assert macs.sent == ["valor-the-bald"] and cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
+    assert not any(
+        s["host"] == "Valor the Pirate" for s in typed(run(rows(fresh, objective)), "restart.sent")
+    )
+
+
+def test_a_turn_whose_ssh_fails_is_not_recorded_as_given(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    macs.refused.add("valor-the-pirate")
+    did = walk(fresh, objective, macs, items, NOW)
+    assert "could not be given its turn" in did.summary
+    assert typed(run(rows(fresh, objective)), "restart.sent") == []
+    macs.health["valor-the-pirate"] = None  # still gone at the next firing: unreachable, and the Bald goes
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
+    assert macs.sent == ["valor-the-bald"] and cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
 
 
 def test_the_turn_command_writes_the_slot_end_and_starts_the_macs_routine():
@@ -723,7 +773,7 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
     assert h["restart"]["last"]["outcome"] == "not set up" and h["restart"]["booted"]
     (need,) = h["needs"]
     assert (
-        need.startswith("its weekly restart was skipped, not set up at ")
+        need.startswith("its weekly restart was skipped, not set up: ")
         and "Mac login - Valor the Pirate" in need
     )
 
@@ -732,6 +782,6 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
             await restart.end(conn, "r2", outcome, reason="exit 1")
 
     run(ended("failed"))
-    assert run(health.report(fresh, agents=tmp_path))["needs"][0].startswith("its weekly restart failed at ")
+    assert run(health.report(fresh, agents=tmp_path))["needs"][0] == "its weekly restart failed: exit 1"
     run(ended("done"))
     assert run(health.report(fresh, agents=tmp_path))["needs"] == []

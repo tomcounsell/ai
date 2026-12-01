@@ -17,8 +17,11 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    it gives a Mac its turn over ssh (`~/.config/valor/restart-go`, then
    kickstart), waits for it to be back (health: boot inside the slot,
    `restart.back`) or to end its turn otherwise, or reports it not back
-   after 20 min (50 when it may update). A Mac starts with 15 min left and
-   may update with 45 left. On its turn: skip on a live call; `not set up`
+   after 20 min (50 when it may update); one it cannot reach before its turn
+   is reported once and skipped, and a turn counts only once its ssh
+   succeeded. A Mac starts with 15 min left (the last, 7) and may update
+   with 40 left: in a 45-min slot only the first; the Cowboy's update and
+   the first session with its setup need about 90. On its turn: skip on a live call; `not set up`
    when `sudo -n -l` refuses or no 1Password item (tried again after 5 min);
    download same-major updates; `restart.requested`; wait up to 5 min for
    `restart.drained`; recheck the call; `sudo -n softwareupdate --install …
