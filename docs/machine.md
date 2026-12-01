@@ -330,8 +330,8 @@ scheduler, supervisor, or watchdog on the machine.
   the system database will not open. A grant with no row is shown, not
   reported, and reads `unknown` while a database will not open (the Captain
   has no per-user one). A failed last night (`restart.last`, with its
-  reason) is a need too, so a Mac whose own notice no session hears still
-  reaches Tom. Claude Code counts across a minor release as the new
+  reason) is a need too: the routine sends no notice of its own, so the
+  watch is how a failed night reaches Tom from any Mac. Claude Code counts across a minor release as the new
   minor's patches and its .0, so a fresh 2.2.0 is one behind. Each thing
   that needs a person is a `needs` item with what to click. None is part of `healthy`:
   none holds an upgrade, and `--fix` does nothing about them. The watch

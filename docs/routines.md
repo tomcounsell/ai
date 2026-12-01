@@ -188,6 +188,12 @@ The routines the kernel holds:
   repair's end is a quiet result; only its question, for what only Tom
   holds, wakes the operator chat's session. The update's own notice to the
   failing Mac's session, after three tries, stays as it is.
+  Where the operator chat's session hears it (the Cowboy), each new item of
+  a read health's `needs`, its own Mac's and each target's, is reported once
+  with the Mac and what to click (`watch.needs`), and a target switched on
+  for its weekly restart that went unreachable after 05:15 on its night is
+  reported as not back after two hours ([machine.md](machine.md#launchd), The
+  permissions check after a start).
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project
   placed on this Mac, the Bangkok days after its last summary's `through`
