@@ -319,6 +319,8 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
     run(grants())
     h = run(health.report(fresh, agents=tmp_path))
     assert h["healthy"] is True and h["grants"]["current"] is True
+    # Refused is reported; no row (perhaps held under the app that launched it) is shown, not reported.
+    assert h["grants"]["grants"]["Google Chrome"]["Screen & System Audio Recording"] is None
     assert h["restart"] == {"switch": "off", "night": None}
     assert h["needs"] == [
         "nobody is logged in: at the Mac, log in",
@@ -327,10 +329,6 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
         (
             "Google Chrome is not allowed Microphone: at the Mac, System Settings > Privacy & Security > "
             "Microphone, turn on Google Chrome (Privacy_Microphone)"
-        ),
-        (
-            "Google Chrome is not allowed Screen & System Audio Recording: at the Mac, System Settings > Privacy & "
-            "Security > Screen & System Audio Recording, turn on Google Chrome (Privacy_ScreenCapture)"
         ),
         (
             "Claude Code is 2.1.329 and 2.1.333 is out, so the nightly update did not update it: in Terminal "
@@ -371,7 +369,13 @@ def test_everyday_chrome_is_the_one_without_its_own_profile_directory():
 def test_chromes_grants_are_its_own_rows_not_valors(tmp_path, monkeypatch):
     system, user = tmp_path / "system.db", tmp_path / "user.db"
     for path, rows_ in (
-        (system, [("kTCCServiceScreenCapture", permissions.BUNDLE_ID, 2)]),
+        (
+            system,
+            [
+                ("kTCCServiceScreenCapture", permissions.BUNDLE_ID, 2),
+                ("kTCCServiceSystemPolicyAllFiles", permissions.BUNDLE_ID, 2),
+            ],
+        ),
         (user, [("kTCCServiceMicrophone", permissions.CHROME, 2)]),
     ):
         with sqlite3.connect(path) as conn:
@@ -381,6 +385,16 @@ def test_chromes_grants_are_its_own_rows_not_valors(tmp_path, monkeypatch):
     found = health.grants()
     assert found["Google Chrome"] == {"Microphone": True, "Screen & System Audio Recording": None}
     assert found["Valor"]["Screen & System Audio Recording"] is True
+    # No per-user database (the Captain, 2026-12-01): a missing row is unknown, not refused.
+    monkeypatch.setattr(permissions, "DATABASES", (system, tmp_path / "absent.db"))
+    found = health.grants()
+    assert (
+        found["Google Chrome"]["Microphone"] == health.UNKNOWN and found["Valor"]["Full Disk Access"] is True
+    )
+    assert health.needs({"logged_in": True, "grants": {"current": True, "grants": found}}) == []
+    # The system database will not open: Valor.app lacks Full Disk Access (the Pirate, 2026-12-01).
+    monkeypatch.setattr(permissions, "DATABASES", (tmp_path / "absent.db", user))
+    assert health.grants()["Valor"]["Full Disk Access"] is False
 
 
 def test_the_kernel_writes_the_grants_when_they_change_and_once_each_boot(fresh, monkeypatch):

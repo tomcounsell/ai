@@ -49,7 +49,11 @@ waits for a sign-in, Valor.app's and Chrome's privacy grants hold
 (`grants`), and Claude Code is more than `CLAUDE_BEHIND` releases behind
 (`claude`). ssh cannot read the privacy databases, so the kernel reads the
 grants (`Grants`) and `report` shows its latest row with its time, current
-only when written since this boot. macOS's periodic "keep recording the
+only when written since this boot. Only a grant refused (a row that says
+no, or Valor.app's Full Disk Access when the system database will not open)
+needs someone: a grant with no row may be held under the app that launched
+it (a call's Chrome is started by the kernel, through Valor.app), so it is
+shown and not reported. macOS's periodic "keep recording the
 screen?" approval is not in those databases, so a grant that reads allowed
 can still wait on it. None of it is part of `healthy`: it holds no upgrade
 and `--fix` does nothing about it. `report` also gives this Mac's restart
@@ -71,6 +75,7 @@ import os
 import plistlib
 import re
 import shutil
+import sqlite3
 import subprocess
 import time
 import urllib.request
@@ -104,6 +109,7 @@ CLAUDE_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest"
 # More releases behind than this is a hand's work: the nightly update did not update it.
 CLAUDE_BEHIND = 3
 RESTART_JOB = "com.valor.routine.restart"
+UNKNOWN = "unknown"
 # The apps a working Mac has open, each by its process's path (`apps`).
 APPS = {
     "Yudame Tools": "YudameTools.app/Contents/MacOS/YudameTools",
@@ -400,10 +406,32 @@ def claude(latest: str | None = None) -> dict[str, Any] | None:
     return found
 
 
-def grants() -> dict[str, dict[str, bool | None]]:
-    """Each of `GRANT_APPS`' grants (`permissions.granted`). Needs Full Disk
-    Access, which the kernel has through Valor.app and ssh does not."""
-    return {app: permissions.granted(client, which) for app, (client, which) in GRANT_APPS.items()}
+def _reads(db: Path) -> bool:
+    try:
+        with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+            conn.execute("SELECT 1 FROM access LIMIT 1")
+    except sqlite3.Error:
+        return False
+    return True
+
+
+def grants() -> dict[str, dict[str, bool | str | None]]:
+    """Each of `GRANT_APPS`' grants (`permissions.granted`): True, False
+    (a row that refuses it), None (no row), or `unknown` (no row while a
+    database will not open: the Captain has no per-user one, 2026-12-01).
+    Needs Full Disk Access, which the kernel has through Valor.app and ssh
+    does not; a system database that will not open is Valor.app's Full Disk
+    Access missing (the Pirate, 2026-12-01)."""
+    every = all(_reads(db) for db in permissions.DATABASES)
+    found = {
+        app: {
+            name: ok if ok is not None or every else UNKNOWN for name, ok in permissions.granted(c, w).items()
+        }
+        for app, (c, w) in GRANT_APPS.items()
+    }
+    if not _reads(permissions.DATABASES[0]):
+        found["Valor"]["Full Disk Access"] = False
+    return found
 
 
 class Grants:
@@ -461,7 +489,7 @@ def needs(h: dict[str, Any]) -> list[str]:
         panes = {name: pane for _, (_, which) in GRANT_APPS.items() for *_, pane, name in which}
         for app, state in g["grants"].items():
             for name, ok in state.items():
-                if not ok:
+                if ok is False:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
                                  f"Security > {name}, turn on {app} ({panes.get(name, name)})")  # fmt: skip
     c = h.get("claude") or {}
