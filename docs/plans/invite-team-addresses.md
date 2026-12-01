@@ -47,8 +47,8 @@ the client project is placed on the Captain). Read-only proof on the
 Captain: replay Monday's event (fetched with `gws events get`, not
 accepted, not patched) through `match` with `Spec.all()`, and show the client
 project. Then two synthetic events through the same call: Tom with Valor only
-(gives `valor`), and Tom with a Mastery-domain attendee plus a teammate
-(gives Mastery). Nothing is accepted and no one is contacted.
+(gives `valor`), and Tom with another client's domain attendee plus a
+teammate (gives that client's project). Nothing is accepted and no one is contacted.
 
 ## Out of scope
 
