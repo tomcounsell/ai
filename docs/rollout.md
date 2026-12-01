@@ -276,7 +276,12 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    script to `~/.local/bin` and the plist, with its home, to
    `~/Library/LaunchAgents` and bootstrapping it; a plist put in place
    from a turn, whose sandbox cannot bootstrap, is loaded by the next
-   update (`permissions.ensure`). It is the one Homebrew job: Yudame
+   update (`permissions.ensure`). It also runs `claude update` and
+   updates the yudame plugins (skipped under a watch hold, like the
+   upgrades): Claude Code updates itself only in an interactive session,
+   and every turn is `claude -p`, so a Mac nobody opens a terminal on
+   otherwise stays on one version (the Pirate, 2.1.318 from 2026-11-04 to
+   2026-12-01). It is the one Homebrew job: Yudame
    Tools' Homebrew Updates is switched off on each Mac (`defaults write
    me.yuda.tools disabledTools -array <entries already there> homebrew`,
    from 0.2.0, yudame-tools#8), and the app's own 04:00 job
