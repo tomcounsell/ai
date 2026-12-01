@@ -1175,6 +1175,13 @@ async def operator_session(conn) -> str | None:
     is not Tom's own chat or has no project to work under, or is one of
     his DMs that no spec placed on this machine lists: owned only through
     a spec, its replies reach another Mac's bridge, never this one's."""
+    found = operator_chat()
+    return None if found is None else await session_for(conn, *found)
+
+
+def operator_chat() -> tuple[str, str] | None:
+    """The operator chat's channel and id when this Mac can have its session
+    (`operator_session`'s conditions), deciding it without starting one."""
     channel = settings.operator_channel
     chat = LOCAL_CHAT if channel == "local" else settings.operator_chat
     p = {"channel": channel, "chat_id": chat, "sender_id": ""}
@@ -1183,7 +1190,7 @@ async def operator_session(conn) -> str | None:
     dm = chat == settings.operator_telegram_id or chat in settings.operator_slack_ids
     if dm and chat not in (ident for ident, _ in _project_chats(channel)):
         return None
-    return await session_for(conn, channel, chat)
+    return channel, chat
 
 
 async def session_for(conn, channel: str, chat_id: str, spec: workspace.Spec | None = None) -> str | None:

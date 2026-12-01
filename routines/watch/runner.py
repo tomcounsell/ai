@@ -38,7 +38,7 @@ it first appears (`watch.needs`), for this Mac's own health and each
 target's, only where the operator session hears it: the Cowboy, which reads
 the other three. A target whose last read had its weekly restart switched
 on and that goes unreachable on its night after 05:15 is reported after
-`NOT_BACK` (`NOT_BACK_UPDATE` on an update night), not a day: it is
+`NOT_BACK` (two hours, time for a macOS install), not a day: it is
 likely at its password screen. The Cowboy's own is seen only by the
 Captain, as a Sentry event, since the session it would reach runs on the
 Cowboy.
@@ -69,10 +69,10 @@ UNREACHABLE_REPORT = timedelta(hours=24)
 HEALTH = f"{KERNEL} health"
 STREAM = "watch"
 # A Mac switched on for its weekly restart (`core/restart.py`) that does not
-# come back within this of going unreachable on its night is reported; an
-# update night (or one whose request the watch did not see) gets longer.
-NOT_BACK = timedelta(hours=1)
-NOT_BACK_UPDATE = timedelta(hours=2)
+# come back within this of going unreachable on its night is reported. The
+# watch reads a Mac at most every 30 min and seldom sees its short-lived
+# request, so every night gets the time a macOS install takes.
+NOT_BACK = timedelta(hours=2)
 NOT_BACK_UNTIL = 8  # the hour, local, after which a Mac gone on its night is not the restart's
 STATES = ("watch.healthy", "watch.held", "watch.fixed", "watch.failed", "watch.unreachable")
 # Below this much free disk a Mac is reported, once a day (Tom, 2026-10-22).
@@ -181,8 +181,7 @@ def _not_back(now: datetime, down: datetime, r: dict[str, Any] | None) -> bool:
     """Whether a Mac unreachable since `down` is its weekly restart not
     coming back: its last read (`r`, health's `restart`) had the switch on,
     it went down on its night between 05:15 and `NOT_BACK_UNTIL`, and has
-    been down `NOT_BACK` (`NOT_BACK_UPDATE` unless a request without an
-    update was seen)."""
+    been down `NOT_BACK`, long enough for a macOS install."""
     if not r or r.get("switch") != "on" or r.get("night") is None:
         return False
     local = down.astimezone()
@@ -191,8 +190,7 @@ def _not_back(now: datetime, down: datetime, r: dict[str, Any] | None) -> bool:
         hour=NOT_BACK_UNTIL, minute=0
     ):
         return False
-    seen = r.get("request")
-    return now - down >= (NOT_BACK if seen and not seen.get("update") else NOT_BACK_UPDATE)
+    return now - down >= NOT_BACK
 
 
 REPAIR = (
@@ -283,7 +281,9 @@ def runner(
         watched = settings.watch if targets is None else targets
         heard = _heard(ctx)
         needs = await _last(ctx.conn, ctx.objective, ("watch.needs",))
-        if await heard():  # own health is read only where it can be reported
+        # Own health is read only where it can be reported, decided without
+        # starting the operator session (`heard` starts it, only for a new need).
+        if intake.operator_chat() is not None:
             await _needs(
                 ctx, heard, settings.machine, (await own()).get("needs"), needs.get(settings.machine)
             )
@@ -303,7 +303,7 @@ def runner(
             if h is not None:
                 await _repair(ctx, host, h)
                 await _needs(ctx, heard, host, h.get("needs"), needs.get(host))
-                kept = ("switch", "night", "request")  # `last` is health's, read for needs
+                kept = ("switch", "night")  # `last` and `request` are health's, read for needs
                 r = {k: v for k, v in (h.get("restart") or {}).items() if k in kept}
                 if r and r != {k: v for k, v in (restarts.get(host) or {}).items() if k in kept}:
                     await ledger.append(ctx.conn, ctx.objective, "watch.restart", {"host": host, **r})

@@ -338,7 +338,9 @@ scheduler, supervisor, or watchdog on the machine.
   reports each new item once, only where the operator session hears it:
   the Cowboy, for itself and the three it reads. A target whose last read
   had the switch on, and that goes unreachable on its night after 05:15,
-  is reported after an hour, or two on an update night. The Cowboy's own
+  is reported after two hours, time for a macOS install to finish (the
+  watch reads every 30 minutes and seldom sees a night's short-lived
+  request, so it cannot tell an update night). The Cowboy's own
   is seen only by the Captain, as a Sentry event.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
   when it is missing (`permissions.ensure`). It is `open -g -a

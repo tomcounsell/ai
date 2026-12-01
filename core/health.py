@@ -491,12 +491,11 @@ def needs(h: dict[str, Any]) -> list[str]:
             found.append(f"{app} is not open: at the Mac, open {app}")
     g = h.get("grants") or {}
     if g.get("current"):
-        panes = {name: pane for _, (_, which) in GRANT_APPS.items() for *_, pane, name in which}
         for app, state in g["grants"].items():
             for name, ok in state.items():
                 if ok is False:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
-                                 f"Security > {name}, turn on {app} ({panes.get(name, name)})")  # fmt: skip
+                                 f"Security > {name}, turn on {app}")  # fmt: skip
     last = (h.get("restart") or {}).get("last") or {}
     if last.get("outcome") == "failed":
         found.append(f"its weekly restart failed at {last['at']} UTC: {last.get('reason')}")

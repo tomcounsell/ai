@@ -328,7 +328,7 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
         "Google Chrome is not open: at the Mac, open Google Chrome",
         (
             "Google Chrome is not allowed Microphone: at the Mac, System Settings > Privacy & Security > "
-            "Microphone, turn on Google Chrome (Privacy_Microphone)"
+            "Microphone, turn on Google Chrome"
         ),
         (
             "Claude Code is still 2.1.329, more than 3 releases behind, so the nightly update did not update it: "
@@ -460,17 +460,39 @@ def watch(dsn, objective, peers, own, targets=()):
 def heard(monkeypatch):
     from routines.watch import runner as w
 
-    told, session = [], ["s"]
+    told, session, started = [], ["s"], []
 
     async def notice(conn, task_id, **kw):
         told.append(kw)
 
     async def operator(conn):
+        started.append(1)  # the real one starts the session when none is open
         return session[0]
 
     monkeypatch.setattr(w.notices, "request", notice)
     monkeypatch.setattr(w.intake, "operator_session", operator)
-    return SimpleNamespace(told=told, session=session)
+    monkeypatch.setattr(w.intake, "operator_chat", lambda: session[0] and ("telegram", "1"))
+    return SimpleNamespace(told=told, session=session, started=started)
+
+
+def test_a_watch_run_with_no_new_need_starts_no_session(fresh, heard):
+    objective = run(new_task(fresh))
+    needs = ["Google Chrome is not open: at the Mac, open Google Chrome"]
+
+    async def own():
+        return {"needs": list(needs)}
+
+    watch(fresh, objective, Peers(), own)
+    assert heard.started == [1]  # the first need is reported, through the session
+    watch(fresh, objective, Peers(), own)
+    needs.clear()
+    watch(fresh, objective, Peers(), lambda: _empty())
+    watch(fresh, objective, Peers(), lambda: _empty())
+    assert heard.started == [1, 1]  # the change to none writes its row; no change asks nothing
+
+
+async def _empty():
+    return {}
 
 
 def test_a_macs_own_needs_are_reported_once_each_with_no_ssh(fresh, heard):
@@ -527,11 +549,8 @@ def test_a_switched_on_mac_not_back_from_its_night_is_reported_from_its_first_fa
 
     on = {"switch": "on", "night": "Monday"}
     down = datetime(2026, 12, 7, 5, 30).astimezone()  # Monday 05:30 local
-    assert not w._not_back(down + timedelta(minutes=59), down, {**on, "request": {"update": False}})
-    assert w._not_back(down + timedelta(minutes=61), down, {**on, "request": {"update": False}})
-    # An update night, or one whose request the watch never saw: two hours.
-    assert not w._not_back(down + timedelta(minutes=70), down, {**on, "request": {"update": True}})
-    assert not w._not_back(down + timedelta(minutes=70), down, on)
+    # Two hours, long enough for a macOS install, whatever the night held.
+    assert not w._not_back(down + timedelta(minutes=119), down, on)
     assert w._not_back(down + timedelta(minutes=121), down, on)
     # Switched off, another night, or before 05:15 or after 08:00: the day's wait as before.
     assert not w._not_back(down + timedelta(hours=3), down, {**on, "switch": "off"})

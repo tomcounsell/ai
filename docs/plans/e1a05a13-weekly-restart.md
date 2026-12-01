@@ -42,8 +42,8 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
 4. **Watch:** each new `needs` item is reported once, only where the
    operator session hears it: the Cowboy, for itself (read in-process) and
    the three it reads; the Captain reports none. A peer reports a target as not back only when its last
-   read had the switch on: 1 h after the first failed read after 05:15, or
-   2 h when an update was pending. Otherwise it waits 24 h. A Cowboy that
+   read had the switch on: 2 h after the first failed read after 05:15
+   (time for an install). Otherwise it waits 24 h. A Cowboy that
    does not come back is seen only as the Captain's Sentry event.
 5. **Chrome at login:** `permissions.ensure` installs `com.valor.chrome`
    (RunAtLoad, `open -g -a "Google Chrome"`) when it is missing.
@@ -84,8 +84,7 @@ FileVault, sudoers, the login password, and any macOS install.
   - Chrome's rows are its own.
 - **Watch:**
   - A Mac's own item is reported once, with no ssh.
-  - With the switch on: a peer is reported at 1 h, and not at 70 min
-    on an update night.
+  - With the switch on: a peer is reported at 2 h, not before.
   - With the switch off: 24 h.
 - **ensure:** the Chrome job is written once.
 - **Live:** `core health` on all four shows the fields; the routine logs
