@@ -125,6 +125,7 @@ from core import (
     machine,
     notices,
     reactions,
+    restart,
     rollout,
     router,
     routines,
@@ -677,6 +678,8 @@ class Kernel:
         # `drain` restarts the kernel once its jobs end.
         self.python = os.path.realpath(sys.executable)
         self.python_moved = False
+        # This Mac's open restart request (`core/restart.py`): holds `schedule`.
+        self.restarting: dict[str, Any] | None = None
         self.judged: set[str] = set()  # merge effects contained in `started`, or not the kernel's
         self.waiting: set[str] = set()  # failed since the last `serve_tick_s` wake
         self.failures: dict[str, int] = {}  # failed tries of each merge's rollout in this process
@@ -736,6 +739,11 @@ class Kernel:
                 _log(f"call {ended}: its process was gone, so its end is written")
         except Exception as exc:  # noqa: BLE001  the calls are read again on the next wake
             _log(f"calls failed: {exc!r}")
+            sentry_sdk.capture_exception(exc)
+        try:
+            await self.hold(conn)
+        except Exception as exc:  # noqa: BLE001  the request is read again on the next wake
+            _log(f"restart hold failed: {exc!r}")
             sentry_sdk.capture_exception(exc)
         try:
             await self.drain(conn)
@@ -834,6 +842,23 @@ class Kernel:
         done = await recover(conn, self.performers, live=set(self.jobs))
         self.uncollected |= set(done["uncollected"])
         _log(f"after the database came back: {json.dumps({k: len(v) for k, v in done.items()})}")
+
+    async def hold(self, conn) -> None:
+        """While this Mac's restart request is open, hold new jobs
+        (`schedule`) and let running ones end; once only background turns
+        run and the request is `restart.CANCEL_AFTER` old, cancel them; when
+        no job runs, write `restart.drained` (`core/restart.py`)."""
+        self.restarting = await restart.open_request(conn)
+        if self.restarting is None or self.restarting["drained"] or self._holding():
+            return
+        running = [self.jobs[t] for t in self.background if t in self.jobs]
+        if running and datetime.now(UTC) - self.restarting["at"] < restart.CANCEL_AFTER:
+            return
+        for job in running:
+            job.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+        await restart.drained(conn, self.restarting["request_id"], len(running))
+        _log(f"restart {self.restarting['request_id']}: drained, {len(running)} background turns cancelled")
 
     def _holding(self) -> bool:
         """A job other than a background turn's is running."""
@@ -1112,7 +1137,7 @@ class Kernel:
             except Exception as exc:  # noqa: BLE001  one task's settling fails alone
                 _log(f"task {task_id}: settling failed: {exc!r}")
                 sentry_sdk.capture_exception(exc)
-        if self.restart_due is not None or self.python_moved:
+        if self.restart_due is not None or self.python_moved or self.restarting is not None:
             return  # a restart is due: no new job until the running ones end
         open_ids: list[str] = []
         for task_id in active:
@@ -1430,6 +1455,7 @@ async def serve(
     name = f"valor-kernel@{started or bridge.NO_HEAD}"
     mend = health.Mend(dsn)
     tailnet = health.Tailnet()
+    grants = health.Grants()
     conn = listener = None
     owned_gateway = gateway is None
     kernel = None
@@ -1507,6 +1533,11 @@ async def serve(
                 if not await mend.check():
                     lost = lost or conn.closed
                 await tailnet.check()
+                try:
+                    await grants.check(conn)
+                except Exception as exc:  # noqa: BLE001  read again at the next hour
+                    _log(f"reading the privacy grants failed: {exc!r}")
+                    sentry_sdk.capture_exception(exc)
                 try:
                     await asyncio.wait_for(kernel.wake.wait(), settings.serve_tick_s)
                 except TimeoutError:

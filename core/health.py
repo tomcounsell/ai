@@ -42,6 +42,19 @@ reopens `Stopped` is brought up at the next check, not ten minutes later.
 down state that has lasted `DOWN_S` (Tailscale's own self-update relaunch
 passes inside it) is acted on, checked at most every `TAILNET_EVERY_S`.
 
+What needs a person (`needs`, docs/plans/e1a05a13-weekly-restart.md, the
+permissions check Tom asked for after a restart): whether this user is
+logged in, Yudame Tools and everyday Chrome are open (`apps`), Tailscale
+waits for a sign-in, Valor.app's and Chrome's privacy grants hold
+(`grants`), and Claude Code is more than `CLAUDE_BEHIND` releases behind
+(`claude`). ssh cannot read the privacy databases, so the kernel reads the
+grants (`Grants`) and `report` shows its latest row with its time, current
+only when written since this boot. macOS's periodic "keep recording the
+screen?" approval is not in those databases, so a grant that reads allowed
+can still wait on it. None of it is part of `healthy`: it holds no upgrade
+and `--fix` does nothing about it. `report` also gives this Mac's restart
+switch, night and open request (`core/restart.py`).
+
 `services` lists this Mac's launchd services (a loaded `com.valor.*` job
 whose plist keeps it alive) with each one's pid, None when it is not
 running; `report` is `python -m core health`'s JSON: the probe, the
@@ -56,16 +69,19 @@ import fcntl
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import time
+import urllib.request
+from collections.abc import Callable
 from datetime import UTC
 from pathlib import Path
 from typing import Any
 
 import psycopg
 
-from core import binaries, db
+from core import binaries, db, ledger, permissions, restart
 from core.settings import settings
 
 SPACING_S = 600.0
@@ -80,6 +96,21 @@ TAILNET_EVERY_S = 30.0
 NEEDS_PERSON = ("NeedsLogin", "NeedsMachineAuth")
 PGREP = "/usr/bin/pgrep"
 OPEN = "/usr/bin/open"
+PS = "/bin/ps"
+GRANTS_EVERY_S = 3600.0
+STREAM = "health"
+CLAUDE = Path.home() / ".local/bin/claude"
+CLAUDE_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest"
+# More releases behind than this is a hand's work: the nightly update did not update it.
+CLAUDE_BEHIND = 3
+RESTART_JOB = "com.valor.routine.restart"
+# The apps a working Mac has open, each by its process's path (`apps`).
+APPS = {
+    "Yudame Tools": "YudameTools.app/Contents/MacOS/YudameTools",
+    "Google Chrome": f"{permissions.CHROME_APP}/Contents/MacOS/Google Chrome",
+}
+GRANT_APPS = {"Valor": (permissions.BUNDLE_ID, permissions.GRANTS),
+              "Google Chrome": (permissions.CHROME, permissions.CHROME_GRANTS)}  # fmt: skip
 
 
 def _cli_env() -> dict[str, str]:
@@ -315,6 +346,131 @@ def kick(label: str) -> str | None:
     return None if done.returncode == 0 else f"exit {done.returncode}: {done.stderr.strip()[-200:]}"
 
 
+def logged_in() -> bool:
+    """Whether this user holds the console: logged in at the Mac."""
+    return os.stat("/dev/console").st_uid == os.getuid()
+
+
+def apps(listing: str | None = None) -> dict[str, bool]:
+    """Whether each of `APPS` runs; everyday Chrome is the one with no
+    `--user-data-dir` (a call's and `look`'s have one)."""
+    if listing is None:
+        try:
+            listing = subprocess.run(
+                [PS, "-axo", "args="], capture_output=True, text=True, check=False
+            ).stdout
+        except OSError:  # a turn's sandbox may not run ps: nothing known
+            return {}
+    lines = listing.splitlines()
+    return {
+        name: any(path in line and "--user-data-dir" not in line for line in lines)
+        for name, path in APPS.items()
+    }
+
+
+def _version(text: str) -> tuple[int, ...] | None:
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
+    return tuple(int(n) for n in found.groups()) if found else None
+
+
+def claude(latest: str | None = None) -> dict[str, Any] | None:
+    """This Mac's Claude Code against the latest published: `version`,
+    `latest`, `behind` (releases by patch number); None when not installed,
+    and no `latest` when the registry cannot be read."""
+    try:
+        out = subprocess.run(
+            [str(CLAUDE), "--version"], capture_output=True, text=True, timeout=30, check=False
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    mine = _version(out.stdout)
+    if mine is None:
+        return None
+    found: dict[str, Any] = {"version": ".".join(map(str, mine))}
+    if latest is None:
+        try:
+            with urllib.request.urlopen(CLAUDE_LATEST, timeout=10) as got:
+                latest = json.load(got).get("version")
+        except OSError, ValueError:
+            return found
+    newest = _version(latest or "")
+    if newest is not None:
+        found["latest"] = ".".join(map(str, newest))
+        found["behind"] = 0 if newest <= mine else newest[2] - mine[2] if newest[:2] == mine[:2] else 99
+    return found
+
+
+def grants() -> dict[str, dict[str, bool | None]]:
+    """Each of `GRANT_APPS`' grants (`permissions.granted`). Needs Full Disk
+    Access, which the kernel has through Valor.app and ssh does not."""
+    return {app: permissions.granted(client, which) for app, (client, which) in GRANT_APPS.items()}
+
+
+class Grants:
+    """The kernel's clock for `grants`: read at start and every
+    `GRANTS_EVERY_S`, a `health.grants` row when they changed or none was
+    written since this boot, which `report` shows."""
+
+    def __init__(self, read: Callable[[], dict] = grants):
+        self.read = read
+        self.checked: float | None = None
+
+    async def check(self, conn) -> None:
+        now = time.monotonic()
+        if self.checked is not None and now - self.checked < GRANTS_EVERY_S:
+            return
+        self.checked = now
+        read = await asyncio.to_thread(self.read)
+        last = await latest_grants(conn)
+        if last is None or last["grants"] != read or last["at"] < restart.boot_time():
+            await ledger.append(conn, STREAM, "health.grants", {"grants": read})
+
+
+async def latest_grants(conn) -> dict[str, Any] | None:
+    row = await (
+        await conn.execute(
+            "SELECT payload, at FROM events WHERE task_id = %s AND type = 'health.grants' ORDER BY id DESC LIMIT 1",
+            (STREAM,),
+        )
+    ).fetchone()
+    return None if row is None else {"grants": row[0]["grants"], "at": row[1]}
+
+
+def switch(agents: Path = AGENTS) -> bool:
+    """Whether this Mac's restart routine is switched on: its job's own setting."""
+    try:
+        job = plistlib.loads((agents / f"{RESTART_JOB}.plist").read_bytes())
+    except OSError, plistlib.InvalidFileException:
+        return False
+    return (job.get("EnvironmentVariables") or {}).get("VALOR_RESTART") == "on"
+
+
+def needs(h: dict[str, Any]) -> list[str]:
+    """What on this Mac needs a person, each with what to do there. Read
+    by the watch; it holds nothing and fixes nothing."""
+    found = []
+    if not h.get("logged_in"):
+        found.append("nobody is logged in: at the Mac, log in")
+    if h.get("tailscale") in NEEDS_PERSON:
+        found.append(f"Tailscale is {h['tailscale']}: at the Mac, open Tailscale and sign in")
+    for app, running in (h.get("apps") or {}).items():
+        if not running:
+            found.append(f"{app} is not open: at the Mac, open {app}")
+    g = h.get("grants") or {}
+    if g.get("current"):
+        panes = {name: pane for _, (_, which) in GRANT_APPS.items() for *_, pane, name in which}
+        for app, state in g["grants"].items():
+            for name, ok in state.items():
+                if not ok:
+                    found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
+                                 f"Security > {name}, turn on {app} ({panes.get(name, name)})")  # fmt: skip
+    c = h.get("claude") or {}
+    if (c.get("behind") or 0) > CLAUDE_BEHIND:
+        found.append(f"Claude Code is {c['version']} and {c['latest']} is out, so the nightly update did not "
+                     "update it: in Terminal there, run `claude update`")  # fmt: skip
+    return found
+
+
 # Every `rollout.failed` row whose merge or update has no `rollout.ended`:
 # the oldest one's time, and the newest one's step and reason.
 FAILING = (
@@ -365,9 +521,20 @@ async def report(dsn: str | None = None, *, fix: bool = False, agents: Path = AG
         "update": None,
         "kept": [],
     }
+    out["logged_in"] = await asyncio.to_thread(logged_in)
+    out["apps"] = await asyncio.to_thread(apps)
+    out["claude"] = await asyncio.to_thread(claude)
+    request = None
     if failed is None:
         async with await db.connect(dsn) as conn:
             out["update"], out["kept"] = await failing_update(conn), await kept(conn)
+            request = await restart.open_request(conn, settle=False)
+            g = await latest_grants(conn)
+        if g is not None:
+            out["grants"] = {"at": g["at"].astimezone(UTC).isoformat(timespec="seconds"),
+                             "current": g["at"] >= restart.boot_time(), "grants": g["grants"]}  # fmt: skip
+    out["restart"] = restart.state(settings.machine, switch(agents), request)
+    out["needs"] = needs(out)
     if fix:
         fixed: dict[str, Any] = {}
         if out["curable"]:

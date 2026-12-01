@@ -555,6 +555,11 @@ BAD = {
 }
 
 
+async def no_needs():
+    """This Mac's own health, with nothing that needs a person."""
+    return {}
+
+
 def watch_once(dsn, peers, holds, objective, now=None):
     from routines.watch import runner as watch
 
@@ -563,7 +568,7 @@ def watch_once(dsn, peers, holds, objective, now=None):
             ctx = SimpleNamespace(
                 conn=conn, objective=objective, now=now or datetime.now(UTC), start_project=None
             )
-            return await watch.runner(remote=peers, holds=holds, targets=("pirate",))(ctx)
+            return await watch.runner(remote=peers, holds=holds, targets=("pirate",), own=no_needs)(ctx)
 
     return run(go())
 
@@ -808,6 +813,10 @@ def test_health_fix_reopens_tailscale_at_once_and_shares_the_spacing_with_the_ke
     monkeypatch.setattr(health, "failing_update", lambda conn: probe())
     monkeypatch.setattr(health, "kept", lambda conn: _nothing())
     monkeypatch.setattr(health.db, "connect", lambda dsn: _no_conn())
+    monkeypatch.setattr(health.restart, "open_request", lambda conn, settle: probe())
+    monkeypatch.setattr(health, "latest_grants", lambda conn: probe())
+    monkeypatch.setattr(health, "claude", lambda: None)
+    monkeypatch.setattr(health, "apps", dict)
     tailscale_app.running = False
     out = run(health.report(agents=tmp_path))
     assert out["tailscale"] == "not running" and out["healthy"] and acts(tailscale_app) == []
@@ -871,7 +880,7 @@ def test_the_watch_reports_each_mac_low_on_disk_once_a_day(fresh, tmp_path, monk
         async with await db.connect(fresh) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=now, start_project=None)
             await watch.runner(
-                remote=peers, holds=holds, targets=("pirate", "bald", "old", "roomy", "asleep")
+                remote=peers, holds=holds, targets=("pirate", "bald", "old", "roomy", "asleep"), own=no_needs
             )(ctx)
 
     today = datetime(2026, 11, 19, 12, tzinfo=UTC)
@@ -998,7 +1007,7 @@ def test_a_failing_update_starts_a_repair_and_no_report(fresh, tmp_path):
 
     async def go(now):
         async with await db.connect(fresh) as conn:
-            await watch.runner(remote=peers, holds=holds, targets=("captain", "bald"))(
+            await watch.runner(remote=peers, holds=holds, targets=("captain", "bald"), own=no_needs)(
                 watch_ctx(conn, objective, now, starts)
             )
 
@@ -1030,7 +1039,7 @@ def test_a_repair_that_ended_with_the_update_still_failing_is_tried_again_at_mos
 
     async def go(now):
         async with await db.connect(fresh) as conn:
-            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",))(
+            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",), own=no_needs)(
                 watch_ctx(conn, objective, now, starts)
             )
 
@@ -1075,7 +1084,7 @@ def test_each_branch_a_realign_kept_gets_one_task_to_land_or_drop_it(fresh, tmp_
     async def go():
         async with await db.connect(fresh) as conn:
             ctx = watch_ctx(conn, objective, datetime(2026, 11, 22, tzinfo=UTC), starts)
-            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",))(ctx)
+            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",), own=no_needs)(ctx)
 
     run(go())
     run(go())

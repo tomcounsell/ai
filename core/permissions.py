@@ -33,6 +33,12 @@ settings, and loaded, so a new routine reaches every Mac at its next update
 already in place is left as it is. With no routines directory none is
 removed or installed.
 
+It writes `com.valor.chrome` when it is missing (`chrome`): everyday
+Chrome, opened at login so browser automation returns after a restart.
+`granted` reads any app's grants: the kernel reads Valor.app's and
+Chrome's call grants hourly for `python -m core health` (`core/health.py`),
+since ssh cannot read the privacy databases.
+
 It also makes sure Slack is served where this Mac's projects list a
 Slack chat (`slack`, Tom, 2026-10-25): `python -m bridges.slack keys`
 copies this Mac's own app's tokens in each workspace from the vault (none:
@@ -69,6 +75,14 @@ GRANTS = (
     ("kTCCServiceSystemPolicyAppBundles", "UNUSED", "Privacy_AppBundles", "App Management"),
     ("kTCCServiceScreenCapture", "UNUSED", "Privacy_ScreenCapture", "Screen & System Audio Recording"),
     ("kTCCServiceAppleEvents", "com.apple.MobileSMS", "Privacy_Automation", "Automation: Messages"),
+)
+# Everyday Chrome's grants a call needs (docs/browser.md), read like Valor.app's.
+CHROME = "com.google.Chrome"
+CHROME_APP = "/Applications/Google Chrome.app"
+CHROME_JOB = "com.valor.chrome"
+CHROME_GRANTS = (
+    ("kTCCServiceMicrophone", "UNUSED", "Privacy_Microphone", "Microphone"),
+    ("kTCCServiceScreenCapture", "UNUSED", "Privacy_ScreenCapture", "Screen & System Audio Recording"),
 )
 WAIT_S = 900
 AGENTS = Path.home() / "Library/LaunchAgents"
@@ -116,6 +130,7 @@ def ensure(
         build(exe)
         fixed.append(exe.parents[2].name)
     slack(agents, reload, fixed, failed)
+    chrome(agents)
     jobs = sorted(agents.glob("com.valor.*.plist"), key=lambda p: p.stem == own)
     for plist in jobs:
         job = plistlib.loads(plist.read_bytes())
@@ -180,6 +195,21 @@ def slack(
     run(["launchctl", "enable", target], capture_output=True)
     if why := reload(SLACK, plist, False):
         failed.append(f"{SLACK}: {why}")
+
+
+def chrome(agents: Path) -> None:
+    """Everyday Chrome opened at login (`CHROME_JOB`), so browser automation
+    returns after a restart: its plist written when missing, never
+    rewritten; `ensure` loads it as any job not loaded. By path, since
+    LaunchServices may name a copy of Chrome.app a call's launch left."""
+    plist = agents / f"{CHROME_JOB}.plist"
+    if not plist.exists():
+        job = {
+            "Label": CHROME_JOB,
+            "ProgramArguments": ["/usr/bin/open", "-g", "-a", CHROME_APP],
+            "RunAtLoad": True,
+        }
+        plist.write_bytes(plistlib.dumps(job))
 
 
 def gone(agents: Path, bootout: Callable[[str], object], fixed: list[str]) -> None:
@@ -251,23 +281,23 @@ def _reload(label: str, plist: Path, own: bool) -> str | None:
     return done.stderr.strip() or f"launchctl exited with status {done.returncode}"
 
 
-def granted() -> dict[str, bool | None]:
-    """Each grant's name: allowed, denied, or None when never decided.
-    Reading the databases needs Full Disk Access."""
+def granted(client: str = BUNDLE_ID, grants: tuple = GRANTS) -> dict[str, bool | None]:
+    """Each of `client`'s `grants` by name: allowed, denied, or None when
+    never decided. Reading the databases needs Full Disk Access."""
     found: dict[tuple[str, str], int] = {}
     for db in DATABASES:
         try:
             with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
                 rows = conn.execute(
                     "SELECT service, indirect_object_identifier, auth_value FROM access WHERE client = ?",
-                    (BUNDLE_ID,),
+                    (client,),
                 ).fetchall()
         except sqlite3.OperationalError:
             continue  # absent on this Mac, or Full Disk Access not yet on
         found |= {(s, target): value for s, target, value in rows}
     return {
         name: None if (service, target) not in found else found[service, target] == 2
-        for service, target, _, name in GRANTS
+        for service, target, _, name in grants
     }
 
 

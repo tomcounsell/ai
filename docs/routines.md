@@ -19,7 +19,7 @@ reads it from `settings.routines_dir` and never from a task's workspace.
 
 | Key | Holds | Serves |
 |---|---|---|
-| `name`, `runner` | the directory name, and which of the kernel's runners does the work (`expiry`, `conditions`, `verify`, `hours`, `invites`, `update`, `watch`, `task`) | Mac native (launchd for scheduling) |
+| `name`, `runner` | the directory name, and which of the kernel's runners does the work (`expiry`, `conditions`, `verify`, `hours`, `invites`, `restart`, `update`, `watch`, `task`) | Mac native (launchd for scheduling) |
 | `ceiling`, `model` | the effect class every run's tree is capped at, and the model seat | Bounded authority, metered spending |
 | `mission_item`, `need` | the mission item it serves and the demonstrated need, shown on the status page and never enforced | Mission item 5 |
 | `created`, `instruction` | the date, and the text a run is given | Mission item 5 |
@@ -39,7 +39,8 @@ that must match the kernel's so a routine's turns share Tom's turn slots and
 resolve the same paths (`VALOR_MACHINE`, `VALOR_WORK`, `VALOR_PROJECTS`), and
 Tom's addresses (`VALOR_OPERATOR_EMAIL`), which match no project's invites,
 the Macs `watch` reads (`VALOR_WATCH`), where `update` snapshots the Valor
-folder (`VALOR_SNAPSHOT_DIR`), and the operator chat its reports go
+folder (`VALOR_SNAPSHOT_DIR`), whether this Mac's weekly restart is on
+(`VALOR_RESTART`), and the operator chat its reports go
 to (`VALOR_OPERATOR_CHANNEL`, `VALOR_OPERATOR_CHAT`, `VALOR_OPERATOR_SLACK_IDS`). It
 names no script and carries no secret. launchd starts a job missed during sleep once
 on wake and coalesces several missed intervals into one run, so a laptop
@@ -205,6 +206,13 @@ The routines the kernel holds:
   days again. The latest is carried in every working and chat session's
   Brief in that project (`core/record.py` `summary`); it is posted to no one
   (Tom, 2026-11-16).
+- **restart** (05:15 daily, ceiling `act`, installed on every Mac and
+  switched off; [the plan](plans/e1a05a13-weekly-restart.md)): on this
+  Mac's night (Pirate Mon, Bald Tue, Captain Wed, Cowboy Thu), when its job
+  carries `VALOR_RESTART=on`, holds new work, lets running work end, and
+  restarts the Mac with FileVault's one-time unlock, installing a pending
+  update of its macOS release. It skips a night with a live call
+  ([machine.md](machine.md#launchd), The weekly restart). Starts no task.
 - **update** (03:00 daily, ceiling `act`): asks the resident kernel to roll
   this Mac to its branch's tip (`intake.request_update`, `by: routine`), as
   `python -m core update` does, and starts no task. It also starts `uv cache prune`

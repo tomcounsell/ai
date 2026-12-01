@@ -343,10 +343,62 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
     `suite.ran` event of exit 0; a message in each chat the
     specs name gets 👀; a voice note sent to Valor reaches its session with
     a `transcript:` line and is answered with one that plays; `launchctl list | grep com.valor` lists only the
-    jobs of step 9, caffeinate and `com.valor.brew-nightly`.
+    jobs of step 9, caffeinate, `com.valor.chrome` and `com.valor.brew-nightly`.
 
 A Mac with no Telegram session or mailbox can run with only the local
 chat bridge ([bridges/local.md](bridges/local.md)).
+
+## The weekly restart: once at each Mac
+
+Each Mac restarts on its own night at 05:15 Bangkok (Pirate Monday, Bald
+Tuesday, Captain Wednesday, Cowboy Thursday; `routines/restart`,
+[machine.md](machine.md#launchd)). The routine is installed everywhere and
+switched off. A Mac is switched on only after these steps, done by someone
+at its keyboard, in Terminal:
+
+1. **Its password in 1Password.** In the `Valor env` vault, add a Login
+   item titled `Mac login - Valor the Pirate` (that Mac's name), with this
+   Mac's login password in its `password` field.
+2. **Let the routine restart without a password.** Run `sudo visudo -f
+   /etc/sudoers.d/valor-restart` and paste this one line, exactly:
+
+       valorengels ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, /usr/sbin/softwareupdate
+
+   Save and quit (`:wq`). `sudo -k; sudo -n -l` should then list both commands.
+3. **The Cowboy only.** Check the old Tailscale system job: `sudo launchctl
+   print system/sh.brew.tailscale | grep -E "state|last exit"`. Note what it
+   says. Then remove it: `sudo launchctl bootout system/sh.brew.tailscale;
+   sudo rm /Library/LaunchDaemons/sh.brew.tailscale.plist`. The Tailscale
+   app keeps the Cowboy on the tailnet.
+4. **The first restart, watched.** At a quiet time, run:
+
+       cd ~/src/ai && VALOR_RESTART=now .venv/bin/python -m core routine restart
+
+   It holds new work, waits up to 30 minutes for running work, and
+   restarts. On the Cowboy it also installs macOS 26.7.3, the update path's
+   first run. Then note three things:
+   - Where the Mac landed: the desktop, the login window, or the
+     disk-password screen.
+   - Whether another Mac reached it before anyone typed anything:
+     `ssh valor-the-pirate true` from the Cowboy, or from the Captain for
+     the Cowboy.
+   - Once logged in, `cd ~/src/ai && .venv/bin/python -m core health`:
+     `logged_in`, `apps` and `needs`.
+5. **Switch it on only if it came back logged in and on the tailnet by
+   itself:**
+
+       P=~/Library/LaunchAgents/com.valor.routine.restart.plist
+       plutil -insert EnvironmentVariables.VALOR_RESTART -string on $P
+       launchctl bootout gui/$(id -u)/com.valor.routine.restart; launchctl bootstrap gui/$(id -u) $P
+
+   If it stopped at a password screen, leave it off. Weekly restarts then
+   need someone to type the password at it, or FileVault off with
+   automatic login, which is Tom's call. To switch it off again, use
+   `plutil -remove EnvironmentVariables.VALOR_RESTART $P`, then the same
+   two `launchctl` commands.
+
+Upgrading the Cowboy to macOS 27 is not the routine's job. The routine
+installs only updates of the release a Mac already runs.
 
 ## Phones, for mobile work (planned)
 

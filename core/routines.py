@@ -60,6 +60,8 @@ PLIST_ENV = (
     "VALOR_WATCH",
     # Where the update routine snapshots the Valor folder (core/snapshot.py).
     "VALOR_SNAPSHOT_DIR",
+    # This Mac's weekly restart switch (routines/restart).
+    "VALOR_RESTART",
     "VALOR_OPERATOR_CHANNEL",
     "VALOR_OPERATOR_CHAT",
     "VALOR_OPERATOR_SLACK_IDS",

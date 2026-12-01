@@ -290,6 +290,53 @@ scheduler, supervisor, or watchdog on the machine.
   left to a person, and one with no Tailscale.app is not touched. A quit
   app is back in about 90 s. It replaced the 04:00 reopen step in the
   vault's Homebrew script.
+- **The weekly restart** (`core/restart.py`, `routines/restart`,
+  docs/plans/e1a05a13-weekly-restart.md): one Mac a night at 05:15
+  Bangkok (Pirate Mon, Bald Tue, Captain Wed, Cowboy Thu), so three stay
+  up. The routine does nothing unless its job carries `VALOR_RESTART=on`;
+  it is off on every Mac until someone has watched a first restart there
+  ([rollout.md](rollout.md#the-weekly-restart-once-at-each-mac)). On its
+  night it skips a live call, downloads the pending macOS updates of the
+  running release, and writes `restart.requested`. The kernel then starts
+  no job, lets running ones end, cancels background turns only 25 minutes
+  in, and writes `restart.drained`. The routine waits for that and the
+  nightly Homebrew run, at most 30 minutes. It checks for a call again,
+  then reads the Mac's login password from 1Password and gives it only on
+  stdin to `sudo -n softwareupdate --install ... --restart --stdinpass`,
+  or with no update to `sudo -n fdesetup authrestart -inputplist`.
+  FileVault stays on: authrestart unlocks the disk once for the next
+  boot. A failure ends the request `failed` and lifts the hold, with one
+  notice. The kernel ends the request `done` only after a boot later than
+  it, and one open 90 minutes holds nothing.
+
+  Before 05:15 run the vault's backup (03:00), Homebrew (04:00) and every
+  routine but `sentry` (06:00) and `memory-bench` (07:00 on the 1st). A
+  Mac still installing an update may miss those two. launchd does not run
+  a job missed while the Mac was off, and neither loses work: the next
+  sentry run lists the same issues.
+- **The permissions check after a start** (`core/health.py`, `needs`):
+  `python -m core health` also gives `logged_in`, `apps` (Yudame Tools and
+  everyday Chrome, the Chrome with no `--user-data-dir`), `claude` (the
+  installed Claude Code against npm's latest), `restart` (the switch, the
+  night, an open request) and `grants`. ssh cannot read the privacy
+  databases, so the kernel, which has Full Disk Access through Valor.app,
+  reads Valor.app's four grants and Chrome's Microphone and Screen
+  Recording at start and hourly. It writes `health.grants` when they change
+  or none was written since the boot. Health shows that row with its time,
+  as current only when written since the boot. macOS's periodic "keep
+  recording the screen?" approval is not in those databases, so a grant
+  that reads allowed can still be waiting on it. Each thing that needs a
+  person is a `needs` item with what to click. None is part of `healthy`:
+  none holds an upgrade, and `--fix` does nothing about them. The watch
+  reports each new item once, only where the operator session hears it:
+  the Cowboy, for itself and the three it reads. A target whose last read
+  had the switch on, and that goes unreachable on its night after 05:15,
+  is reported after an hour, or two on an update night. The Cowboy's own
+  is seen only by the Captain, as a Sentry event.
+- **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
+  when it is missing (`permissions.ensure`). It is `open -g -a
+  "/Applications/Google Chrome.app"`, run at load, so browser automation
+  returns after a restart. It runs no Python, so it is not on the launcher.
 - **The Valor folder's history** (`core/snapshot.py`): the `update`
   routine on the Mac whose job sets `VALOR_SNAPSHOT_DIR` (the Cowboy:
   `~/work-vault/_valor-desktop_`) copies `~/Desktop/Valor` into that
