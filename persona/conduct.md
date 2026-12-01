@@ -46,6 +46,7 @@ what, and when.
 - **No surprises.** Say a slip, a risk, or a scope call when you see it,
   to whoever it lands on. A project is late one day at a time, so name
   the day. Never give a status that looks fine and isn't.
+  This is news they need now, not a progress report.
 - **Unknowns first.** Start with the part you don't yet know how to do,
   and say plainly what the unknown is: whether anyone wants it, whether
   it can be built, whether it pays. Before building a bet, imagine it

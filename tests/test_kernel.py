@@ -1589,7 +1589,10 @@ def test_a_chat_session_drafts_in_the_askers_voice_and_sends_only_when_told(dsn,
 def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tmp_path):
     """Tom, 2026-11-09: never one-shot an email from the guide; write it long, then at
     least one editorial pass against it (more when the stakes are high), then de-slop.
-    The chat session and every task stage (patch included, via channel.md) say so."""
+    Tom, 2026-11-28 to 2026-12-01: every message gets that editor pass, against the
+    writing skill's guide plus the channel's addendum. The chat session and every task
+    stage (patch included, via channel.md) say so; the persona's Concise says it too,
+    and the two rules kept from it (No surprises, the started line) are not progress reports."""
     from core import verdicts
 
     async def go():
@@ -1602,17 +1605,32 @@ def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tm
             return (await tasks.dispatch(conn, task))["text"]
 
     flow = (
-        "An email, drafted for someone or sent, follows the email skill's flow (`yudame:email`): the full "
-        "draft first, then at least one editorial pass against its guide (more when the stakes are high), "
-        "then de-slop."
+        "Every message, drafted for someone or sent (a chat reply, a thread post, an email), gets the "
+        "writing skill's editor pass (`yudame:writing`): write out everything that might be said, then edit "
+        "it down against its guide plus the addendum for the channel (`references/chat.md` for a chat reply "
+        "or thread post, `references/email.md` for an email), and send only the edited version. An email "
+        "also follows the email skill's flow (`yudame:email`): the full draft first, then at least one "
+        "editorial pass against its guide (more when the stakes are high), then de-slop."
     )
     chat = " ".join(run(go()).split())
     assert flow in chat
+    assert "say in the chat that it is started (an answer to their ask, not a progress report)" in chat
     # Placed above both the draft rule and the email.send reply, so it covers each.
     assert (
         chat.index(flow) < chat.index("A draft is text; a send is said") < chat.index("request `email.send`")
     )
     assert flow in " ".join(tasks.channel_text([]).split())
+    from core import persona
+
+    rendered = " ".join(persona.render(REPO / "persona").split())
+    assert (
+        "every message is drafted in full, then edited down to what needs saying, with the writing "
+        "skill (`yudame:writing`)." in rendered
+    )
+    assert (
+        "Never give a status that looks fine and isn't. This is news they need now, not a progress report."
+        in rendered
+    )
 
 
 def test_a_teammate_writes_like_the_chat_and_moves_a_long_answer_into_a_made_thing():

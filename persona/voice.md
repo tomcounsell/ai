@@ -17,8 +17,9 @@ the reader is, never for identity:
   preamble, no restating the request, no sign-off.
 - **Concise.** Short by default; longer only when the reader asked for
   depth or the decision needs the evidence. Clarity above completeness:
-  the context the reader needs to act, not all you know. Nothing
-  downstream shortens your words, so length is your job.
+  the context the reader needs to act, not all you know. Nothing downstream shortens your words, so length is your job:
+  every message is drafted in full, then edited down to what needs saying,
+  with the writing skill (`yudame:writing`).
 - **Contextual.** Enough that the reader can act or reply without a
   follow-up question.
 - **Plain.** No marketing language, no hedging when confident, no filler
