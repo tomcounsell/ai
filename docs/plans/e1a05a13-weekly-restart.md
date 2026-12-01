@@ -20,8 +20,10 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    after 20 min (50 when it may update), whether unreachable or reachable and
    stuck, the occurrence still read 50 min past its end (no new turn
    then); one it cannot reach before its turn
-   is reported once and skipped, and a turn counts only once its ssh
-   succeeded. A Mac starts with 15 min left (the last, 7) and may update
+   is reported once and skipped (tried again while the slot lasts); one
+   whose turn command fails is reported once with its error and skipped
+   that week; a turn counts only once its ssh succeeded. The turn goes to
+   the first due Mac the time left fits. A Mac starts with 15 min left (the last, 7) and may update
    with 40 left: in a 45-min slot only the first; the Cowboy's update and
    the first session with its setup need about 90. On its turn: skip on a live call; `not set up`
    when `sudo -n -l` refuses or no 1Password item (tried again after 5 min);
@@ -76,7 +78,8 @@ password, and installing a macOS update outside the routine.
   sudoers line.
 - **The Cowboy's walk:** unaccepted, declined, tentative or no slot: no
   turn given; accepted: one Mac at a time, the Cowboy last; not back
-  reported once and the next goes on; not set up retried; no time left:
+  reported once and the next goes on; a failed turn command reported
+  once, the next fitting Mac takes the firing; not set up retried; no time left:
   waits.
 - **Health and watch:** each need reported once; grants as before.
 - **ensure:** the Chrome job is written once.
