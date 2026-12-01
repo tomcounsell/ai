@@ -208,9 +208,10 @@ The routines the kernel holds:
   decided gets its own entry, quiet days within a week join one. The reply is
   `summary.written` (`project`, `through`, `text`) on the run; a failed call
   is `summary.unwritten`, so `through` stays and the next night covers the
-  days again. The latest is carried in every working and chat session's
-  Brief in that project (`core/record.py` `summary`); it is posted to no one
-  (Tom, 2026-11-16).
+  days again. The calls' home, `<work_dir>/<run>/summaries`, is removed
+  with the run's directory when the run ends, failed or not. The latest is
+  carried in every working and chat session's Brief in that project
+  (`core/record.py` `summary`); it is posted to no one (Tom, 2026-11-16).
 - **weekly_restart** (every 5 minutes, ceiling `act`, installed on every
   Mac; [the plan](plans/e1a05a13-weekly-restart.md)): in the slot of the
   weekly restart event on Valor's calendar, in a week Tom accepted it, the
