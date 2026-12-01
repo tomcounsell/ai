@@ -331,8 +331,8 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
             "Microphone, turn on Google Chrome (Privacy_Microphone)"
         ),
         (
-            "Claude Code is 2.1.329 and 2.1.333 is out, so the nightly update did not update it: in Terminal "
-            "there, run `claude update`"
+            "Claude Code is still 2.1.329, more than 3 releases behind, so the nightly update did not update it: "
+            "in Terminal there, run `claude update`"
         ),
     ]
     # Grants read before this boot are shown with their time, and are not current.
@@ -340,6 +340,15 @@ def test_each_thing_that_needs_a_person_is_a_needs_item_and_none_touches_healthy
     h = run(health.report(fresh, agents=tmp_path))
     assert h["grants"]["current"] is False and h["grants"]["at"]
     assert not any("is not allowed" in n for n in h["needs"])
+
+
+def test_a_mac_still_behind_is_one_claude_item_whatever_the_latest_release():
+    def item(latest):
+        return health.needs(
+            {"logged_in": True, "claude": {"version": "2.1.318", "latest": latest, "behind": 9}}
+        )
+
+    assert item("2.1.327") == item("2.1.328") and len(item("2.1.328")) == 1
 
 
 def test_claude_is_behind_by_releases_and_an_unreadable_registry_gives_no_latest(tmp_path, monkeypatch):
@@ -488,12 +497,15 @@ def test_a_mac_no_session_hears_reports_no_needs_and_a_peer_with_only_needs_is_n
 ):
     objective = run(new_task(fresh))
     heard.session[0] = None
+    read = []
 
     async def own():
+        read.append(1)
         return {"needs": ["Yudame Tools is not open: at the Mac, open Yudame Tools"]}
 
     watch(fresh, objective, Peers(), own)
     assert heard.told == [] and typed(run(rows(fresh, objective)), "watch.needs") == []
+    assert read == []  # own health is not read where nothing can report it
 
     heard.session[0] = "s"
     good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80,
@@ -545,15 +557,19 @@ def test_the_watch_keeps_each_targets_restart_state_and_reports_a_mac_not_back_o
     monkeypatch.setattr(w, "_tell", tell)
     monkeypatch.setattr(w, "_not_back", not_back)
     objective = run(new_task(fresh))
-    state = {"switch": "on", "night": "Monday"}
+    # `last`, once a night has ended, is no change of the switch, night or request.
+    last = {"outcome": "done", "at": "2026-12-07T22:40:00+00:00", "reason": None}
+    state = {"switch": "on", "night": "Monday", "last": last}
     peers = Peers(pirate={"healthy": True, "probe": None, "services": {}, "free_gb": 80, "restart": state})
 
     async def nothing():
         return {}
 
-    watch(fresh, objective, peers, nothing, targets=("pirate",))
-    watch(fresh, objective, peers, nothing, targets=("pirate",))
-    assert len(typed(run(rows(fresh, objective)), "watch.restart")) == 1
+    for _ in range(4):
+        watch(fresh, objective, peers, nothing, targets=("pirate",))
+    assert typed(run(rows(fresh, objective)), "watch.restart") == [
+        {"host": "pirate", "switch": "on", "night": "Monday"}
+    ]
     peers.states["pirate"] = None
     for _ in range(3):
         watch(fresh, objective, peers, nothing, targets=("pirate",))

@@ -318,7 +318,7 @@ scheduler, supervisor, or watchdog on the machine.
   `python -m core health` also gives `logged_in`, `apps` (Yudame Tools and
   everyday Chrome, the Chrome with no `--user-data-dir`), `claude` (the
   installed Claude Code against npm's latest), `restart` (the switch, the
-  night, an open request) and `grants`. ssh cannot read the privacy
+  night, an open request, the last ended night as `last`) and `grants`. ssh cannot read the privacy
   databases, so the kernel, which has Full Disk Access through Valor.app,
   reads Valor.app's four grants and Chrome's Microphone and Screen
   Recording at start and hourly. It writes `health.grants` when they change

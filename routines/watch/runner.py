@@ -283,7 +283,10 @@ def runner(
         watched = settings.watch if targets is None else targets
         heard = _heard(ctx)
         needs = await _last(ctx.conn, ctx.objective, ("watch.needs",))
-        await _needs(ctx, heard, settings.machine, (await own()).get("needs"), needs.get(settings.machine))
+        if await heard():  # own health is read only where it can be reported
+            await _needs(
+                ctx, heard, settings.machine, (await own()).get("needs"), needs.get(settings.machine)
+            )
         if not watched:
             return Ran(None, "nothing_due", "this Mac watches no other")
         here = holds or Path(HOLDS).expanduser()
@@ -300,9 +303,9 @@ def runner(
             if h is not None:
                 await _repair(ctx, host, h)
                 await _needs(ctx, heard, host, h.get("needs"), needs.get(host))
-                r = h.get("restart")
-                if r is not None and r != {k: v for k, v in (restarts.get(host) or {}).items()
-                                           if k in ("switch", "night", "request")}:  # fmt: skip
+                kept = ("switch", "night", "request")  # `last` is health's, read for needs
+                r = {k: v for k, v in (h.get("restart") or {}).items() if k in kept}
+                if r and r != {k: v for k, v in (restarts.get(host) or {}).items() if k in kept}:
                     await ledger.append(ctx.conn, ctx.objective, "watch.restart", {"host": host, **r})
         return Ran(None, "finished", "; ".join(said))
 

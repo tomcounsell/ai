@@ -29,16 +29,6 @@ def _secret(ref: str) -> str | None:
     return credentials.op_read(ref, settings.vault_env)
 
 
-async def _drained(conn, request_id: str) -> bool:
-    row = await (
-        await conn.execute(
-            "SELECT 1 FROM events WHERE task_id = %s AND type = 'restart.drained' AND payload->>'request_id' = %s",
-            (restart.STREAM, request_id),
-        )
-    ).fetchone()
-    return row is not None
-
-
 def runner(
     *,
     shell: Shell = _shell,
@@ -77,7 +67,7 @@ def runner(
         deadline = time.monotonic() + wait.total_seconds()
         while time.monotonic() < deadline:
             brew = (await shell(["/usr/bin/pgrep", "-f", BREW_NIGHTLY], None))[0] == 0
-            if not brew and await _drained(ctx.conn, request_id):
+            if not brew and (await restart.open_request(ctx.conn, settle=False) or {}).get("drained"):
                 break
             await asyncio.sleep(poll_s)
         if await call.in_progress(ctx.conn):

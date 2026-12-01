@@ -502,8 +502,9 @@ def needs(h: dict[str, Any]) -> list[str]:
         found.append(f"its weekly restart failed at {last['at']} UTC: {last.get('reason')}")
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
-        found.append(f"Claude Code is {c['version']} and {c['latest']} is out, so the nightly update did not "
-                     "update it: in Terminal there, run `claude update`")  # fmt: skip
+        # The installed version alone: a Mac still behind is not reported again at each new release.
+        found.append(f"Claude Code is still {c['version']}, more than {CLAUDE_BEHIND} releases behind, so the "
+                     "nightly update did not update it: in Terminal there, run `claude update`")  # fmt: skip
     return found
 
 
