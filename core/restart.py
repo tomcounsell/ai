@@ -134,7 +134,7 @@ LAST = "SELECT payload, at FROM events WHERE task_id = %s AND type = 'restart.en
 
 
 async def last(conn) -> dict[str, Any] | None:
-    """This Mac's latest ended night: `outcome`, `at`, and `reason` when it failed."""
+    """This Mac's latest ended turn: `outcome`, `at`, and `reason` when it failed."""
     row = await (await conn.execute(LAST, (STREAM,))).fetchone()
     if row is None:
         return None
@@ -153,7 +153,7 @@ async def request(conn, update: list[str]) -> str:
 
 
 async def end(conn, request_id: str | None, outcome: str, **more: Any) -> None:
-    """The night's end; a failure before any request (the download) has no `request_id`."""
+    """The turn's end; a failure before any request (the download) has no `request_id`."""
     await ledger.append(conn, STREAM, "restart.ended", {"request_id": request_id, "outcome": outcome, **more})
 
 

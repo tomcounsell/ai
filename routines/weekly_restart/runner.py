@@ -122,6 +122,16 @@ def runner(
                 found.setdefault(row["payload"]["host"], {})[row["type"]] = row["payload"]
         return found
 
+    async def unreachable(ctx: Context, occ: str, name: str, error: str | None) -> None:
+        """Once per occurrence: `name` was not given its turn, and why."""
+        await ledger.append(ctx.conn, ctx.objective, "restart.unreachable",
+                            {"occurrence": occ, "at": ctx.now.isoformat(), "host": name, "error": error})  # fmt: skip
+        why = f"its turn command failed ({error})" if error else "I could not reach it"
+        await notices.request(
+            ctx.conn, restart.STREAM, kind="rollout", about_key=f"unreachable:{occ}:{name}",
+            text=f"{name} was not restarted this week: {why}. The others go on.",
+        )  # fmt: skip
+
     async def orchestrate(ctx: Context) -> Ran:
         """The Cowboy's walk of `ORDER` in an accepted slot (`core/restart.py`)."""
         occ = restart.occurrence(await calendar(ctx.now), ctx.now, settings.operator_email)
@@ -140,16 +150,13 @@ def runner(
             r = (h or {}).get("restart") or {}
             go = mine.get("restart.sent")
             since = datetime.fromisoformat(go["at"]) if go else ctx.now
-            if go is None and h is None:
-                states[name] = "unreachable"  # never given its turn: reported once, the next goes on
+            refused = (mine.get("restart.unreachable") or {}).get("error")
+            if go is None and (h is None or refused):
+                # Never given its turn: reported once, the next goes on. A Mac that cannot be
+                # reached is tried again while the slot lasts; one whose turn command failed is not.
+                states[name] = "unreachable"
                 if "restart.unreachable" not in mine:
-                    await ledger.append(ctx.conn, ctx.objective, "restart.unreachable",
-                                        {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name})  # fmt: skip
-                    await notices.request(
-                        ctx.conn, restart.STREAM, kind="rollout", about_key=f"unreachable:{occ['id']}:{name}",
-                        text=f"I could not reach {name} for its weekly restart, so it was not restarted. "
-                        "The others go on; it is tried again while the slot lasts.",
-                    )  # fmt: skip
+                    await unreachable(ctx, occ["id"], name, None)
             elif r.get("booted") and datetime.fromisoformat(r["booted"]) >= occ["start"]:
                 states[name] = "back"
                 if "restart.back" not in mine:
@@ -191,24 +198,25 @@ def runner(
             return Ran(None, "finished", said)  # one Mac at a time
         due = [n for n in restart.ORDER if states[n] == "due"]
         left = occ["end"] - ctx.now
-        # The first due Mac the time left fits: the last needs only its drain and the command.
-        name = next(
-            (n for n in due if left >= (restart.LAST_FIT if n == restart.ORDER[-1] else restart.MAC_FIT)),
-            None,
-        )
-        if name is None:
+        # The first due Mac the time left fits (the last needs only its drain and the
+        # command); one whose turn command fails is reported and the next takes the firing.
+        fits = [n for n in due if left >= (restart.LAST_FIT if n == restart.ORDER[-1] else restart.MAC_FIT)]
+        if not fits:
             waiting = f"; {', '.join(due)} wait for the next accepted week" if due else ""
             return Ran(None, "finished", said + waiting)
         update = left >= restart.UPDATE_FIT
-        turn = {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "update": update}
-        if name == settings.machine:
-            await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
-            return await local(ctx, update)
-        status, out = await remote(host(name), _go(occ["end"], update))
-        if status != 0:  # not given its turn: unreachable at the next firing, reported there
-            return Ran(None, "finished", f"{said}; {name} could not be given its turn: {out.strip()[-200:]}")
-        await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
-        return Ran(None, "finished", f"{said}; {name} given its turn")
+        for name in fits:
+            turn = {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "update": update}
+            if name == settings.machine:
+                await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
+                return await local(ctx, update)
+            status, out = await remote(host(name), _go(occ["end"], update))
+            if status == 0:
+                await ledger.append(ctx.conn, ctx.objective, "restart.sent", turn)
+                return Ran(None, "finished", f"{said}; {name} given its turn")
+            await unreachable(ctx, occ["id"], name, out.strip()[-200:] or f"exit {status}")
+            said += f"; {name} could not be given its turn"
+        return Ran(None, "finished", said)
 
     async def run(ctx: Context) -> Ran:
         if restart.GO.exists():

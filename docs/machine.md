@@ -311,11 +311,16 @@ scheduler, supervisor, or watchdog on the machine.
   reported; no new turn is given then. The Cowboy's own restart, last, is
   reported by nothing: its routine is what would report it, and Tom is in
   the room. A Mac it cannot reach before its turn
-  is reported once as unreachable and skipped; a turn counts as given only
-  once its ssh succeeded. A Mac starts only with 15 minutes of the slot
+  is reported once as unreachable and skipped (tried again while the slot
+  lasts); one whose turn command fails, the health read working, is
+  reported once with the command's error and skipped for that week, and the
+  next Mac that fits takes the firing. A turn counts as given only once its
+  ssh succeeded. A Mac starts only with 15 minutes of the slot
   left (the Cowboy, last, with 7: it needs only its drain and the command
   inside the slot), and may install an update only with 40 left; the rest
-  waits for the next accepted week.
+  waits for the next accepted week. The next turn goes to the first due Mac
+  the time left fits, so with under 15 minutes left the Cowboy still takes
+  its turn while an earlier Mac waits.
 
   **Does 45 minutes fit?** Four Macs without updates, yes, just: each
   takes about 10 minutes (up to 5 to drain, the restart, and the next

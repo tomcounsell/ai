@@ -461,15 +461,22 @@ def test_a_mac_offline_at_its_turn_is_reported_once_as_unreachable_and_the_next_
     )
 
 
-def test_a_turn_whose_ssh_fails_is_not_recorded_as_given(fresh, cowboy):
-    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
-    macs.refused.add("valor-the-pirate")
+def test_a_turn_command_that_fails_on_a_reachable_mac_is_reported_once_and_the_bald_goes(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
+    macs.refused.add("valor-the-pirate")  # its health reads; its turn command fails
     did = walk(fresh, objective, macs, items, NOW)
-    assert "could not be given its turn" in did.summary
-    assert typed(run(rows(fresh, objective)), "restart.sent") == []
-    macs.health["valor-the-pirate"] = None  # still gone at the next firing: unreachable, and the Bald goes
+    assert "Valor the Pirate could not be given its turn" in did.summary and macs.sent == ["valor-the-bald"]
+    assert cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
+    (gone,) = typed(run(rows(fresh, objective)), "restart.unreachable")
+    assert "Operation timed out" in gone["error"]
+    macs.back("valor-the-bald", NOW + timedelta(minutes=4))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
-    assert macs.sent == ["valor-the-bald"] and cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
+    assert (
+        macs.sent == ["valor-the-bald", "valor-the-captain"] and len(cowboy.told) == 1
+    )  # the Pirate is not retried
+    assert not any(
+        s["host"] == "Valor the Pirate" for s in typed(run(rows(fresh, objective)), "restart.sent")
+    )
 
 
 def test_a_turn_given_near_the_end_and_never_back_is_still_reported_after_the_slot(fresh, cowboy):
