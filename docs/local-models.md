@@ -4,7 +4,8 @@ Which model files on a Valor Mac are required, which belong to a project
 and download themselves again, and which nothing uses. Setting up a Mac
 installs the required ones ([rollout.md](rollout.md) step 9). A disk
 cleanup keeps everything under Required and Kept, whatever its age.
-Inventory of all four Macs, 2026-11-21 (Tom: "you should have documentation
+Inventory of all four Macs, 2026-11-21, and the Pirate again on
+2026-12-02 (Tom: "you should have documentation
 on what models are required to run Valor as well as yudame tools").
 
 To see what a Mac holds: `ollama list`, `du -sh ~/.ollama/models
@@ -49,6 +50,22 @@ on first use if removed.
   Jev calls go to the hosted API (`core/settings.py:305`). Ask Tom before
   removing it.
 
+## Held for an open task
+
+Pulled on the Pirate on 2026-12-01 (17:10-17:22 UTC) by a Yudame Tools
+task comparing local models for meeting notes, and loaded by it since.
+Kept while that task is open (inventory 2026-12-02). When it ends, the one
+it ships moves to Required and the others are deleted.
+
+| Model | Size | Mac |
+|---|---|---|
+| qwen3.5:9b (Ollama) | 7.6 GB | Pirate |
+| gemma4:12b-it-qat (Ollama) | 7.2 GB | Pirate |
+| granite4.1:8b (Ollama) | 5.3 GB | Pirate |
+
+The Pirate also lists `gemma4:31b-cloud` and `minimax-m3:cloud`, which
+take no disk.
+
 ## Deleted 2026-11-21, and since
 
 Every model this inventory found unused, deleted on Tom's word ("you should
@@ -91,3 +108,10 @@ model on any Mac: its data was under 1 MB.
 | Captain | data 9 MB (app already gone; cask entry) | app 32 MB, data 0.5 MB |
 | Bald | app 115 MB, models 727 MB, data 7 MB | app 32 MB |
 | Pirate | data 4 MB (app already gone) | app 32 MB, data 0.9 MB |
+
+Handy came back. The vault Brewfile (`~/Desktop/Valor/brew/Brewfile`)
+still listed `cask "handy"`, so the nightly Homebrew job's `brew bundle`
+installed it again on every Mac at 04:00 on 2026-11-23. On 2026-12-02 the
+line was removed from the Brewfile and Handy was uninstalled again on all
+four Macs (app 33 MB each). It held no data, because it had not been
+opened since.
