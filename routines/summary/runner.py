@@ -19,6 +19,7 @@ Briefs carries (`core/record.py`, `summary`). A failed call is
 again; the other projects go on.
 """
 
+import asyncio
 from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
@@ -95,31 +96,37 @@ def runner(
             model=resolve_model(ctx.routine.model),
             routine=ctx.routine.name,
         )
-        home = Path(settings.work_dir).expanduser() / run_id / "summaries"
+        # The calls' home, removed with the run's directory when the run
+        # ends: the run is never provisioned, so reclaim never sees it.
+        run_dir = Path(settings.work_dir).expanduser() / run_id
+        home = run_dir / "summaries"
         home.mkdir(parents=True, exist_ok=True)
-        gw = gateway(ctx.dsn)
-        await gw.start()
-        base = gw.issue(run_id, "summaries")
         written = []
         try:
-            # The gateway records this lock as each call's holder.
-            async with routines.holding(ctx.conn, f"run:{run_id}"):
-                for spec, last, text in due:
-                    try:
-                        said = await ask(
-                            claude or settings.claude, base, home, ctx.routine.model, SYSTEM, text
-                        )
-                    except Unanswered as exc:
-                        await ledger.append(
-                            ctx.conn, run_id, "summary.unwritten", {"project": spec.name, "why": str(exc)}
-                        )
-                        continue
-                    row = {"project": spec.name, "through": last.isoformat(), "text": said}
-                    await ledger.append(ctx.conn, run_id, "summary.written", row)
-                    written.append(spec.name)
-                await gw.drain(run_id)
+            gw = gateway(ctx.dsn)
+            await gw.start()
+            base = gw.issue(run_id, "summaries")
+            try:
+                # The gateway records this lock as each call's holder.
+                async with routines.holding(ctx.conn, f"run:{run_id}"):
+                    for spec, last, text in due:
+                        try:
+                            said = await ask(
+                                claude or settings.claude, base, home, ctx.routine.model, SYSTEM, text
+                            )
+                        except Unanswered as exc:
+                            await ledger.append(
+                                ctx.conn, run_id, "summary.unwritten", {"project": spec.name, "why": str(exc)}
+                            )
+                            continue
+                        row = {"project": spec.name, "through": last.isoformat(), "text": said}
+                        await ledger.append(ctx.conn, run_id, "summary.written", row)
+                        written.append(spec.name)
+                    await gw.drain(run_id)
+            finally:
+                await gw.close()
         finally:
-            await gw.close()
+            await asyncio.to_thread(workspace.rmtree, run_dir)
         return Ran(
             run_id, "finished", f"{len(written)} of {len(due)} summaries written: {', '.join(written)}"
         )

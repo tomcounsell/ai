@@ -106,16 +106,19 @@ def test_a_night_after_work_updates_the_summary_its_sessions_briefs_carry(fresh,
                           (("a", a), ("chat", a_chat), ("b", b), ("loose", loose))}  # fmt: skip
                 review = (await tasks.dispatch(conn, a, fresh="review"))["text"]
                 objective = (await routines.ensure(conn, routines.load("summary")))[0]
+                runs = await tasks.children(conn, objective)
                 rows = []
-                for child in await tasks.children(conn, objective):
+                for child in runs:
                     rows += await ledger.read(conn, child)
             await up.cleanup()
-            return before, first, one, two, three, briefs, review, rows
+            return before, first, one, two, three, briefs, review, runs, rows
 
-        before, first, one, two, three, briefs, review, rows = asyncio.run(go())
+        before, first, one, two, three, briefs, review, runs, rows = asyncio.run(go())
 
     assert "Where the project stands" not in before
     assert "finished" in first
+    # Each run's calls' home goes with the run: reclaim never sees a run.
+    assert len(runs) == 3 and not any((tmp_path / "work" / r).exists() for r in runs)
     # Night one: a call per project with work, each from its own project's record only.
     assert len(one) == 2
     alpha1, beta1 = sorted(one, key=lambda p: "[beta]" in p)
@@ -174,3 +177,32 @@ def test_a_week_with_no_work_adds_no_entry(fresh, tmp_path):
     assert calls == 1 and len(model.prompts) == 1
     assert all("nothing_due" in line for line in lines)
     assert len(runs) == 1 and len(rows) == 1 and rows[0]["payload"]["through"] == "2026-11-01"
+
+
+def test_a_run_that_fails_leaves_no_folder(fresh, tmp_path):
+    model = Model(tmp_path)
+
+    class Drains(_Gateway):
+        async def drain(self, run_id):
+            raise RuntimeError("drain failed")
+
+    with bridges.operator(tmp_path):
+        projects(tmp_path)
+
+        async def go():
+            up, url = await model.upstream()
+            run = summary.runner(claude=str(model.claude), gateway=lambda d: Drains(d, upstream=url))
+            async with await db.connect(fresh) as conn:
+                a = await tasks.start(conn, tasks.Brief(instruction="[alpha] x", project={"name": "alpha"}))
+                await turn(conn, a, "11-01 10:00", "11-01 11:00", "Shipped the alpha export")
+                with pytest.raises(RuntimeError, match="drain failed"):
+                    await routines.run(
+                        conn, "summary", {"summary": run}, now=at("11-02 03:00").astimezone(UTC), dsn=fresh
+                    )
+                runs = await tasks.children(conn, (await routines.ensure(conn, routines.load("summary")))[0])
+            await up.cleanup()
+            return runs
+
+        runs = asyncio.run(go())
+
+    assert len(runs) == 1 and not (tmp_path / "work" / runs[0]).exists()
