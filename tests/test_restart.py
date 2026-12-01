@@ -433,22 +433,21 @@ def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_while_none_restart
 
 def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, cowboy):
     objective, macs = run(new_task(fresh)), Macs()
-    items = slot("accepted", start=NOW - timedelta(minutes=31))  # 14 minutes left
+    items = slot("accepted", start=NOW - timedelta(minutes=39))  # 6 minutes left: none fits
     did = walk(fresh, objective, macs, items, NOW)
-    assert macs.sent == [] and did.summary.endswith("Valor the Pirate waits for the next accepted week")
+    assert macs.sent == [] and did.summary.endswith(
+        "Valor the Pirate, Valor the Bald, Valor the Captain, Valor the Cowboy wait for the next accepted week"
+    )
 
 
-def test_the_cowboy_last_goes_with_7_minutes_left_where_another_mac_would_wait(fresh, cowboy):
+def test_with_10_minutes_left_an_earlier_mac_due_waits_and_the_cowboy_still_goes(fresh, cowboy):
     objective, macs = run(new_task(fresh)), Macs()
-    old = NOW - timedelta(minutes=30)
-    for h in macs.health:
-        macs.back(h, old + timedelta(minutes=1))
-    items = slot("accepted", start=old, minutes=37)  # 7 minutes left at NOW
+    macs.back("valor-the-pirate", NOW - timedelta(minutes=20))
+    items = slot("accepted", start=NOW - timedelta(minutes=35))  # 10 minutes left: the Bald is due
     shell = Mac(fresh)
     assert walk(fresh, objective, macs, items, NOW, shell).summary == "restarting"
-    assert walk(fresh, run(new_task(fresh)), Macs(), items, NOW).summary.endswith(
-        "Valor the Pirate waits for the next accepted week"
-    )
+    assert macs.sent == [] and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
+    assert [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")] == ["Valor the Cowboy"]
 
 
 def test_a_mac_offline_at_its_turn_is_reported_once_as_unreachable_and_the_next_goes_on(fresh, cowboy):

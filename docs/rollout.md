@@ -367,6 +367,16 @@ session is also the setup visit. At each Mac, in Terminal, before its turn:
        valorengels ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, /usr/sbin/softwareupdate
 
    Save and quit (`:wq`). `sudo -k; sudo -n -l` should then list both commands.
+
+   How the routine knows a Mac is set up: before its turn it runs `sudo -n
+   -l /usr/bin/fdesetup authrestart -inputplist`, which exits 0 only when
+   this exact command may run without a password, and skips the Mac as
+   `not set up` otherwise. On a Mac without the line it exits 1 ("a password
+   is required"; seen on the Captain, 1 Dec). It has not yet been run on a
+   Mac with the line in place. A false pass would be the line present but
+   the restart still failing, for example a wrong password in 1Password:
+   that turn ends `failed`, with the command's own error, reported as a need,
+   and the Mac keeps running.
 3. **The Pirate only.** System Settings > Privacy & Security > Full Disk
    Access: turn on Valor.
 4. **The Cowboy only.** Check the old Tailscale system job: `sudo launchctl
@@ -381,7 +391,8 @@ waits up to five minutes for running work first. A Mac with a pending
 update of its macOS release installs it only with 40 minutes of the slot
 left, which in a 45-minute slot only the first Mac has. The Cowboy, last,
 has macOS 26.7.3 pending: it installs it only in a slot of about 90
-minutes, which the first session, with the setup at each Mac, also needs.
+minutes, which the first session, with the setup at each Mac, also needs:
+the 3 December occurrence alone runs 14:00-15:30.
 Four Macs without updates fit in 45 minutes. Upgrading the Cowboy to macOS 27 is not the routine's
 job: it installs only updates of the release a Mac already runs.
 

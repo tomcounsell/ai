@@ -13,9 +13,10 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from core import call, credentials, ledger, notices, restart
-from core.remote import KERNEL, host, ssh
+from core.remote import host, ssh
 from core.routines import Context, Ran
 from core.settings import settings
+from routines.watch.runner import _health as watch_health
 
 Shell = Callable[[list[str], bytes | None], Awaitable[tuple[int, str]]]
 Remote = Callable[[str, str], Awaitable[tuple[int, str]]]
@@ -44,17 +45,6 @@ async def _calendar(now: datetime) -> list[dict[str, Any]]:
     params = {"calendarId": "primary", "eventId": restart.EVENT, "timeMin": (now - restart.SETTLE).isoformat(),
               "timeMax": (now + timedelta(seconds=1)).isoformat()}  # fmt: skip
     return (await _gws(settings.gws, Account.own(), "instances", params)).get("items") or []
-
-
-async def _health(remote: Remote, name: str) -> dict[str, Any] | None:
-    status, out = await remote(host(name), f"{KERNEL} health")
-    lines = [line for line in out.splitlines() if line.startswith("{")]
-    if status != 0 or not lines:
-        return None
-    try:
-        return json.loads(lines[-1])
-    except ValueError:
-        return None
 
 
 def _go(until: datetime, update: bool) -> str:
@@ -146,7 +136,7 @@ def runner(
             if name == settings.machine:
                 h: dict[str, Any] | None = {"restart": restart.state(None, await restart.last(ctx.conn))}
             else:
-                h = await _health(remote, name)
+                h = await watch_health(remote, host(name))
             r = (h or {}).get("restart") or {}
             go = mine.get("restart.sent")
             since = datetime.fromisoformat(go["at"]) if go else ctx.now
@@ -199,12 +189,16 @@ def runner(
             return Ran(None, "finished", f"{said}; the slot has ended")  # settled, no new turn
         if "restarting" in states.values():
             return Ran(None, "finished", said)  # one Mac at a time
-        name = next((n for n in restart.ORDER if states[n] == "due"), None)
-        if name is None:
-            return Ran(None, "finished", said)
+        due = [n for n in restart.ORDER if states[n] == "due"]
         left = occ["end"] - ctx.now
-        if left < (restart.LAST_FIT if name == restart.ORDER[-1] else restart.MAC_FIT):
-            return Ran(None, "finished", f"{said}; {name} waits for the next accepted week")
+        # The first due Mac the time left fits: the last needs only its drain and the command.
+        name = next(
+            (n for n in due if left >= (restart.LAST_FIT if n == restart.ORDER[-1] else restart.MAC_FIT)),
+            None,
+        )
+        if name is None:
+            waiting = f"; {', '.join(due)} wait for the next accepted week" if due else ""
+            return Ran(None, "finished", said + waiting)
         update = left >= restart.UPDATE_FIT
         turn = {"occurrence": occ["id"], "at": ctx.now.isoformat(), "host": name, "update": update}
         if name == settings.machine:
