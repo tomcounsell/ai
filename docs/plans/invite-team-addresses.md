@@ -21,9 +21,16 @@ the invite could match any spec. A spec listing those two addresses in
    project found wins; two is `valor` with the existing "matched the projects"
    line. So a client's call that a teammate attends still goes to the client's project.
 3. Private spec (`~/Desktop/Valor/projects/`, not in the repo): the
-   client project's `invites` gains the two teammates' addresses, with a
-   comment citing Tom's 2026-12-01 answer. No other spec line changes.
-   Checked: no other spec names either address in any field.
+   client project's `invites` gains **one** teammate's address, its PM's,
+   with a comment citing Tom's 2026-12-01 answer. No other spec line changes.
+   Chosen over listing both teammates: the second teammate also runs
+   another client's site with Tom (that client's private spec says so), so
+   an in-house call of Tom and her alone would be claimed wrongly. Calendar
+   read 2026-09-01 to 2026-12-31: every call with her also had the PM or the
+   client's own domain, so Monday's case still matches. The PM is that
+   client's PM only; an in-house call of Tom and the PM alone now goes to the
+   client (today `valor`, which is no better). Checked: no other spec names
+   the PM's address in any field.
 4. Docs: the runner's docstring, `docs/routines.md` (invites), and
    `projects/README.md` (`invites`) say an in-house address counts only when
    a spec names it, and only after client people.
@@ -46,9 +53,10 @@ After the merge, `core update --wait` on the four Macs (each runs invites;
 the client project is placed on the Captain). Read-only proof on the
 Captain: replay Monday's event (fetched with `gws events get`, not
 accepted, not patched) through `match` with `Spec.all()`, and show the client
-project. Then two synthetic events through the same call: Tom with Valor only
-(gives `valor`), and Tom with another client's domain attendee plus a
-teammate (gives that client's project). Nothing is accepted and no one is contacted.
+project. Then synthetic events through the same call, each result shown: Tom with
+Valor only (`valor`); Tom with another client's domain attendee plus the PM
+(that client's project); Tom with the second teammate only (`valor`, the
+case the choice above protects); Tom with the PM only (the client). Nothing is accepted and no one is contacted.
 
 ## Out of scope
 
@@ -57,10 +65,10 @@ email routing treats in-house addresses. Re-routing the past call.
 
 ## Known edge
 
-If a teammate's in-house address is later named by a second spec (one
-teammate has past work for a paused client), all-in-house calls with them
-go to `valor` with the "matched two projects" line, which is already the
-behavior for an ambiguous match.
+An in-house call of Tom and the second teammate about this client goes to
+`valor`, as today; the report names it. If the PM's address is later named
+by a second spec, all-in-house calls with the PM go to `valor` with the
+"matched the projects" line, the existing ambiguous-match behavior.
 
 Critique rounds 0, review rounds 0: a few lines in one function, reversible
 by one spec line, covered by its tests.
