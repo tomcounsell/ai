@@ -402,6 +402,17 @@ class Settings:
     claude_json: str = field(
         default_factory=lambda: _env("VALOR_CLAUDE_JSON", str(Path.home() / ".claude.json"))
     )
+    # Chrome's own folder, whose `Local State` names each profile's account,
+    # and byob's list of its bridges, one per profile running its extension:
+    # a turn's browser is the bridge of its account's profile (docs/browser.md).
+    chrome_dir: str = field(
+        default_factory=lambda: _env(
+            "VALOR_CHROME_DIR", str(Path.home() / "Library" / "Application Support" / "Google" / "Chrome")
+        )
+    )
+    byob_registry: str = field(
+        default_factory=lambda: _env("VALOR_BYOB_REGISTRY", str(Path.home() / ".byob" / "bridges.json"))
+    )
     # Pi, and the node that runs it: both run inside the turn's sandbox, and
     # `node` is named by an absolute path inside Homebrew's prefix, which every
     # turn profile denies writing, and is never looked up on a PATH.

@@ -222,6 +222,7 @@ from core import (
     outcomes,
     router,
     routines,
+    runs,
     sentry,
     session,
     tasks,
@@ -278,7 +279,7 @@ def _harnesses() -> dict:
 
 
 def _turn_for(prompt: str, resume: str | None, b: tasks.Brief):
-    harness = b.harness
+    harness = {**b.harness, "env": {**b.harness.get("env", {}), **_browser_env(b)}}
     if b.mirror:
         lay = workspace.Layout(Path(b.mirror).parent)
         if "tmpdir" not in harness:
@@ -321,6 +322,34 @@ def _reading_env(b: tasks.Brief) -> dict[str, str]:
     except workspace.Refused:
         chats = ()
     return {**env, "VALOR_CHAT": chats[0]} if chats else env
+
+
+def _browser_env(b: tasks.Brief) -> dict[str, str]:
+    """`BYOB_DEVICE_ID`, which byob's MCP server needs when more than one
+    Chrome profile runs its extension: the live bridge of the profile
+    signed in as the project's Google account (`Account.of`), else of
+    Valor's own. A profile's bridge is the live device id its extension
+    storage holds. Nothing when neither profile has one, so byob takes its
+    only bridge, or says none is running."""
+    from bridges.meet.google import Account
+
+    chrome = Path(settings.chrome_dir)
+    try:
+        registry = json.loads(Path(settings.byob_registry).read_text())
+        profiles = json.loads((chrome / "Local State").read_text())["profile"]["info_cache"]
+        live = {e["deviceId"] for e in registry if runs.alive(e["pid"])}
+        running = [
+            (str(info.get("user_name", "")).lower(), d)
+            for name, info in profiles.items()
+            for f in (chrome / name / "Local Extension Settings").glob("*/*") if f.is_file()
+            for d in live if d.encode() in f.read_bytes()
+        ]  # fmt: skip
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        return {}
+    for account in (Account.of((b.project or {}).get("name")), Account.own()):
+        if found := next((d for email, d in running if email == account.email), None):
+            return {"BYOB_DEVICE_ID": found}
+    return {}
 
 
 def _client_env(b: tasks.Brief) -> dict[str, str]:
