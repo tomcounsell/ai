@@ -106,8 +106,8 @@ class Spec:
     `chats` lists the chats whose messages start tasks under this project
     (`"telegram:<chat id>"`, `"email:<sender address>"`,
     `"slack:<team id>/<channel or user id>"`, or `"slack:<team id>/*"`
-    for every DM in that workspace that no spec lists by id (`takes`;
-    Tom, 2026-11-03); each id normalised as `core/channels.py` says), and
+    for every DM and group DM in that workspace that no spec lists by id
+    (`takes`; Tom, 2026-11-03, group DMs 2026-12-01); each id normalised as `core/channels.py` says), and
     `machine` the
     machine whose bridges receive them; none means
     `settings.default_machine`, so each chat has one owner. In a group
@@ -351,14 +351,16 @@ class Spec:
 
     def takes(self, chat: str) -> str | None:
         """The `chats` entry that lists `chat` (`<channel>:<id>`, normalised):
-        the chat itself, else for a Slack DM (a person's id, `U` or `W`) its
-        workspace's `slack:<team>/*`; None when neither is listed."""
+        the chat itself, else for any other Slack chat in a workspace its
+        `slack:<team>/*`; None when neither is listed. Which chats reach the
+        entry, a DM or group DM and never a channel, the Slack bridge decides
+        (`intake.owns`, `catchable`): only it knows a chat's kind."""
         if chat in self.chats:
             return chat
         channel, _, ident = chat.partition(":")
-        team, _, person = ident.partition("/")
+        team, _, rest = ident.partition("/")
         every = f"slack:{team}/*"
-        return every if channel == "slack" and person[:1] in ("U", "W") and every in self.chats else None
+        return every if channel == "slack" and rest and every in self.chats else None
 
     @classmethod
     def all(cls) -> list[Spec]:

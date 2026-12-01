@@ -259,12 +259,13 @@ class SlackBridge:
             await self._reaction(envelope_id, event, wire)
             return
         channel = event.get("channel") or ""
-        dm = event.get("channel_type") == "im"
+        kind = event.get("channel_type")
+        dm = kind == "im"
         if not inbound.wanted(event, wire.user_id):
             await wire.ack(envelope_id)
             return
         chat = inbound.chat_of(wire.team_id, channel, event, dm=dm)
-        if not self.kernel.owns("slack", chat):
+        if not self.kernel.owns("slack", chat, catchable=kind in ("im", "mpim")):
             await wire.ack(envelope_id)
             return
         if await self._take(chat, channel, event, dm=dm, wire=wire):
@@ -276,7 +277,8 @@ class SlackBridge:
         once. A receive that fails is not acked, so Slack retries it; gap
         fill reads no reactions."""
         fields = await inbound.reaction(wire, event, self.kernel.operators)
-        if fields is None or not self.kernel.owns("slack", fields["chat_id"]):
+        dm = fields is not None and fields["chat_kind"] == "dm"
+        if fields is None or not self.kernel.owns("slack", fields["chat_id"], catchable=dm):
             await wire.ack(envelope_id)
             return
         try:

@@ -1,6 +1,7 @@
-"""Anyone's Slack DM, by workspace (Tom, 2026-11-03): a spec's
-`slack:<team>/*` takes every DM in that workspace that no spec lists by
-id, on the Mac the spec is placed on. Made-up teams and people."""
+"""Anyone's Slack DM or group DM, by workspace (Tom, 2026-11-03; group DMs
+2026-12-01): a spec's `slack:<team>/*` takes every DM and group DM in that
+workspace that no spec lists by id, on the Mac the spec is placed on, and
+never a channel. Made-up teams and people."""
 
 from __future__ import annotations
 
@@ -68,13 +69,14 @@ def root(tmp_path):
     return tmp_path / "projects"
 
 
-def test_a_workspace_entry_loads_and_takes_only_that_workspaces_dms(root):
+def test_a_workspace_entry_loads_and_takes_only_that_workspaces_chats(root):
     yu = workspace.Spec.load(str(root / "yu.toml"))
     assert f"slack:{TA}/*" in yu.chats and yu.rooms[f"slack:{TA}/*"] == YU_ROOM
-    assert yu.takes(f"slack:{KIM_A}") == f"slack:{TA}/*" and yu.takes(f"slack:{TA}/W0X") == f"slack:{TA}/*"
+    for unlisted in (KIM_A, f"{TA}/W0X", f"{TA}/C0MPIM", f"{TA}/G0MPIM"):
+        assert yu.takes(f"slack:{unlisted}") == f"slack:{TA}/*"
     assert yu.takes(f"slack:{TA}/C0YUDEV") == f"slack:{TA}/C0YUDEV"
-    for not_a_dm in (f"slack:{TA}/C0ELSE", f"slack:{TA}/G0MPIM", f"slack:{TB}/U0KIM", "telegram:U0KIM"):
-        assert yu.takes(not_a_dm) is None
+    for elsewhere in (f"slack:{TB}/U0KIM", f"slack:{TA}/", "telegram:U0KIM"):
+        assert yu.takes(elsewhere) is None
     with pytest.raises(workspace.Refused):
         workspace.Spec.from_dict({"name": "x", **_base(), "chats": [f"slack:{TA}/*X"]})
 
@@ -87,10 +89,10 @@ def test_each_dm_is_owned_by_one_mac_and_no_listed_dm_is_caught(root, tmp_path):
     owns = {}
     for mac in ("Cowboy", "Pirate", "Captain", "Bald"):
         with on(mac, root, tmp_path):
-            owns[mac] = {c for c in (TOM_A, KIM_A, f"{TA}/W0X", KEPT, TOM_B, LEE_B, f"{TA}/C0ELSE", f"{TA}/G0X")
-                         if intake.owns("slack", c)}  # fmt: skip
+            owns[mac] = {c for c in (TOM_A, KIM_A, f"{TA}/W0X", KEPT, TOM_B, LEE_B, f"{TA}/C0GENERAL")
+                         if intake.owns("slack", c, catchable=True)}  # fmt: skip
             assert not any(c.endswith("*") for c in intake.owned("slack"))
-    assert owns["Cowboy"] == {TOM_A}
+    assert owns["Cowboy"] == {TOM_A, f"{TA}/C0GENERAL"}
     assert owns["Pirate"] == {KIM_A, f"{TA}/W0X"}
     assert owns["Captain"] == {TOM_B, LEE_B}
     assert owns["Bald"] == {KEPT}
@@ -98,7 +100,8 @@ def test_each_dm_is_owned_by_one_mac_and_no_listed_dm_is_caught(root, tmp_path):
 
 def test_a_dm_listed_only_in_a_spec_that_does_not_load_is_caught(root, tmp_path):
     with on("Pirate", root, tmp_path):
-        assert intake.owns("slack", f"{TA}/U0PAUSED") and intake.owns("slack", f"{TA}/U0BROKE")
+        assert intake.owns("slack", f"{TA}/U0PAUSED", catchable=True)
+        assert intake.owns("slack", f"{TA}/U0BROKE", catchable=True)
 
 
 def test_a_caught_dm_has_the_workspace_entrys_room_and_role_and_a_listed_one_keeps_its_own(root, tmp_path):
@@ -220,3 +223,29 @@ def test_the_bridge_receives_a_caught_dm_live_and_never_fills_the_entry(root, tm
     assert [m.chat_id for m in got] == [LEE_B]
     assert (wb.acked, wa.acked) == (["E1", "E3"], ["E2"])
     assert ("history", "D0X") not in wb.calls and all(c == "connect" or c[1] != "*" for c in wb.calls)
+
+
+def test_an_unlisted_chat_is_caught_only_when_the_bridge_says_it_is_a_dm_or_group_dm(root, tmp_path):
+    with on("Pirate", root, tmp_path):
+        assert intake.owns("slack", f"{TA}/C0MPIM", catchable=True) and intake.owns("slack", KIM_A, catchable=True)
+        assert not intake.owns("slack", f"{TA}/C0MPIM") and not intake.owns("slack", KIM_A)
+        assert intake.owns("slack", f"{TA}/C0YUDEV")
+        assert not intake.owns("slack", f"{TA}/C0GENERAL", catchable=True)  # listed on the Cowboy
+        assert intake.role("slack", f"{TA}/C0MPIM") == "teammate"
+        assert intake.room("slack", f"{TA}/C0MPIM") == YU_ROOM
+
+
+def test_the_bridge_receives_an_unlisted_group_dm_and_no_unlisted_channel(root, tmp_path):
+    got = []
+    with on("Captain", root, tmp_path):
+        k = SimpleNamespace(**{**vars(fake_kernel(got=got)), "owns": intake.owns, "owned": intake.owned})
+        wa, wb = Wire(TA, "UVALORA"), Wire(TB, "UVALORB")
+        b = SlackBridge([wa, wb], k, seen=tmp_path / "seen.json")
+        connect_all(b)
+        msg = {"type": "message", "user": "W0LEE", "text": "hey"}
+        run(wb.on_message("E1", {**msg, "channel_type": "mpim", "channel": "C0MPIM", "ts": "1793700004.000100"}))
+        run(wb.on_message("E2", {**msg, "channel_type": "channel", "channel": "C0RANDOM", "ts": "1793700004.000200"}))
+        run(wb.on_message("E3", {**msg, "channel_type": "group", "channel": "C0PRIVATE", "ts": "1793700004.000300"}))
+        run(b.tick())
+    assert [(m.chat_id, m.chat_kind) for m in got] == [(f"{TB}/C0MPIM", "group")]
+    assert wb.acked == ["E1", "E2", "E3"]

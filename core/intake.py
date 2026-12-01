@@ -386,7 +386,7 @@ def _taking(channel: str, chat_id: str, anywhere: bool = False) -> tuple[str, wo
     """The spec of this machine (with `anywhere`, of any Mac: whose
     `machine` owns the chat) that takes the chat, and the `chats` entry
     it takes it by: one listing it, else one whose `slack:<team>/*` covers
-    a Slack DM that no spec on any Mac lists by id (`Spec.takes`). A spec
+    a Slack chat that no spec on any Mac lists by id (`Spec.takes`). A spec
     that does not load lists nothing. None when no spec here takes it."""
     row = channels.get(channel)
     key = f"{channel}:{row.normal(chat_id) if row is not None else chat_id}"
@@ -462,15 +462,19 @@ def owned(channel: str) -> list[str]:
     return ids
 
 
-def owns(channel: str, id: str) -> bool:
+def owns(channel: str, id: str, catchable: bool = False) -> bool:
+    """Whether this machine's bridge on `channel` receives the chat. A Slack
+    chat no spec lists is received through its workspace's `/*` only when
+    `catchable`: the bridge says so for a DM or group DM, never a channel."""
     row = channels.get(channel)
     ident = row.normal(id) if row is not None else id
     ids = owned(channel)
-    return (
-        ident in ids
-        or (channel == "email" and _domain(ident) in ids)
-        or (channel == "slack" and _taking(channel, ident) is not None)
-    )
+    if ident in ids or (channel == "email" and _domain(ident) in ids):
+        return True
+    if channel != "slack":
+        return False
+    taken = _taking(channel, ident)
+    return taken is not None and (catchable or not taken[0].endswith("/*"))
 
 
 # Google's own notices of an invite or a share, mailed to a client's account:

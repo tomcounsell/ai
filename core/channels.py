@@ -86,7 +86,8 @@ CHANNELS: dict[str, Channel] = {
     ),
     # A Slack id is `<team>/<channel>` for a channel and `<team>/<user>`
     # for a DM, both as Slack writes them: capitals and digits; a project
-    # lists `<team>/*` for every DM in the workspace no spec lists by id.
+    # lists `<team>/*` for every DM and group DM in the workspace no spec
+    # lists by id.
     "slack": Channel(
         name="slack",
         verified=True,
