@@ -317,18 +317,25 @@ def test_a_restart_leaves_serve_and_a_failed_wake_does_not(fresh, monkeypatch, c
 # -- queue order (docs/plans/ask-reconciliation.md) ---------------------------------
 
 
-def test_a_listening_chat_session_is_started_when_its_wake_falls_due_and_not_before(fresh, op):
+def test_a_listening_chat_session_is_started_when_its_wake_falls_due_and_not_before(fresh, op, monkeypatch):
     """No row lands when a wake falls due: the kernel's own clock steps it
-    (`session.wake_due` in `router.has_step` and in `_ready`)."""
+    (`session.wake_due` in `router.has_step` and in `_ready`). The test owns
+    that clock, so slow ticks under `-n auto` cannot make the wake due early."""
     calls = []
+    shift = [timedelta(0)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + shift[0]
+
+    monkeypatch.setattr(session, "datetime", Clock)
 
     async def listening(ctx):
         calls.append(ctx.task_id)
         turn_id = ledger.new_id()
         async with await db.connect(ctx.dsn) as conn:
-            woke = [
-                w["turn_id"] for w in session.owed(await ledger.read(conn, ctx.task_id), datetime.now(UTC))
-            ]
+            woke = [w["turn_id"] for w in session.owed(await ledger.read(conn, ctx.task_id), Clock.now(UTC))]
             await ledger.append(conn, ctx.task_id, "turn.started", {"turn_id": turn_id, "state": "clarify"})
             await ledger.append(conn, ctx.task_id, "turn.ended", {"turn_id": turn_id, "outcome": "done",
                                 "result": {}})  # fmt: skip
@@ -343,7 +350,7 @@ def test_a_listening_chat_session_is_started_when_its_wake_falls_due_and_not_bef
                     "effects": [],
                     "errors": [],
                     "woke": woke,
-                    "wake": {"after_s": 2, "post": None, "note": None} if len(calls) == 1 else None,
+                    "wake": {"after_s": 60, "post": None, "note": None} if len(calls) == 1 else None,
                 },
             )
         return {"status": "listening"}
@@ -356,9 +363,9 @@ def test_a_listening_chat_session_is_started_when_its_wake_falls_due_and_not_bef
             await ledger.append(
                 conn, task, "message.steered", {"message_id": "1", "text": "valor, a question?"}
             )
-        await ticks(kernel, fresh, 2)  # the message's turn, which sets a 2s wake; then nothing due
+        await ticks(kernel, fresh, 2)  # the message's turn, which sets a 60s wake; then nothing due
         before = len(calls)
-        await asyncio.sleep(2.1)
+        shift[0] = timedelta(seconds=61)
         await ticks(kernel, fresh, 3)  # due: one turn, which spends it; then nothing again
         return before, len(calls), await state(fresh, task)
 
