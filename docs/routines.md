@@ -124,7 +124,9 @@ The routines the kernel holds:
   account's calendar could be read) and, for each event (its copies
   on several calendars, by `iCalUID`, once) with a Meet link that Valor
   is invited to, or organizes with anyone else in it (one he made alone,
-  such as his own test Meets, is no invitation), whose project (by the specs' `invites`) is
+  such as his own test Meets, is no invitation), whose project (by the specs' `invites`: a client's address, else its
+  domain, else a teammate's in-house address a spec names exactly; never
+  Valor's or Tom's) is
   placed on this Mac, patches Valor's `needsAction` to `accepted` on the
   series with `sendUpdates=all`, through the account whose calendar holds
   it (`calendar.accepted` on the objective,

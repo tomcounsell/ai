@@ -119,8 +119,11 @@ it (they come from settings), and loading a spec names the folder.
   ["@example.com"]`; Tom, 2026-11-11): the `invites` routine accepts them
   and wakes the project's call chat minutes before each call, which preps
   and joins it (docs/plans/invite-calls.md). An address beats a domain;
-  Yudame's own (Valor's, its domain, Tom's) never match; an invite matching
-  none or two projects goes to `valor`. `call_chat` names the group chat
+  Yudame's own (Valor's, its domain, Tom's) never match, except a
+  teammate's address at Yudame's domain named exactly here, which decides
+  only when no client address or domain on the invite does
+  (docs/plans/invite-team-addresses.md); an invite matching none or two
+  projects goes to `valor`. `call_chat` names the group chat
   those calls go to; without it, `board`, else the first group chat in
   `chats`.
 - `google` names the Google account the project works as, one a client

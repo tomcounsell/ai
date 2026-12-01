@@ -197,6 +197,33 @@ def test_an_invite_is_matched_by_its_people_never_yudames_own(setup):
     assert name == "valor" and "acme and globex" in why
 
 
+def test_a_teammates_inhouse_address_decides_only_when_no_client_does(setup, tmp_path):
+    """docs/plans/invite-team-addresses.md: Tom organizes with in-house
+    teammates only; the spec naming one teammate's address gets the call."""
+    p = tmp_path / "projects"
+    more = f'invites = ["@initech.com", "pat@yuda.me", "valor@yuda.me", "{bridges.OPERATOR_EMAIL}"]\n'
+    (p / "initech.toml").write_text(SPEC.format(name="initech", chats='"telegram:-1003"', more=more))
+    specs = workspace.Spec.all()
+
+    def project(organizer, *attendees):
+        return invites.match({"organizer": {"email": organizer}, "attendees": [{"email": a} for a in attendees]},
+                             specs)  # fmt: skip
+
+    # Monday's case: Tom, two teammates and Valor, all in-house.
+    assert project(bridges.OPERATOR_EMAIL, "pat@yuda.me", "sam@yuda.me", "valor@yuda.me") == ("initech", None)
+    # A client on the invite wins over the teammate, by address or domain.
+    assert project(bridges.OPERATOR_EMAIL, "pat@yuda.me", "jo@globex.com") == ("globex", None)
+    assert project(bridges.OPERATOR_EMAIL, "pat@yuda.me", "boss@gmail.com") == ("acme", None)
+    # A teammate no spec names, Valor and Tom match nothing, even when named.
+    assert project(bridges.OPERATOR_EMAIL, "sam@yuda.me", "valor@yuda.me")[0] == "valor"
+    # Two specs naming one teammate: Valor's own, saying both.
+    (p / "hooli.toml").write_text(
+        SPEC.format(name="hooli", chats='"telegram:-1004"', more='invites = ["pat@yuda.me"]\n')
+    )
+    name, why = invites.match({"organizer": {"email": "pat@yuda.me"}}, workspace.Spec.all())
+    assert name == "valor" and "hooli and initech" in why
+
+
 def test_an_invite_is_accepted_once_on_its_series_and_others_are_left(setup, fresh):
     cal = setup
     cal.put("one", organizer="jo@acme.com", start=START + timedelta(days=1))

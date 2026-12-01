@@ -11,8 +11,10 @@ Valor (`self`) is invited, or organizes it with anyone else in it. Its project i
 `invites` lists one of its addresses (an address beats its domain), with
 Yudame's own addresses never matching (Valor's on every account, own's
 domain, Tom's), since
-Tom organizes client calls from those; none or two is `valor`, and the wake
-says which. Only events whose project is placed on this Mac are handled.
+Tom organizes client calls from those. When no client address or domain
+matches, a teammate's address at own's domain that a spec names exactly
+decides (docs/plans/invite-team-addresses.md); Valor's and Tom's never do.
+None or two is `valor`, and the wake says which. Only events whose project is placed on this Mac are handled.
 
 Accepting patches Valor's `needsAction` to `accepted` on the series, through
 the account whose calendar listed it, with `sendUpdates=all`, so Google
@@ -84,11 +86,15 @@ def match(event: dict[str, Any], specs: list[workspace.Spec]) -> tuple[str, str 
     the line saying why."""
     own = _own(specs)
     people = [event.get("organizer") or {}, *(event.get("attendees") or [])]
-    addresses = {str(p.get("email") or "").lower() for p in people} - {""}
-    addresses = {a for a in addresses if a not in own and "@" + a.partition("@")[2] not in own}
+    everyone = {str(p.get("email") or "").lower() for p in people} - {""}
+    addresses = {a for a in everyone if a not in own and "@" + a.partition("@")[2] not in own}
+    teammates = everyone - addresses - own
     domains = {"@" + a.partition("@")[2] for a in addresses}
-    by_address = sorted({s.name for s in specs if addresses & set(s.invites)})
-    found = by_address or sorted({s.name for s in specs if domains & set(s.invites)})
+    found = (
+        sorted({s.name for s in specs if addresses & set(s.invites)})
+        or sorted({s.name for s in specs if domains & set(s.invites)})
+        or sorted({s.name for s in specs if teammates & set(s.invites)})
+    )
     if len(found) == 1:
         return found[0], None
     if found:
