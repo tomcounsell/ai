@@ -220,7 +220,12 @@ def test_a_later_limit_window_sends_again(dsn, tmp_path):
         task = run(chat_task(dsn))
         run(says(dsn, task, "one"))
         run(step(dsn, task, limited()))
-        run(step(dsn, task, limited("You've hit your Fable limit · resets Dec 3 at 9am (Asia/Bangkok).")))
+        # The next window, dated a day after the first: a fixed "Dec 3 at 9am" was the first's own
+        # reset when run at 03:00-04:00 Bangkok on Dec 3, and the test failed then (2026-12-03).
+        later = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=1, hours=6)
+        hour = f"{later.hour % 12 or 12}{'am' if later.hour < 12 else 'pm'}"
+        text = f"You've hit your Fable limit · resets {later:%b} {later.day} at {hour} (Asia/Bangkok)."
+        run(step(dsn, task, limited(text)))
         written = run(bridges.rows(dsn, task))
     assert len(held(written)) == 2
 
