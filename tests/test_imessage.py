@@ -77,13 +77,13 @@ def calls(log: pathlib.Path, method: str) -> list[dict]:
     return [r["params"] for r in map(json.loads, lines) if r["method"] == method]
 
 
-async def drain(b: IMessageBridge, rowid: int) -> None:
-    """Receive until the cursor reaches `rowid`."""
+async def drain(b: IMessageBridge, rowid: int, until=lambda: True) -> None:
+    """Receive until the cursor reaches `rowid` and `until()` holds."""
     await b.imsg.start()
     task = asyncio.create_task(b.receive())
     try:
         for _ in range(200):
-            if (b.saved() or 0) >= rowid or task.done():
+            if ((b.saved() or 0) >= rowid and until()) or task.done():
                 break
             await asyncio.sleep(0.05)
         if task.done():
@@ -166,7 +166,8 @@ def test_the_cursor_moves_only_after_the_record_commits(dsn, mac):
 def test_an_overflow_resubscribes_from_where_imsg_says(dsn, mac):
     b, log = bridge_for(mac, dsn, messages=[row(30, 1, "hi")], services={"G-30": "iMessage"}, overflow=True)
     b.save(29)
-    run(drain(b, 30))
+    # The overflow follows the message, so wait for the second subscribe too.
+    run(drain(b, 30, until=lambda: len(calls(log, "watch.subscribe")) >= 2))
     assert [c.get("since_rowid") for c in calls(log, "watch.subscribe")][:2] == [29, 29]
 
 
@@ -228,6 +229,44 @@ def test_toms_1to1_wakes_his_own_chat_session_and_a_group_waits_to_be_named(dsn,
     assert "Tom's own chat" in own_brief.instruction
     assert (quiet["as"], named["as"], reply["as"]) == ("heard", "steer", "steer")
     assert quiet["task_id"] == named["task_id"] == reply["task_id"] != own["task_id"]
+
+
+def test_an_unnamed_follow_up_in_a_group_is_judged_on_a_room_with_valors_reply(dsn, mac):
+    """The addressed question for a heard message in an iMessage team chat
+    sees what Valor sent there (`reactions.SENDS`)."""
+    b, _ = bridge_for(mac, dsn)
+
+    async def go():
+        named = await take(dsn, b, row(80, 2, "Valor, when is it due?", sender=KIM, group=True))
+        effect = ledger.new_id()
+        async with await db.connect(dsn) as conn:
+            await ledger.append(
+                conn,
+                named["task_id"],
+                "effect.intent",
+                {
+                    "effect_id": effect,
+                    "action_type": "imessage.send_message",
+                    "target": GROUP,
+                    "payload": {"text": "Friday, I think"},
+                },
+            )
+            await ledger.append(conn, named["task_id"], "effect.outcome", {
+                "effect_id": effect, "idempotency_key": "k", "kind": "done", "error": None,
+                "result": {"sent": [{"channel": "imessage", "chat_id": GROUP, "message_id": "G-81"}]}})  # fmt: skip
+        heard = await take(dsn, b, row(82, 2, "friday works", sender=KIM, group=True))
+        (rec,) = await received(dsn, "G-82")
+        async with await db.connect(dsn) as conn:
+            items = [
+                i for i in await intake.unaddressed(conn) if i["payload"]["received_id"] == rec["received_id"]
+            ]
+            rows = await ledger.read(conn, named["task_id"])
+        return heard, intake.addressed_inputs(rows, items[0], rec)
+
+    heard, got = run(go())
+    assert heard["as"] == "heard"
+    assert "Valor: Friday, I think" in got["room"].splitlines()
+    assert got["valor_last"].startswith("Valor last posted 0 messages ago")
 
 
 def test_an_sms_from_toms_number_is_not_tom(dsn, mac):
