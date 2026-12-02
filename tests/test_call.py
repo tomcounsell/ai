@@ -948,20 +948,33 @@ def test_the_person_answered_going_on_while_the_reply_is_held_drops_it(dsn, team
     assert said_texts(done_) == [] and c.page.streams == []
 
 
-def test_with_one_other_person_a_reply_ready_after_they_stop_is_not_held(dsn, team, quick):
+def test_with_one_other_person_a_reply_ready_after_they_stop_is_not_held(dsn, team, quick, monkeypatch):
+    """Its own `ACK_AFTER_S`, longer than the reply takes: under `quick`'s 0.3 s a reply held for
+    the quiet was ready before the hold, and the test passed with the hold back in `_quiet`. Timed by
+    the reply's say request, not its sound, which follows the broker's round trip (main fd2797fd4)."""
+    monkeypatch.setattr(call, "ACK_AFTER_S", 3.0)
+
     async def go():
         c = await in_call(dsn, team, alone())
+        asked, effect = [], c.the._effect
+
+        def timing(action_type, payload, request_id, target=None):
+            reply = c.the.replies.get(payload.get("turn"))
+            if action_type == "meet.say" and reply is not None and not reply.ack:
+                asked.append(c.the.clock())
+            return effect(action_type, payload, request_id, target)
+
+        c.the._effect = timing
         c.gemini.minds.append(["Monday."])
         c.gemini.think_gate = asyncio.Event()
         await says(c, TOMS, "When do we ship?")
         ended_at = c.the.clock()
         await asyncio.sleep(0.5)
         c.gemini.think_gate.set()
-        assert await until(lambda: c.page.streams)
-        first = c.the.clock()
-        await settle(c.the)
+        assert await until(lambda: asked)
+        await settle(c.the, 6)  # the acknowledgement's job sleeps out the 3 s
         await finish(c)
-        return first - ended_at
+        return asked[0] - ended_at
 
     assert run(go()) < 1.5
 
