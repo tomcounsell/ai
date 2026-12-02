@@ -27,16 +27,17 @@ bot service is Tom's call, not built or signed up for).
   and `shared_chromedriver_payload.js`. `join` passes the name field,
   passcode (link's `pwd`), "Join", "Join Audio by Computer", unmute, then
   the step-1 mic fix.
-- **`page.js`.** People by Zoom's participant id (store or DOM; name plus
-  list order only if none), Valor's own `me`. Mix sent through a delay of
-  the measured lag, under the id Zoom shows talking; loud with Valor or no
-  one shown, under `UNSHOWN`. `heard` keeps Meet's shape; `packets` =
+- **`page.js`** (run after load; day 1 found Zoom's Redux store, so the
+  DOM is not read). People by `userId`, Valor's own `me`. Mix sent 150 ms
+  after it is read (the measured lag), under `video.activeNodeId`; with
+  Valor or no one shown, under the only other person, else `UNSHOWN`. `heard` keeps Meet's shape; `packets` =
   `frames`; `unknown` +1 per read where Zoom showed another person talking
   and no loud block went out under anyone since the last read (catches a
   stuck worklet and a silent mix). Chat by observer and typing. `status`:
   in, lobby, `not-started`, removed, ended, `browser-off`, `encrypted`.
 - **`core/call.py`.** `hear` maps `UNSHOWN` to `self.answering` while Valor
-  speaks (so any cut-in stops him), else to the last person heard.
+  speaks (so any cut-in stops him), else drops it. A join Zoom takes for a
+  bot's is tried once more, then ends in plain words (Tom, 2026-12-02).
   `joined()` and `watch()` handle every status: `not-started` waits like
   lobby (`LOBBY_S` + `early`); `browser-off` and `encrypted` end at once,
   "the host has turned off joining Zoom from a browser, so Valor can't
