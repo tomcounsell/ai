@@ -30,11 +30,12 @@ from bridges import meet
 HERE = Path(__file__).resolve().parent
 PAGE_JS = (HERE / "page.js").read_text()
 # A meeting's link: on zoom.us or a company's own subdomain of it, a meeting
-# (`/j/<number>`), the web client's own (`/wc/join/<number>`,
-# `/wc/<number>/join`), or a personal room (`/my/<name>`); never a webinar's.
+# (`/j/<number>`, a personal meeting ID's too) or the web client's own
+# (`/wc/join/<number>`, `/wc/<number>/join`). Not a webinar's, and not a
+# personal link's name (`/my/<name>`), never joined in a test (2026-12-02).
 ZOOM_URL = re.compile(
-    r"https://(?:[a-z0-9-]+\.)*zoom\.us/(?:j/(?P<j>\d{9,11})|wc/join/(?P<w>\d{9,11})|wc/(?P<c>\d{9,11})/join"
-    r"|my/(?P<my>[\w.-]+))/?(?:\?[\w.=&%~+-]*)?"
+    r"https://(?:[a-z0-9-]+\.)*zoom\.us/(?:j/(?P<j>\d{9,11})|wc/join/(?P<w>\d{9,11})|wc/(?P<c>\d{9,11})/join)"
+    r"/?(?:\?[\w.=&%~+-]*)?"
 )
 WEB_CLIENT = "https://app.zoom.us/wc/{number}/join"
 # Zoom's microphone is Chrome's fake one, playing this silence: Valor's
@@ -51,6 +52,10 @@ BOT_REASON = (
     "the host can admit him from a Zoom invite, or the call can move to Meet"
 )
 NO_PASSCODE = "the Zoom link has no passcode and Zoom asked for one; send the link with its passcode"
+# Zoom's screens past which the call takes over (`core.call.Call._let_in`):
+# in, or one it waits on or ends with in plain words. Zoom may show any of
+# them in place of the name field.
+PAST = ("in", "lobby", "not-started", "browser-off", "encrypted")
 # Zoom's buttons clicked while it settles in: its tips, then its audio.
 AUDIO = ("Got it", "Join Audio by Computer", "join audio")
 
@@ -60,13 +65,10 @@ def is_zoom(url: str) -> bool:
 
 
 def meeting(url: str) -> tuple[str, str]:
-    """A Zoom link's web-client page and its code: the meeting number, or a
-    personal room's name, whose own link is opened."""
+    """A Zoom link's web-client page and its code, the meeting number."""
     m = ZOOM_URL.fullmatch(url)
     if m is None:
         raise ValueError(f"not a Zoom meeting link: {url}")
-    if m["my"]:
-        return url, m["my"]
     number = m["j"] or m["w"] or m["c"]
     pwd = parse_qs(urlsplit(url).query).get("pwd")
     return WEB_CLIENT.format(number=number) + (f"?pwd={pwd[0]}" if pwd else ""), number
@@ -119,14 +121,16 @@ class Page(meet.Page):
         raise Refused(BOT_REASON)
 
     async def _join(self, timeout_s: float) -> bool:
-        """One try; False when Zoom took it for an automated one."""
+        """One try; False when Zoom took it for an automated one, True once
+        Zoom shows a screen the call takes from there (`PAST`), with the
+        name filled in or not."""
         clicked = False
         for _ in range(int(timeout_s * 2)):
             await self._run()
             status = await self.evaluate("window.valorZoom.status()")
             if status == "bot":
                 return False
-            if clicked and status != "joining":
+            if status in PAST or (clicked and status != "joining"):
                 return True
             if not clicked:
                 launch = self.page.get_by_text("Join from browser")

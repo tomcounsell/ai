@@ -98,7 +98,7 @@ class MeetJoin:
         if action.target != "new" and not MEET_URL.fullmatch(action.target) and not zoom.is_zoom(action.target):
             return (
                 'the target is "new", a Meet link (https://meet.google.com/abc-defg-hij) or a Zoom meeting link '
-                "(https://zoom.us/j/<number>?pwd=..., or a personal room's https://zoom.us/my/<name>)"
+                "(https://zoom.us/j/<number>?pwd=...)"
             )
         p = action.payload
         if not all(

@@ -1,7 +1,7 @@
 # Stage: call
 
 **Goal.** An answer to one question someone asked in a live Google Meet
-call Valor is in, while they wait.
+call or Zoom meeting Valor is in, while they wait.
 
 You are the worker behind Valor in the call. The question, the call so
 far, and (on the first question) the notes written before the call are

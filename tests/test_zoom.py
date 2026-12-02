@@ -43,7 +43,6 @@ LINK = f"https://us05web.zoom.us/j/{NUMBER}?pwd=AbC123.1"
             f"https://app.zoom.us/wc/{NUMBER}/join?pwd=y",
             NUMBER,
         ),
-        ("https://zoom.us/my/acme.pm", "https://zoom.us/my/acme.pm", "acme.pm"),
     ],
 )
 def test_each_zoom_meeting_link_opens_the_web_client_with_its_passcode(link, page, code):
@@ -57,6 +56,7 @@ def test_each_zoom_meeting_link_opens_the_web_client_with_its_passcode(link, pag
         f"http://zoom.us/j/{NUMBER}",
         f"https://zoom.us/w/{NUMBER}",
         "https://zoom.us/j/1",
+        "https://zoom.us/my/acme.pm",  # a personal link by name: never joined in a test
         "https://meet.google.com/abc-defg-hij",
     ],
 )
@@ -160,11 +160,21 @@ window.people = (list, active) => { state.attendeesList.attendeesList = list.map
   ({ userId, displayName, lastSpokenTime: spoke || 0, bHold: !!bHold })); state.video.activeNodeId = active; };
 </script></body></html>"""
 AT = f"https://zoom.test/wc/{NUMBER}/join"
+# Lines anyone could type in the chat, each carrying words of a Zoom screen.
+CHAT_LINES = (
+    "ok, the meeting has ended for me, bye",
+    "Automated bots aren't allowed to join this meeting, it said",
+    "You have been removed from the list",
+    "they disabled joining from a browser last time",
+    "is this end-to-end encrypted?",
+    "waiting for the host to start, as usual",
+)
 
 
-async def zoom_page(p, *, bot_times=0):
+async def zoom_page(p, *, bot_times=0, screen=None):
     """A Chrome on the fixture, and Zoom's `Page` driving it; `bot_times`
-    the first loads whose join Zoom takes for an automated one."""
+    the first loads whose join Zoom takes for an automated one; `screen`
+    words Zoom shows in place of its name field."""
     browser = await p.chromium.launch(channel="chrome", headless=True, args=list(zoom.Page.ARGS))
     page = await browser.new_page()
     loads = []
@@ -172,8 +182,11 @@ async def zoom_page(p, *, bot_times=0):
     async def serve(route):
         loads.append(route.request.url)
         bot = "true" if len(loads) <= bot_times else "false"
-        await route.fulfill(body=FIXTURE.replace("<script>", f"<script>window.BOT = {bot};", 1),
-                            content_type="text/html")  # fmt: skip
+        body = FIXTURE.replace("<script>", f"<script>window.BOT = {bot};", 1)
+        if screen is not None:
+            body = body.replace('<div id="screen"></div>', f'<div id="screen">{screen}</div>')
+            body = body.replace('<input id="input-for-name"><button id="join">Join</button>', "")
+        await route.fulfill(body=body, content_type="text/html")
 
     await page.route("https://zoom.test/**", serve)
     await page.goto(AT)
@@ -251,6 +264,7 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking():
     assert len(heard.who) == quiet  # silence sends nothing
     assert state["status"] == "in" and state["heard"]["frames"] > 0
     assert state["heard"]["sent"]["2"] > 0 and state["heard"]["sent"]["3"] > 0
+    assert call.UNSHOWN not in state["heard"]["sent"]  # no one's: the deaf rule can still see it (`_deaf`)
     assert state["people"] == [
         {"id": "1", "name": "Valor Engels", "me": True},
         {"id": "2", "name": "Ann", "me": False},
@@ -376,6 +390,14 @@ def test_a_post_opens_zooms_chat_panel_and_types_into_its_box():
         ("screen('Host has joined. We\\'ve let them know you\\'re here.')", "lobby"),
         ("s.meeting.meetingJoinStatus = 'joined'; s.meeting.currentUser.bHold = true", "lobby"),
         ("s.meeting.meetingJoinStatus = 'joined'", "in"),
+        # Joined, the page holds the chat: words anyone types there are no screen of Zoom's (the review,
+        # 2026-12-02: a chat line ended the call), and only Zoom's own modal ends it.
+        *[(f"s.meeting.meetingJoinStatus = 'joined'; chat({line!r})", "in") for line in CHAT_LINES],
+        ("s.meeting.meetingJoinStatus = 'joined'; modal('This meeting has been ended by host')", "ended"),
+        (
+            "s.meeting.meetingJoinStatus = 'joined'; modal('The host has removed you from the meeting.')",
+            "removed",
+        ),
     ],
 )
 def test_zooms_screens_are_each_status_the_call_knows(setup, status):
@@ -386,7 +408,11 @@ def test_zooms_screens_are_each_status_the_call_knows(setup, status):
             browser, zp, _ = await zoom_page(p)
             await zp.page.evaluate(
                 "(code) => { const s = window.fakeStore.state;"
-                " const screen = (t) => { document.getElementById('screen').innerText = t; }; eval(code); }",
+                " const screen = (t) => { document.getElementById('screen').innerText = t; };"
+                " const add = (cls, t) => { const d = document.createElement('div'); d.className = cls;"
+                " d.innerText = t; document.getElementById('root').append(d); };"
+                " const chat = (t) => add('chat-item', t), modal = (t) => add('ReactModal__Content', t);"
+                " eval(code); }",
                 setup,
             )
             got = (await zp.state())["status"]
@@ -394,6 +420,30 @@ def test_zooms_screens_are_each_status_the_call_knows(setup, status):
             return got
 
     assert run(go()) == status
+
+
+@pytest.mark.parametrize(
+    "screen, status",
+    [
+        ("The host has disabled joining from a browser.", "browser-off"),
+        ("This meeting is end-to-end encrypted. Join from the Zoom app.", "encrypted"),
+        ("Waiting for the host to start this meeting", "not-started"),
+    ],
+)
+def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to_say(screen, status):
+    """Their place in Zoom's join is not known (never seen live): the join
+    ends on them, name filled in or not, and the call says why (`_let_in`)."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p, screen=screen)
+            try:
+                return await asyncio.wait_for(zp.join(timeout_s=20), 10), (await zp.state())["status"]
+            finally:
+                await browser.close()
+
+    assert run(go()) == ("Join", status)
 
 
 def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words():

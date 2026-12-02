@@ -256,8 +256,8 @@ a project, join it ready to discuss (Tom, 2026-10-31), as the project's
 manager (**In a call**). Join first, read up after (Tom, 2026-11-16):
 the turn that sees the ask, with no reading first, sends one line in its
 thread, "Starting a call, link in a moment", with no link, and in that
-same turn requests `meet.join`, target `new` (or the Meet link
-they gave), with `reply_to` the thread it was asked in (on Slack the
+same turn requests `meet.join`, target `new` (or the Meet or Zoom
+meeting link they gave, its passcode kept), with `reply_to` the thread it was asked in (on Slack the
 thread's root `ts`, or the asking message's own `ts` when it was
 top-level; on Telegram the asking message's id, and its `topic_id` in a
 forum topic) and `prep`: your notes from what you already hold, with no

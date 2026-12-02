@@ -22,17 +22,19 @@ meeting Valor's own Zoom account hosted, with two guest devices
 ## How it works
 
 - **Links.** `bridges.zoom.ZOOM_URL`: `https://<any>.zoom.us/j/<number>`,
-  `/wc/join/<number>`, `/wc/<number>/join`, a personal room's `/my/<name>`;
-  the passcode (`pwd`) kept. Webinars (`/w/`) are refused. The call opens
-  `https://app.zoom.us/wc/<number>/join?pwd=...`; its code is the number
-  (a personal room's name). No Google sign-in is checked or done. Calendar
-  invites count a Zoom link in the event's conference data, location or
+  `/wc/join/<number>`, `/wc/<number>/join`; the passcode (`pwd`) kept.
+  Webinars (`/w/`) and personal links by name (`/my/<name>`, which Valor's
+  free account has none of to test) are refused. The call opens
+  `https://app.zoom.us/wc/<number>/join?pwd=...`; its code is the number.
+  No Google sign-in is checked or done. Calendar invites count a Zoom link in the event's conference data, location or
   description (`routines/invites`, `_link`).
 - **Chrome.** The account's call profile (`Account.profile`), headless, as
   Meet's, plus Chrome's fake microphone playing silence
   (`--use-fake-device-for-media-stream`). No script runs before Zoom's own:
   the spike's broke Zoom's audio both ways (2026-12-02).
-- **Join.** "Join from browser" on a launch page, the name, "Join". Zoom's
+- **Join.** "Join from browser" on a launch page, the name, "Join"; a
+  screen the call handles (in, waiting room, not started, browser joins off,
+  encrypted) ends the join whether the name field came or not. Zoom's
   "Automated bots aren't allowed to join this meeting" is tried once more
   from the start, then the call ends saying so (`zoom.BOT_REASON`). A
   passcode screen with none in the link ends naming it.
@@ -42,7 +44,15 @@ meeting Valor's own Zoom account hosted, with two guest devices
   Valor himself), the chat (`newChat.meetingChat`; Valor's own,
   `isMyMessage`, skipped) and the join state. Status: `in`, `lobby` (the
   waiting room), `not-started`, `removed`, `ended`, `browser-off`,
-  `encrypted`, `bot`, `joining`.
+  `encrypted`, `bot`, `joining`. Before the join it is read from the
+  screen's words; once joined, ended and removed only from Zoom's own modal
+  (`.ReactModal__Content`), since the page then holds the chat, where
+  anyone can type those words (a chat line ended the call, the review,
+  2026-12-02). Ending a meeting for all leaves the store saying joined and
+  shows "This meeting has been ended by host" in that modal; live
+  (2026-12-02), Valor's page said `ended` within a second of the host ending
+  it, and stayed `in` while the host typed each of those screens' words in
+  the chat.
 - **Sound.** Zoom decodes every person's audio into one mix in its
   `zoomAudioWorklet` node; the page finds it after the join (DevTools
   `Runtime.queryObjects`), taps its output, and sums Valor's voice into its
@@ -51,7 +61,8 @@ meeting Valor's own Zoom account hosted, with two guest devices
   0.10 to 0.15 s after their sound, day 1); under the only other person
   when Zoom shows no one else; else under `call.UNSHOWN`, which the call
   puts under the person Valor answers while he speaks (so they can cut him
-  off) and drops otherwise. Zoom never sends Valor his own voice.
+  off) and drops otherwise; it counts as no one's sound for the deaf rule.
+  Zoom never sends Valor his own voice.
 - **Deaf.** `heard.unknown` rises at each read where Zoom says someone
   else spoke and no loud sound went out: the call's deaf rule
   (`Call._deaf`) then rejoins once through Zoom's join, as on Meet.
@@ -87,7 +98,19 @@ meeting Valor's own Zoom account hosted, with two guest devices
 
 ## Not verified live
 
-The `not-started`, `browser-off` and `encrypted` screens (their wording is
-assumed, not seen; tested on a fixture), a passcode-less link, a
-personal-room link, a calendar invite with a Zoom link, a meeting a host
-ends for all, and a call longer than ten minutes on Zoom.
+- The `not-started`, `browser-off` and `encrypted` screens: their wording
+  is assumed, not seen; tested on a fixture, with no name field shown too.
+- A passcode-less link, a calendar invite with a Zoom link, and a call
+  longer than ten minutes on Zoom.
+- Being removed by the host: its modal's wording is assumed.
+- Sound Zoom puts under no one while two or more others are here and
+  Valor is silent is dropped; whether Zoom ever shows no speaker while
+  someone talks to Valor in a group is not seen.
+- **The call profile's Google sign-in.** After the first live run on the
+  Cowboy (2026-12-02) the profile had no Google cookies left, only Zoom's.
+  The cause is not known: a one-minute Zoom join on a copy of the profile
+  kept all 40 of Google's, and the second live run kept the sign-in (the
+  live test now checks it). Google has signed this account out on other
+  Macs before (2026-11-13, 2026-12-02). Signed in again with `python -m
+  core meet-sign-in`; if it recurs after a Zoom call, a Meet call on that
+  Mac signs in again first.

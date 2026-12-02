@@ -4,7 +4,7 @@
 // Who is here, the chat, the active speaker and the waiting room are read
 // from Zoom's own Redux store; the call's sound is read from, and Valor's
 // voice summed into, Zoom's audio worklet node, which the call finds after
-// the join (`Page.ready`, `window.valorZoomNodes`).
+// the join (`Page.ready`, `window.valorZoomNode`).
 (() => {
     if (window.valorZoom) return;
     const UNSHOWN = "?"; // audio with no one to put it under (core/call.py `UNSHOWN`)
@@ -70,20 +70,30 @@
         return others.length === 1 ? others[0].id : UNSHOWN;
     };
 
-    const text = () => (document.body ? document.body.innerText : "");
+    // Where Valor stands. Before the join, Zoom's screen says it, as text;
+    // once joined, the page holds the chat and people's names, which anyone
+    // can type anything into, so only Zoom's own modal says the meeting ended
+    // or Valor was removed: "This meeting has been ended by host", while the
+    // store still says joined (the host ending it for all, 2026-12-02).
+    const ENDED = /This meeting has been ended|The meeting has ended|meeting has been ended by (the )?host/i;
+    const REMOVED = /removed you from (this|the) meeting|You have been removed/i;
     const status = () => {
-        const t = text();
         const s = findStore() && store.getState();
         const cu = s && s.meeting.currentUser;
-        const joined = s && s.meeting.meetingJoinStatus === "joined";
+        if (/^\/wc\/?(home)?$/.test(location.pathname)) return "ended"; // where Zoom goes once Valor left
+        if (s && s.meeting.meetingJoinStatus === "joined") {
+            const modal = [...document.querySelectorAll(".ReactModal__Content, [role=alertdialog]")]
+                .map((e) => e.innerText).join("\n");
+            if (REMOVED.test(modal)) return "removed";
+            if (ENDED.test(modal)) return "ended";
+            return cu && cu.bHold ? "lobby" : "in";
+        }
+        const t = document.body ? document.body.innerText : "";
         if (/Automated bots aren.t allowed to join this meeting/.test(t)) return "bot";
-        if (/removed you from (this|the) meeting|You have been removed/i.test(t)) return "removed";
-        if (/This meeting has been ended|The meeting has ended|meeting has been ended by (the )?host/i.test(t)) return "ended";
-        if (!/^\/wc\/[^/]+\/(join|start)/.test(location.pathname)) return "ended";
-        if (!joined && /end-to-end encrypt/i.test(t)) return "encrypted";
+        if (REMOVED.test(t)) return "removed";
+        if (ENDED.test(t)) return "ended";
+        if (/end-to-end encrypt/i.test(t)) return "encrypted";
         if (/(disabled|turned off|not allowed to) join(ing)? (from|via|using) (a |the |your )?(web )?browser/i.test(t)) return "browser-off";
-        if (cu && cu.bHold) return "lobby";
-        if (joined) return "in";
         if (/waiting for the host to start|host has not (yet )?started|meeting has not started/i.test(t)) return "not-started";
         if (/let them know you.re here|the meeting host will let you in soon/i.test(t)) return "lobby";
         return "joining";
@@ -145,8 +155,11 @@
                 const pcm = queue.shift()[1];
                 if (!pcm.some((x) => x !== 0)) continue;
                 const who = speaker();
-                if (pcm.some((x) => Math.abs(x) >= LOUD)) heard.loud++;
-                heard.sent[who] = (heard.sent[who] || 0) + pcm.length;
+                if (who !== UNSHOWN) {
+                    // Sound put under no one is no one's: the call drops it unless Valor is answering.
+                    if (pcm.some((x) => Math.abs(x) >= LOUD)) heard.loud++;
+                    heard.sent[who] = (heard.sent[who] || 0) + pcm.length;
+                }
                 sendAudio(who, pcm);
             }
         }, 20);
@@ -225,5 +238,5 @@
         return null;
     };
 
-    window.valorZoom = { state, hear, stream, stop, click, unmute, status, speaker, findStore, heard, UNSHOWN };
+    window.valorZoom = { state, hear, stream, stop, click, unmute, status };
 })();

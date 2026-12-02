@@ -23,18 +23,20 @@ bot service is Tom's call, not built or signed up for).
 
 ## Step 2: build — a second page under the one `Call`
 
-- **`bridges/zoom/`**: `Page` with Meet's interface, reusing Meet's `Socket`
-  and `shared_chromedriver_payload.js`. `join` passes the name field,
-  passcode (link's `pwd`), "Join", "Join Audio by Computer", unmute, then
-  the step-1 mic fix.
+- **`bridges/zoom/`**: `Page` with Meet's interface, reusing Meet's Chrome
+  and `Socket`, no vendor payload. `join` passes the name field, passcode
+  (link's `pwd`), "Join", "Join Audio by Computer", unmute; a screen the
+  call handles (`PAST`) ends it, name field or not.
 - **`page.js`** (run after load; day 1 found Zoom's Redux store, so the
   DOM is not read). People by `userId`, Valor's own `me`. Mix sent 150 ms
   after it is read (the measured lag), under `video.activeNodeId`; with
   Valor or no one shown, under the only other person, else `UNSHOWN`. `heard` keeps Meet's shape; `packets` =
   `frames`; `unknown` +1 per read where Zoom showed another person talking
   and no loud block went out under anyone since the last read (catches a
-  stuck worklet and a silent mix). Chat by observer and typing. `status`:
-  in, lobby, `not-started`, removed, ended, `browser-off`, `encrypted`.
+  stuck worklet and a silent mix); `UNSHOWN` sound counts as no one's.
+  Chat from the store's `newChat` and typing. `status`: in, lobby,
+  `not-started`, removed, ended, `browser-off`, `encrypted`; once joined,
+  ended and removed only from Zoom's modal, never the chat.
 - **`core/call.py`.** `hear` maps `UNSHOWN` to `self.answering` while Valor
   speaks (so any cut-in stops him), else drops it. A join Zoom takes for a
   bot's is tried once more, then ends in plain words (Tom, 2026-12-02).
@@ -47,7 +49,7 @@ bot service is Tom's call, not built or signed up for).
   JOIN_S's end, decision `source`, summary header, `via`, log lines,
   `begin`/`entered` reports. Google sign-in skipped for Zoom.
 - **Join path.** `meet.join` accepts `https://[sub.]zoom.us/j/<id>`,
-  `/wc/join/<id>`, `/my/<name>`, passcode kept; `new` stays Meet; `_open`
+  `/wc/join/<id>`, passcode kept (`/my/<name>` cut: never joined in a test); `new` stays Meet; `_open`
   skips the Google profile check for Zoom; `__main__._call` picks the page.
 - **Invites.** One `_link(event)` (`hangoutLink`, else a Zoom link in
   conference data, location or description) for `_counts` and the wake's
