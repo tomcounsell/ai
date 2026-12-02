@@ -183,17 +183,22 @@ def chrome(tmp_path_factory):
     reached over its DevTools port."""
     zoom.silence()
     profile = tmp_path_factory.mktemp("zoom-chrome")
-    chrome = subprocess.Popen(
-        [call.CHROME, "--headless=new", f"--user-data-dir={profile}", "--remote-debugging-port=0",
-         "--no-sandbox",  # as Playwright launches it: without it each page's renderer crashed
-         "--no-first-run", "--no-default-browser-check", *zoom.Page.ARGS, "about:blank"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )  # fmt: skip
-    port = profile / "DevToolsActivePort"
-    for _ in range(600):
-        if port.exists() and port.read_text().strip():
+    port, log = profile / "DevToolsActivePort", profile.parent / f"{profile.name}.log"
+    with log.open("wb") as out:
+        chrome = subprocess.Popen(
+            [call.CHROME, "--headless=new", f"--user-data-dir={profile}", "--remote-debugging-port=0",
+             "--no-sandbox",  # as Playwright launches it: without it each page's renderer crashed
+             "--no-first-run", "--no-default-browser-check", *zoom.Page.ARGS, "about:blank"],
+            stdout=out, stderr=out,
+        )  # fmt: skip
+    # 180 s, Playwright's own launch timeout: one worker's Chrome was not up in 60 s under the suite.
+    for _ in range(1800):
+        if (port.exists() and port.read_text().strip()) or chrome.poll() is not None:
             break
         time.sleep(0.1)
+    if not (port.exists() and port.read_text().strip()):
+        chrome.kill()
+        raise RuntimeError(f"Chrome never came up: {log.read_text(errors='replace')[-2000:]}")
     try:
         yield f"http://127.0.0.1:{port.read_text().split()[0]}"
     finally:
