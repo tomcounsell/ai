@@ -418,7 +418,7 @@ send or on a standing say-so from Tom
 Each chat (a "room") may carry a description of what it is for, beside
 where it is listed: a spec's `rooms` entry for its chat (every group and
 DM a spec lists), an email thread's its project's `rooms.email`, and for
-Tom's own chat (his Telegram and Slack DMs, the local chat) and any other
+Tom's own chat (his Telegram and Slack DMs, his iMessage 1:1, the local chat) and any other
 email thread, the text in `core/intake.py` (`TOMS_OWN_ROOM`, `EMAIL_ROOM`;
 Tom, 2026-10-17: "each 'room' should have a description that anchors the
 purpose"). Beside its room a chat may carry a role, the spec's

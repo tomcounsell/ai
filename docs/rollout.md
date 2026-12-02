@@ -469,6 +469,16 @@ message and answers none twice (first done 2026-11-17):
    taken live lie past it.
 6. Bootstrap the two bridges again.
 
+An iMessage chat takes none of these bridge steps. Its bridge's cursor is
+one rowid in each Mac's own `chat.db`, which nothing from the old Mac can
+set, and the bridge on every Mac reads every chat and records one only
+while its Mac owns it. So leave the new Mac's iMessage bridge running
+through the move: it starts recording the chat when the edit syncs. Booting
+it out would replay, after the edit, rows the old Mac already answered. A
+Mac whose projects list no iMessage chat has no such bridge until the edit
+makes the update install it, and that bridge starts at the newest message,
+so a message in the chat before then is not received.
+
 Slack's gap fill reads replies only in threads the Mac's own ledger knows,
 so after the move read, without posting, the threads that had replies
 during the pause. The board finds its canvas by its tab but rebuilds it
