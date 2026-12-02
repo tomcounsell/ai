@@ -270,7 +270,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    (`reactions:read`, `canvases:write`, `reaction_added`) on 2026-10-27.
    The `com.valor.kernel.imessage` job is not made by hand either: every
    update installs and loads it on a Mac whose specs list an `imessage:`
-   chat, once the vault Brewfile's `imsg` is installed there and `core
+   chat, once `imsg` is unzipped into `~/.local/lib/imsg` there
+   (bridges/imessage.md, The account and the mechanism) and `core
    serve`'s job carries `VALOR_OPERATOR_IMESSAGE` (Tom's handles)
    ([bridges/imessage.md](bridges/imessage.md)).
    The nightly Homebrew update is the vault's job, `com.valor.brew-nightly`

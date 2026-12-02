@@ -30,13 +30,16 @@ the Instinct research (task 21f9fc83bdc9).
 The account is Valor's Apple ID, already signed in to Messages on every Mac.
 It reaches people at its email address and at Valor's phone number, which
 the iPhone carries. The bridge does not write its own reader for Messages'
-database: it runs [`imsg`](https://github.com/openclaw/imsg) (MIT, Homebrew
-`steipete/tap/imsg`, which the vault Brewfile installs on every Mac at its
-04:00 run) as one long-lived child, `imsg rpc`, speaking JSON-RPC over stdio
+database: it runs [`imsg`](https://github.com/openclaw/imsg) (MIT) as one long-lived child, `imsg rpc`, speaking JSON-RPC over stdio
 (`bridges/imessage/rpc.py`). imsg reads `~/Library/Messages/chat.db`
 read-only and sends through Messages' own AppleScript. It loads no private
 framework, so nothing needs SIP turned off. `VALOR_IMSG` names the binary,
-`/opt/homebrew/bin/imsg` by default.
+`~/.local/lib/imsg/imsg` by default: the release's zip (`imsg-macos.zip`,
+notarized, Developer ID Peter Steinberger, Y5PE65HELJ), its sha256 checked
+against the release's `SHA256SUMS` and unzipped there whole, since the
+binary reads the bundles beside it. Homebrew's `steipete/tap/imsg` builds
+from source and needs Command Line Tools for macOS 26, which the Cowboy did
+not have on 2026-12-03, so the bridge does not use it. The Cowboy has 0.21.1.
 
 **What the iPhone is for.** It is needed only for the phone number. An
 iMessage to Valor's email address reaches the Macs with the iPhone off. One

@@ -558,9 +558,9 @@ class Settings:
     mail_cafile: str = field(default_factory=lambda: _env("VALOR_MAIL_CAFILE", ""))
 
     # -- the iMessage bridge (bridges/imessage): the `imsg` CLI, which reads
-    # Messages' database and sends through Messages (Homebrew's
-    # steipete/tap/imsg, from the vault Brewfile) ----------------------------
-    imsg: str = field(default_factory=lambda: _env("VALOR_IMSG", "/opt/homebrew/bin/imsg"))
+    # Messages' database and sends through Messages: its notarized release,
+    # unzipped into ~/.local/lib/imsg (docs/bridges/imessage.md) ------------
+    imsg: str = field(default_factory=lambda: _env("VALOR_IMSG", str(Path.home() / ".local/lib/imsg/imsg")))
 
     # -- the local chat bridge (bridges/local): one page on 127.0.0.1 ------
     # Outside DEV_PORTS (8000 to 8009, which a turn reaches,

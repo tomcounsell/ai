@@ -462,7 +462,7 @@ as an `act` through the broker. The Telegram bridge is built in
 `bridges/telegram/` on **Telethon** (pinned in `uv.lock`), a user account
 over MTProto, with the library confined to `bridges/telegram/wire.py`.
 The Slack bridge is built in `bridges/slack/` on **slack-sdk** (`slack-sdk>=3.45.0` in `pyproject.toml`, pinned in `uv.lock`), Socket Mode for events and the Web API for sends, with the library confined to `bridges/slack/wire.py`.
-The iMessage bridge is built in `bridges/imessage/` on **imsg** (openclaw/imsg, MIT, Homebrew `steipete/tap/imsg` from the vault Brewfile), run as one `imsg rpc` child that reads Messages' database and sends through Messages' AppleScript.
+The iMessage bridge is built in `bridges/imessage/` on **imsg** (openclaw/imsg, MIT, its notarized release in `~/.local/lib/imsg`), run as one `imsg rpc` child that reads Messages' database and sends through Messages' AppleScript.
 Email is **in use**, on the standard library's `imaplib` and `smtplib`. The local chat is **in use**,
 on `aiohttp`, serving one page on `127.0.0.1`. What each bridge does
 is [bridges/telegram.md](bridges/telegram.md),

@@ -46,7 +46,7 @@ attachment joins would duplicate it.
    - `__main__.py`: `run | --plist`, launchd label `com.valor.kernel.imessage`, added to `core/rollout.py
      BRIDGES` so a rollout restarts it. Every update installs and loads the job where a spec placed on the
      Mac lists an `imessage:` chat (`permissions.imessage`, sharing Slack's steps), so it is not made by
-     hand. `VALOR_OPERATOR_IMESSAGE` joins `core serve`'s `PLIST_ENV`. The vault Brewfile installs `imsg`.
+     hand. `VALOR_OPERATOR_IMESSAGE` joins `core serve`'s `PLIST_ENV`. `imsg` is its notarized release in `~/.local/lib/imsg` (Homebrew's build needs newer Command Line Tools).
 5. **Docs.** New `docs/bridges/imessage.md` covers the port facts, the account, which Mac, permissions,
    what the iPhone is for and the gaps. `bridges/README.md` and the `docs/bridges/telegram.md` port tables
    get one row each. `projects/README.md` gets the `imessage:<handle or group guid>` entry. `docs/rollout.md`
