@@ -22,7 +22,7 @@ disk.
 | Parakeet TDT 0.6B v3, ONNX int8 (`istupakov/parakeet-tdt-0.6b-v3-onnx`) | 670 MB | `~/.cache/huggingface/hub` | Valor's voice service transcribes every voice note and audio attachment: `tools/voice.py:75`, model named at `core/settings.py:554` | all four | `$PY -m tools.voice fetch` |
 | Silero VAD (`istupakov/silero-vad-onnx`) | 2 MB | `~/.cache/huggingface/hub` | the same service, which cuts long audio into segments: `tools/voice.py:76` | all four | `$PY -m tools.voice fetch` |
 | Kokoro v1.0 (`kokoro-v1.0.onnx`, `voices-v1.0.bin`) | 337 MB | `~/.cache/kokoro-onnx` | Valor's speech out when a turn has no Gemini key (else it speaks in the call's Gemini voice), the present skill's `tts.py`: `tools/voice.py:47-50`, `core/settings.py:556`, passed to turns at `core/__main__.py:313` | all four | `$PY -m tools.voice fetch` |
-| granite4.1:3b (Ollama) | 2.1 GB | `~/.ollama/models` | Yudame Tools' editor model: tidies dictation and writes meeting notes. Default at `Sources/YudameToolsKit/LocalModels/Ollama.swift:12`; no Mac overrides `editorModel` | all four | Yudame Tools' Setup page (it downloads without asking on the Cowboy, Captain and Bald, where `approveDownloads` is on; the Pirate waits for Download), or `ollama pull granite4.1:3b` |
+| granite4.1:3b (Ollama) | 2.1 GB | `~/.ollama/models` | Yudame Tools' editor model: tidies dictation, and writes meeting notes on a Mac under 16 GiB (qwen3.5:9b writes them on a larger one). Default at `Sources/YudameToolsKit/LocalModels/Ollama.swift:12`; no Mac overrides `editorModel` | all four | Yudame Tools' Setup page (it downloads without asking on the Cowboy, Captain and Bald, where `approveDownloads` is on; the Pirate waits for Download), or `ollama pull granite4.1:3b` |
 | Parakeet 0.6B unified, GGUF Q8 (`parakeet-unified-en-0.6b-Q8_0.gguf`) | 731 MB | `~/Library/Application Support/YudameTools/Models/transcribe` | Yudame Tools' speech model for Dictation and Meetings, the "Accurate" choice every Mac has: `Sources/YudameToolsKit/Dictation/SpeechChoice.swift:27,38`, folder at `Sources/YudameTools/Tools/Dictation/DictationTool.swift:175` | all four | Yudame Tools downloads it on its Setup page |
 | SpeakerKit (pyannote segmenter, embedder, clusterer) | 11 MB | `~/Library/Application Support/YudameTools/Models/speakers` | Yudame Tools Meetings, telling speakers apart: `Sources/YudameTools/Tools/Meetings/SpeakerSeparator.swift:16` | all four | Yudame Tools downloads it on its Setup page |
 | qwen3.5:9b (Ollama) | 7.6 GB | `~/.ollama/models` | Yudame Tools Meetings' notes model on a Mac with 16 GiB or more (a smaller Mac's notes use the editor model): `defaultNotes` at `Sources/YudameToolsKit/LocalModels/Ollama.swift:17`, from yudame-tools a17dae8 (2026-12-02). The nightly Homebrew job's install of that build pulled it on the Cowboy unasked at 2026-12-03 04:00-04:11 Bangkok, since `approveDownloads` is on | each with 16 GiB or more | Yudame Tools' Meetings settings, or `ollama pull qwen3.5:9b` |
@@ -62,7 +62,6 @@ Required.
 
 | Model | Size | Mac |
 |---|---|---|
-| qwen3.5:9b (Ollama) | 7.6 GB | Pirate |
 | gemma4:12b-it-qat (Ollama) | 7.2 GB | Pirate |
 | granite4.1:8b (Ollama) | 5.3 GB | Pirate |
 
