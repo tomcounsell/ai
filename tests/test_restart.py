@@ -690,6 +690,9 @@ def heard(monkeypatch):
     monkeypatch.setattr(w.notices, "request", notice)
     monkeypatch.setattr(w.intake, "operator_session", operator)
     monkeypatch.setattr(w.intake, "operator_chat", lambda: session[0] and ("telegram", "1"))
+    # This Mac's own disk is read for real; under `DISK_LOW_GB` its report
+    # joined what these tests hear (the Cowboy at 13 GB, 2026-12-03).
+    monkeypatch.setattr(w.shutil, "disk_usage", lambda _: SimpleNamespace(free=80e9))
     return SimpleNamespace(told=told, session=session, started=started)
 
 

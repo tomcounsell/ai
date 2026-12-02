@@ -43,16 +43,18 @@ LABEL = "com.valor.backup"
 
 DIGESTS = {
     "events": (
-        "SELECT count(*), COALESCE(max(id), 0), encode(sha256(convert_to(COALESCE(string_agg("
-        "id::text || '|' || task_id || '|' || type || '|' || payload::text || '|' || at::text, "
-        "E'\\n' ORDER BY id), ''), 'UTF8')), 'hex') FROM events"
+        "SELECT count(*), COALESCE(max(id), 0) FROM events",
+        (
+            "SELECT id::text || '|' || task_id || '|' || type || '|' || payload::text || '|' || at::text "
+            "FROM events ORDER BY id"
+        ),
     ),
     "documents": (
-        "SELECT count(*), 0, encode(sha256(convert_to(COALESCE(string_agg("
-        "kind || '|' || id || '|' || body::text || '|' || created_at::text, "
-        "E'\\n' ORDER BY kind, id), ''), 'UTF8')), 'hex') FROM documents"
+        "SELECT count(*), 0 FROM documents",
+        "SELECT kind || '|' || id || '|' || body::text || '|' || created_at::text FROM documents ORDER BY kind, id",
     ),
 }
+DIGEST_BATCH = 5000
 
 
 class BackupError(RuntimeError):
@@ -64,12 +66,25 @@ def pattern(database: str) -> re.Pattern:
 
 
 def digests(conn: psycopg.Connection) -> dict:
-    """Counts and digests of both tables, as this connection sees them."""
+    """Counts and digests of both tables, as this connection's transaction
+    sees them. The digest is the SHA-256 of each row's text, in order,
+    joined by newlines. The rows are streamed and hashed here, since one
+    string of the whole table passes Postgres's 1 GB limit (every nightly
+    backup failed from 2026-11-09 to 2026-12-03 on `string_agg`).
+    Manifests written before then hash the same bytes."""
     conn.execute("SET TIME ZONE 'UTC'")
     out = {}
-    for table, query in DIGESTS.items():
-        rows, max_id, digest = conn.execute(query).fetchone()
-        out[table] = {"rows": rows, "sha256": digest}
+    for table, (counts, lines) in DIGESTS.items():
+        rows, max_id = conn.execute(counts).fetchone()
+        h = hashlib.sha256()
+        first = True
+        with conn.cursor(name=f"digest_{table}") as cur:
+            cur.execute(lines)
+            while batch := cur.fetchmany(DIGEST_BATCH):
+                for (line,) in batch:
+                    h.update(line.encode() if first else b"\n" + line.encode())
+                    first = False
+        out[table] = {"rows": rows, "sha256": h.hexdigest()}
         if table == "events":
             out[table]["max_id"] = max_id
     return out

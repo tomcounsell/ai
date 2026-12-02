@@ -25,6 +25,7 @@ disk.
 | granite4.1:3b (Ollama) | 2.1 GB | `~/.ollama/models` | Yudame Tools' editor model: tidies dictation and writes meeting notes. Default at `Sources/YudameToolsKit/LocalModels/Ollama.swift:12`; no Mac overrides `editorModel` | all four | Yudame Tools' Setup page (it downloads without asking on the Cowboy, Captain and Bald, where `approveDownloads` is on; the Pirate waits for Download), or `ollama pull granite4.1:3b` |
 | Parakeet 0.6B unified, GGUF Q8 (`parakeet-unified-en-0.6b-Q8_0.gguf`) | 731 MB | `~/Library/Application Support/YudameTools/Models/transcribe` | Yudame Tools' speech model for Dictation and Meetings, the "Accurate" choice every Mac has: `Sources/YudameToolsKit/Dictation/SpeechChoice.swift:27,38`, folder at `Sources/YudameTools/Tools/Dictation/DictationTool.swift:175` | all four | Yudame Tools downloads it on its Setup page |
 | SpeakerKit (pyannote segmenter, embedder, clusterer) | 11 MB | `~/Library/Application Support/YudameTools/Models/speakers` | Yudame Tools Meetings, telling speakers apart: `Sources/YudameTools/Tools/Meetings/SpeakerSeparator.swift:16` | all four | Yudame Tools downloads it on its Setup page |
+| qwen3.5:9b (Ollama) | 7.6 GB | `~/.ollama/models` | Yudame Tools Meetings' notes model on a Mac with 16 GiB or more (a smaller Mac's notes use the editor model): `defaultNotes` at `Sources/YudameToolsKit/LocalModels/Ollama.swift:17`, from yudame-tools a17dae8 (2026-12-02). The nightly Homebrew job's install of that build pulled it on the Cowboy unasked at 2026-12-03 04:00-04:11 Bangkok, since `approveDownloads` is on | each with 16 GiB or more | Yudame Tools' Meetings settings, or `ollama pull qwen3.5:9b` |
 
 Yudame Tools' paths are in `yudame/yudame-tools`. Valor's own code runs no
 Ollama model. Its judgement calls are hosted ([machine.md](machine.md)), and
@@ -55,7 +56,9 @@ on first use if removed.
 Pulled on the Pirate on 2026-12-01 (17:10-17:22 UTC) by a Yudame Tools
 task comparing local models for meeting notes, and loaded by it since.
 Kept while that task is open (inventory 2026-12-02). When it ends, the one
-it ships moves to Required and the others are deleted.
+it ships moves to Required and the others are deleted. It shipped
+qwen3.5:9b as Meetings' notes model (yudame-tools a17dae8), now under
+Required.
 
 | Model | Size | Mac |
 |---|---|---|
