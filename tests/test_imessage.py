@@ -17,7 +17,7 @@ import psycopg
 import pytest
 
 from bridges.imessage import IMessageBridge, chat_of, handle
-from bridges.imessage.rpc import Gone
+from bridges.imessage.rpc import Gone, Imsg
 from core import bridge, broker, channels, db, intake, ledger, permissions, tasks
 from tests import bridges
 
@@ -121,6 +121,33 @@ def test_toms_handles_are_his_own_chat_and_him(mac):
         assert intake._toms_own(p) and intake._from_operator(p)
     assert not intake._from_operator({"channel": "imessage", "sender_id": TOM, "verified": False})
     assert not intake._toms_own({"channel": "imessage", "chat_id": KIM})
+
+
+def test_an_answer_to_a_cancelled_call_is_dropped_and_the_child_still_answers(tmp_path):
+    """A call cancelled while imsg is answering it (a receive ended mid-
+    subscribe) once killed the reader with InvalidStateError when the
+    answer came (check of 80fb4bf00, 2026-12-02)."""
+    slow = (
+        "import json, sys, time\n"
+        "for line in sys.stdin:\n"
+        "    n = json.loads(line)['id']\n"
+        "    time.sleep(0.3 if n == 1 else 0)\n"
+        "    print(json.dumps({'jsonrpc': '2.0', 'id': n, 'result': n}), flush=True)\n"
+    )
+    imsg = Imsg([sys.executable, "-c", slow])
+
+    async def go():
+        await imsg.start()
+        try:
+            first = asyncio.create_task(imsg.call("watch.subscribe", {}))
+            await asyncio.sleep(0.1)
+            first.cancel()
+            second = await imsg.call("chats.list", {})
+            return second, imsg.alive()
+        finally:
+            await imsg.close()
+
+    assert run(go()) == (2, True)
 
 
 # -- receiving -----------------------------------------------------------------

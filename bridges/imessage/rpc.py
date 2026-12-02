@@ -58,10 +58,15 @@ class Imsg:
         n = next(self._ids)
         answer = asyncio.get_running_loop().create_future()
         self._waiting[n] = answer
-        line = json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params}) + "\n"
-        self.proc.stdin.write(line.encode())
-        await self.proc.stdin.drain()
-        return await answer
+        try:
+            line = json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params}) + "\n"
+            self.proc.stdin.write(line.encode())
+            await self.proc.stdin.drain()
+            return await answer
+        finally:
+            # A call cancelled before its answer: the answer, when it comes,
+            # finds no one waiting and is dropped.
+            self._waiting.pop(n, None)
 
     async def _read(self) -> None:
         try:
