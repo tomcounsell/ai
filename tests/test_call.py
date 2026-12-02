@@ -4523,8 +4523,8 @@ def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_
 
     asked, heard_at, done_ = run(go())
     assert said_texts(done_) == ["Ok.", "Monday.", "Sure.", "Tuesday.", "Ok.", "Wednesday."]
-    for heard, at in zip(heard_at, asked, strict=True):
-        assert call.ACK_AFTER_S - 0.1 <= at - heard <= call.ACK_AFTER_S + 0.3
+    for heard, asked_at in zip(heard_at, asked, strict=True):
+        assert call.ACK_AFTER_S - 0.1 <= asked_at - heard <= call.ACK_AFTER_S + 0.3
 
 
 def test_with_one_person_a_reply_written_before_the_acknowledgement_is_due_gets_none(
