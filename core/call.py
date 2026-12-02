@@ -2972,8 +2972,11 @@ class Call:
     async def _let_in(self) -> str | None:
         """Past the join screen, until in: None, else why not. Waiting to be
         let in, or for the host to start, lasts `LOBBY_S` (from an invited
-        call's start), told once in the thread on Zoom (`WAITING`)."""
-        start = self.clock()
+        call's start), told once in the thread on Zoom (`WAITING`). The join
+        screen's `JOIN_S` counts from the last such wait: admitted, Zoom's page
+        reads "joining" a second before "in" (2026-12-02), which after a wait
+        past `JOIN_S` ended the call as stuck on the join screen."""
+        start = joining = self.clock()
         while True:
             status = (await self.page.state())["status"]
             if status == "in":
@@ -2988,10 +2991,12 @@ class Call:
                 self.waited.add(status)
                 kind, payload, chat = self._copy(WAITING[status])
                 await self._effect(kind, payload, f"meet/waiting/{status}/copy", chat)
-            waited = self.clock() - start
-            if status in ("lobby", "not-started") and waited >= LOBBY_S + self.early:
-                return "no one let Valor in"
-            if status not in ("lobby", "not-started") and waited >= JOIN_S:
+            now = self.clock()
+            if status in ("lobby", "not-started"):
+                joining = now
+                if now - start >= LOBBY_S + self.early:
+                    return "no one let Valor in"
+            elif now - joining >= JOIN_S:
                 return f"Valor could not get through {self.kind}'s join screen"
             if self.leaving.is_set():
                 return self.reason

@@ -1,5 +1,5 @@
 """The `invites` routine (docs/plans/invite-calls.md): Valor accepts each
-invite with a Meet link on its own Google Calendar and wakes the owning
+invite with a Meet or Zoom link on its own Google Calendar and wakes the owning
 project's call chat minutes before the call, so that chat's session preps
 fresh and joins (`skills/sdlc/converse.md`, **Calls**).
 
@@ -158,7 +158,7 @@ def _link(event: dict[str, Any]) -> str | None:
 
 
 def _counts(event: dict[str, Any]) -> bool:
-    """An event this routine handles: a timed Meet, not cancelled, one Valor
+    """An event this routine handles: a timed call (`_link`), not cancelled, one Valor
     is invited to or organizes with someone else in it. One he made alone
     is no invitation: his own test Meets were reported to the dev chat as
     calls to prep and join (three on 2026-11-30)."""

@@ -55,7 +55,7 @@ NO_PASSCODE = "the Zoom link has no passcode and Zoom asked for one; send the li
 # Zoom's screens past which the call takes over (`core.call.Call._let_in`):
 # in, or one it waits on or ends with in plain words. Zoom may show any of
 # them in place of the name field.
-PAST = ("in", "lobby", "not-started", "browser-off", "encrypted")
+PAST = ("in", "lobby", "not-started", "browser-off", "encrypted", "ended", "removed")
 # Zoom's buttons clicked while it settles in: its tips, then its audio.
 AUDIO = ("Got it", "Join Audio by Computer", "join audio")
 

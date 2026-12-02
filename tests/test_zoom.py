@@ -300,7 +300,10 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
             out = []
             for t, level in ((1, 0), (2, 0), (3, 0), (4, 0.2), (5, 0.2)):
                 await zp.page.evaluate(f"window.zoomNode.port.postMessage({level})")
+                mark = len(heard.loud)
                 await asyncio.sleep(0.5)
+                if level:  # under load the loud sound comes later than half a second
+                    assert await wait_for(lambda m=mark: len(heard.loud) > m + 2)
                 await zp.page.evaluate(spoke, t)
                 out.append((await zp.state())["heard"]["unknown"])
             await browser.close()
@@ -320,8 +323,11 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
         heard = Heard()
         async with async_playwright() as p:
             browser, zp = await hearing(p, heard)
+            clock = "window.valorZoomNode.context.currentTime"
+            start = await zp.page.evaluate(clock)
             aheads = [await zp.stream(base64.b64decode(chunk), call.OUT_RATE, i == 0) for i in range(3)]
-            await asyncio.sleep(0.3)
+            # 0.3 s by the audio clock, which a loaded Mac runs behind the wall's (0.11 s played in 0.3 s).
+            await zp.page.wait_for_function(f"{clock} >= {start} + 0.3", timeout=10_000)
             played = await zp.stop()
             mic = await zp.page.evaluate("window.mic")
             await browser.close()
@@ -428,6 +434,8 @@ def test_zooms_screens_are_each_status_the_call_knows(setup, status):
         ("The host has disabled joining from a browser.", "browser-off"),
         ("This meeting is end-to-end encrypted. Join from the Zoom app.", "encrypted"),
         ("Waiting for the host to start this meeting", "not-started"),
+        ("This meeting has been ended by host", "ended"),  # a meeting already over, an old link
+        ("The host has removed you from the meeting.", "removed"),
     ],
 )
 def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to_say(screen, status):
@@ -611,3 +619,35 @@ def test_a_zoom_calls_decisions_are_sourced_to_the_zoom_call(dsn, team, quick):
         return the
 
     assert run(go()).decided[0]["source"].startswith(f"Zoom call {NUMBER} ")
+
+
+def test_admitted_after_a_wait_longer_than_the_join_screens_valor_stays(dsn, team, quick, monkeypatch):
+    """Live (2026-12-02): admitted from the waiting room, Zoom's page reads
+    "joining" a second before "in"; after a wait past `JOIN_S` that one read
+    ended the call as stuck on the join screen."""
+    monkeypatch.setattr(call, "JOIN_S", 1.5)
+
+    async def go():
+        page = ZoomPage(waits=["lobby"] * 3 + ["joining"])
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: call.JOIN_LINE in page.posts or running.done(), 20)
+        the.leave("done")
+        return await asyncio.wait_for(running, 15)
+
+    assert run(go()) == "done"
+
+
+def test_never_admitted_from_the_waiting_room_ends_saying_no_one_let_valor_in(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "LOBBY_S", 2)
+
+    async def go():
+        page = ZoomPage(waits=["lobby"] * 30)
+        _, the, _ = await zoom_call(dsn, team, page)
+        return await asyncio.wait_for(the.run(), 20), await effects(dsn, the.id, link=True)
+
+    reason, done_ = run(go())
+    assert reason == "no one let Valor in"
+    assert [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"].count(
+        call.WAITING["lobby"]
+    ) == 1

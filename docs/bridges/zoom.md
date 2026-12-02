@@ -71,11 +71,20 @@ meeting Valor's own Zoom account hosted, with two guest devices
   Zoom's toolbar).
 - **Waits and ends.** The waiting room and "waiting for the host to start"
   each post one line in the thread once (`call.WAITING`) and last
-  `LOBBY_S`; `browser-off` and `encrypted` end the call at once with their
-  reason (`call.ENDS`); the end report says "could not join the Zoom".
+  `LOBBY_S`, after which the call ends "no one let Valor in"; the join
+  screen's `JOIN_S` counts from the last such wait. `browser-off` and
+  `encrypted` end the call at once with their reason (`call.ENDS`), and a
+  meeting already ended (an old link) or a removal shown before the join
+  ends it as at a join; the end report says "could not join the Zoom".
 
 ## Measured (2026-12-02, Cowboy, Zoom web client 7.2.10)
 
+- Waiting room (live, 2026-12-02, through `zoom.Page`): with the host's
+  waiting room on, Valor's join finished in 4.8 s on `lobby` (Zoom's store:
+  joined, `currentUser.bHold`); admitted by the host, the page read
+  `joining` for a second, then `in`, and Zoom's audio was ready a second
+  later. The thread's line and the `LOBBY_S` end are tested on a fake page,
+  not live.
 - Day 1: Valor's voice reached a guest 0.40 to 0.46 s after he began, and
   a guest's reached Valor 0.31 to 0.57 s after; both transcribed whole.
   Headless the same.
