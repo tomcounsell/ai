@@ -121,7 +121,7 @@ The routines the kernel holds:
   names in `google`), all first, for the next 14 days (a list that fails is
   `calendar.unlisted`, and the others go on; the run fails when no
   account's calendar could be read) and, for each event (its copies
-  on several calendars, by `iCalUID`, once) with a Meet link that Valor
+  on several calendars, by `iCalUID`, once) with a Meet or Zoom link (`_link`) that Valor
   is invited to, or organizes with anyone else in it (one he made alone,
   such as his own test Meets, is no invitation), whose project (by the specs' `invites`: a client's address, else its
   domain, else a teammate's in-house address a spec names exactly; never

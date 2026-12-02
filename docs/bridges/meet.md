@@ -27,7 +27,8 @@ against a new Meet with a second device of Valor's account
 
 ## The pieces
 
-- **`meet.join`** (`act`), a group chat session's: target a Meet link or
+- **`meet.join`** (`act`), a group chat session's: target a Meet link, a
+  Zoom meeting link ([zoom.md](zoom.md)), or
   `new` (`gws meet spaces create`, open to anyone with the link), payload
   the thread asked in (`reply_to`, `topic_id`), `prep`, the session's
   notes on the topic, and optionally `account`, the Google account to join
@@ -395,5 +396,5 @@ as Valor; and Yudame Tools signed in to Google, which backs the calls up.
 
 ## Not here
 
-- Joining from the calendar unasked; calls from DMs; Zoom and Teams;
+- Joining from the calendar unasked; calls from DMs; Teams (Zoom: [zoom.md](zoom.md));
   video; two calls at once on one Mac.

@@ -11,7 +11,7 @@ On the product and project side, he:
 - chases blockers with their owners and reviews each release 14 days after it ships
 - keeps a board of the decisions waiting on Tom, each with his recommendation
 - turns a request in a team chat into a task and reports back in the chat when it is done
-- joins Google Meet calls, answers questions and posts a summary afterwards
+- joins Google Meet calls and Zoom meetings, answers questions and posts a summary afterwards
 - writes sourced research reports, and turns them into episodes of the Yudame Research podcast when Tom asks
 - drafts email in the asker's voice for them to send (Tom does Yudame's invoicing himself, in his Claude Desktop with his local skills)
 
