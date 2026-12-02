@@ -16,7 +16,7 @@ meeting Valor's own Zoom account hosted, with two guest devices
 | Mechanism | Serves |
 |---|---|
 | `meet.join` takes Zoom links; one call stack, Zoom's page beside Meet's | Tom, 2026-12-02: a client asked to move to Zoom; one mechanism per concern |
-| Joined from the account's call profile; a join Zoom takes for a bot's tried once more, then said plainly | Tom, 2026-12-02, after 2 of about 20 test joins were refused |
+| Joined from the account's call profile; a join Zoom takes for a bot's tried once more, then said plainly | Valor's decision on the day-1 report (2026-12-02), after 3 of about 25 test joins were refused |
 | Waiting room, host not started, browser joins off, end-to-end encryption said in plain words in the thread | the plan's step 2 |
 
 ## How it works

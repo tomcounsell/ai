@@ -39,7 +39,8 @@ bot service is Tom's call, not built or signed up for).
   ended and removed only from Zoom's modal, never the chat.
 - **`core/call.py`.** `hear` maps `UNSHOWN` to `self.answering` while Valor
   speaks (so any cut-in stops him), else drops it. A join Zoom takes for a
-  bot's is tried once more, then ends in plain words (Tom, 2026-12-02).
+  bot's is tried once more, then ends in plain words (Valor's decision on the day-1 report,
+  2026-12-02).
   `joined()` and `watch()` handle every status: `not-started` waits like
   lobby (`LOBBY_S` + `early`); `browser-off` and `encrypted` end at once,
   "the host has turned off joining Zoom from a browser, so Valor can't

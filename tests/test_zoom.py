@@ -455,7 +455,7 @@ def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to
 
 
 def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words():
-    """Tom, 2026-12-02: retry once, as the next try got in, and when it
+    """Valor's decision on the day-1 report (2026-12-02): retry once, as the next try got in, and when it
     still fails say so in plain words; nothing that hides what Valor is."""
     from playwright.async_api import async_playwright
 

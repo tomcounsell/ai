@@ -2,8 +2,8 @@
 own name (docs/bridges/zoom.md).
 
 The same call (`core/call.py`) and the same Chrome as a Meet call (Meet's
-`Page`, on the account's call profile; Tom, 2026-12-02: join from Valor's
-signed-in call profile, not a fresh one), with Zoom's own page in place
+`Page`, on the account's signed-in call profile, not a fresh one: Valor's
+decision on the day-1 report, 2026-12-02), with Zoom's own page in place
 of Meet's: no script runs before Zoom's own (the spike's left its audio
 silent both ways, 2026-12-02), Zoom is given a silent microphone, and once
 in, `page.js` is run in the page. It reads who is here, the chat, the
@@ -44,12 +44,13 @@ SILENCE = Path(tempfile.gettempdir()) / "valor-zoom-silence.wav"
 ARGS = ("--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={SILENCE}")
 JOIN_WAIT_S = 60
 # Zoom's answer to a join it takes for an automated one, to every guest
-# that tried from a fresh profile, now and then (2 of about 20, day 1,
-# 2026-12-02); the next try got in. Tried once more (Tom, 2026-12-02).
+# that tried from a fresh profile, now and then (3 of about 25, day 1,
+# 2026-12-02); the next try got in. Tried once more (Valor's decision on the
+# day-1 report, 2026-12-02).
 BOT_TRIES = 2
 BOT_REASON = (
     'Zoom refused Valor twice with "Automated bots aren\'t allowed to join this meeting"; '
-    "the host can admit him from a Zoom invite, or the call can move to Meet"
+    "the call can move to Meet"
 )
 NO_PASSCODE = "the Zoom link has no passcode and Zoom asked for one; send the link with its passcode"
 # Zoom's screens past which the call takes over (`core.call.Call._let_in`):
@@ -130,7 +131,7 @@ class Page(meet.Page):
             status = await self.evaluate("window.valorZoom.status()")
             if status == "bot":
                 return False
-            if status in PAST or (clicked and status != "joining"):
+            if status in PAST:
                 return True
             if not clicked:
                 launch = self.page.get_by_text("Join from browser")

@@ -2783,7 +2783,7 @@ class Call:
             await asyncio.wait_for(self.posts.join(), 10)
 
     async def _rejoin(self) -> None:
-        """Leave the call and join it again, through Meet's join screen and
+        """Leave the call and join it again, through Meet's or Zoom's join screen and
         lobby as at first (`joined`); one not let back in ends with why."""
         _log(f"call {self.id}: heard no one for {DEAF_S:.0f} s while {self.kind}'s audio arrived; rejoining")
         await self._say_in_chat(DEAF_LINE)
@@ -2926,8 +2926,8 @@ class Call:
                 waited += db.RELISTEN_S
 
     async def joined(self) -> str | None:
-        """Through Meet's join screen and lobby; None once in, else why not.
-        A profile Google signed out is signed in first, and a join Google's
+        """Through Meet's or Zoom's join screen and lobby (Zoom's: `zoom.Page.join`,
+        then `_let_in`); None once in, else why not. On Meet, a profile Google signed out is signed in first, and a join Google's
         sign-in stops is tried once more after it, both by Valor itself when
         its login is in 1Password (`Page.renew`)."""
         from bridges.meet import Refused, SignInNeeded
