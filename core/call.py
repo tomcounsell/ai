@@ -278,7 +278,7 @@ async def begin(
     harness_name, model = resolve_seat("frontier")
     brief = tasks.Brief(
         instruction=(
-            f"A {'Google Meet' if platform(url) == 'Meet' else 'Zoom'} call, {url}, asked for in {chat.get('channel')}:{chat.get('chat_id')}. Valor is in "
+            f"A {app(platform(url))} call, {url}, asked for in {chat.get('channel')}:{chat.get('chat_id')}. Valor is in "
             "it; this session runs no turn of its own, and its worker answers what the call asks."
         ),
         model=model,
