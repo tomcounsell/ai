@@ -16,9 +16,11 @@ attachment joins would duplicate it.
 
 **Build.**
 1. **Channel row** (`core/channels.py`): `imessage`. A chat id is the other person's handle for a 1:1 (an
-   email lowercased, a phone in E.164) or the group's `chat_guid` (contains `;+;`). `group()` is true for a
-   guid. `threaded=False`, `reacts=False`. A record is `verified` when its service is iMessage (Apple
-   authenticates the sender). An SMS/RCS row carries `verified: false`, as email does today. It is
+   email lowercased, a phone in E.164) or the group's `chat_guid` (contains `;+;`), kept exactly (`case="keep"`;
+   the bridge lowercases an email). `group()` is true for a guid. `replies=True`, `threaded=False`,
+   `reacts=False`. A record is `verified` when its chat's service is iMessage (Apple authenticates the
+   sender), read from `headers.service` by an `imessage` entry in `intake.VERIFY`. An SMS/RCS row carries
+   `verified: false`. It is
    received like any row in a listed chat, so a forged SMS from Tom's number is not Tom.
 2. **Intake** (`core/intake.py`, `core/settings.py`): `operator_imessage` (`VALOR_OPERATOR_IMESSAGE`, Tom's
    handles, comma-separated, in the vault env, never in the repo). `_toms_own` and `_from_operator` learn the
@@ -37,11 +39,13 @@ attachment joins would duplicate it.
      `state.py` advances only after `intake.receive` returns, so a restart replays and the unique index
      absorbs the replay.
    - `send.py`: the performer. Each file is read once and refused on a sha256 mismatch, as on Slack. The
-     `imsg send` args come from the target shape. The sent guid goes in `imessage-sends.json`. `lookup`
-     settles a dangling intent from that file, else from `imsg history --chat ... --json` (a from-me row
-     after `since` with the same text).
+     `imsg send` args come from the target shape. The outcome lists each sent guid, so a reply to one
+     binds. `lookup` settles a dangling intent from `messages.search` (a from-me row in the chat after
+     `since` with the same text).
    - `__main__.py`: `run | --plist`, launchd label `com.valor.kernel.imessage`, added to `core/rollout.py
-     BRIDGES` so a rollout restarts it.
+     BRIDGES` so a rollout restarts it. Every update installs and loads the job where a spec placed on the
+     Mac lists an `imessage:` chat (`permissions.imessage`, sharing Slack's steps), so it is not made by
+     hand. `VALOR_OPERATOR_IMESSAGE` joins `core serve`'s `PLIST_ENV`. The vault Brewfile installs `imsg`.
 5. **Docs.** New `docs/bridges/imessage.md` covers the port facts, the account, which Mac, permissions,
    what the iPhone is for and the gaps. `bridges/README.md` and the `docs/bridges/telegram.md` port tables
    get one row each. `projects/README.md` gets the `imessage:<handle or group guid>` entry. `docs/rollout.md`

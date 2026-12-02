@@ -268,6 +268,11 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    Subscriptions page, then reinstall it to Valor's account; the user
    token stays the same. The four apps were brought to the manifest
    (`reactions:read`, `canvases:write`, `reaction_added`) on 2026-10-27.
+   The `com.valor.kernel.imessage` job is not made by hand either: every
+   update installs and loads it on a Mac whose specs list an `imessage:`
+   chat, once the vault Brewfile's `imsg` is installed there and `core
+   serve`'s job carries `VALOR_OPERATOR_IMESSAGE` (Tom's handles)
+   ([bridges/imessage.md](bridges/imessage.md)).
    The nightly Homebrew update is the vault's job, `com.valor.brew-nightly`
    (04:00, `~/Desktop/Valor/brew/SETUP.md`), run through Valor.app, which
    holds App Management; its install line is run once per Mac, and each

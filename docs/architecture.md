@@ -515,7 +515,7 @@ The kernel side of the port is built (`core/intake.py`, `core/notices.py`, `core
 (answers and feedback reach a task through its chat session); reports owed by the fold, to sessions; and an outbox that hands each bridge the sends
 the broker released, all of them a chat session's. Telegram is built in `bridges/telegram/` ([bridges/telegram.md](bridges/telegram.md))
 email in `bridges/email/` ([bridges/email.md](bridges/email.md)), Slack in `bridges/slack/`
-([bridges/slack.md](bridges/slack.md)), and a local chat page in `bridges/local/`
+([bridges/slack.md](bridges/slack.md)), iMessage in `bridges/imessage/` ([bridges/imessage.md](bridges/imessage.md)), and a local chat page in `bridges/local/`
 ([bridges/local.md](bridges/local.md)), each a process of its own.
 
 ## How a task flows from request to merge

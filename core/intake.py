@@ -145,14 +145,17 @@ from core.settings import EFFORT, resolve_seat, settings
 
 @dataclass(frozen=True)
 class Inbound:
-    channel: str  # "telegram", "email", "local", or "slack"
+    channel: str  # "telegram", "email", "local", "slack", or "imessage"
     # Telegram: marked peer id as text (-100... for groups); email: the
     # thread root; Slack: `<team>/<channel>`, or for a DM the other
-    # person's `<team>/<user>`.
+    # person's `<team>/<user>`; iMessage: the other person's handle, or a
+    # group's chat guid.
     chat_id: str
     chat_kind: str  # "dm", "group", or "email"
-    message_id: str  # Telegram: message id as text; email: Message-ID; Slack: `ts`
-    sender_id: str  # Telegram: user id as text; email: From address, lowercased; Slack: `<team>/<user>`
+    message_id: str  # Telegram: message id as text; email: Message-ID; Slack: `ts`; iMessage: its guid
+    # Telegram: user id as text; email: From address, lowercased; Slack:
+    # `<team>/<user>`; iMessage: the handle
+    sender_id: str
     sender_name: str
     sent_at: str  # ISO 8601, UTC
     kind: str = "message"  # or "reaction": Tom's reaction on Valor's Slack post, its text the emoji's name
@@ -189,8 +192,15 @@ def _unverified(inbound: Inbound) -> bool:
     return False
 
 
+def _over_imessage(inbound: Inbound) -> bool:
+    """An iMessage record came over Apple's iMessage, which authenticates
+    the sender, not SMS or RCS, which does not: its chat's `service`."""
+    return inbound.headers.get("service") == "iMessage"
+
+
 # Whether a record is verified, by channel, from the channel table.
 VERIFY = {c.name: _verified if c.verified else _unverified for c in channels.CHANNELS.values()}
+VERIFY["imessage"] = _over_imessage
 
 # The local chat page's one chat.
 LOCAL_CHAT = "local"
@@ -522,6 +532,8 @@ def _from_operator(p: dict[str, Any]) -> bool:
         return settings.operator_telegram_id is not None and p["sender_id"] == settings.operator_telegram_id
     if p["channel"] == "slack":
         return p["sender_id"] in settings.operator_slack_ids
+    if p["channel"] == "imessage":
+        return p["sender_id"] in settings.operator_imessage
     return p["channel"] == "local"
 
 
@@ -734,6 +746,8 @@ def _toms_own(p: dict[str, Any]) -> bool:
         # His DM in a workspace whose `/*` entry takes it is a teammate DM
         # like anyone's (Tom, 2026-11-03).
         return chat in settings.operator_slack_ids and not _caught(channel, chat)
+    if channel == "imessage":
+        return chat in settings.operator_imessage
     return channel == "local" and chat == LOCAL_CHAT
 
 

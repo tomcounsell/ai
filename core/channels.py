@@ -9,7 +9,8 @@ A row says:
 
 - `verified`: whether every record on the channel is verified, because
   the platform authenticates the sender (Telegram's MTProto, Slack's
-  socket, the local bridge's token); an email record is not.
+  socket, the local bridge's token); an email record is not, and an
+  iMessage record only when it came over iMessage, not SMS.
 - `replies`: whether Tom replies to a message there, so his DM there is
   his own chat (`intake._toms_own`) and an exact `stop` binds.
 - `threaded`: whether a reply names its thread's root, not the message it
@@ -98,16 +99,33 @@ CHANNELS: dict[str, Channel] = {
         case="upper",
         hint="slack:<team id>/<channel or user id, or * for every DM>",
     ),
+    # An iMessage id is the other person's handle for a 1:1 (an email
+    # lowercased, a phone in E.164, as the bridge writes it) or a group's
+    # chat guid (`any;+;chat...`), kept exactly, since Messages is sent to
+    # by it. Apple authenticates an iMessage sender but not an SMS one, so
+    # a record is verified by its service (`core.intake.VERIFY`).
+    "imessage": Channel(
+        name="imessage",
+        verified=True,
+        replies=True,
+        threaded=False,
+        reacts=False,
+        chat=r".+",
+        case="keep",
+        hint="imessage:<handle, or a group's chat guid>",
+    ),
 }
 
 
 def group(channel: str, chat_id: str) -> bool:
-    """A Telegram group (a negative id) or a Slack channel (`<team>/C..`
-    or `/G..`); never a DM."""
+    """A Telegram group (a negative id), a Slack channel (`<team>/C..`
+    or `/G..`) or an iMessage group (a chat guid, `;+;`); never a DM."""
     if channel == "telegram":
         return chat_id.startswith("-")
     if channel == "slack":
         return chat_id.partition("/")[2][:1] in ("C", "G")
+    if channel == "imessage":
+        return ";+;" in chat_id
     return False
 
 

@@ -456,16 +456,17 @@ Mission item 6, since `status` shows the attention log.
 **From a phone.** Tom answers, gives feedback, and stops away from a
 terminal through a bridge. Status: **in use**.
 
-**Bridges.** Telegram, email, Slack, and a local chat page, each a self-contained module in `bridges/`
+**Bridges.** Telegram, email, Slack, iMessage, and a local chat page, each a self-contained module in `bridges/`
 conforming to one port in `core/` (`core/bridge.py`, in use), with sending
 as an `act` through the broker. The Telegram bridge is built in
 `bridges/telegram/` on **Telethon** (pinned in `uv.lock`), a user account
 over MTProto, with the library confined to `bridges/telegram/wire.py`.
 The Slack bridge is built in `bridges/slack/` on **slack-sdk** (`slack-sdk>=3.45.0` in `pyproject.toml`, pinned in `uv.lock`), Socket Mode for events and the Web API for sends, with the library confined to `bridges/slack/wire.py`.
+The iMessage bridge is built in `bridges/imessage/` on **imsg** (openclaw/imsg, MIT, Homebrew `steipete/tap/imsg` from the vault Brewfile), run as one `imsg rpc` child that reads Messages' database and sends through Messages' AppleScript.
 Email is **in use**, on the standard library's `imaplib` and `smtplib`. The local chat is **in use**,
 on `aiohttp`, serving one page on `127.0.0.1`. What each bridge does
 is [bridges/telegram.md](bridges/telegram.md),
-[bridges/email.md](bridges/email.md), [bridges/slack.md](bridges/slack.md), and [bridges/local.md](bridges/local.md).
+[bridges/email.md](bridges/email.md), [bridges/slack.md](bridges/slack.md), [bridges/imessage.md](bridges/imessage.md), and [bridges/local.md](bridges/local.md).
 
 **Dashboard.** Read-only views over `core/` read models: tasks (needing
 Tom, active, recent, children collapsed under their root, each opening a

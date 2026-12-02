@@ -43,6 +43,8 @@ impossible send at request time without importing a bridge:
 - Slack: 4,000 characters per post (Slack's stated guidance for
   `chat.postMessage`, which truncates past 40,000); 1 GB per file (its
   file upload limit).
+- iMessage: none set here. Messages sends long text as one message and
+  takes files Apple's servers accept; its own error is the outcome.
 - Local: none. The local chat page shows any text and no files.
 - Meet: 500 characters a post; no files. A spoken turn is the call's own
   audio, so `meet.say` carries the turn it gates, not text. A call's own
@@ -103,6 +105,7 @@ LIMITS: dict[str, ChannelLimits] = {
     ),
     "local": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "slack": ChannelLimits(max_text=4000, text_units="chars", max_file_bytes=1_000_000_000),
+    "imessage": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "meet": ChannelLimits(max_text=500, text_units="chars", max_file_bytes=None),
 }
 
@@ -244,6 +247,15 @@ async def _refuse_slack(conn, action: broker.Action) -> str | None:
     return None
 
 
+async def _refuse_imessage(conn, action: broker.Action) -> str | None:
+    # Any chat Valor's account can reach is a target, as on Telegram.
+    if not _strings(action.payload, ("text", "reply_to")):
+        return "the text and reply_to must each be a string or null"
+    if not (action.payload.get("text") or "").strip() and not action.payload.get("files"):
+        return "the text and the files are both empty: Messages would send nothing"
+    return None
+
+
 async def _refuse_canvas(conn, action: broker.Action) -> str | None:
     markdown = action.payload.get("markdown")
     if not isinstance(markdown, str) or not markdown.strip():
@@ -303,7 +315,7 @@ class Declared:
     action_type: str
     effect_class: str
     usage: str | None  # None: no turn is offered it
-    owner: str  # "telegram", "email", "slack", "local", or "meet"
+    owner: str  # "telegram", "email", "slack", "imessage", "local", or "meet"
     check: Callable[[Any, broker.Action], Awaitable[str | None]] | None = None
     workspace: str | None = None
     session: str | None = None
@@ -378,6 +390,18 @@ DECLARED: dict[str, Declared] = {
         ),
         owner="slack",
         check=_refuse_canvas,
+    ),
+    "imessage.send_message": Declared(
+        action_type="imessage.send_message",
+        effect_class="act",
+        usage=(
+            "`imessage.send_message`: target the chat id (the person's handle, or a group's chat guid), "
+            'payload `{"text": "...", "reply_to": null, "files": [{"path": "...", "sha256": "..."}]}`; '
+            "the text goes as one message and each file as its own, in the chat, not as an inline reply; "
+            "each path absolute and inside your workspace; it leaves when you request it."
+        ),
+        owner="imessage",
+        check=_refuse_imessage,
     ),
     "local.send_message": Declared(
         action_type="local.send_message",

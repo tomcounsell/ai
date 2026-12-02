@@ -48,7 +48,8 @@ it (they come from settings), and loading a spec names the folder.
   (`telegram:<chat id>`, `email:<sender address>`, `email:@<domain>` for
   every sender at that domain unless an address is listed,
   `slack:<team id>/<channel or user id>`, `slack:<team id>/*` for every DM
-  and group DM in that workspace that no spec lists by id), and `machine` the
+  and group DM in that workspace that no spec lists by id,
+  `imessage:<handle or group chat guid>`, [imessage.md](../docs/bridges/imessage.md)), and `machine` the
   machine whose bridges receive them; none means the default machine, so
   each chat has one owner. An email in a thread whose root Valor sent
   (an id carrying the sending Mac's tag) is received by that Mac instead,

@@ -103,6 +103,7 @@ REF = "refs/valor-kernel/rollout"
 BRIDGES = {
     "telegram": "com.valor.kernel.telegram",
     "slack": "com.valor.kernel.slack",
+    "imessage": "com.valor.kernel.imessage",
     "email": "com.valor.email",
     "local": "com.valor.kernel.local",
 }

@@ -521,6 +521,11 @@ class Settings:
     operator_slack_ids: tuple[str, ...] = field(
         default_factory=lambda: tuple(a.upper() for a in _addresses(_env("VALOR_OPERATOR_SLACK_IDS", "")))
     )
+    # Tom's iMessage handles (comma-separated): his phone in E.164 and his
+    # Apple ID emails, lowercased, as the iMessage bridge writes a handle.
+    operator_imessage: tuple[str, ...] = field(
+        default_factory=lambda: _addresses(_env("VALOR_OPERATOR_IMESSAGE", ""))
+    )
     # The Macs this one watches over ssh (`routines/watch`), comma-separated
     # hostnames: on the Cowboy the other three, on the Captain the Cowboy.
     watch: tuple[str, ...] = field(default_factory=lambda: _addresses(_env("VALOR_WATCH", "")))
@@ -551,6 +556,11 @@ class Settings:
     smtp_port: int = field(default_factory=lambda: int(_env("VALOR_SMTP_PORT", "587")))
     # A CA file for the mail servers' certificates; unset, the system's.
     mail_cafile: str = field(default_factory=lambda: _env("VALOR_MAIL_CAFILE", ""))
+
+    # -- the iMessage bridge (bridges/imessage): the `imsg` CLI, which reads
+    # Messages' database and sends through Messages (Homebrew's
+    # steipete/tap/imsg, from the vault Brewfile) ----------------------------
+    imsg: str = field(default_factory=lambda: _env("VALOR_IMSG", "/opt/homebrew/bin/imsg"))
 
     # -- the local chat bridge (bridges/local): one page on 127.0.0.1 ------
     # Outside DEV_PORTS (8000 to 8009, which a turn reaches,

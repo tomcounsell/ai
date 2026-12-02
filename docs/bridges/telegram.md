@@ -54,7 +54,7 @@ interpretation.
 
 | Field | Meaning |
 |---|---|
-| `channel` | `telegram`, `email`, `slack`, or `local` |
+| `channel` | `telegram`, `email`, `slack`, `imessage`, or `local` |
 | `chat_id` | The conversation: a Telegram chat id, for email the thread root's Message-ID, or for Slack `<team>/<channel>` (a DM's is the other person's `sender_id`) |
 | `chat_kind` | `dm`, `group`, or `email` |
 | `message_id` | The platform's id for this message, unique within `chat_id` (Slack's `ts`) |
@@ -101,6 +101,7 @@ whether the message with that idempotency key exists.
 | `telegram.send_message` | `act` | chat id | `text`, `reply_to`, `topic_id`, `files` (each a path and its sha256) |
 | `email.send` | `act` | the `To` addresses, lowercased, sorted, comma-joined | see [email.md](email.md) |
 | `slack.send_message` | `act` | `<team>/<channel>`, or `<team>/<user>` for a DM | `text`, `reply_to`, `files` (each a path and its sha256); see [slack.md](slack.md) |
+| `imessage.send_message` | `act` | a handle, or a group's chat guid | `text`, `reply_to` (sent as a plain message), `files` (each a path and its sha256); see [imessage.md](imessage.md) |
 | `local.send_message` | `act` | `local` | `text`; see [local.md](local.md) |
 | `meet.say`, `meet.send_message` | `act` | the meeting code | `text` (500 characters), a post's `settles`; performed by a Meet call's own process, never offered to a turn; see [meet.md](meet.md) |
 

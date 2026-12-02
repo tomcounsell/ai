@@ -48,6 +48,10 @@ from `python -m bridges.slack --plist` with the settings of this Mac's
 Telegram job, and loaded, and a job whose keys changed or that is not
 loaded is enabled and (re)loaded. Each
 Mac has its own app, so this never starts a second bridge on one token.
+The iMessage bridge is served the same way where this Mac's projects list
+an iMessage chat (`imessage`), with no keys: it reads Messages on this
+Mac's own Apple ID through Valor.app's Full Disk Access and Automation of
+Messages, both asked for above.
 """
 
 import ctypes
@@ -88,6 +92,7 @@ WAIT_S = 900
 AGENTS = Path.home() / "Library/LaunchAgents"
 SLACK = "com.valor.kernel.slack"  # `bridges/slack/__main__.py`'s LABEL
 TELEGRAM = "com.valor.kernel.telegram"
+IMESSAGE = "com.valor.kernel.imessage"  # `bridges/imessage/__main__.py`'s LABEL
 
 
 def build(exe: Path) -> None:
@@ -130,6 +135,7 @@ def ensure(
         build(exe)
         fixed.append(exe.parents[2].name)
     slack(agents, reload, fixed, failed)
+    imessage(agents, reload, fixed, failed)
     chrome(agents)
     jobs = sorted(agents.glob("com.valor.*.plist"), key=lambda p: p.stem == own)
     for plist in jobs:
@@ -163,12 +169,7 @@ def slack(
 
     if not any(c.startswith("slack:") for spec in workspace.Spec.here() for c in spec.chats):
         return
-    plist = agents / f"{SLACK}.plist"
-    telegram = agents / f"{TELEGRAM}.plist"
-    env = dict(os.environ)
-    if telegram.exists():
-        job = plistlib.loads(telegram.read_bytes()).get("EnvironmentVariables", {})
-        env |= {k: v for k, v in job.items() if k not in ("PATH", "HOME")}
+    env = _job_env(agents)
     keys = run(
         [sys.executable, "-m", "bridges.slack", "keys"], cwd=ROOT, env=env, capture_output=True, text=True
     )
@@ -176,25 +177,70 @@ def slack(
         why = (keys.stderr.strip() or keys.stdout.strip()).splitlines()[-1:] or [f"status {keys.returncode}"]
         failed.append(f"slack: no keys ({why[0]})")
         return
-    target = f"gui/{os.getuid()}/{SLACK}"
+    _bridge_job("slack", SLACK, agents, env, ": written" in keys.stdout, reload, fixed, failed, run)
+
+
+def imessage(
+    agents: Path,
+    reload: Callable[[str, Path, bool], str | None],
+    fixed: list[str],
+    failed: list[str],
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> None:
+    """The iMessage bridge served on this Mac when a spec placed here lists
+    an iMessage chat (module docstring), as `slack` but with no keys."""
+    from core import workspace
+
+    if any(c.startswith("imessage:") for spec in workspace.Spec.here() for c in spec.chats):
+        _bridge_job("imessage", IMESSAGE, agents, _job_env(agents), False, reload, fixed, failed, run)
+
+
+def _job_env(agents: Path) -> dict[str, str]:
+    """This process's environment with this Mac's Telegram job's settings."""
+    env = dict(os.environ)
+    telegram = agents / f"{TELEGRAM}.plist"
+    if telegram.exists():
+        job = plistlib.loads(telegram.read_bytes()).get("EnvironmentVariables", {})
+        env |= {k: v for k, v in job.items() if k not in ("PATH", "HOME")}
+    return env
+
+
+def _bridge_job(
+    module: str,
+    label: str,
+    agents: Path,
+    env: dict[str, str],
+    changed: bool,
+    reload: Callable[[str, Path, bool], str | None],
+    fixed: list[str],
+    failed: list[str],
+    run: Callable[..., subprocess.CompletedProcess],
+) -> None:
+    """A bridge's job written from `python -m bridges.<module> --plist` when
+    missing, then enabled and loaded; one in place is reloaded when its keys
+    `changed` or it is not loaded, and left alone otherwise."""
+    plist = agents / f"{label}.plist"
+    target = f"gui/{os.getuid()}/{label}"
     if plist.exists():
-        if ": written" in keys.stdout:
-            fixed.append(f"{SLACK}: new keys")
+        if changed:
+            fixed.append(f"{label}: new keys")
         elif run(["launchctl", "print", target], capture_output=True).returncode == 0:
             return
         else:
-            fixed.append(f"{SLACK}: not loaded")
+            fixed.append(f"{label}: not loaded")
     else:
-        made = run([sys.executable, "-m", "bridges.slack", "--plist"], cwd=ROOT, env=env, capture_output=True)
+        made = run(
+            [sys.executable, "-m", f"bridges.{module}", "--plist"], cwd=ROOT, env=env, capture_output=True
+        )
         if made.returncode != 0:
-            failed.append(f"{SLACK}: --plist exited with status {made.returncode}")
+            failed.append(f"{label}: --plist exited with status {made.returncode}")
             return
         plist.write_bytes(made.stdout)
-        fixed.append(SLACK)
+        fixed.append(label)
     # A disabled job's bootstrap fails (the Pirate's, 2026-10-16 to 10-27).
     run(["launchctl", "enable", target], capture_output=True)
-    if why := reload(SLACK, plist, False):
-        failed.append(f"{SLACK}: {why}")
+    if why := reload(label, plist, False):
+        failed.append(f"{label}: {why}")
 
 
 def chrome(agents: Path) -> None:
