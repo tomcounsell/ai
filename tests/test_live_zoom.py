@@ -25,6 +25,7 @@ import pytest
 
 from bridges import zoom
 from core import call
+from core.settings import settings
 from tests import bridges
 from tests.test_live_meet import Device, asked_call, live
 
@@ -93,6 +94,10 @@ async def host(p) -> tuple[object, str]:
     await page.goto("https://zoom.us/start/webmeeting", wait_until="commit")
     await page.get_by_text("Join from browser").click(timeout=30_000)
     for _ in range(60):
+        for f in page.frames:  # the last run's meeting, its host closed without ending it
+            other = f.get_by_text("End other meeting")
+            if await other.count():
+                await other.first.click()
         frame = next((f for f in page.frames if "/wc/" in f.url and "pwd=" in f.url), None)
         if frame:
             number = frame.url.split("/wc/")[1].split("/")[0]
@@ -106,6 +111,7 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
     from playwright.async_api import async_playwright
 
     kernel, kokoro, seen = live(tmp_path, monkeypatch, "- Launch date: open; recommend Monday the 1st.")
+    signed_in = call.account(settings.meet_profile)
     monkeypatch.setattr(call, "EMPTY_S", 30)
     refused: list[bool] = []
     joins = []
@@ -188,3 +194,6 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
     assert any(n == "Logan Test" for n, _ in heard), heard
     assert any(x.get("cut") for x in says), says
     assert reason == "everyone else had left", reason
+    # The call profile kept its Google sign-in through a Zoom call: after the first live run it had none
+    # (2026-12-02), and Meet calls on that Mac would have had to sign in again.
+    assert call.account(settings.meet_profile) == signed_in, (call.account(settings.meet_profile), signed_in)

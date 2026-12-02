@@ -68,18 +68,20 @@ meeting Valor's own Zoom account hosted, with two guest devices
 - Day 1: Valor's voice reached a guest 0.40 to 0.46 s after he began, and
   a guest's reached Valor 0.31 to 0.57 s after; both transcribed whole.
   Headless the same.
-- Live test: a named question answered aloud 7.1 s after it ended, a
-  decision 8.5 s; the join line and a decision's read-back reached the
+- Live test, two runs: a named question answered aloud 7.1 and 7.5 s after
+  it ended, a decision 8.5 and 4.8 s; the join line and a decision's read-back reached the
   guests' chat, a typed question was answered in the chat; the decision was
   recorded as a project fact; a cut-in stopped Valor mid-sentence; the
   summary was made; the call left on its own once everyone had gone.
 - **Two people at once.** One mix, one name: their words are one turn
-  under whoever Zoom shows speaking, often the one who spoke last. In the
-  live test Logan asked Valor a question while Sam asked Logan something
-  else; the transcriber kept mostly Sam's words, the turn went under
-  Logan, and Valor answered Sam's request as Logan's.
-- Bot refusals: on day 1, 3 of about 25 joins from fresh profiles (each
-  next try got in); in the live test, none (see the task's report).
+  under whoever Zoom shows speaking. In both live runs Logan asked Valor a
+  question while Sam asked Logan something else, and the transcriber kept
+  only Sam's words: once under Sam (Logan's question was lost), once under
+  Logan (Valor answered Sam's request as Logan's).
+- Bot refusals: on day 1, 3 of about 25 guest joins from fresh profiles;
+  in the two live runs, none of Valor's 2 joins from the call profile and
+  1 of 5 guest joins from fresh profiles. Each refused join got in on its
+  next try.
 - Leaving: the host closing its browser stayed in Zoom's list about three
   minutes; a person who clicks Leave is gone at once.
 
