@@ -187,7 +187,9 @@ against a new Meet with a second device of Valor's account
   acknowledgement was over, one of `HOLDS` ("Still on it.", "Nearly
   there.", "Bear with me.") is said, once a turn, under the same skips and
   only with no one having spoken for `ACK_AFTER_S` (four waits of
-  10-24.5 s after the "ok", call e83c4ef76ce2). The mind is told one may
+  10-24.5 s after the "ok", call e83c4ef76ce2). Neither is said once the
+  mind is done with nothing to say (a failed round said "Ok.", "Still on
+  it." and then nothing, the review, 2026-12-03). The mind is told one may
   have been said, so it answers and says none again; the answer's first
   sound waits for one playing. Cut by the person going on, it drops the
   turn. Neither is kept in the call so far the mind reads, only in the
