@@ -8,6 +8,8 @@ Names and meeting numbers are made up."""
 
 import asyncio
 import base64
+import subprocess
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -171,12 +173,41 @@ CHAT_LINES = (
 )
 
 
-async def zoom_page(p, *, bot_times=0, screen=None):
-    """A Chrome on the fixture, and Zoom's `Page` driving it; `bot_times`
-    the first loads whose join Zoom takes for an automated one; `screen`
-    words Zoom shows in place of its name field."""
-    browser = await p.chromium.launch(channel="chrome", headless=True, args=list(zoom.Page.ARGS))
-    page = await browser.new_page()
+@pytest.fixture(scope="module")
+def chrome(tmp_path_factory):
+    """One headless Chrome, with the flags a Zoom call's has, for the
+    module's page tests, each attached to it in a context of its own: a
+    Chrome launched per test (about 35) left the parallel suite failing at
+    launch (the review, 2026-12-03). Each test runs its own event loop, which
+    Playwright's objects cannot outlive, so Chrome is started here and
+    reached over its DevTools port."""
+    zoom.silence()
+    profile = tmp_path_factory.mktemp("zoom-chrome")
+    chrome = subprocess.Popen(
+        [call.CHROME, "--headless=new", f"--user-data-dir={profile}", "--remote-debugging-port=0",
+         "--no-sandbox",  # as Playwright launches it: without it each page's renderer crashed
+         "--no-first-run", "--no-default-browser-check", *zoom.Page.ARGS, "about:blank"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    port = profile / "DevToolsActivePort"
+    for _ in range(600):
+        if port.exists() and port.read_text().strip():
+            break
+        time.sleep(0.1)
+    try:
+        yield f"http://127.0.0.1:{port.read_text().split()[0]}"
+    finally:
+        chrome.terminate()
+        chrome.wait(15)
+
+
+async def zoom_page(p, chrome, *, bot_times=0, screen=None):
+    """A page in the module's Chrome (`chrome`) on the fixture, and Zoom's
+    `Page` driving it; `bot_times` the first loads whose join Zoom takes for
+    an automated one; `screen` words Zoom shows in place of its name field.
+    Closing the returned browser drops its context and leaves Chrome running."""
+    browser = await p.chromium.connect_over_cdp(chrome)
+    page = await (await browser.new_context()).new_page()
     loads = []
 
     async def serve(route):
@@ -210,8 +241,8 @@ class Heard:
             self.loud.append(who)
 
 
-async def hearing(p, heard):
-    browser, zp, _ = await zoom_page(p)
+async def hearing(p, heard, chrome):
+    browser, zp, _ = await zoom_page(p, chrome)
     zp.port = await heard.socket.start()
     await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann'], [3, 'Bob']], 2)")
     await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
@@ -228,7 +259,7 @@ async def wait_for(check, s=10.0):
     return False
 
 
-def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking():
+def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking(chrome):
     """The mix goes out under the person Zoom shows speaking, tagged once
     Zoom has had `DELAY_MS` to name them, so nothing after a switch is the
     last speaker's; under the only other person when Zoom shows Valor or no
@@ -238,7 +269,7 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking():
     async def go():
         heard = Heard()
         async with async_playwright() as p:
-            browser, zp = await hearing(p, heard)
+            browser, zp = await hearing(p, heard, chrome)
             await zp.page.evaluate("window.zoomNode.port.postMessage(0.2)")
             assert await wait_for(lambda: heard.loud.count("2") > 5)
             await zp.page.evaluate("window.fakeStore.state.video.activeNodeId = 3")
@@ -271,12 +302,12 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking():
     ]
 
 
-def test_two_people_of_one_name_are_two_people():
+def test_two_people_of_one_name_are_two_people(chrome):
     from playwright.async_api import async_playwright
 
     async def go():
         async with async_playwright() as p:
-            browser, zp, _ = await zoom_page(p)
+            browser, zp, _ = await zoom_page(p, chrome)
             await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Sam Lee'], [3, 'Sam Lee']], 3)")
             await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
             state = await zp.state()
@@ -286,7 +317,7 @@ def test_two_people_of_one_name_are_two_people():
     assert [p["id"] for p in run(go())["people"] if p["name"] == "Sam Lee"] == ["2", "3"]
 
 
-def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones():
+def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones(chrome):
     """A stuck tap, or Zoom's audio never joined: Zoom says Ann spoke and no
     loud sound went out, so `unknown` rises (the call's `_deaf`); spoken
     over loud sound, it does not."""
@@ -295,7 +326,7 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
     async def go():
         heard = Heard()
         async with async_playwright() as p:
-            browser, zp = await hearing(p, heard)
+            browser, zp = await hearing(p, heard, chrome)
             spoke = "(t) => { window.fakeStore.state.attendeesList.attendeesList[1].lastSpokenTime = t; }"
             out = []
             for t, level in ((1, 0), (2, 0), (3, 0), (4, 0.2), (5, 0.2)):
@@ -314,7 +345,7 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
     assert run(go()) == [0, 1, 2, 2, 2]
 
 
-def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_played():
+def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_played(chrome):
     from playwright.async_api import async_playwright
 
     chunk = base64.b64encode(np.full(int(0.2 * call.OUT_RATE), 8000, np.int16).tobytes()).decode()
@@ -322,24 +353,27 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
     async def go():
         heard = Heard()
         async with async_playwright() as p:
-            browser, zp = await hearing(p, heard)
+            browser, zp = await hearing(p, heard, chrome)
             clock = "window.valorZoomNode.context.currentTime"
             start = await zp.page.evaluate(clock)
-            aheads = [await zp.stream(base64.b64decode(chunk), call.OUT_RATE, i == 0) for i in range(3)]
+            # Where each chunk ends on the audio clock, read beside what is queued, so time passing
+            # between the calls (0.07 s under load) is no gap between the chunks.
+            end = f"async ([b, r, f]) => (await window.valorZoom.stream(b, r, f)) + {clock}"
+            ends = [await zp.page.evaluate(end, [chunk, call.OUT_RATE, i == 0]) for i in range(3)]
             # 0.3 s by the audio clock, which a loaded Mac runs behind the wall's (0.11 s played in 0.3 s).
             await zp.page.wait_for_function(f"{clock} >= {start} + 0.3", timeout=10_000)
             played = await zp.stop()
             mic = await zp.page.evaluate("window.mic")
             await browser.close()
             await heard.socket.close()
-            return aheads, played, mic
+            return ends, played, mic
 
-    aheads, played, mic = run(go())
-    assert aheads[2] - aheads[0] == pytest.approx(0.4, abs=0.05)
+    ends, played, mic = run(go())
+    assert ends[2] - ends[0] == pytest.approx(0.4, abs=0.05)  # back to back
     assert 0.2 <= played <= 0.5 and mic > 0.1
 
 
-def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not():
+def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not(chrome):
     from playwright.async_api import async_playwright
 
     add = """(m) => { window.fakeStore.state.newChat.meetingChat = [...window.fakeStore.state.newChat.meetingChat, m];
@@ -348,7 +382,7 @@ def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not():
     async def go():
         heard = Heard()
         async with async_playwright() as p:
-            browser, zp = await hearing(p, heard)
+            browser, zp = await hearing(p, heard, chrome)
             await zp.page.evaluate(
                 add, {"msgId": "a", "senderId": 2, "isMyMessage": False, "content": {"text": "Hi Valor"}}
             )
@@ -368,12 +402,12 @@ def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not():
     assert run(go()) == [("2", "Hi Valor")]
 
 
-def test_a_post_opens_zooms_chat_panel_and_types_into_its_box():
+def test_a_post_opens_zooms_chat_panel_and_types_into_its_box(chrome):
     from playwright.async_api import async_playwright
 
     async def go():
         async with async_playwright() as p:
-            browser, zp, _ = await zoom_page(p)
+            browser, zp, _ = await zoom_page(p, chrome)
             ok = await zp.post("Valor here, recording for notes.")
             posted = await zp.page.evaluate("window.posted")
             await browser.close()
@@ -406,12 +440,12 @@ def test_a_post_opens_zooms_chat_panel_and_types_into_its_box():
         ),
     ],
 )
-def test_zooms_screens_are_each_status_the_call_knows(setup, status):
+def test_zooms_screens_are_each_status_the_call_knows(setup, status, chrome):
     from playwright.async_api import async_playwright
 
     async def go():
         async with async_playwright() as p:
-            browser, zp, _ = await zoom_page(p)
+            browser, zp, _ = await zoom_page(p, chrome)
             await zp.page.evaluate(
                 "(code) => { const s = window.fakeStore.state;"
                 " const screen = (t) => { document.getElementById('screen').innerText = t; };"
@@ -438,14 +472,14 @@ def test_zooms_screens_are_each_status_the_call_knows(setup, status):
         ("The host has removed you from the meeting.", "removed"),
     ],
 )
-def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to_say(screen, status):
+def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to_say(screen, status, chrome):
     """Their place in Zoom's join is not known (never seen live): the join
     ends on them, name filled in or not, and the call says why (`_let_in`)."""
     from playwright.async_api import async_playwright
 
     async def go():
         async with async_playwright() as p:
-            browser, zp, _ = await zoom_page(p, screen=screen)
+            browser, zp, _ = await zoom_page(p, chrome, screen=screen)
             try:
                 return await asyncio.wait_for(zp.join(timeout_s=20), 10), (await zp.state())["status"]
             finally:
@@ -454,14 +488,14 @@ def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to
     assert run(go()) == ("Join", status)
 
 
-def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words():
+def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words(chrome):
     """Valor's decision on the day-1 report (2026-12-02): retry once, as the next try got in, and when it
     still fails say so in plain words; nothing that hides what Valor is."""
     from playwright.async_api import async_playwright
 
     async def go(bot_times):
         async with async_playwright() as p:
-            browser, zp, loads = await zoom_page(p, bot_times=bot_times)
+            browser, zp, loads = await zoom_page(p, chrome, bot_times=bot_times)
             try:
                 return await zp.join(timeout_s=5), len(loads), await zp.page.input_value("#input-for-name")
             except zoom.Refused as exc:

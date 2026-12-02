@@ -75,12 +75,11 @@ def meeting(url: str) -> tuple[str, str]:
     return WEB_CLIENT.format(number=number) + (f"?pwd={pwd[0]}" if pwd else ""), number
 
 
-def silence() -> Path:
+def silence():
     if not SILENCE.exists():
         with wave.open(str(SILENCE), "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(16_000)
             w.writeframes(bytes(32_000))
-    return SILENCE
 
 
 class Refused(RuntimeError):

@@ -725,7 +725,7 @@ def test_the_update_routine_prunes_uv_and_leaves_low_disk_to_the_watch(fresh, tm
         run(go())
         ran = run(of_type(fresh, "routine.ran"))
         assert len(ran) == 2 and ran[0]["summary"].endswith("; uv cache prune started; 8 GB free")
-        for _ in range(100):
+        for _ in range(600):  # 30 s: under the parallel suite the stub had not started in 5 s (2026-12-03)
             if (tmp_path / "argv").exists() and (tmp_path / "argv").read_text() == "cache prune\n" * 2:
                 break
             time.sleep(0.05)
