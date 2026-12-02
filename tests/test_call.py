@@ -370,10 +370,19 @@ def loud(seconds=0.5):
 
 
 async def talk(the, who, seconds):
-    """`who` speaking for `seconds`, as Meet sends it."""
-    for _ in range(round(seconds / 0.05)):
-        the.hear(who, loud(0.05), 48_000)
-        await asyncio.sleep(0.05)
+    """`who` speaking for `seconds`, as Meet sends it: in real time, kept
+    0.2 s ahead of the mix however late the loop wakes. Sent 50 ms a sleep,
+    it fell behind under load, the mix found no sound mid-speech, and a reply
+    it should have cut ran on (the kernel's suite run on fd2797fd4)."""
+    loop = asyncio.get_running_loop()
+    start, sent, total = loop.time(), 0, round(seconds * 48_000)
+    while sent < total:
+        due = min(total, round((loop.time() - start + 0.2) * 48_000)) - sent
+        if due > 0:
+            the.hear(who, loud(due / 48_000)[:due], 48_000)
+            sent += due
+        await asyncio.sleep(0.02)
+    await asyncio.sleep(max(0.0, start + seconds - loop.time()))
 
 
 def alone() -> Page:
