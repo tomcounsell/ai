@@ -73,7 +73,7 @@ when its code changes (`rollout.BRIDGES`).
 | `message_id` | The message guid, the same on every device |
 | `sender_id` | The sender's handle, written the same way |
 | `reply_to`, `thread` | An inline reply's parent guid, and its text when Messages holds it |
-| `headers.service` | The chat's service, `iMessage` or `SMS` |
+| `headers.service` | The message's own service, `iMessage` or `SMS`, read from `chat.db` by its guid (imsg's message carries none) |
 | `attachments` | Each file copied from Messages into `VALOR_INBOUND/imessage/`, named by its sha256; audio transcribed as on Telegram; a file Messages no longer holds is `skipped` |
 
 A project lists a chat as `imessage:<handle>` or `imessage:<chat guid>`, as
@@ -86,8 +86,10 @@ guid, run `imsg chats --json` on the Mac.
 the kernel's job (`core serve`'s `PLIST_ENV`). A message from one of them in
 his 1:1 is Tom's own chat (`intake._toms_own`), where every message wakes
 the session and an exact `stop` stops. **Verified.** Apple authenticates an
-iMessage sender, but not an SMS one. A record is verified only when its
-chat's service is iMessage (`intake.VERIFY`). An SMS from Tom's number is
+iMessage sender, but not an SMS one. A record is verified only when the
+message itself came over iMessage (`intake.VERIFY`). Its chat's service is
+not enough: Messages keys a 1:1 by the handle (`any;-;<handle>`), so one chat
+can hold both. An SMS from Tom's number is
 someone's message in the chat, never Tom's.
 
 ## Receiving
@@ -99,8 +101,9 @@ messages, sent from any Mac or device, and rows in chats this Mac does not
 own. It records the rest, then saves the cursor. A crash between the two
 replays the row, and the port's unique index absorbs it. Edits and unsends
 reuse an old row and are skipped. When imsg's buffer overflows, the bridge
-resubscribes from the rowid imsg names. When the child exits, the bridge
-exits and launchd starts it again.
+resubscribes from the rowid imsg names. Receiving and sending run side by side.
+When the child exits, whichever stops first ends the bridge, even with
+nothing to send, and launchd starts it again.
 
 ## Sending
 
@@ -116,7 +119,9 @@ which is how a reply to Valor's message binds to its session.
 imsg says whether a failed send may have gone (`retry_safe`, or its codes
 -32001 and -32004). If it may have gone, the outcome is `broker.Unknown`.
 If the first part never started, the send failed. If a later part never
-started, the send ends with the parts that went. `lookup` searches
+started, the send ends with the parts that went, and its outcome's
+`unsent` names the part, of how many, and imsg's reason, so the session can
+say the file did not go. `lookup` searches
 Messages for the text among Valor's own messages in the target chat since
 the intent. A send of files alone is never found, so it is `failed` once ten
 minutes have passed.

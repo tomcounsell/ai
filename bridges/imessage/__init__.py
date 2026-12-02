@@ -20,10 +20,11 @@ send may have gone (`retry_safe`); one that may have is
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
-import logging
 import os
+import sqlite3
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -32,8 +33,6 @@ from typing import Any
 from bridges.imessage.rpc import Gone, Imsg, RpcError
 from core import bridge, broker, db, intake
 from core.settings import settings
-
-log = logging.getLogger("valor.imessage")
 
 CHANNEL = "imessage"
 # How long a send's own row may take to reach the database: imsg waits
@@ -75,13 +74,14 @@ class IMessageBridge:
         inbound_dir: str | None = None,
         dsn: str | None = None,
         transcribe=bridge.transcribe,
+        chat_db: Path | None = None,
     ):
         self.imsg = Imsg(argv or [settings.imsg, "rpc"])
         self.cursor_path = cursor or key_dir() / "imessage-cursor.json"
         self.inbound_dir = Path(inbound_dir or Path(settings.inbound_dir).expanduser()) / CHANNEL
         self.dsn = dsn
         self.transcribe = transcribe
-        self.services: dict[int, str] = {}
+        self.chat_db = chat_db or Path.home() / "Library/Messages/chat.db"
 
     # -- the port's side --------------------------------------------------
 
@@ -95,18 +95,24 @@ class IMessageBridge:
         return None
 
     async def run(self, outbox: bridge.Outbox) -> None:
+        """Receive and send side by side until either ends; the one that
+        ended raises (the child gone), so `serve` exits for launchd."""
         await self.imsg.start()
         receiving = asyncio.create_task(self.receive())
+        sending = asyncio.create_task(self._send(outbox))
         try:
-            async for item in outbox:
-                if isinstance(item, bridge.Release):
-                    await outbox.perform(item)
-                if receiving.done():
-                    break
-            receiving.result()
+            done, _ = await asyncio.wait({receiving, sending}, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                t.result()
         finally:
-            receiving.cancel()
+            for t in (receiving, sending):
+                t.cancel()
             await self.imsg.close()
+
+    async def _send(self, outbox: bridge.Outbox) -> None:
+        async for item in outbox:
+            if isinstance(item, bridge.Release):
+                await outbox.perform(item)
 
     # -- receiving ---------------------------------------------------------
 
@@ -165,18 +171,18 @@ class IMessageBridge:
                 else []
             ),
             attachments=[await self.attachment(a) for a in m.get("attachments") or []],
-            headers={"service": await self.service(m["chat_id"])},
+            headers={"service": await asyncio.to_thread(self.service, m["guid"])},
         )
         async with await db.connect(self.dsn) as conn:
             await intake.receive(conn, inbound)
 
-    async def service(self, chat_id: int) -> str:
-        """The chat's service, `iMessage` or `SMS`, asked once a chat."""
-        if chat_id not in self.services:
-            self.services[chat_id] = (await self.imsg.call("chats.get", {"chat_id": chat_id})).get(
-                "service", ""
-            )
-        return self.services[chat_id]
+    def service(self, guid: str) -> str:
+        """The message's own service, `iMessage` or `SMS`, from Messages'
+        database (imsg's message carries none). A 1:1's chat is keyed by
+        the handle (`any;-;<handle>`), so one chat can hold both."""
+        with contextlib.closing(sqlite3.connect(f"file:{self.chat_db}?mode=ro", uri=True)) as conn:
+            row = conn.execute("SELECT service FROM message WHERE guid = ?", (guid,)).fetchone()
+        return row[0] if row and row[0] else ""
 
     async def attachment(self, a: dict[str, Any]) -> dict[str, Any]:
         """Messages' file copied into `inbound_dir/imessage/`, named by its
@@ -201,7 +207,8 @@ class IMessageBridge:
         """The text, then each file, each one `send`; a file whose bytes
         are not the ones requested sends nothing. A part that was not sent
         fails the send when it is the first, and ends it with the parts
-        sent when it is not; a part that may have gone is `Unknown`."""
+        sent and `unsent` (which part, of how many, and why) when it is
+        not; a part that may have gone is `Unknown`."""
         files = action.payload.get("files") or []
         with tempfile.TemporaryDirectory() as staged:
             parts: list[dict[str, Any]] = []
@@ -226,8 +233,7 @@ class IMessageBridge:
                         raise broker.Unknown(f"part {n + 1} may have gone: {e}") from None
                     if n == 0:
                         raise broker.Failed(str(e)) from None
-                    log.warning("part %d of %s not sent: %s", n + 1, key, e)
-                    break
+                    return {"sent": sent, "unsent": [{"part": n + 1, "of": len(parts), "error": str(e)}]}
                 sent.append(
                     {"channel": CHANNEL, "chat_id": action.target, "message_id": (got or {}).get("guid")}
                 )

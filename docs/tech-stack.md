@@ -61,8 +61,8 @@ outside the model is AI Control [4].
 | Workspace services | a Postgres cluster (and Redis when asked) per task, scram auth, run under a service sandbox | in use |
 | Broker performers | Python classes run in the kernel process; `push_branch` and `merge` over git | in use |
 | Reports to Tom | reports (`child.reported`) to a chat session, which tells its chat; and `python -m core status` | in use |
-| Bridges | Telegram, email, Slack, and local chat modules over the port in `core/bridge.py` | the port in use; Telegram on Telethon, built; email in use (`imaplib`, `smtplib`); Slack on `slack-sdk`, built; local chat in use (`aiohttp`) |
-| Scheduling | launchd: the kernel's LaunchAgent, the email, Slack, and local bridges', and the backup job; routines | in use |
+| Bridges | Telegram, email, Slack, iMessage, and local chat modules over the port in `core/bridge.py` | the port in use; Telegram on Telethon, built; email in use (`imaplib`, `smtplib`); Slack on `slack-sdk`, built; iMessage on `imsg`, built; local chat in use (`aiohttp`) |
+| Scheduling | launchd: the kernel's LaunchAgent, the email, Slack, iMessage, and local bridges', and the backup job; routines | in use |
 | Secrets | kernel-held secrets (the kernel databases' passwords, the judgement keys, the OpenAI key, the Telegram bridge's keys and session, the Slack tokens, the mail credentials, the local chat's token) in the kernel key directory, durable copy of the keys in the vault | in use |
 | Dashboard | read-only views over `core/` read models | in use: `ui/`, aiohttp, loopback only |
 | Run and view the app | `look`, a headless Chromium (Playwright's `chrome-headless-shell`) in the workspace | chosen, built |

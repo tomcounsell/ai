@@ -5,9 +5,11 @@ and how a message binds. Made-up handles and chats."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import pathlib
+import sqlite3
 import sys
 from datetime import UTC, datetime, timedelta
 
@@ -15,6 +17,7 @@ import psycopg
 import pytest
 
 from bridges.imessage import IMessageBridge, chat_of, handle
+from bridges.imessage.rpc import Gone
 from core import bridge, broker, channels, db, intake, ledger, permissions, tasks
 from tests import bridges
 
@@ -46,7 +49,16 @@ def mac(tmp_path):
         yield tmp_path
 
 
-def bridge_for(tmp_path, dsn=None, **script) -> tuple[IMessageBridge, pathlib.Path]:
+def messages_db(path: pathlib.Path, services: dict[str, str]) -> pathlib.Path:
+    """Messages' database, as far as the bridge reads it: each guid's service."""
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS message (guid TEXT PRIMARY KEY, service TEXT)")
+        conn.executemany("INSERT OR REPLACE INTO message VALUES (?, ?)", services.items())
+        conn.commit()
+    return path
+
+
+def bridge_for(tmp_path, dsn=None, services=None, **script) -> tuple[IMessageBridge, pathlib.Path]:
     (tmp_path / "script.json").write_text(json.dumps(script))
     log = tmp_path / "calls.jsonl"
     b = IMessageBridge(
@@ -55,6 +67,7 @@ def bridge_for(tmp_path, dsn=None, **script) -> tuple[IMessageBridge, pathlib.Pa
         inbound_dir=str(tmp_path / "in"),
         dsn=dsn,
         transcribe=lambda a: a,
+        chat_db=messages_db(tmp_path / "chat.db", services or {}),
     )
     return b, log
 
@@ -122,7 +135,8 @@ def test_each_new_message_in_an_owned_chat_is_recorded_once_and_the_rest_are_ski
         row(14, 1, "hi Valor, edited", type="edited", guid="G-10"),
         row(15, 4, "not listed", sender=KIM),
     ]
-    script = {"messages": rows, "services": {"1": "iMessage", "2": "iMessage", "3": "SMS", "4": "iMessage"}}
+    services = {"G-10": "iMessage", "G-11": "iMessage", "G-SMS": "SMS", "G-15": "iMessage"}
+    script = {"messages": rows, "services": services}
     b, _ = bridge_for(mac, dsn, **script)
     run(drain(b, 15))
     guids = [f"G-{n}" for n in range(10, 16)] + ["G-SMS"]
@@ -142,7 +156,7 @@ def test_each_new_message_in_an_owned_chat_is_recorded_once_and_the_rest_are_ski
 
 def test_the_cursor_moves_only_after_the_record_commits(dsn, mac):
     b, _ = bridge_for(mac, "postgresql://nobody@127.0.0.1:1/none", messages=[row(20, 1, "hi")],
-                      services={"1": "iMessage"})  # fmt: skip
+                      services={"G-20": "iMessage"})  # fmt: skip
     b.save(19)
     with pytest.raises(psycopg.OperationalError):
         run(drain(b, 20))
@@ -150,7 +164,7 @@ def test_the_cursor_moves_only_after_the_record_commits(dsn, mac):
 
 
 def test_an_overflow_resubscribes_from_where_imsg_says(dsn, mac):
-    b, log = bridge_for(mac, dsn, messages=[row(30, 1, "hi")], services={"1": "iMessage"}, overflow=True)
+    b, log = bridge_for(mac, dsn, messages=[row(30, 1, "hi")], services={"G-30": "iMessage"}, overflow=True)
     b.save(29)
     run(drain(b, 30))
     assert [c.get("since_rowid") for c in calls(log, "watch.subscribe")][:2] == [29, 29]
@@ -164,7 +178,7 @@ def test_a_file_is_copied_by_its_sha256_and_one_messages_lost_is_skipped(dsn, ma
         {"transfer_name": "old.pdf", "mime_type": "application/pdf", "total_bytes": 5, "missing": True,
          "original_path": ""},
     ]  # fmt: skip
-    b, _ = bridge_for(mac, dsn, messages=[row(40, 1, "", attachments=files)], services={"1": "iMessage"})
+    b, _ = bridge_for(mac, dsn, messages=[row(40, 1, "", attachments=files)], services={"G-40": "iMessage"})
     run(drain(b, 40))
     (r,) = run(received(dsn, "G-40"))
     kept, lost = r["attachments"]
@@ -183,7 +197,7 @@ def test_a_file_is_copied_by_its_sha256_and_one_messages_lost_is_skipped(dsn, ma
 
 
 async def take(dsn, b, m, service="iMessage") -> dict:
-    b.services[m["chat_id"]] = service
+    messages_db(b.chat_db, {m["guid"]: service})
     await b.take(m)
     async with await db.connect(dsn) as conn:
         await intake.bind(conn)
@@ -276,6 +290,29 @@ def test_a_send_that_may_have_gone_is_unknown_and_one_that_never_started_failed(
     files = [{"path": str(pdf), "sha256": hashlib.sha256(b"a").hexdigest()}]
     got, _ = send(tmp_path, TOM, {"text": "x", "files": files}, sends=[{"guid": "G-1"}, refused])
     assert [s["message_id"] for s in got["sent"]] == ["G-1"]
+    assert got["unsent"] == [{"part": 2, "of": 2, "error": "no such buddy (-32603)"}]
+
+
+def test_the_bridge_ends_when_imsg_exits_with_nothing_to_send(dsn, mac):
+    """With an idle outbox, the child's exit must still end `run`, so
+    `serve` exits and launchd starts the bridge again."""
+    b, _ = bridge_for(mac, dsn)
+
+    class Idle:
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.Event().wait()
+
+    async def go():
+        task = asyncio.create_task(b.run(Idle()))
+        await asyncio.sleep(0.5)
+        b.imsg.proc.kill()
+        return await asyncio.wait_for(task, 5)
+
+    with pytest.raises(Gone):
+        run(go())
 
 
 def test_lookup_finds_a_send_by_its_text_in_the_chat_since_the_intent(tmp_path):

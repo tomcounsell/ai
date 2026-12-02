@@ -14,10 +14,7 @@ import asyncio
 import contextlib
 import itertools
 import json
-import logging
 from typing import Any
-
-log = logging.getLogger("valor.imessage")
 
 # A line from the child may carry a whole message with its text; asyncio's
 # default line limit is 64 KiB.
@@ -69,11 +66,7 @@ class Imsg:
     async def _read(self) -> None:
         try:
             while line := await self.proc.stdout.readline():
-                try:
-                    msg = json.loads(line)
-                except ValueError:
-                    log.warning("imsg wrote a line that is not JSON: %r", line[:200])
-                    continue
+                msg = json.loads(line)
                 answer = self._waiting.pop(msg.get("id"), None) if "id" in msg else None
                 if answer is not None:
                     if "error" in msg:

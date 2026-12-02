@@ -3,8 +3,7 @@ stdin and stdout, scripted by the JSON file named in argv[1].
 
 The script: `messages`, the rows a `watch.subscribe` emits after its
 answer (those after `since_rowid`, when one is given), then a
-`watch.overflow` when `overflow` is set; `services`, each chat id's
-service; `sends`, the answer to each `send` in turn (`{"guid": ...}` or
+`watch.overflow` when `overflow` is set; `sends`, the answer to each `send` in turn (`{"guid": ...}` or
 `{"error": {...}}`); `search`, what `messages.search` returns. Every
 request is appended to argv[2], one JSON line each.
 """
@@ -37,8 +36,6 @@ for line in sys.stdin:
         if script.pop("overflow", None):
             say({"jsonrpc": "2.0", "method": "watch.overflow",
                  "params": {"subscription": 1, "resume_after_rowid": since, "terminal": True}})  # fmt: skip
-    elif method == "chats.get":
-        say({"jsonrpc": "2.0", "id": n, "result": {"service": script["services"][str(params["chat_id"])]}})
     elif method == "send":
         got = next(sends, {"guid": "G-DEFAULT"})
         say(

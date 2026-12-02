@@ -29,19 +29,20 @@ attachment joins would duplicate it.
    unchanged.
 3. **Send type** (`core/bridge.py`): `imessage.send_message`, `act`, target the chat id, payload `text`,
    `reply_to` (accepted, sent as a plain message), `files` [{path, sha256}]. Offered to chat sessions like
-   `slack.send_message`. A `LIMITS` row with no text split and no file cap beyond Messages' own. Payload
-   checks reuse the existing `_size_refusal` shape. No new refusal.
-4. **The bridge** (`bridges/imessage/`, shaped like `bridges/slack`, under `bridge.serve`):
-   - `wire.py`: runs `imsg watch` as a child. Each new non-from-me row in a chat this Mac owns becomes an
-     `Inbound`: `message_id` = guid, `reply_to` = `reply_to_guid`, `sender_id` = the handle. Attachments
-     are copied by sha256 into `inbound_dir/imessage`, and audio is transcribed through the bridge's
-     existing `transcribe`. Edits, unsends, reactions and from-me rows are skipped. The rowid cursor in
-     `state.py` advances only after `intake.receive` returns, so a restart replays and the unique index
-     absorbs the replay.
-   - `send.py`: the performer. Each file is read once and refused on a sha256 mismatch, as on Slack. The
-     `imsg send` args come from the target shape. The outcome lists each sent guid, so a reply to one
-     binds. `lookup` settles a dangling intent from `messages.search` (a from-me row in the chat after
-     `since` with the same text).
+   `slack.send_message`. A `LIMITS` row with no text split and no file cap beyond Messages' own. Files are
+   sized by `_size_refusal`; `_refuse_imessage` is the port's payload contract, word for word what
+   `_refuse_telegram` and `_refuse_slack` check (string fields, not both empty), not a new guard.
+4. **The bridge** (`bridges/imessage/`, under `bridge.serve`), on one `imsg rpc` child (JSON-RPC over stdio):
+   - `rpc.py`: the child; a call's answer or error, and its notifications in order.
+   - `__init__.py`: receiving and sending side by side, either ending the bridge. Receiving: `watch.subscribe`
+     from the rowid cursor (`imessage-cursor.json`, saved only after `intake.receive` commits); each new
+     row from someone else in a chat this Mac owns becomes an `Inbound` (`message_id` = guid, `reply_to` =
+     `reply_to_guid`, `sender_id` = the handle), its service read from `chat.db` by guid; files copied by
+     sha256 into `inbound_dir/imessage` and audio transcribed; edits, unsends and from-me rows skipped.
+     Sending: each file read once and refused on a sha256 mismatch; `send` to `to` (a handle) or
+     `chat_guid`, the text then each file; the outcome lists each sent guid, so a reply to one binds, and
+     `unsent` names a later part that did not go. `lookup` settles a dangling intent from
+     `messages.search` (a from-me row in the chat after `since` with the same text).
    - `__main__.py`: `run | --plist`, launchd label `com.valor.kernel.imessage`, added to `core/rollout.py
      BRIDGES` so a rollout restarts it. Every update installs and loads the job where a spec placed on the
      Mac lists an `imessage:` chat (`permissions.imessage`, sharing Slack's steps), so it is not made by
