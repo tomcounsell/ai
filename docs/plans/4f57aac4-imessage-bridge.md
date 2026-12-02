@@ -1,0 +1,83 @@
+# iMessage as a comms channel: the basic bridge (P-051)
+
+**Why.** Tom, #valor-product, 2026-12-02 15:29 UTC: "we need imessage support as an additional comms
+channel alongside telegram and slack ... using Valor's icloud and imessage account on the Mac's and
+iphone." No iMessage code exists on main or at `old-system`. Observed on the Cowboy, 2026-12-02: Messages
+is signed in to Valor's Apple ID, and `~/Library/Messages/chat.db` is readable (818 messages). Tom's 1:1
+reaches the account's email address, and his last message there is from 15:33 UTC today ("ping me here when
+you're active"). The account's phone number comes through the iPhone. Lane bet, value high, appetite medium.
+
+**Mechanism: reuse `imsg`** (openclaw/imsg, MIT, `brew install steipete/tap/imsg`, active 2026-11-30). It
+reads `chat.db` read-only, streams new rows with `imsg watch --json --attachments --since-rowid N`, and sends
+text and files with `imsg send` through Messages' AppleScript (`--to <handle>` for a 1:1, `--chat-guid` for a
+group). It verifies receipts and reports `not_started` / `may_have_completed`. It uses no private framework
+and no relay: everything stays on the Mac. Writing our own reader for `chat.db`'s `attributedBody` and
+attachment joins would duplicate it.
+
+**Build.**
+1. **Channel row** (`core/channels.py`): `imessage`. A chat id is the other person's handle for a 1:1 (an
+   email lowercased, a phone in E.164) or the group's `chat_guid` (contains `;+;`). `group()` is true for a
+   guid. `threaded=False`, `reacts=False`. A record is `verified` when its service is iMessage (Apple
+   authenticates the sender). An SMS/RCS row carries `verified: false`, as email does today. It is
+   received like any row in a listed chat, so a forged SMS from Tom's number is not Tom.
+2. **Intake** (`core/intake.py`, `core/settings.py`): `operator_imessage` (`VALOR_OPERATOR_IMESSAGE`, Tom's
+   handles, comma-separated, in the vault env, never in the repo). `_toms_own` and `_from_operator` learn the
+   channel. `owned`/`owns` need no change: a chat is received only when a spec on this Mac lists it. That is
+   how "exactly one Mac" holds when all four Macs see every message. Groups use `mentions` and `MENTION`
+   unchanged.
+3. **Send type** (`core/bridge.py`): `imessage.send_message`, `act`, target the chat id, payload `text`,
+   `reply_to` (accepted, sent as a plain message), `files` [{path, sha256}]. Offered to chat sessions like
+   `slack.send_message`. A `LIMITS` row with no text split and no file cap beyond Messages' own. Payload
+   checks reuse the existing `_size_refusal` shape. No new refusal.
+4. **The bridge** (`bridges/imessage/`, shaped like `bridges/slack`, under `bridge.serve`):
+   - `wire.py`: runs `imsg watch` as a child. Each new non-from-me row in a chat this Mac owns becomes an
+     `Inbound`: `message_id` = guid, `reply_to` = `reply_to_guid`, `sender_id` = the handle. Attachments
+     are copied by sha256 into `inbound_dir/imessage`, and audio is transcribed through the bridge's
+     existing `transcribe`. Edits, unsends, reactions and from-me rows are skipped. The rowid cursor in
+     `state.py` advances only after `intake.receive` returns, so a restart replays and the unique index
+     absorbs the replay.
+   - `send.py`: the performer. Each file is read once and refused on a sha256 mismatch, as on Slack. The
+     `imsg send` args come from the target shape. The sent guid goes in `imessage-sends.json`. `lookup`
+     settles a dangling intent from that file, else from `imsg history --chat ... --json` (a from-me row
+     after `since` with the same text).
+   - `__main__.py`: `run | --plist`, launchd label `com.valor.kernel.imessage`, added to `core/rollout.py
+     BRIDGES` so a rollout restarts it.
+5. **Docs.** New `docs/bridges/imessage.md` covers the port facts, the account, which Mac, permissions,
+   what the iPhone is for and the gaps. `bridges/README.md` and the `docs/bridges/telegram.md` port tables
+   get one row each. `projects/README.md` gets the `imessage:<handle or group guid>` entry. `docs/rollout.md`
+   gets the install step.
+6. **Private config** (not committed): `valor.toml` lists Tom's handle and one test group (in `mentions`,
+   role `teammate`). The vault env gets `VALOR_OPERATOR_IMESSAGE`. Installed on the Cowboy only: it receives
+   Tom's chats. Another Mac gets the job when one of its projects lists an iMessage chat.
+
+**Which Mac, permissions, iPhone.** The Cowboy. Someone must be at the Cowboy once: to grant Full Disk Access
+to the job's executables (`imsg`, and the bridge's Python if TCC attributes it there), and to click Allow on
+"… wants to control Messages" at the first send. A turn's sandbox cannot do it (`osascript` here got
+-10004). The builder confirms which binary TCC names, from the launchd job, and puts it in the doc. The
+iPhone is needed only for the phone number (iMessage on the number, SMS forwarding). The email address
+works without it.
+
+**Out of scope.** Tapbacks, typing, read receipts, voice-message bubbles, effects, and SMS-specific handling.
+These wait on 21f9fc83bdc9. Catching unlisted chats (no `imessage:*`): the daily-briefing 1:1 from another
+agent's number would otherwise get replies. The bridge on the other three Macs. No new check, gate or guard.
+
+**Stakes.** A wrong chat id or a double receive puts Valor's reply in the wrong conversation, or sends it
+twice, under his own name. It is reversible: stop the job.
+
+**Tests** (fake `imsg` that prints NDJSON and records argv; no real Messages):
+- A 1:1 iMessage row becomes one `Inbound` (handle normalised, guid id, text from the row).
+- A group row gets the guid chat id, `chat_kind` group, and `group()` true.
+- An SMS row is `verified: false`, so it is not Tom's even from his number.
+- From-me, edited, unsent and reaction rows are skipped. A row in an unlisted chat is not received.
+- The cursor advances only after receive commits. A replay lands once.
+- An attachment is copied by sha256; one missing on disk is `skipped` with the reason.
+- In a `mentions` group: quiet without "Valor", a task with it (intake, channel `imessage`).
+- Tom's handle (email in any case, phone) is `_toms_own` and `_from_operator`.
+- Performer: a 1:1 uses `--to`, a group `--chat-guid`, files attach as `--file`. A sha mismatch sends
+  nothing. `may_have_completed` leaves an intent that `lookup` settles from history. `not_started` is a
+  refused outcome.
+- Rollout lists the job. The bloat test passes.
+
+**Acceptance (live, Tom).** From his phone, Tom messages valor.engels@pm.me and gets one reply from the
+Cowboy. He sends a photo and gets a file back. In the test group, a message without "Valor" gets nothing,
+and one with it gets a reply.
