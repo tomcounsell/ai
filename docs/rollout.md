@@ -305,7 +305,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    vault's clone at `~/work-vault`; what it leaves out is
    `~/Desktop/Valor/snapshot-exclude.txt`, edited in the folder. Without
    that list nothing is copied.
-   Meet calls (docs/plans/meet.md) join from their own Chrome profile,
+   Meet calls (docs/plans/meet.md), and Zoom meetings as a guest with no
+   sign-in (docs/bridges/zoom.md), join from their own Chrome profile,
    `~/Library/Application Support/Valor/meet-chrome`, which Valor signs in
    itself, on its first call or at `cd ~/src/ai && .venv/bin/python -m
    core meet-sign-in`, once its Google login is in 1Password (the item

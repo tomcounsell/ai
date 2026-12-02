@@ -8,6 +8,8 @@ every word, Gemini's voice says it; P-042) when it is addressed, posts written a
 thread, and when the call ends Gemini summarises the recording and the
 asking chat sends that summary there as a file.
 
+A Zoom meeting is the same call on Zoom's page: [zoom.md](zoom.md).
+
 **Status.** Built: `meet.join` (`tools/meet.py`), the call session and its
 end (`core/call.py`), the call's process (`python -m core call SESSION`),
 and the page (`bridges/meet/`). Live-checked on the Cowboy on 2026-10-31

@@ -15,8 +15,8 @@ Governed by [docs/architecture.md](../docs/architecture.md) (effect classes and 
 - `push_branch.py`: `push_branch` (`act`) pushes one commit of a task's workspace to one branch of its origin, never with force, when requested; never to the task's target branch. `merge` (`act`) is the kernel's push of a passed candidate onto the target branch, performed only when the merge predicate holds; no turn is offered it. `push_branch` pushes to the task's `push_url` (else the origin URL recorded at start) and never carries a credential. `merge` is built from the task's Brief, pushes to the origin URL and target branch recorded there at start, from the kernel mirror with the GitHub token, whose own reach bounds which repositories it can write ([docs/machine.md](../docs/machine.md), Keychain). A performer's `usage` line is what a turn's Brief lists; `refuse` is checked at request and again before the intent.
 
 - `meet.py`: `meet.join` (`act`), offered to a group chat's session only: opens a Google Meet call's
-  session (`core/call.py`), on a new Meet (`gws meet spaces create`, open to anyone with its link) or
-  a given link, reports to the asking session that Valor is joining (the link comes only once Valor
+  session (`core/call.py`), on a new Meet (`gws meet spaces create`, open to anyone with its link),
+  a given Meet link, or a Zoom meeting's link (docs/bridges/zoom.md), reports to the asking session that Valor is joining (the link comes only once Valor
   is in: the call's process posts it in the asking thread), and starts the call's process
   ([docs/bridges/meet.md](../docs/bridges/meet.md)).
 
