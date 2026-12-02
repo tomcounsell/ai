@@ -303,10 +303,9 @@ ONE_TO_ONE = (
 def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, tmp_path, monkeypatch):
     """Tom's 1:1 (call e83c4ef76ce2) had a median 5.3 s (p90 7.5 s) from his last word to Valor's
     first sound. Printed: that, from this device's own audio; the answer's start; and how many short
-    lines (`call.ACKS`, `HOLDS`) began while the device was speaking. Run against main's call.py for
-    the before."""
+    lines (`call.ACKS`, `HOLDS`) began while the device was speaking."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    shorts = (*call.ACKS, *getattr(call, "HOLDS", ()))
+    shorts = (*call.ACKS, *call.HOLDS)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):

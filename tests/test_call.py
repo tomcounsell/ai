@@ -388,7 +388,8 @@ def _answers(text):
 
 
 def now_of(prompt: str) -> str:
-    return prompt.rpartition("\n\nNow: ")[2]
+    """What a turn was asked to answer, without the acknowledgement note (asserted on its own)."""
+    return prompt.rpartition("\n\nNow: ")[2].removesuffix(call.ACKED)
 
 
 def said_texts(done_) -> list[str]:

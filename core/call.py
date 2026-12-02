@@ -1836,8 +1836,7 @@ class Call:
         words first are the answer itself. The mind is told one may have
         been said."""
         t.ok = True
-        if ACKS:
-            t.now += ACKED
+        t.now += ACKED
 
     def _ok(self, t: Turn) -> None:
         """The acknowledgement due for `t`, said as a reply of its own on the

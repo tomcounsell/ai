@@ -10,10 +10,9 @@ acknowledgement (`ACKS`) plays only once the mind calls a tool (P-049).
    acknowledgement as the turn is made (`_acknowledge` then `_ok`), with no wait for a tool call.
    `_ack_when_quiet` keeps its skips: 2.0 s (`ACK_AFTER_S`) from `last_voice` (the person's
    audio), and nothing if anyone spoke since, Valor is speaking (`self.out`), or the turn before
-   is still playing. It gains one skip: a new `Turn.written` flag, set as the mind's last
-   `_write` returns (before the voice has finished), is true and the reply is two words or fewer
-   ("Yes." waiting on its voice gets no "Sure." ahead of it). An answer whose audio has begun has
-   already committed, so the existing `t.committed` skip covers it.
+   is still playing. It gains one skip: the answer's first sentence is written (`t.reply.text`),
+   so its sound is due ("Yes." waiting on its voice gets no "Sure." ahead of it). As built, this
+   replaced a planned `Turn.written` flag with a two-word limit: simpler, and it covers both.
    `ACKS` becomes six lines ("Ok.", "Sure.", "Right.", "Got it.", "One sec.", "Let me see."),
    picked so the same line never comes twice in a row. Group calls keep P-049 exactly as it is:
    an acknowledgement only when Valor is named and the mind calls a tool.
@@ -45,7 +44,7 @@ acknowledgement (`ACKS`) plays only once the mind calls a tool (P-049).
    voice delayed 0.8 s per line, and the acknowledgement lines still being made as the call
    starts. Where a hello is followed by more than 2.0 s of quiet, an acknowledgement must start
    within about 2.1 s of its last audio. No silence may last longer than about 2.1 s.
-4. **The settle check.** On the Captain, read-only: in the PsyOPTIMAL record, did the next turn's
+4. **The settle check.** On the Captain, read-only: in the project's record on the Captain, did the next turn's
    `settle` (14:37:38, 14:40:27, 14:41:16) record the decision of each dropped turn (14:37:27,
    14:40:01, 14:41:03)? The comparison is done in-session only. Any decision that was lost gets a
    fix and a test.
