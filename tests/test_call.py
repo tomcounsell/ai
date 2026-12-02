@@ -4472,11 +4472,21 @@ def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_
 ):
     """Call e83c4ef76ce2 (2026-12-02): 10 of 36 turns called no tool and got no sound for a median
     6.3 s. With one person, the acknowledgement comes `ACK_AFTER_S` after their last sound, the mind
-    still writing, and the same line never twice running."""
+    still writing, and the same line never twice running. Timed by its say's request: its sound follows
+    the broker's round trip, which took 1.5 s with the suite's workers on one Postgres (main fd2797fd4)."""
 
     async def go():
         page = Timed()
         c = await in_call(dsn, team, page)
+        asked, effect = [], c.the._effect
+
+        def timing(action_type, payload, request_id, target=None):
+            reply = c.the.replies.get(payload.get("turn"))
+            if action_type == "meet.say" and reply is not None and reply.ack:
+                asked.append(asyncio.get_running_loop().time())
+            return effect(action_type, payload, request_id, target)
+
+        c.the._effect = timing
         assert await until(lambda: len(c.the.shorts["acks"]) == 2)
         heard_at = []
         for answer in ("Monday.", "Tuesday.", "Wednesday."):
@@ -4487,12 +4497,12 @@ def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_
             c.gemini.think_gate.set()
             await settle(c.the)
         await finish(c)
-        return page, heard_at, await effects(dsn, c.the.id)
+        return asked, heard_at, await effects(dsn, c.the.id)
 
-    page, heard_at, done_ = run(go())
+    asked, heard_at, done_ = run(go())
     assert said_texts(done_) == ["Ok.", "Monday.", "Sure.", "Tuesday.", "Ok.", "Wednesday."]
-    for heard, began in zip(heard_at, page.began[::2], strict=True):
-        assert call.ACK_AFTER_S - 0.1 <= began - heard <= call.ACK_AFTER_S + 0.3
+    for heard, at in zip(heard_at, asked, strict=True):
+        assert call.ACK_AFTER_S - 0.1 <= at - heard <= call.ACK_AFTER_S + 0.3
 
 
 def test_with_one_person_a_reply_written_before_the_acknowledgement_is_due_gets_none(
