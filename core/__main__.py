@@ -560,6 +560,17 @@ async def _run_task(task_id: str) -> str:
     return _status_line(task_id, out)
 
 
+def _page(info: dict):
+    """The call's page: Zoom's for a Zoom link, else Meet's, on the account's call profile."""
+    from bridges import meet, zoom
+    from core import call, persona
+
+    who = call.call_account(info)
+    if zoom.is_zoom(info["url"]):
+        return zoom.Page(who.profile, account=who, name=persona.identity(settings.persona_dir)["name"])
+    return meet.Page(who.profile, account=who)
+
+
 async def _call(session_id: str) -> str:
     """A Meet call's process (`core/call.py`), spawned by `meet.join`: the
     page (`bridges/meet`), its Gemini ears, mind and voice (the key from
@@ -568,7 +579,7 @@ async def _call(session_id: str) -> str:
     lives, the holder of its metered Gemini calls."""
     sentry.init("call")
 
-    from bridges.meet import Page, Socket
+    from bridges.meet import Socket
     from core import call, runs
     from core.gateway import ClaudeLogin, Gateway
 
@@ -635,7 +646,7 @@ async def _call(session_id: str) -> str:
                 return bool((await tasks.brief(conn, session_id)).workspace)
 
         the = call.Call(
-            session_id, info, Page((who := call.call_account(info)).profile, account=who), dsn=dsn, gemini=call.Gemini(key),
+            session_id, info, _page(info), dsn=dsn, gemini=call.Gemini(key),
             worker=worker, worker_ready=ready, reader=read_up, preparer=turn, project=(b.project or {}).get("name"), held=held,
         )  # fmt: skip
         socket = Socket(the.hear, the.chat, the.people)

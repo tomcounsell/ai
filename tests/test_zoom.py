@@ -1,0 +1,563 @@
+"""Valor in a Zoom meeting (docs/bridges/zoom.md): the links `meet.join`
+takes, Zoom's page (`bridges/zoom`) in a real Chrome against a page
+standing in for Zoom's web client (its Redux store, its audio worklet
+node, its join, chat and leave), and the call (`core/call.py`) on a Zoom
+page: no Google sign-in, Zoom's own waits and refusals said in plain
+words, audio with no one shown speaking, and a deaf call's rejoin.
+Names and meeting numbers are made up."""
+
+import asyncio
+import base64
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from bridges import meet, zoom
+from core import call
+from routines.invites import runner
+from tests import test_call, test_meet
+from tests.test_call import LOGAN, TOMS, Gemini, a_call_of, effects, finish, settle, talk, until
+
+quick = test_call.quick  # the call's waits made short, a fixture
+
+pytestmark = pytest.mark.spend(usd=0)
+team = test_meet.team
+run = asyncio.run
+NUMBER = "81234567890"
+LINK = f"https://us05web.zoom.us/j/{NUMBER}?pwd=AbC123.1"
+
+
+# -- the links --
+
+
+@pytest.mark.parametrize(
+    "link, page, code",
+    [
+        (LINK, f"https://app.zoom.us/wc/{NUMBER}/join?pwd=AbC123.1", NUMBER),
+        (f"https://zoom.us/j/{NUMBER}", f"https://app.zoom.us/wc/{NUMBER}/join", NUMBER),
+        (f"https://acme.zoom.us/j/{NUMBER}?pwd=x", f"https://app.zoom.us/wc/{NUMBER}/join?pwd=x", NUMBER),
+        (f"https://app.zoom.us/wc/join/{NUMBER}", f"https://app.zoom.us/wc/{NUMBER}/join", NUMBER),
+        (
+            f"https://app.zoom.us/wc/{NUMBER}/join?pwd=y",
+            f"https://app.zoom.us/wc/{NUMBER}/join?pwd=y",
+            NUMBER,
+        ),
+        ("https://zoom.us/my/acme.pm", "https://zoom.us/my/acme.pm", "acme.pm"),
+    ],
+)
+def test_each_zoom_meeting_link_opens_the_web_client_with_its_passcode(link, page, code):
+    assert zoom.is_zoom(link) and zoom.meeting(link) == (page, code)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"https://zoom.us.evil.com/j/{NUMBER}",
+        f"http://zoom.us/j/{NUMBER}",
+        f"https://zoom.us/w/{NUMBER}",
+        "https://zoom.us/j/1",
+        "https://meet.google.com/abc-defg-hij",
+    ],
+)
+def test_what_is_no_zoom_meeting_link(link):
+    assert not zoom.is_zoom(link)
+
+
+def test_a_zoom_link_joins_with_the_call_profile_signed_out_of_google_and_is_named_zoom(dsn, team):
+    """Zoom needs no Google sign-in: the profile Google signed out still joins."""
+    (team.profile / "Default" / "Preferences").write_text('{"account_info": []}')
+
+    async def go():
+        brief = await test_meet.asking_session(dsn, team)
+        started = []
+        out = await test_meet.join(dsn, brief, started, target=LINK)
+        return out, started
+
+    out, started = run(go())
+    assert out.kind == "done", out
+    assert started == [out.result["session_id"]]
+
+
+def test_meet_join_refuses_a_zoom_webinar_naming_what_it_takes(dsn, team):
+    async def go():
+        return await test_meet.join(dsn, await test_meet.asking_session(dsn, team), [],
+                                    target=f"https://zoom.us/w/{NUMBER}")  # fmt: skip
+
+    out = run(go())
+    assert out.kind == "refused" and "Zoom meeting link" in out.error
+
+
+# -- invites --
+
+
+def event(**more):
+    return {"status": "confirmed", "organizer": {"email": "jo@acme.test"}, "start": {"dateTime": "2026-12-10T09:00:00Z"},
+            "attendees": [{"email": "valor@yuda.me", "self": True, "responseStatus": "needsAction"}], **more}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        {"conferenceData": {"entryPoints": [{"entryPointType": "video", "uri": LINK}]}},
+        {"location": f"Zoom: {LINK}"},
+        {"description": f'<a href="{LINK}">Join Zoom Meeting</a> Passcode: 123'},
+    ],
+)
+def test_an_invite_with_a_zoom_link_counts_and_its_wake_names_that_link(where):
+    e = event(**where)
+    assert runner._counts(e) and runner._link(e) == LINK
+    text = runner._wake_text(e, call.datetime.now(call.UTC), None, SimpleNamespace(email="valor@yuda.me"))
+    assert f"Link: {LINK}" in text
+
+
+def test_an_invite_with_no_call_link_does_not_count():
+    assert not runner._counts(event(location="Room 4", description="no link here"))
+    assert runner._link(event(hangoutLink="https://meet.google.com/abc-defg-hij", location=LINK)).startswith(
+        "https://meet.google.com/"
+    )
+
+
+# -- Zoom's page in a real Chrome --
+
+# Zoom's web client as the page reads it: its store, found through React's
+# fiber on #root, its join screen, chat button and box, and its audio
+# worklet node (`makeZoomNode`), which plays `level` as the call's sound and
+# reports how loud its microphone input is.
+FIXTURE = """<html><body><div id="root"><div id="screen"></div>
+<input id="input-for-name"><button id="join">Join</button>
+<button aria-label="open the chat panel 1 unread message" onclick="document.getElementById('box').style.display='block'">Chat</button>
+<div id="box" class="ProseMirror" contenteditable="true" style="display:none"></div></div>
+<script>
+const state = { meeting: { meetingJoinStatus: "init", currentUser: { userId: 1, bHold: false } },
+  attendeesList: { attendeesList: [] }, video: { activeNodeId: 0 }, newChat: { meetingChat: [] } };
+window.fakeStore = { state, ls: [], getState() { return this.state; }, subscribe(f) { this.ls.push(f); },
+                     emit() { this.ls.forEach((f) => f()); } };
+document.getElementById("root").__reactFiber$test = { memoizedProps: { store: window.fakeStore }, return: null };
+window.posted = [];
+document.getElementById("box").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { window.posted.push(e.target.innerText.trim()); e.target.innerText = ""; } });
+document.getElementById("join").onclick = () => {
+  if (window.BOT) document.getElementById("screen").innerText = "Automated bots aren't allowed to join this meeting.";
+  else state.meeting.meetingJoinStatus = "joined"; };
+window.makeZoomNode = async () => {
+  const ctx = new AudioContext();
+  const code = `registerProcessor("fakeZoom", class extends AudioWorkletProcessor {
+    constructor() { super(); this.level = 0; this.t = 0; this.n = 0; this.mic = 0;
+      this.port.onmessage = (e) => { this.level = e.data; }; }
+    process(inputs, outputs) {
+      const i = inputs[0]; if (i && i[0]) for (const v of i[0]) this.mic = Math.max(this.mic, Math.abs(v));
+      for (const ch of outputs[0]) for (let k = 0; k < ch.length; k++) ch[k] = this.level * Math.sin((this.t + k) / 8);
+      this.t += 128; if (++this.n % 40 === 0) { this.port.postMessage(this.mic); this.mic = 0; } return true; } });`;
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+  const node = new AudioWorkletNode(ctx, "fakeZoom", { numberOfOutputs: 1, outputChannelCount: [1] });
+  node.connect(ctx.destination);
+  window.zoomNode = node; window.mic = 0;
+  node.port.onmessage = (e) => { window.mic = Math.max(window.mic, e.data); };
+  await ctx.resume();
+};
+window.people = (list, active) => { state.attendeesList.attendeesList = list.map(([userId, displayName, spoke, bHold]) =>
+  ({ userId, displayName, lastSpokenTime: spoke || 0, bHold: !!bHold })); state.video.activeNodeId = active; };
+</script></body></html>"""
+AT = f"https://zoom.test/wc/{NUMBER}/join"
+
+
+async def zoom_page(p, *, bot_times=0):
+    """A Chrome on the fixture, and Zoom's `Page` driving it; `bot_times`
+    the first loads whose join Zoom takes for an automated one."""
+    browser = await p.chromium.launch(channel="chrome", headless=True, args=list(zoom.Page.ARGS))
+    page = await browser.new_page()
+    loads = []
+
+    async def serve(route):
+        loads.append(route.request.url)
+        bot = "true" if len(loads) <= bot_times else "false"
+        await route.fulfill(body=FIXTURE.replace("<script>", f"<script>window.BOT = {bot};", 1),
+                            content_type="text/html")  # fmt: skip
+
+    await page.route("https://zoom.test/**", serve)
+    await page.goto(AT)
+    zp = zoom.Page("unused", name="Valor Engels")
+    zp.page, zp.url = page, AT
+    return browser, zp, loads
+
+
+class Heard:
+    """The socket's side: each chunk's speaker, in order, and the chat."""
+
+    def __init__(self):
+        self.who: list[str] = []
+        self.loud: list[str] = []
+        self.chat: list[tuple[str, str]] = []
+        self.socket = meet.Socket(self.hear, lambda w, t: self.chat.append((w, t)), lambda u: None)
+
+    def hear(self, who, x, rate):
+        self.who.append(who)
+        if np.abs(x).max() > 0.01:
+            self.loud.append(who)
+
+
+async def hearing(p, heard):
+    browser, zp, _ = await zoom_page(p)
+    zp.port = await heard.socket.start()
+    await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann'], [3, 'Bob']], 2)")
+    await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
+    await zp.page.evaluate("window.makeZoomNode()")
+    await zp.ready()
+    return browser, zp
+
+
+async def wait_for(check, s=10.0):
+    for _ in range(int(s / 0.05)):
+        if check():
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking():
+    """The mix goes out under the person Zoom shows speaking, tagged once
+    Zoom has had `DELAY_MS` to name them, so nothing after a switch is the
+    last speaker's; under the only other person when Zoom shows Valor or no
+    one, else under no one (`UNSHOWN`); silence is not sent."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        heard = Heard()
+        async with async_playwright() as p:
+            browser, zp = await hearing(p, heard)
+            await zp.page.evaluate("window.zoomNode.port.postMessage(0.2)")
+            assert await wait_for(lambda: heard.loud.count("2") > 5)
+            await zp.page.evaluate("window.fakeStore.state.video.activeNodeId = 3")
+            assert await wait_for(lambda: heard.loud.count("3") > 5)
+            switch = heard.loud.index("3")
+            await zp.page.evaluate("window.fakeStore.state.video.activeNodeId = 1")  # Valor himself
+            assert await wait_for(lambda: heard.loud.count(call.UNSHOWN) > 5)
+            await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann']], 1)")  # Bob left
+            mark = len(heard.loud)
+            assert await wait_for(lambda: heard.loud[mark + 10 :].count("2") > 5)
+            await zp.page.evaluate("window.zoomNode.port.postMessage(0)")
+            await asyncio.sleep(0.5)
+            quiet = len(heard.who)
+            await asyncio.sleep(0.5)
+            state = await zp.state()
+            await browser.close()
+            await heard.socket.close()
+            return heard, switch, quiet, state
+
+    heard, switch, quiet, state = run(go())
+    after = heard.loud[switch:]
+    assert "2" not in after[: after.index(call.UNSHOWN)]  # no chunk after the switch went to Ann
+    assert len(heard.who) == quiet  # silence sends nothing
+    assert state["status"] == "in" and state["heard"]["frames"] > 0
+    assert state["heard"]["sent"]["2"] > 0 and state["heard"]["sent"]["3"] > 0
+    assert state["people"] == [
+        {"id": "1", "name": "Valor Engels", "me": True},
+        {"id": "2", "name": "Ann", "me": False},
+    ]
+
+
+def test_two_people_of_one_name_are_two_people():
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p)
+            await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Sam Lee'], [3, 'Sam Lee']], 3)")
+            await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
+            state = await zp.state()
+            await browser.close()
+            return state
+
+    assert [p["id"] for p in run(go())["people"] if p["name"] == "Sam Lee"] == ["2", "3"]
+
+
+def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones():
+    """A stuck tap, or Zoom's audio never joined: Zoom says Ann spoke and no
+    loud sound went out, so `unknown` rises (the call's `_deaf`); spoken
+    over loud sound, it does not."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        heard = Heard()
+        async with async_playwright() as p:
+            browser, zp = await hearing(p, heard)
+            spoke = "(t) => { window.fakeStore.state.attendeesList.attendeesList[1].lastSpokenTime = t; }"
+            out = []
+            for t, level in ((1, 0), (2, 0), (3, 0), (4, 0.2), (5, 0.2)):
+                await zp.page.evaluate(f"window.zoomNode.port.postMessage({level})")
+                await asyncio.sleep(0.5)
+                await zp.page.evaluate(spoke, t)
+                out.append((await zp.state())["heard"]["unknown"])
+            await browser.close()
+            await heard.socket.close()
+            return out
+
+    # The first read is where her speaking is counted from; then silent while she spoke, then heard.
+    assert run(go()) == [0, 1, 2, 2, 2]
+
+
+def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_played():
+    from playwright.async_api import async_playwright
+
+    chunk = base64.b64encode(np.full(int(0.2 * call.OUT_RATE), 8000, np.int16).tobytes()).decode()
+
+    async def go():
+        heard = Heard()
+        async with async_playwright() as p:
+            browser, zp = await hearing(p, heard)
+            aheads = [await zp.stream(base64.b64decode(chunk), call.OUT_RATE, i == 0) for i in range(3)]
+            await asyncio.sleep(0.3)
+            played = await zp.stop()
+            mic = await zp.page.evaluate("window.mic")
+            await browser.close()
+            await heard.socket.close()
+            return aheads, played, mic
+
+    aheads, played, mic = run(go())
+    assert aheads[2] - aheads[0] == pytest.approx(0.4, abs=0.05)
+    assert 0.2 <= played <= 0.5 and mic > 0.1
+
+
+def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not():
+    from playwright.async_api import async_playwright
+
+    add = """(m) => { window.fakeStore.state.newChat.meetingChat = [...window.fakeStore.state.newChat.meetingChat, m];
+                      window.fakeStore.emit(); }"""
+
+    async def go():
+        heard = Heard()
+        async with async_playwright() as p:
+            browser, zp = await hearing(p, heard)
+            await zp.page.evaluate(
+                add, {"msgId": "a", "senderId": 2, "isMyMessage": False, "content": {"text": "Hi Valor"}}
+            )
+            await zp.page.evaluate(
+                add, {"msgId": "b", "senderId": 1, "isMyMessage": True, "content": {"text": "Mine"}}
+            )
+            await zp.page.evaluate(add, {"msgId": "c"})  # a day's divider
+            await zp.page.evaluate(
+                add, {"msgId": "a", "senderId": 2, "isMyMessage": False, "content": {"text": "Hi Valor"}}
+            )
+            await wait_for(lambda: heard.chat, 3)
+            await asyncio.sleep(0.3)
+            await browser.close()
+            await heard.socket.close()
+            return heard.chat
+
+    assert run(go()) == [("2", "Hi Valor")]
+
+
+def test_a_post_opens_zooms_chat_panel_and_types_into_its_box():
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p)
+            ok = await zp.post("Valor here, recording for notes.")
+            posted = await zp.page.evaluate("window.posted")
+            await browser.close()
+            return ok, posted
+
+    assert run(go()) == (True, ["Valor here, recording for notes."])
+
+
+@pytest.mark.parametrize(
+    "setup, status",
+    [
+        ("", "joining"),
+        ("screen('Automated bots aren\\'t allowed to join this meeting.')", "bot"),
+        ("screen('The host has removed you from the meeting.')", "removed"),
+        ("screen('This meeting has been ended by host')", "ended"),
+        ("history.pushState({}, '', '/wc/')", "ended"),
+        ("screen('This meeting is end-to-end encrypted. Join from the Zoom app.')", "encrypted"),
+        ("screen('The host has disabled joining from a browser.')", "browser-off"),
+        ("screen('Waiting for the host to start this meeting')", "not-started"),
+        ("screen('Host has joined. We\\'ve let them know you\\'re here.')", "lobby"),
+        ("s.meeting.meetingJoinStatus = 'joined'; s.meeting.currentUser.bHold = true", "lobby"),
+        ("s.meeting.meetingJoinStatus = 'joined'", "in"),
+    ],
+)
+def test_zooms_screens_are_each_status_the_call_knows(setup, status):
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p)
+            await zp.page.evaluate(
+                "(code) => { const s = window.fakeStore.state;"
+                " const screen = (t) => { document.getElementById('screen').innerText = t; }; eval(code); }",
+                setup,
+            )
+            got = (await zp.state())["status"]
+            await browser.close()
+            return got
+
+    assert run(go()) == status
+
+
+def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words():
+    """Tom, 2026-12-02: retry once, as the next try got in, and when it
+    still fails say so in plain words; nothing that hides what Valor is."""
+    from playwright.async_api import async_playwright
+
+    async def go(bot_times):
+        async with async_playwright() as p:
+            browser, zp, loads = await zoom_page(p, bot_times=bot_times)
+            try:
+                return await zp.join(timeout_s=5), len(loads), await zp.page.input_value("#input-for-name")
+            except zoom.Refused as exc:
+                return str(exc), len(loads), None
+            finally:
+                await browser.close()
+
+    assert run(go(0)) == ("Join", 1, "Valor Engels")
+    assert run(go(1)) == ("Join", 2, "Valor Engels")
+    assert run(go(2)) == (zoom.BOT_REASON, 2, None)
+
+
+# -- the call on a Zoom page --
+
+
+class ZoomPage(test_call.Page):
+    """Zoom's page as the call drives it: no Google sign-in, statuses
+    `waits` read one per state while joining, `joins` counted."""
+
+    def __init__(self, waits=(), refuse=None):
+        super().__init__()
+        self.people = [{"id": "1", "name": "Valor Engels", "me": True},
+                       {"id": LOGAN, "name": "Logan", "me": False}, {"id": TOMS, "name": "Tom Counsell", "me": False}]  # fmt: skip
+        self.waits, self.refuse, self.joins = list(waits), refuse, 0
+
+    async def join(self):
+        self.joins += 1
+        if self.refuse:
+            raise zoom.Refused(self.refuse)
+        return "Join"
+
+    async def renew(self, back):
+        raise AssertionError("a Zoom call never signs in to Google")
+
+    async def state(self):
+        if self.waits:
+            return {"status": self.waits.pop(0), "people": self.people}
+        return await super().state()
+
+
+async def zoom_call(dsn, team, page, gemini=None):
+    gemini = gemini or Gemini()
+    brief, the = await a_call_of(dsn, team, page, gemini, target=LINK)
+    return brief, the, gemini
+
+
+def test_a_zoom_call_waits_to_be_let_in_saying_each_wait_once_in_the_thread(dsn, team, quick):
+    async def go():
+        page = ZoomPage(waits=["not-started", "not-started", "lobby", "lobby"])
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: call.JOIN_LINE in page.posts, 15)
+        the.leave("done")
+        await asyncio.wait_for(running, 15)
+        return the, page, await effects(dsn, the.id, link=True)
+
+    the, page, done_ = run(go())
+    assert the.kind == "Zoom" and page.joins == 1
+    copies = [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"]
+    assert copies.count(call.WAITING["not-started"]) == 1 and copies.count(call.WAITING["lobby"]) == 1
+    assert copies.index(call.WAITING["not-started"]) < copies.index(call.WAITING["lobby"])
+    assert any(t.startswith("I'm in: " + LINK) for t in copies)
+
+
+@pytest.mark.parametrize("status", ["browser-off", "encrypted"])
+def test_a_zoom_meeting_that_keeps_browsers_out_ends_saying_why(dsn, team, quick, status):
+    async def go():
+        page = ZoomPage(waits=[status])
+        _, the, _ = await zoom_call(dsn, team, page)
+        reason = await asyncio.wait_for(the.run(), 15)
+        return reason, await test_meet.reports(dsn, the.id)
+
+    reason, _ = run(go())
+    assert reason == call.ENDS[status]
+
+
+def test_zoom_refusing_valor_as_a_bot_ends_the_call_saying_so(dsn, team, quick):
+    async def go():
+        page = ZoomPage(refuse=zoom.BOT_REASON)
+        _, the, _ = await zoom_call(dsn, team, page)
+        reason = await asyncio.wait_for(the.run(), 15)
+        return reason, await test_meet.reports(dsn, the.id)
+
+    reason, _ = run(go())
+    assert reason == zoom.BOT_REASON
+
+
+@pytest.mark.parametrize("status", sorted(call.ENDS))
+def test_every_status_that_ends_a_call_ends_it_in_the_call_too(dsn, team, quick, status):
+    async def go():
+        page = ZoomPage()
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: call.JOIN_LINE in page.posts, 15)
+        page.status = status
+        return await asyncio.wait_for(running, 15)
+
+    assert run(go()) == call.ENDS[status]
+
+
+def test_sound_shown_as_no_ones_is_the_answered_persons_while_valor_speaks_and_dropped_otherwise(
+    dsn, team, quick
+):
+    async def go():
+        page = ZoomPage()
+        page.ahead, page.played = 30.0, 1.0
+        _, the, gemini = await zoom_call(dsn, team, page)
+        c = SimpleNamespace(the=the, page=page, gemini=gemini, running=asyncio.create_task(the.run()))
+        assert await until(lambda: gemini.ears and the.ears is not None)
+        c.ears = gemini.ears[-1]
+        assert await until(lambda: len(the.present) == 2)
+        the.hear(call.UNSHOWN, test_call.loud(0.2), 48_000)
+        dropped = dict(the.buffers)
+        gemini.voice_s = 1.0
+        gemini.minds.append(["one two three. four five six."])
+        await test_call.says(c, LOGAN, "Valor, tell me about the launch.")
+        assert await until(lambda: the.out is not None and len(gemini.spoken) == 2)
+        assert await until(lambda: the.turn.task.done())
+        await talk(the, call.UNSHOWN, 0.6)  # Logan cuts in while Zoom still shows no one
+        await settle(the)
+        await finish(c)
+        return dropped, page
+
+    dropped, page = run(go())
+    assert dropped == {} and page.stops == 1
+
+
+class DeafZoom(ZoomPage, test_call.Hearing):
+    pass
+
+
+def test_a_deaf_zoom_call_rejoins_through_zooms_own_join(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "DEAF_S", 0.5)
+
+    async def go():
+        page = DeafZoom()
+        _, the, _ = await zoom_call(dsn, team, page)
+        reason = await asyncio.wait_for(the.run(), 20)
+        return reason, page
+
+    reason, page = run(go())
+    assert page.rejoins == 1 and page.joins == 2 and reason == call.DEAF_REASON
+
+
+def test_a_zoom_calls_decisions_are_sourced_to_the_zoom_call(dsn, team, quick):
+    async def go():
+        page = ZoomPage()
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: call.JOIN_LINE in page.posts, 15)
+        the._decide(None, "Ship on Friday.", ["Logan"], [], "Logan")
+        await settle(the)
+        the.leave("done")
+        await asyncio.wait_for(running, 15)
+        return the
+
+    assert run(go()).decided[0]["source"].startswith(f"Zoom call {NUMBER} ")

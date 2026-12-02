@@ -1,5 +1,6 @@
-"""`meet.join` (`act`): Valor into a Google Meet call, asked for in a
-group chat (docs/plans/meet.md).
+"""`meet.join` (`act`): Valor into a Google Meet call, or a Zoom meeting
+from its link (docs/bridges/zoom.md), asked for in a group chat
+(docs/plans/meet.md).
 
 Offered to the session of a group chat only (Tom, 2026-10-27: anyone in a
 chat group, not a DM): a Telegram group (its id negative) or a Slack
@@ -34,6 +35,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from bridges import zoom
 from bridges.meet import google
 from core import broker, call, channels, db, tasks
 from core.settings import settings
@@ -76,7 +78,7 @@ class MeetJoin:
     action_type = "meet.join"
     effect_class = "act"
     usage = (
-        '`meet.join`: target "new" for a new Meet, or a Meet link; payload `{"reply_to": "<the thread it was '
+        '`meet.join`: target "new" for a new Meet, a Meet link, or a Zoom meeting link (passcode kept); payload `{"reply_to": "<the thread it was '
         "asked in: on Slack its root ts, or the asking message's own ts when it was top-level; on Telegram the "
         'asking message\'s id>", "topic_id": null, "prep": "<your notes on the topic or project, as your '
         'Calls section says: each recommendation with its case>", "starts": null}`, `starts` being an '
@@ -93,8 +95,11 @@ class MeetJoin:
         self.brief, self.dsn, self.create, self.start = brief, dsn, create, start
 
     async def refuse(self, conn, action: broker.Action) -> str | None:
-        if action.target != "new" and not MEET_URL.fullmatch(action.target):
-            return 'the target is "new" or a Meet link (https://meet.google.com/abc-defg-hij)'
+        if action.target != "new" and not MEET_URL.fullmatch(action.target) and not zoom.is_zoom(action.target):
+            return (
+                'the target is "new", a Meet link (https://meet.google.com/abc-defg-hij) or a Zoom meeting link '
+                "(https://zoom.us/j/<number>?pwd=..., or a personal room's https://zoom.us/my/<name>)"
+            )
         p = action.payload
         if not all(
             p.get(k) is None or isinstance(p[k], str)
@@ -132,7 +137,7 @@ class MeetJoin:
         who = google.Account(p["account"].lower()) if p.get("account") else google.Account.of(
             (self.brief.project or {}).get("name")
         )
-        if not who.ready() and not google.secret("password", who):
+        if not zoom.is_zoom(action.target) and not who.ready() and not google.secret("password", who):
             raise broker.Failed(
                 f"this Mac's call profile for {who.email} is not signed in to Google as {who.email}; Tom signs it "
                 f"in once, at the Mac in Terminal: {who.sign_in}"
@@ -146,6 +151,8 @@ class MeetJoin:
             )
         if action.target == "new":
             url, code = await self.create(who.env)
+        elif zoom.is_zoom(action.target):
+            url, code = action.target, zoom.meeting(action.target)[1]
         else:
             url, code = action.target, MEET_URL.fullmatch(action.target)[1]
         async with conn.transaction():

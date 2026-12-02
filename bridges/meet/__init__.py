@@ -253,6 +253,8 @@ async def quit_holder(profile: str, wait_s: float = 15) -> None:
 class Page:
     """The call's Chrome window, one per call."""
 
+    ARGS = CHROME_ARGS  # Chrome's flags; Zoom's page adds its own (`bridges/zoom`)
+
     def __init__(self, profile: str, *, headless: bool = True, account=None):
         """`account` (`google.Account`) is who the profile signs in as; own by default."""
         self.profile, self.headless, self.account = profile, headless, account
@@ -283,7 +285,7 @@ class Page:
                 # Chrome started over plain ssh cannot open, so it dropped them
                 # all (the Captain, 2026-11-03 and 2026-12-02).
                 ignore_default_args=["--enable-automation"],
-                args=list(CHROME_ARGS),
+                args=list(self.ARGS),
                 permissions=["microphone", "camera"],
             )
         except Exception:

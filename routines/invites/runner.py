@@ -6,7 +6,8 @@ fresh and joins (`skills/sdlc/converse.md`, **Calls**).
 Each run lists the primary calendar of each of Valor's Google accounts on
 this Mac (`google.Account.here`: own, and each a project placed here names)
 from now to `DAYS` ahead, single events, all before any is handled; a list
-that fails is a `calendar.unlisted` row and the others go on. An event counts when it has a `hangoutLink`, is not cancelled, and
+that fails is a `calendar.unlisted` row and the others go on. An event counts when it has a call link (`_link`:
+its `hangoutLink`, else a Zoom meeting's in its conference data, location or description), is not cancelled, and
 Valor (`self`) is invited, or organizes it with anyone else in it. Its project is the one spec whose
 `invites` lists one of its addresses (an address beats its domain), with
 Yudame's own addresses never matching (Valor's on every account, own's
@@ -35,6 +36,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bridges import zoom
 from bridges.meet.google import Account
 from core import call, ledger, persona, session, workspace
 from core.routines import Context, Ran
@@ -119,7 +121,7 @@ def _wake_text(event: dict[str, Any], start: datetime, why: str | None, join_as:
             f"An invited call is due: {event.get('summary') or '(no title)'}, at {session._when(start)} "
             f"(starts {start.astimezone(UTC).isoformat()})."
         ),
-        f"Link: {event['hangoutLink']}",
+        f"Link: {_link(event)}",
         f"Organizer: {(event.get('organizer') or {}).get('email')}; attendees: {', '.join(who) or 'none'}.",
         f"Join as: {join_as.email} (meet.join's `account`).",
     ]
@@ -142,6 +144,19 @@ async def _recorded(conn, objective: str, kind: str, key: str) -> bool:
     return row is not None
 
 
+def _link(event: dict[str, Any]) -> str | None:
+    """The event's call link: its Meet (`hangoutLink`), else the first Zoom
+    meeting link in its conference data, location or description, passcode kept."""
+    if event.get("hangoutLink"):
+        return event["hangoutLink"]
+    places = [p.get("uri") or "" for p in (event.get("conferenceData") or {}).get("entryPoints") or []]
+    places += [str(event.get("location") or ""), str(event.get("description") or "")]
+    for place in places:
+        for m in zoom.ZOOM_URL.finditer(place):
+            return m[0]
+    return None
+
+
 def _counts(event: dict[str, Any]) -> bool:
     """An event this routine handles: a timed Meet, not cancelled, one Valor
     is invited to or organizes with someone else in it. One he made alone
@@ -149,7 +164,7 @@ def _counts(event: dict[str, Any]) -> bool:
     calls to prep and join (three on 2026-11-30)."""
     others = [p for p in [event.get("organizer") or {}, *(event.get("attendees") or [])] if not p.get("self")]
     return bool(
-        event.get("hangoutLink")
+        _link(event)
         and event.get("status") != "cancelled"
         and "dateTime" in (event.get("start") or {})
         and (_mine(event) or (event.get("organizer") or {}).get("self"))

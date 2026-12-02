@@ -103,6 +103,13 @@ async def marker(conn, session_id: str) -> dict[str, Any] | None:
     return row[0] if row else None
 
 
+def platform(url: str) -> str:
+    """The call's platform by its link, as the call names it: "Zoom" (`bridges/zoom`) or "Meet"."""
+    from bridges import zoom
+
+    return "Zoom" if zoom.is_zoom(url) else "Meet"
+
+
 def account(profile: str | None = None) -> str | None:
     """The Google account this Mac's call profile is signed in as: the one
     its preferences name, with Google's session cookie (`SID`) in its
@@ -271,7 +278,7 @@ async def begin(
     harness_name, model = resolve_seat("frontier")
     brief = tasks.Brief(
         instruction=(
-            f"A Google Meet call, {url}, asked for in {chat.get('channel')}:{chat.get('chat_id')}. Valor is in "
+            f"A {'Google Meet' if platform(url) == 'Meet' else 'Zoom'} call, {url}, asked for in {chat.get('channel')}:{chat.get('chat_id')}. Valor is in "
             "it; this session runs no turn of its own, and its worker answers what the call asks."
         ),
         model=model,
@@ -316,7 +323,7 @@ async def entered(conn, session_id: str) -> None:
         conn,
         session_id,
         "link",
-        f"Valor is in the Meet: {call.get('url')}\nThe thread it was asked in ({where}) already has the link, "
+        f"Valor is in the {platform(call.get('url') or '')}: {call.get('url')}\nThe thread it was asked in ({where}) already has the link, "
         "from the call or your own post: post nothing; what the call writes is copied there.",
     )
 
@@ -402,7 +409,8 @@ async def end(
         call = await marker(conn, session_id) or {}
         code, thread = call.get("code"), f"reply_to {(call.get('asked_by') or {}).get('reply_to')}"
         if not any(r["type"] == "call.joined" for r in rows):
-            lines = [f"Valor could not join the Meet {call.get('url')}: {reason}. Do not post its link."]
+            where = f"{platform(call.get('url') or '')} {call.get('url')}"
+            lines = [f"Valor could not join the {where}: {reason}. Do not post its link."]
         elif summary and summary.get("path"):
             lines = [
                 f"The call {call.get('url')} ended: {reason}.",
@@ -1274,7 +1282,7 @@ REFUSED_REASON = (
     "Google refused Valor's Gemini key (over its spending cap, quota or billing; raised at "
     "https://ai.studio/spend), so Valor could not hear or speak"
 )
-JOIN_S = 90  # to get through Meet's join screen
+JOIN_S = 90  # to get through the join screen
 LOBBY_S = 600  # waiting to be let in
 ALONE_S = 600  # with no one else ever there
 EMPTY_S = 120  # after the last other person left
@@ -1283,6 +1291,22 @@ EMPTY_S = 120  # after the last other person left
 # call 23 minutes after everyone said goodbye (call 601475057f23, 2026-11-30).
 NOTETAKER = re.compile(r"(?i)notetaker|\bfathom\b|\botter\b|fireflies|\bread\.ai\b|\btl;dv\b")
 SOCKET_S = 30  # without the page's audio, or out of the call
+# What the page's status says that ends the call, and why (Zoom's own: docs/bridges/zoom.md).
+ENDS = {
+    "removed": "Valor was removed from the call",
+    "denied": "Valor was not let in",
+    "ended": "the call ended",
+    "browser-off": "the host has turned off joining Zoom from a browser, so Valor can't join",
+    "encrypted": "the meeting is end-to-end encrypted, which Zoom doesn't allow from a browser",
+}
+# Waiting to be let in, said once each in the thread it was asked in, on Zoom (Tom, 2026-12-02).
+WAITING = {
+    "lobby": "I'm in the Zoom waiting room; the host needs to admit me.",
+    "not-started": "The Zoom meeting hasn't started yet; I'll be in as soon as the host starts it.",
+}
+# Audio the page could put under no one (`bridges/zoom/page.js`): the
+# person Valor answers while he speaks, so their cutting in stops him.
+UNSHOWN = "?"
 # Deaf: someone else is in the call, Meet's audio is arriving and none of it has gone out as anyone's
 # for this long (`_deaf`). A call whose page sent no one's audio for five minutes answered "I hear
 # nothing" with "I can hear you fine, Tom" (call fac6be4f62db, 2026-12-02). It rejoins once, then leaves.
@@ -1450,6 +1474,8 @@ class Call:
         from core import bridge
 
         self.id, self.info, self.page, self.dsn, self.gemini = session_id, info, page, dsn, gemini
+        self.kind = platform(info["url"])  # "Meet" or "Zoom", as the call's records name it
+        self.waited: set[str] = set()  # the `WAITING` lines told
         self.held = held  # the call's locks (`core/__main__.py` `_call`), taken again after a restart
         self.worker, self.worker_ready, self.project = worker, worker_ready, project
         # A call asked for in a chat joins first; its worker's first turn reads up (`_read_up`).
@@ -1544,6 +1570,8 @@ class Call:
     # -- hearing (the page's socket calls these) --
 
     def hear(self, who: str, samples: np.ndarray, rate: int) -> None:
+        if who == UNSHOWN:
+            who = self.answering if self.out is not None else None
         if not who or who == self.me:
             return
         x = self.downs.setdefault(who, Down())(samples, rate)
@@ -2169,7 +2197,7 @@ class Call:
         project (`_record`), and its read-back posted."""
         day = self.started_at.astimezone().strftime("%Y-%m-%d")
         decision = {"decision": readback, "by": by, "at": _clock(self.now()), "settles": settles,
-                    "source": f"Meet call {self.info['code']} {day}, {said}"}  # fmt: skip
+                    "source": f"{self.kind} call {self.info['code']} {day}, {said}"}  # fmt: skip
         self.decided.append(decision)
         self._spawn(self._record(decision))
         self.posts.put_nowait(Post(turn, readback, True, settles))
@@ -2670,9 +2698,8 @@ class Call:
         rejoined = False
         while not self.leaving.is_set():
             state = await self.page.state()
-            if state["status"] in ("removed", "denied", "ended"):
-                self.leave({"removed": "Valor was removed from the call", "denied": "Valor was not let in",
-                            "ended": "the call ended"}[state["status"]])  # fmt: skip
+            if state["status"] in ENDS:
+                self.leave(ENDS[state["status"]])
                 break
             if state["status"] == "in":
                 inside = self.clock()
@@ -2746,7 +2773,7 @@ class Call:
         self.lost_at = now
         if self.unheard_since is None:
             self.unheard_since = now
-            _log(f"call {self.id}: Meet's audio is arriving and none of it is anyone's")
+            _log(f"call {self.id}: {self.kind}'s audio is arriving and none of it is anyone's")
         return now - self.unheard_since >= DEAF_S
 
     async def _say_in_chat(self, text: str) -> None:
@@ -2758,7 +2785,7 @@ class Call:
     async def _rejoin(self) -> None:
         """Leave the call and join it again, through Meet's join screen and
         lobby as at first (`joined`); one not let back in ends with why."""
-        _log(f"call {self.id}: heard no one for {DEAF_S:.0f} s while Meet's audio arrived; rejoining")
+        _log(f"call {self.id}: heard no one for {DEAF_S:.0f} s while {self.kind}'s audio arrived; rejoining")
         await self._say_in_chat(DEAF_LINE)
         await self.page.leave()
         await self.page.reopen(self.info["url"])
@@ -2914,6 +2941,15 @@ class Call:
             # Captain, 2026-12-02), with what clears it.
             return f"Valor could not sign in to Google as {who.email} on {settings.machine}: {why}; at that Mac run: {who.sign_in}"
 
+        if self.kind == "Zoom":
+            from bridges.zoom import Refused as ZoomRefused
+
+            try:
+                _log(f"call {self.id}: joined with Zoom's {await self.page.join()!r}")
+            except ZoomRefused as exc:
+                _log(f"call {self.id}: Zoom refused Valor: {exc}")
+                return str(exc)
+            return await self._let_in()
         if not signed_in_as(self.page.profile, who.email) and (why := await self.page.renew(url)):
             return cannot(why)
         for renewed in (False, True):
@@ -2931,18 +2967,32 @@ class Call:
             except Refused as exc:
                 _log(f"call {self.id}: Meet refused Valor, signed in, at {exc}")
                 return "Meet would not let Valor in"
+        return await self._let_in()
+
+    async def _let_in(self) -> str | None:
+        """Past the join screen, until in: None, else why not. Waiting to be
+        let in, or for the host to start, lasts `LOBBY_S` (from an invited
+        call's start), told once in the thread on Zoom (`WAITING`)."""
         start = self.clock()
         while True:
             status = (await self.page.state())["status"]
             if status == "in":
                 return None
-            if status in ("removed", "denied", "ended"):
-                return "Valor was not let in" if status != "ended" else "the call had ended"
+            if status in ("removed", "denied"):
+                return "Valor was not let in"
+            if status == "ended":
+                return "the call had ended"
+            if status in ENDS:
+                return ENDS[status]
+            if status in WAITING and self.kind == "Zoom" and status not in self.waited:
+                self.waited.add(status)
+                kind, payload, chat = self._copy(WAITING[status])
+                await self._effect(kind, payload, f"meet/waiting/{status}/copy", chat)
             waited = self.clock() - start
-            if status == "lobby" and waited >= LOBBY_S + self.early:
+            if status in ("lobby", "not-started") and waited >= LOBBY_S + self.early:
                 return "no one let Valor in"
-            if status not in ("lobby",) and waited >= JOIN_S:
-                return "Valor could not get through Meet's join screen"
+            if status not in ("lobby", "not-started") and waited >= JOIN_S:
+                return f"Valor could not get through {self.kind}'s join screen"
             if self.leaving.is_set():
                 return self.reason
             await asyncio.sleep(1)
@@ -3021,13 +3071,13 @@ class Call:
         }
         doc = re.sub(r"\A\s*# [^\n]*\n?", "", _unescaped(notes["markdown"]))
         files[f"{day} {title}.md"] = (
-            f"# {day} {title}\n\nGoogle Meet {code}\n\n{linked(doc.strip(), repo, links)}\n"
+            f"# {day} {title}\n\n{'Google Meet' if self.kind == 'Meet' else 'Zoom'} {code}\n\n{linked(doc.strip(), repo, links)}\n"
         )
         for name, text in files.items():
             (staging / name).write_text(text)
         folder = keep(staging, self.store, folder_name(title, self.started_at))
         async with await self._connect() as conn:
-            facts = await self._decisions(conn, decided, f"Meet call {code} {day}, {title}")
+            facts = await self._decisions(conn, decided, f"{self.kind} call {code} {day}, {title}")
         return {"path": str(folder / f"{day} {title}.md"), "actions": summary["actions"], "title": title,
                 "notes": "\n".join([summary["summary"], *summary["decisions"]]), "decided": facts}  # fmt: skip
 
@@ -3057,7 +3107,7 @@ class Call:
                 writes.append({"op": "fact", "kind": "decision", "claim": claim, "source": d.get("source") or source,
                                "since": self.started_at.isoformat(), "about": await memory.known(conn, spec, by)})  # fmt: skip
             names = (
-                await memory.fact_write(conn, spec, writes, via=f"Meet call, task {self.id}")
+                await memory.fact_write(conn, spec, writes, via=f"{self.kind} call, task {self.id}")
                 if writes
                 else {}
             )
