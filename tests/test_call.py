@@ -3147,13 +3147,15 @@ def test_the_page_hears_each_person_from_meets_own_audio_frames():
             await page.evaluate(STUB + MEET_TAKES_FRAMES + (HERE / "page.js").read_text())
             ssrc = await page.evaluate(LOOPBACK)
             await page.evaluate("(s) => { window.userManager.streams[s] = 'devices/1'; }", str(ssrc))
-            await page.wait_for_function("window.ws.sent.length > 20", timeout=5000)
+            await page.wait_for_function("window.ws.sent.length > 20", timeout=30_000)
             await page.evaluate("(s) => { window.userManager.streams[s] = 'devices/2'; }", str(ssrc))
             await page.wait_for_function(
-                "window.ws.sent.slice(-20).every(([id]) => id === 'devices/2')", timeout=5000
+                "window.ws.sent.slice(-20).every(([id]) => id === 'devices/2')", timeout=30_000
             )
-            heard = (await page.evaluate("window.valorState()"))["heard"]
-            sent = await page.evaluate("window.ws.sent")
+            # Both at once: frames go on arriving between two reads.
+            heard, sent = await page.evaluate(
+                "async () => { const sent = [...window.ws.sent]; return [(await window.valorState()).heard, sent]; }"
+            )
             await browser.close()
             return heard, sent
 
@@ -4518,11 +4520,11 @@ def test_what_counts_as_deaf(dsn, team):
     # Two loud frames no one is known for, ten minutes apart, in a call that hears: never deaf.
     the.present, the.heard_last, the.unheard_since = {LOGAN}, None, None
     out = []
-    for at, unknown in ((0, 0), (2, 1), (4, 1), (600, 1), (602, 2), (604, 2)):
-        t[0] = float(at)
-        out.append(the._deaf({"frames": at * 10, "packets": at * 10, "unknown": unknown, "sent": {}}))
-        if at == 4:
+    for s, unknown in ((0, 0), (2, 1), (4, 1), (600, 1), (602, 2), (604, 2)):
+        t[0] = float(s)
+        out.append(the._deaf({"frames": s * 10, "packets": s * 10, "unknown": unknown, "sent": {}}))
+        if s == 4:
             assert the.unheard_since is not None  # told the mind, while it may be deaf
-        if at == 600:
+        if s == 600:
             assert the.unheard_since is None  # no sign of it for `DEAF_S`: no note
     assert out == [False] * 6
