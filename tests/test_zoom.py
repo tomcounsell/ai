@@ -690,3 +690,32 @@ def test_never_admitted_from_the_waiting_room_ends_saying_no_one_let_valor_in(ds
     assert [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"].count(
         call.WAITING["lobby"]
     ) == 1
+
+
+def test_a_zoom_call_is_named_zoom_to_the_mind_the_summariser_the_store_and_the_answer_report(
+    dsn, team, quick
+):
+    """The mind writes every word Valor says, so on a client's Zoom meeting
+    it must not be told it is in a Google Meet call; nor the summariser, the
+    meeting store's record, or a settled question's provenance."""
+    import json
+
+    async def go():
+        page = ZoomPage()
+        _, the, gemini = await zoom_call(dsn, team, page)
+        c = SimpleNamespace(the=the, page=page, gemini=gemini, running=asyncio.create_task(the.run()))
+        assert await until(lambda: gemini.ears and the.ears is not None)
+        c.ears = gemini.ears[-1]
+        gemini.minds.append(["Monday."])
+        await test_call.says(c, LOGAN, "Valor, when do we ship?")
+        await settle(the)
+        await finish(c)
+        return the, gemini
+
+    the, gemini = run(go())
+    assert "live Zoom call" in the.instruction and "Google Meet" not in the.instruction
+    assert gemini.kinds == ["Zoom"]
+    (folder,) = the.store.iterdir()
+    assert json.loads((folder / "meta.json").read_text())["app"] == "Zoom"
+    assert "a Zoom call Valor Engels" in call.SUMMARY.format(app=call.app("Zoom"), prep="", recorded="")
+    assert "Google Meet" not in call.system("acme", kind="Zoom")

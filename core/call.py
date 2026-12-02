@@ -472,9 +472,10 @@ async def _settle(
     if not readbacks:
         return [], []
     settles = [{"task_id": t, "question_id": q, "text": text} for (t, q), text in readbacks.items()]
+    via = f"{platform((await marker(conn, session_id) or {}).get('url') or '').lower()} call"
     head = (
         "Tom settled these in the call; each counts as said, with no 👍 asked. Answer each now with "
-        '`valor-record act answer TASK --text "<its read-back>" --by tom --via "meet call" --question-id Q`, '
+        f'`valor-record act answer TASK --text "<its read-back>" --by tom --via "{via}" --question-id Q`, '
         "carry it out, and post the read-backs in the thread the call was asked in as one notice of what is "
         "now being done, asking nothing:"
     )
@@ -658,7 +659,7 @@ class Recording:
 # meeting's state each turn, and Gemini's speech model says it, sentence by sentence.
 
 INSTRUCTIONS = (
-    "You are {name}, in a live Google Meet call as yourself, on the {project} project. You are an AI "
+    "You are {name}, in a live {app} call as yourself, on the {project} project. You are an AI "
     "coworker; everyone in the call knows. What you write is spoken aloud, word for word, never your "
     "reasoning (posted instead when answering a typed line): plain spoken sentences, one to three "
     "short ones, never lists, markdown, ids or symbols. When nothing is yours to answer, write nothing at "
@@ -860,7 +861,12 @@ BACKLOG = {"name": "backlog", "description": "Read the project's backlog Sheet. 
 SENTENCE = re.compile(r"[.!?…](?=\s)")
 
 
-def system(project: str, sheet: bool = False) -> str:
+def app(kind: str) -> str:
+    """The platform as people name it: "Google Meet" or "Zoom" (`Call.kind`)."""
+    return "Google Meet" if kind == "Meet" else kind
+
+
+def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
     """The mind's standing instruction: Valor in the call, its tools, and
     the persona's "In a call" section and its "How product decisions are
     made" (Valor's own process as the project's manager, Tom, 2026-11-13),
@@ -868,6 +874,7 @@ def system(project: str, sheet: bool = False) -> str:
     changes from turn to turn (who is here, the meeting now, the call so
     far) is the turn's own (`Call.prompt`)."""
     return INSTRUCTIONS.format(
+        app=app(kind),
         name=persona.identity(settings.persona_dir)["name"],
         project=project or "Valor",
         conduct=persona.section(settings.persona_dir, "In a call"),
@@ -887,7 +894,7 @@ def sentences(text: str) -> tuple[list[str], str]:
 
 
 SUMMARY = (
-    "This is the recording of a Google Meet call Valor Engels (an AI coworker) was in, Valor's notes from "
+    "This is the recording of a {app} call Valor Engels (an AI coworker) was in, Valor's notes from "
     "before it, and its transcript (heard, said and typed lines, each with its minute). Write the notes on it, "
     "using only what was said:\n"
     "- topic: what the call was about, in two to five words, as its title;\n"
@@ -1104,7 +1111,7 @@ class Gemini:
         yield {"usage": usage.model_dump(mode="json", exclude_none=True) if usage else {}}
 
     async def summarise(
-        self, audio: Path, transcript: str, prep: str, recorded: str = ""
+        self, audio: Path, transcript: str, prep: str, recorded: str = "", kind: str = "Meet"
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """The notes on a call from its recording, uploaded through the
         Files API (a request's own bytes stop near 20 MB) and deleted after,
@@ -1123,7 +1130,10 @@ class Gemini:
                 model=settings.summary_model,
                 contents=[
                     up,
-                    SUMMARY.format(prep=prep.strip() or "(none)", recorded=recorded or "(none)") + transcript,
+                    SUMMARY.format(
+                        app=app(kind), prep=prep.strip() or "(none)", recorded=recorded or "(none)"
+                    )
+                    + transcript,
                 ],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json", response_schema=SUMMARY_SCHEMA
@@ -1191,13 +1201,15 @@ def transcript_md(title: str, segments: list[dict[str, Any]]) -> str:
     return "\n".join([f"# {title} - Transcript", "", *(x for b in body for x in (b, ""))])
 
 
-def meta_json(title: str, start: datetime, end: datetime, zone: str, segments: list[dict[str, Any]]) -> str:
+def meta_json(
+    title: str, start: datetime, end: datetime, zone: str, segments: list[dict[str, Any]], kind: str = "Meet"
+) -> str:
     """meta.json for a finished meeting the app has only to back up: its
     sound checked, transcribed and summarised, every file pending upload."""
     stamp = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     speakers = list(dict.fromkeys(s["speaker"] for s in segments))
     meta = {
-        "title": title, "start": stamp(start), "end": stamp(end), "timeZone": zone, "app": "Google Meet",
+        "title": title, "start": stamp(start), "end": stamp(end), "timeZone": zone, "app": app(kind),
         "mode": "call", "speakers": speakers, "transcriptPending": False, "speakersPending": False,
         "summaryPending": False, "links": [], "audioDeleted": False, "recordingLost": False, "typedNotes": "",
         "notesChanged": False, "recording": False, "soundChecked": True, "transcribeTried": True,
@@ -3038,7 +3050,7 @@ class Call:
                     "unpriced": price["unpriced"]})  # fmt: skip
             recorded = "\n".join(f"{n}. {d['decision']}" for n, d in enumerate(self.decided, 1))
             notes, usage = await self.gemini.summarise(
-                audio, transcript, self.info.get("prep") or "", recorded
+                audio, transcript, self.info.get("prep") or "", recorded, kind=self.kind
             )
             async with await self._connect() as conn:
                 await spending.charge(conn, self.id, call_id, spending.gemini_cost(usage, price),
@@ -3068,7 +3080,7 @@ class Call:
         summary = {"summary": linked(notes["summary"], repo, links), "decisions": [d["decision"] for d in decided],
                    "actions": [{k: v for k, v in a.items() if k in ("task", "owner") and v} for a in notes["actions"]]}  # fmt: skip
         files = {
-            "meta.json": meta_json(title, self.started_at, datetime.now(UTC), _zone(), segments),
+            "meta.json": meta_json(title, self.started_at, datetime.now(UTC), _zone(), segments, self.kind),
             "transcript.json": json.dumps(segments, indent=2, sort_keys=True),
             "transcript.md": transcript_md(title, segments),
             "summary.json": json.dumps(summary),
@@ -3076,7 +3088,7 @@ class Call:
         }
         doc = re.sub(r"\A\s*# [^\n]*\n?", "", _unescaped(notes["markdown"]))
         files[f"{day} {title}.md"] = (
-            f"# {day} {title}\n\n{'Google Meet' if self.kind == 'Meet' else 'Zoom'} {code}\n\n{linked(doc.strip(), repo, links)}\n"
+            f"# {day} {title}\n\n{app(self.kind)} {code}\n\n{linked(doc.strip(), repo, links)}\n"
         )
         for name, text in files.items():
             (staging / name).write_text(text)
@@ -3175,7 +3187,7 @@ class Call:
                 self.sheet = next(
                     (m[1] for t in (spec.rooms.values() if spec else []) if (m := SHEET_URL.search(t))), None
                 )
-                self.instruction = system(self.project or "", bool(self.sheet))
+                self.instruction = system(self.project or "", bool(self.sheet), self.kind)
                 self._spawn(self._voice_acks())
                 lanes += [self._lane(c) for c in (self.listen(), self.mix(), self.watch())]
                 await self.leaving.wait()

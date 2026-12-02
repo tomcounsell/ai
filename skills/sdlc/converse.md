@@ -302,7 +302,7 @@ lives with the project's other PM data). What Tom settled in the call
 counts as said, 1:1 or group, with no 👍 asked in chat (Tom, 2026-11-25:
 "Meets display name is trustworthy enough for our purposes"): the report
 lists each read-back with its task and question; answer each in that turn
-with `valor-record act answer` (`--by tom --via "meet call"`, its
+with `valor-record act answer` (`--by tom --via` as the report gives it, "meet call" or "zoom call", its
 `--question-id`), carry it out, and post the read-backs in the thread as
 one notice of what is now being done, never a question. A
 promise becomes a task only when Tom says so. To end a call early,

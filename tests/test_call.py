@@ -174,6 +174,7 @@ class Gemini:
                                "decisions": [{"decision": "Ship Monday", "by": ["Logan Reyes"]}], "actions": [{"task": "Book QA", "owner": "Logan"}],
                                "markdown": "# The call\n\nShip PR #12 and ENG-633."}  # fmt: skip
         self.summarised: list[tuple[Path, str, bytes]] = []
+        self.kinds: list[str] = []  # the platform each summary was asked for
         self.preps: list[str] = []
         self.recorded: list[str] = []
 
@@ -228,7 +229,8 @@ class Gemini:
         yield b"\x01\x00" * int(self.voice_s * call.OUT_RATE)
         yield {"usage": VOICE_USAGE}
 
-    async def summarise(self, audio, transcript, prep, recorded=""):
+    async def summarise(self, audio, transcript, prep, recorded="", kind="Meet"):
+        self.kinds.append(kind)
         self.summarised.append((audio, transcript, audio.read_bytes()[:12]))
         self.preps.append(prep)
         self.recorded.append(recorded)
