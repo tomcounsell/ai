@@ -1857,18 +1857,20 @@ class Call:
         t.acked, t.times["acknowledgement"] = t.ack.text, self.now() - spoke
         await t.ack.over
         until = self.now() + HOLD_AFTER_S
-        while self.now() < until and not (t.committed or t.dropped):
+        while self.now() < until and not (t.committed or t.dropped or t.task.done()):
             await asyncio.sleep(0.05)
         await self._short(t, "holds", self.now() - self.last_voice < ACK_AFTER_S)
 
     async def _short(self, t: Turn, which: str, spoken: bool) -> bool:
         """The next of `which` (`acks` or `holds`) said for `t`, unless someone has `spoken`,
-        Valor is speaking, the reply before is not over, or the answer's
+        Valor is speaking, the reply before is not over, the answer's
         first sentence is written (its sound is due: "Yes." needs no "Sure."
-        before it)."""
+        before it), or the mind is done with nothing to say (a round that
+        failed: "Still on it." and then nothing, the review's probe)."""
         lines = self.shorts[which]
         if (
             not lines or spoken or t.dropped or t.committed or t.reply.text or self.out is not None
+            or t.task.done()
             or (t.after is not None and not t.after.done())
         ):  # fmt: skip
             return False

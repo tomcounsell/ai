@@ -18,7 +18,7 @@ acknowledgement (`ACKS`) plays only once the mind calls a tool (P-049).
    an acknowledgement only when Valor is named and the mind calls a tool.
    **The voices are ready for the opening.** `_voice_acks` makes all the lines at once
    (`asyncio.gather`), not one after another, so every line is ready about one voice round
-   (~0.8 s) after the call starts. Before that, a turn finds `self.acks` empty and gets nothing.
+   (~0.8 s) after the call starts. Before that, a turn finds `self.shorts` empty and gets nothing.
    Instead, `_acknowledge` is made to pick its line when it plays rather than when the turn is
    made, so a hello that arrives in the first second is still acknowledged once the lines exist.
 2. **A second filler.** If the answer's first sound hasn't come `HOLD_AFTER_S` (6.0 s) after an

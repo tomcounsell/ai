@@ -4653,6 +4653,26 @@ def test_an_answer_not_begun_well_after_the_acknowledgement_gets_one_holding_lin
     ]
 
 
+def test_no_holding_line_once_the_minds_round_has_failed(dsn, team, quick, acks, holds):
+    """A second round that raises ends the turn with nothing to say: "Still on it." would promise an
+    answer known not to be coming."""
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        assert await until(lambda: len(c.the.shorts["holds"]) == 2)
+        c.gemini.then_gate = asyncio.Event()
+        c.gemini.minds += [[LOOKUP], [RuntimeError("the round failed")]]
+        await says(c, TOMS, "When do we ship?")
+        assert await until(lambda: c.page.streams)  # its "Ok."
+        c.gemini.then_gate.set()  # the second round fails
+        await asyncio.sleep(call.HOLD_AFTER_S + 0.6)
+        await settle(c.the)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == ["Ok."]
+
+
 def test_in_a_group_the_holding_line_follows_only_an_acknowledgement_and_never_over_others(
     dsn, team, quick, acks, holds
 ):
