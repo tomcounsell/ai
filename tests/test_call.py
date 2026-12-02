@@ -75,7 +75,7 @@ class Page:
         pass
 
     async def renew(self, back):
-        return False
+        return "no login of Valor's in 1Password"
 
     async def ready(self):
         pass
@@ -1574,6 +1574,7 @@ def test_a_call_as_a_projects_own_account_names_that_accounts_sign_in(dsn, team,
 
     reason = run(go())
     assert "as valor@client.test" in reason and "meet-sign-in --account valor@client.test" in reason
+    assert settings.machine in reason and AtSignIn().why in reason
 
 
 # -- metering ---------------------------------------------------------------------
@@ -2725,9 +2726,9 @@ def test_the_link_is_reported_only_after_meets_join(dsn, team, quick):
 class AtSignIn(Page):
     """Meet at Google's sign-in until Valor signs itself in, when `renews`."""
 
-    def __init__(self, renews=False):
+    def __init__(self, renews=False, why="Valor's Google login could not be read from 1Password"):
         super().__init__()
-        self.renews, self.signed, self.done = renews, False, []
+        self.renews, self.signed, self.done, self.why = renews, False, [], why
 
     async def join(self):
         self.done.append("join")
@@ -2739,7 +2740,7 @@ class AtSignIn(Page):
     async def renew(self, back):
         self.done.append(("renew", back))
         self.signed = self.renews
-        return self.renews
+        return None if self.renews else self.why
 
 
 def test_a_call_meet_keeps_on_googles_sign_in_ends_naming_the_mac_and_the_command(dsn, team, quick, capsys):
@@ -2748,13 +2749,55 @@ def test_a_call_meet_keeps_on_googles_sign_in_ends_naming_the_mac_and_the_comman
     page = AtSignIn()
     reason, rows, got = run(ended_alone(dsn, team, page))
     assert reason == (
-        f"Google wants Valor's sign-in as valor@yuda.me on {settings.machine} verified again; at that Mac run: "
+        f"Valor could not sign in to Google as valor@yuda.me on {settings.machine}: {page.why}; at that Mac run: "
         f"{google.SIGN_IN}"
     )
     assert page.posts == [] and "confirmidentifier" in capsys.readouterr().out
     assert page.done == ["join", ("renew", page.url)]
     ended = never_in(rows, got)
     assert settings.machine in ended["text"] and google.SIGN_IN in ended["text"]
+
+
+class Renewing(AtSignIn):
+    """`AtSignIn` whose renewal is the real one (`bridges.meet.Page.renew`)."""
+
+    async def renew(self, back):
+        from bridges import meet
+
+        self.done.append(("renew", back))
+        return await meet.Page.renew(self, back)
+
+
+def test_a_call_on_a_profile_chrome_signed_out_with_1password_unread_says_so_not_verify(
+    dsn, team, quick, tmp_path
+):
+    """The Captain, 2026-12-02 (call after fac6be4f62db): a Chrome started
+    over plain ssh dropped the profile's cookies, and there the vault's
+    token cannot be read; the join said Google wanted the sign-in
+    verified again, which it never asked."""
+    page = Renewing()  # no login read (conftest's `no_google_login`), as over ssh
+    page.profile, page.account, page.page = str(tmp_path / "cookies-dropped"), None, None
+    reason, rows, got = run(ended_alone(dsn, team, page))
+    why = f"its Google login could not be read from 1Password on {settings.machine}"
+    assert reason == (
+        f"Valor could not sign in to Google as valor@yuda.me on {settings.machine}: {why}; at that Mac run: "
+        f"{google.SIGN_IN}"
+    )
+    assert "verified again" not in reason and page.done == [("renew", page.url)]
+    assert why in never_in(rows, got)["text"]
+
+
+def test_a_call_whose_second_renewal_leaves_it_on_googles_sign_in_says_so(dsn, team, quick):
+    class StillAtSignIn(AtSignIn):
+        async def renew(self, back):
+            self.done.append(("renew", back))  # passed, but Meet sends it back to Google's sign-in
+
+    page = StillAtSignIn()
+    reason, _rows, _got = run(ended_alone(dsn, team, page))
+    assert reason.startswith(
+        f"Valor could not sign in to Google as valor@yuda.me on {settings.machine}: Meet "
+    )
+    assert page.done == ["join", ("renew", page.url), "join"]
 
 
 def test_a_call_valor_signs_itself_in_to_joins_and_reports_its_link(dsn, team, quick, capsys):

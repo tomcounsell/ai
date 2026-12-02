@@ -317,11 +317,13 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    finished and the Bald has no call profile. Without the item, a call asked for on a Mac not signed in fails, naming this step, and each night's update
    tells Tom once a week. A call refuses only when another call's Chrome holds the
    profile, and says so.
-   Chrome on the call profile runs only in the Mac's own session (the
-   kernel's, Terminal at the Mac, or a `launchctl bootstrap gui/$(id -u)`
-   job): over plain ssh the login keychain is locked, Chrome cannot read
-   the profile's cookies and drops them, signing it out (the Captain's,
-   2026-11-03). Copying Google's cookies in from another profile does not
+   The call profile's cookies are sealed with Chrome's own key, not the
+   login keychain, so a Chrome on it started over plain ssh no longer signs
+   it out (the Captain's, 2026-11-03 and 2026-12-02); a profile signed in
+   before 2026-12-02 is renewed once under that key. `meet-sign-in` renews
+   from 1Password only in the Mac's own session (the kernel's, Terminal at
+   the Mac, or a `launchctl bootstrap gui/$(id -u)` job): over plain ssh
+   the vault `.env` cannot be read, and it says so. Copying Google's cookies in from another profile does not
    sign it in: Google signed the copy out within a minute. A call hears,
    thinks and speaks through Gemini (docs/bridges/meet.md): it needs `google-key`
    (step 5, or `$PY -m core google-key`, which reads the paid "Gemini API

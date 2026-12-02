@@ -145,8 +145,12 @@ def call_account(info: dict[str, Any]) -> Account:
     return Account(info["account"]) if info.get("account") else Account.own()
 
 
+def _say(text: str) -> None:
+    print(text, flush=True)  # at once, even into a pipe (ssh, 2026-12-02: 6 minutes of nothing)
+
+
 def sign_in(
-    who=None, *, profile: str | None = None, chrome: str = CHROME, poll_s: float = 2.0, say=print
+    who=None, *, profile: str | None = None, chrome: str = CHROME, poll_s: float = 2.0, say=_say
 ) -> int:
     """`python -m core meet-sign-in [--account EMAIL]`, at the Mac, for
     `who` (`google.Account`, own by default) on its call profile
@@ -172,7 +176,14 @@ def sign_in(
             say(f"the call profile is already open in Chrome (pid {pid}): sign in as {who.email} there; "
                 "the window may be left open, the next call quits it")  # fmt: skip
         return 1
-    if on_meet(asyncio.run(settled(profile, renew=True, account=who))) and signed_in_as(profile, who.email):
+
+    def told(why: str) -> None:
+        say(f"Valor could not sign itself in: {why}. A Chrome window opens on this Mac for someone at it; over "
+            "plain ssh no one can see it and 1Password cannot be read: run this at the Mac or as a launchd job in "
+            "its session (launchctl bootstrap gui/$(id -u))")  # fmt: skip
+
+    at = asyncio.run(settled(profile, renew=True, account=who, told=told))
+    if on_meet(at) and signed_in_as(profile, who.email):
         say(f"signed in as {who.email}; {settings.machine} can join calls")
         return 0
     if (email := account(profile)) and email.lower() != who.email:
@@ -188,7 +199,8 @@ def sign_in(
             "shows (Ctrl-C here to give up)")  # fmt: skip
     Path(profile).mkdir(parents=True, exist_ok=True)
     child = subprocess.Popen(
-        [chrome, f"--user-data-dir={profile}", "--no-first-run", MEET_HOME],
+        # The cookies sealed with Chrome's fixed key, as a call's are (`Page.launch`).
+        [chrome, f"--user-data-dir={profile}", "--no-first-run", "--use-mock-keychain", MEET_HOME],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )  # fmt: skip
     try:
@@ -2760,12 +2772,15 @@ class Call:
 
         url = self.info["url"]
         who = call_account(self.info)
-        again = (
-            f"Google wants Valor's sign-in as {who.email} on {settings.machine} verified again; at that Mac "
-            f"run: {who.sign_in}"
-        )
-        if not signed_in_as(self.page.profile, who.email) and not await self.page.renew(url):
-            return again
+
+        def cannot(why: str) -> str:
+            # Why Valor could not sign itself in, said in the thread (not
+            # "Google wants it verified again" when 1Password was unread: the
+            # Captain, 2026-12-02), with what clears it.
+            return f"Valor could not sign in to Google as {who.email} on {settings.machine}: {why}; at that Mac run: {who.sign_in}"
+
+        if not signed_in_as(self.page.profile, who.email) and (why := await self.page.renew(url)):
+            return cannot(why)
         for renewed in (False, True):
             try:
                 # Which of Meet's buttons let Valor in ("Join here too" is Valor's account already in the call).
@@ -2773,8 +2788,10 @@ class Call:
                 break
             except SignInNeeded as exc:
                 _log(f"call {self.id}: Meet stayed on Google's sign-in at {exc}")
-                if renewed or not await self.page.renew(url):
-                    return again
+                if renewed:
+                    return cannot("Meet stayed on Google's sign-in after Valor signed in")
+                if why := await self.page.renew(url):
+                    return cannot(why)
                 _log(f"call {self.id}: signed in to Google again from 1Password")
             except Refused as exc:
                 _log(f"call {self.id}: Meet refused Valor, signed in, at {exc}")

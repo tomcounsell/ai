@@ -308,7 +308,7 @@ sign-in: a join page that stays on Google's sign-in for three seconds, or
 Meet's "You can't join this video call" whose Google sign-in for the
 meeting stays put (a signed-out profile, the Captain, 2026-11-13). The
 join is then tried once more; without the login, or when Google keeps it
-out, the call ends at once naming the Mac and `meet-sign-in`. Meet's "You
+out, the call ends at once saying why, naming the Mac and `meet-sign-in`. Meet's "You
 can't join" for a profile Google lets through ends the call as "Meet would
 not let Valor in".
 
@@ -338,8 +338,18 @@ call joins as the address that was invited (the invites routine's "Join
 as", `meet.join`'s `account`). For either account, ready means signed in
 as that address, not just any
 ([plans/9f4967d9-google-per-project.md](../plans/9f4967d9-google-per-project.md)).
-Never start Chrome on the profile over ssh: the keychain is locked there,
-and Chrome drops the profile's sign-in (the Captain, 2026-11-03). A call
+Chrome on a call profile seals its cookies with Chrome's own fixed key
+(`--use-mock-keychain`, Playwright's default, kept; and on `meet-sign-in`'s
+window), not the login keychain: over plain ssh that keychain is locked,
+and a Chrome that used it dropped the profile's sign-in (the Captain,
+2026-11-03 and 2026-12-02). Anyone who can read the profile folder can read
+its cookies, as they can the 1Password token in the vault `.env`.
+Over plain ssh the vault `.env` on the Desktop cannot be read, so neither
+can the login: a renewal there fails, and the call or `meet-sign-in` says
+so ("its Google login could not be read from 1Password on <Mac>"), as it
+names the Google page a renewal stopped on (a prompt on a phone, say).
+`meet-sign-in` renews in the Mac's own session: at the Mac, or a
+`launchctl bootstrap gui/$(id -u)` job. A call
 whose profile another call's Chrome holds (Playwright's
 `--remote-debugging-pipe` on its command line) ends saying so, and leaves
 it running.

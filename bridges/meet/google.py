@@ -12,7 +12,7 @@ one-time password, which 1Password computes from the authenticator's setup
 key, so the key never leaves the vault. Read by name, since an `op://`
 reference cannot hold the `@`. Each value is read when Google asks for it,
 typed into Google's page and kept nowhere. Without the item, nothing here
-touches a page.
+touches a page, and the reason says so.
 
 Google's pages are told apart by their path: "Verify it's you"
 (`confirmidentifier`), the account chooser, the email, the choice of how
@@ -141,24 +141,25 @@ async def _answer(page, path: str, password: str, passed: set[str], account: Acc
     # Else one of Google's own redirects (ServiceLogin, CheckCookie, SetSID), passing.
 
 
-async def renew(page, start: str, timeout_s: float = 120, account: Account | None = None) -> bool:
+async def renew(page, start: str, timeout_s: float = 120, account: Account | None = None) -> str | None:
     """Google's sign-in as `account` (own by default) walked from `start`
     until the page leaves Google's accounts for the page it continues to;
-    True once it has. False, with `page` untouched, when the item cannot be
-    read; False when a page Valor answered stays put."""
+    None once it has, else why not: the login not read from 1Password (the
+    page untouched; over plain ssh the vault's token on the Desktop cannot
+    be read, the Captain, 2026-12-02), or the Google page it stopped on."""
     from playwright.async_api import Error
 
     account = account or Account.own()
     password = secret("password", account)
     if not password:
-        return False
+        return f"its Google login could not be read from 1Password on {settings.machine}"
     await page.goto(start, wait_until="domcontentloaded")
     passed: set[str] = set()
     answered, same = None, 0
     for _ in range(int(timeout_s * 2)):
         parts = urlsplit(page.url)
         if not (parts.hostname or "").startswith("accounts.google."):
-            return True
+            return None
         if parts.path != answered:
             answered, same = parts.path, 0
             try:
@@ -168,6 +169,6 @@ async def renew(page, start: str, timeout_s: float = 120, account: Account | Non
             else:
                 passed.add(parts.path.rsplit("/", 1)[-1])
         elif (same := same + 1) >= STUCK_TRIES:
-            return False
+            break
         await asyncio.sleep(0.5)
-    return False
+    return f"Google's sign-in stopped at {urlsplit(page.url).path} ({await page.title()!r})"

@@ -88,10 +88,11 @@ def meet_at(monkeypatch):
     class At(list):
         asked = renewing = 0
         renews = False
+        why = "its Google login could not be read from 1Password on this Mac"
 
     at = At([meet.MEET_HOME])
 
-    async def settled(profile, renew=False, account=None):
+    async def settled(profile, renew=False, account=None, told=None):
         assert meet.holder(profile) is None  # never while a Chrome holds it
         at.asked += 1
         url = NOT_SIGNED if call.account(profile) is None else at.pop(0) if len(at) > 1 else at[0]
@@ -100,6 +101,8 @@ def meet_at(monkeypatch):
             if at.renews:  # Valor's own sign-in leaves the profile signed in as the account
                 signed_in(Path(profile), email=(account.email if account else EMAIL))
                 return meet.MEET_HOME
+            if told:
+                told(at.why)
         return url
 
     monkeypatch.setattr(meet, "settled", settled)
@@ -187,7 +190,16 @@ def test_sign_in_waits_for_tom_to_quit_chrome_even_once_googles_cookies_are_in(t
     assert code == 0 and f"signed in as {EMAIL}" in said[-1]
     assert f"--user-data-dir={profile}" in argv and meet.MEET_HOME in argv
     assert (profile / "outlived").exists() and meet.holder(str(profile)) is None
-    assert "⌘Q" in said[0] and meet_at.renewing == 1
+    assert "⌘Q" in said[1] and meet_at.renewing == 1
+
+
+def test_a_sign_in_valor_cannot_pass_says_why_and_where_to_run_it_before_chrome_opens(tmp_path, meet_at):
+    """The Captain over ssh, 2026-12-02: 1Password unread there, a Chrome
+    no one could see, and nothing printed for 6 minutes."""
+    code, said = sign_in(tmp_path / "p", chrome(tmp_path, "quits"))
+    assert code == 1 and said[0].startswith(f"Valor could not sign itself in: {meet_at.why}.")
+    assert "plain ssh" in said[0] and "launchctl bootstrap gui/" in said[0] and "⌘Q" in said[1]
+    assert "--use-mock-keychain" in json.loads((tmp_path / "p" / "argv").read_text())
 
 
 def test_a_sign_in_valor_passes_itself_from_1password_opens_no_chrome(tmp_path, meet_at):
@@ -224,7 +236,7 @@ def test_a_sign_in_google_wants_verified_waits_for_tom_to_quit_and_checks_meet_a
     meet_at[:] = [VERIFY, meet.MEET_HOME]
     code, said = sign_in(tmp_path / "p", chrome(tmp_path, "quits"))  # Tom verifies and quits
     assert json.loads((tmp_path / "p" / "argv").read_text())[-1] == meet.MEET_HOME
-    assert "verified again" in said[0] and "⌘Q" in said[0] and meet_at.asked == 2
+    assert meet_at.why in said[0] and "verified again" in said[1] and "⌘Q" in said[1] and meet_at.asked == 2
     assert code == 0 and f"signed in as {EMAIL}" in said[-1]
 
 
@@ -295,7 +307,8 @@ class Launch:
     async def stop(self):
         pass
 
-    async def launch_persistent_context(self, profile, **_kw):
+    async def launch_persistent_context(self, profile, **kw):
+        Launch.options = kw
         if meet.holder(profile) is not None:
             raise RuntimeError("Failed to create a ProcessSingleton for your profile directory")
         Launch.launched.append(profile)
@@ -312,6 +325,16 @@ def launch(monkeypatch):
 
 
 URL = "https://meet.google.com/abc-defg-hij"
+
+
+def test_a_calls_chrome_seals_cookies_with_chromes_own_key_not_the_login_keychain(tmp_path, launch):
+    """The Captain, 2026-11-03 and 2026-12-02: a call's Chrome started over
+    plain ssh could not open the locked login keychain and dropped every
+    cookie. Playwright's `--use-mock-keychain` is kept, so no keychain is read."""
+    with pytest.raises(LookupError, match="launched"):
+        asyncio.run(meet.Page(str(tmp_path)).open(URL, 0))
+    assert "--use-mock-keychain" not in Launch.options["ignore_default_args"]
+    assert "--use-mock-keychain" not in Launch.options["args"]  # Playwright's default, not added twice
 
 
 def test_a_call_quits_a_sign_in_window_left_open_and_launches(tmp_path, launch):
@@ -743,7 +766,8 @@ def test_settling_with_renew_signs_in_on_the_page_it_opened_only_off_meet(monkey
         renewed.append((self, back))
         if renews:
             self.page.urls = [meet.MEET_HOME]
-        return renews
+            return None
+        return "why not"
 
     async def close(self):
         pass
@@ -752,8 +776,11 @@ def test_settling_with_renew_signs_in_on_the_page_it_opened_only_off_meet(monkey
     monkeypatch.setattr(meet.asyncio, "sleep", lambda _s, sleep=asyncio.sleep: sleep(0))
     for name, fake in (("launch", launch), ("renew", renew), ("close", close)):
         monkeypatch.setattr(meet.Page, name, fake)
-    assert asyncio.run(meet.settled("unused", renew=True)) == (meet.MEET_HOME if renews else VERIFY)
-    assert renewed == [(pages[0], meet.MEET_HOME)]
+    told = []
+    assert asyncio.run(meet.settled("unused", renew=True, told=told.append)) == (
+        meet.MEET_HOME if renews else VERIFY
+    )
+    assert renewed == [(pages[0], meet.MEET_HOME)] and told == ([] if renews else ["why not"])
     renewed.clear()
 
     async def at_meet(self):
@@ -775,6 +802,10 @@ class Google:
     def __init__(self, flow, stuck=None):
         self.flow, self.stuck, self._url, self.done = flow, stuck, None, []
         self.keyboard = self
+        self.title_ = "Google Accounts"
+
+    async def title(self):
+        return self.title_
 
     @property
     def url(self):
@@ -813,7 +844,9 @@ def login(monkeypatch, quick):
     from bridges.meet import google
 
     monkeypatch.setattr(google.asyncio, "sleep", lambda _s, sleep=asyncio.sleep: sleep(0))
-    monkeypatch.setattr(google, "secret", lambda field, account=None: {"password": "pw-1", "otp": "123456"}[field])
+    monkeypatch.setattr(
+        google, "secret", lambda field, account=None: {"password": "pw-1", "otp": "123456"}[field]
+    )
     return google
 
 
@@ -824,7 +857,7 @@ FLOW = [f"{ACC}/confirmidentifier?continue=x", f"{ACC}/challenge/pk?x", f"{ACC}/
 
 def test_valor_passes_verify_its_you_with_its_password_then_its_code(login, capsys):
     page = Google(FLOW)
-    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is True
+    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is None
     assert page.done == [
         ("goto", SERVICE_LOGIN + "x"), ("click", 'button:has-text("Next")'),
         ("click", 'button:has-text("Try another way")'), ("click", "text=/Enter your password/i"),
@@ -837,23 +870,36 @@ def test_valor_passes_verify_its_you_with_its_password_then_its_code(login, caps
 
 def test_a_never_signed_in_profile_gives_the_email_first(login):
     page = Google([f"{ACC}/identifier?x", f"{ACC}/challenge/pwd?x", f"{ACC}/challenge/totp?x", URL])
-    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is True
+    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is None
     assert ("fill", login.EMAIL_FIELD, EMAIL) in page.done
 
 
 def test_a_code_google_refuses_ends_the_sign_in(login):
     page = Google(FLOW, stuck=FLOW[5])
-    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is False
+    why = asyncio.run(login.renew(page, SERVICE_LOGIN + "x"))
+    assert why == "Google's sign-in stopped at /v3/signin/challenge/totp ('Google Accounts')"
     assert page.done.count(("fill", login.CODE_FIELD, "123456")) == 1
 
 
 def test_without_the_login_in_1password_nothing_touches_the_page(login, monkeypatch):
     monkeypatch.setattr(login, "secret", lambda field, account=None: None)
     page = Google(FLOW)
-    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) is False and page.done == []
+    why = f"its Google login could not be read from 1Password on {call.settings.machine}"
+    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) == why and page.done == []
     meet_page = meet.Page("unused")
     meet_page.page = page
-    assert asyncio.run(meet_page.renew(URL)) is False and page.done == []
+    assert asyncio.run(meet_page.renew(URL)) == why and page.done == []
+
+
+def test_a_phone_prompt_google_will_not_leave_is_named_as_where_the_sign_in_stopped(login):
+    """A page Valor has no answer for and no "Try another way" from (a
+    prompt on a phone): the reason names it, for the call's thread."""
+    phone = f"{ACC}/challenge/dp?x"
+    page = Google([f"{ACC}/challenge/pwd?x", phone, URL], stuck=phone)
+    page.title_ = "Check your phone"
+    assert asyncio.run(login.renew(page, SERVICE_LOGIN + "x")) == (
+        "Google's sign-in stopped at /v3/signin/challenge/dp ('Check your phone')"
+    )
 
 
 def test_the_login_is_read_from_1password_by_the_items_name(monkeypatch):
@@ -865,7 +911,16 @@ def test_the_login_is_read_from_1password_by_the_items_name(monkeypatch):
     monkeypatch.setattr(credentials, "op", lambda args, vault_env: asked.append(args) or "v")
     assert google.secret("password") == google.secret("otp") == "v"
     assert asked == [
-        ["item", "get", "Google valor@yuda.me", "--vault", "m-valor", "--fields", "label=password", "--reveal"],
+        [
+            "item",
+            "get",
+            "Google valor@yuda.me",
+            "--vault",
+            "m-valor",
+            "--fields",
+            "label=password",
+            "--reveal",
+        ],
         ["item", "get", "Google valor@yuda.me", "--vault", "m-valor", "--otp"],
     ]
 
@@ -873,7 +928,7 @@ def test_the_login_is_read_from_1password_by_the_items_name(monkeypatch):
 def test_a_renewed_page_goes_back_to_the_meeting(login):
     meet_page = meet.Page("unused")
     meet_page.page = Google([f"{ACC}/challenge/pwd?x", f"{ACC}/challenge/totp?x", URL])
-    assert asyncio.run(meet_page.renew(URL)) is True
+    assert asyncio.run(meet_page.renew(URL)) is None
     assert meet_page.page.done[0] == ("goto", SERVICE_LOGIN + "https%3A%2F%2Fmeet.google.com%2Fabc-defg-hij")
     assert meet_page.page.done[-1] == ("goto", URL)
 
@@ -913,10 +968,12 @@ def test_a_page_for_another_account_signs_in_as_it_with_its_own_login(login, mon
     from bridges.meet.google import Account
 
     asked = []
-    monkeypatch.setattr(login, "secret", lambda field, account=None: asked.append((field, account.email)) or "v")
+    monkeypatch.setattr(
+        login, "secret", lambda field, account=None: asked.append((field, account.email)) or "v"
+    )
     meet_page = meet.Page("unused", account=Account("valor@client.example"))
     meet_page.page = Google([f"{ACC}/identifier?x", f"{ACC}/challenge/pwd?x", f"{ACC}/challenge/totp?x", URL])
-    assert asyncio.run(meet_page.renew(URL)) is True
+    assert asyncio.run(meet_page.renew(URL)) is None
     assert ("fill", login.EMAIL_FIELD, "valor@client.example") in meet_page.page.done
     assert asked == [("password", "valor@client.example"), ("otp", "valor@client.example")]
 

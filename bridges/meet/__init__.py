@@ -274,7 +274,11 @@ class Page:
                 self.profile,
                 channel="chrome",
                 headless=self.headless,
-                ignore_default_args=["--enable-automation", "--use-mock-keychain"],
+                # Playwright's `--use-mock-keychain` kept: the profile's cookies are
+                # sealed with Chrome's fixed key, not the login keychain, which a
+                # Chrome started over plain ssh cannot open, so it dropped them
+                # all (the Captain, 2026-11-03 and 2026-12-02).
+                ignore_default_args=["--enable-automation"],
                 args=list(CHROME_ARGS),
                 permissions=["microphone", "camera"],
             )
@@ -316,7 +320,9 @@ class Page:
             if clicked == CANT_JOIN:
                 # A profile Google signed out (the Captain, 2026-11-13): its
                 # sign-in for this meeting says which.
-                await self.page.goto(SIGN_IN_AT + quote(self.page.url, safe=""), wait_until="domcontentloaded")
+                await self.page.goto(
+                    SIGN_IN_AT + quote(self.page.url, safe=""), wait_until="domcontentloaded"
+                )
                 at = await self.where()
                 raise SignInNeeded(at) if on_sign_in(at) else Refused(at)
             if clicked:
@@ -339,16 +345,16 @@ class Page:
             await asyncio.sleep(0.5)
         return self.page.url
 
-    async def renew(self, back: str) -> bool:
+    async def renew(self, back: str) -> str | None:
         """Google's sign-in for `back` passed with the account's login
-        (`google.renew`), then `back` opened; False, the page untouched,
-        when that login is not in 1Password, or when Google kept it out."""
+        (`google.renew`), then `back` opened: None; else why not, the page
+        untouched when that login is not in 1Password."""
         from bridges.meet import google
 
-        if not await google.renew(self.page, SIGN_IN_AT + quote(back, safe=""), account=self.account):
-            return False
+        if why := await google.renew(self.page, SIGN_IN_AT + quote(back, safe=""), account=self.account):
+            return why
         await self.page.goto(back, wait_until="domcontentloaded")
-        return True
+        return None
 
     async def ready(self) -> None:
         """Once in the call: the payloads start reading it and open the chat,
@@ -409,20 +415,25 @@ class Page:
 
 
 async def settled(
-    profile: str, url: str = MEET_HOME, timeout_s: float = 30, *, renew: bool = False, account=None
+    profile: str, url: str = MEET_HOME, timeout_s: float = 30, *, renew: bool = False, account=None, told=None
 ) -> str:
     """Where Meet settles for `profile`, in a headless Chrome started as a
     call's is (`Page.where`). On `meet.google.com`, the profile can join
     calls; elsewhere it needs signing in, which with `renew` Valor does
     itself first, on that page, when its login is in 1Password
-    (`Page.renew`, as `account`); else someone at the Mac (`python -m core meet-sign-in`)."""
+    (`Page.renew`, as `account`; `told` hears why not); else someone at the
+    Mac (`python -m core meet-sign-in`)."""
     page = Page(profile, account=account)
     try:
         await page.launch()
         await page.page.goto(url, wait_until="domcontentloaded")
         at = await page.where(timeout_s)
-        if renew and not on_meet(at) and await page.renew(url):
-            at = await page.where(timeout_s)
+        if renew and not on_meet(at):
+            if why := await page.renew(url):
+                if told:
+                    told(why)
+            else:
+                at = await page.where(timeout_s)
         return at
     finally:
         await page.close()
