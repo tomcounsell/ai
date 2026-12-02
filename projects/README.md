@@ -95,6 +95,14 @@ it (they come from settings), and loading a spec names the folder.
 - `knowledge_base` names the business's folder in `~/work-vault`, where its
   description lives. A working task's turns read and write that folder
   (`VALOR_KNOWLEDGE_BASE` names it to them).
+- **A project with no repository** (a business-only client) names a local
+  empty bare repository on its Mac as `repo` (one empty commit on `main`),
+  with `kind = "plain"` and `suite = "true"`: `_cache` takes a local path as
+  it takes a URL. Only its own Mac fetches it, so the per-Mac path is safe in
+  the synced folder. Its work products go to its knowledge base, its Sheet
+  and the record; a task "merged" under it shipped nothing. A real
+  repository added later changes `repo`, memory's project key, so records
+  kept under the old path go out of reach.
 - `client` names the client the project is for. Valor has one Mac per
   client, and an internal Yudame project's client is `yudame`. Every memory
   record ingested from the project's tasks carries it with the project, so

@@ -57,9 +57,10 @@ connection-name gap.
    install it on Valor's account. If the workspace requires approval, that
    click is the owner's or Tom's. Make the app token and put the pair in the
    vault as `..._VALOR_THE_BALD__SOLACE`. Add Tom's `<team>/<user>` to the
-   Bald's `VALOR_OPERATOR_SLACK_IDS`, as for Mastery.
+   Bald's `VALOR_OPERATOR_SLACK_IDS`, as for Mastery (he is a member: he sent
+   the invite).
 2. **Empty repository** on the Bald: `~/src/solace.git`, bare, one empty commit
-   on `main`.
+   on `main` (`git commit-tree` of the empty tree, then `update-ref`).
 3. **Spec**, `~/Desktop/Valor/projects/solace.toml`. `repo` names the empty
    repository on the Bald, with `kind = "plain"`, `suite = "true"` and
    `branch = "main"`. Also `machine = "Valor the Bald"`, `client = "solace"`
