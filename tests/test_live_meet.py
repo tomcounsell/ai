@@ -674,7 +674,8 @@ class Device:
         on quiet alone the asker spoke over it (the live run, 2026-11-28)."""
         for _ in range(240):
             if any(
-                re.search(r"written in|dropped before|failed", x) for x in self.seen["log"][self.logged :]
+                re.search(r"turn \w+ (?:written in|dropped before|failed)", x)
+                for x in self.seen["log"][self.logged :]
             ):
                 break
             await asyncio.sleep(0.25)
