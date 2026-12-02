@@ -260,8 +260,8 @@ against a new Meet with a second device of Valor's account
   and the characters, speech starts and ends that came back), with which
   join button let Valor in: a group call heard no one for 52 minutes and
   its log said nothing of which link was empty (2026-11-30). A call that
-  is deaf (someone else is in it, Meet's audio arrives, and none of it
-  goes out as anyone's) tells every turn of its mind so (`DEAF_NOTE`), and
+  is deaf (someone else is in it, Meet's audio keeps arriving, with no
+  sign of it for `DEAF_S` ending it, and none of it goes out as anyone's) tells every turn of its mind so (`DEAF_NOTE`), and
   after `DEAF_S` (30 s) says in the call's chat and the thread that it
   can't hear, leaves and joins again through the join screen and lobby;
   deaf again, it says so and leaves (`DEAF_REASON`). Call fac6be4f62db

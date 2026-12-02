@@ -1483,6 +1483,7 @@ class Call:
         self.present: set[str] = set()  # who else is in the call now
         self.heard_last: dict[str, Any] | None = None  # the page's last `heard` (`_deaf`)
         self.unheard_since: float | None = None  # since when audio arrives and goes out as no one's
+        self.lost_at = 0.0  # when the page last showed audio arriving as no one's
         self.me: str | None = None
         self.energy: dict[str, float] = {}  # each person's speech in the turn being heard
         self.heard = ""  # the transcriber's words of that turn so far
@@ -2673,25 +2674,31 @@ class Call:
 
     def _deaf(self, heard: dict[str, Any]) -> bool:
         """Whether the call has been deaf for `DEAF_S`, from the page's
-        `heard` (`page.js`) against the last: someone else is here and
-        audio arrives (a loud frame no one is known for, or packets with no
-        frame read), and nothing has gone out as anyone's since it began.
-        Deaf at all, every turn of the mind is told (`DEAF_NOTE`)."""
+        `heard` (`page.js`) against the last: someone else is here, audio
+        has kept arriving as no one's (a loud frame no one is known for, or
+        packets with no frame read; no read like that for `DEAF_S` ends
+        it), and nothing has gone out as anyone's since it began. While it
+        lasts, every turn of the mind is told (`DEAF_NOTE`)."""
         last, self.heard_last = self.heard_last, heard
         if last is None or heard["frames"] < last["frames"]:  # a new document counts from 0
             return False
+        now = self.clock()
         if any(n > last["sent"].get(who, 0) for who, n in heard["sent"].items()):
             self.unheard_since = None
             return False
-        lost = heard["unknown"] > last["unknown"] or (
-            heard["packets"] > last["packets"] and heard["frames"] == last["frames"]
+        lost = bool(self.present) and (
+            heard["unknown"] > last["unknown"]
+            or (heard["packets"] > last["packets"] and heard["frames"] == last["frames"])
         )
-        if not lost or not self.present:
+        if not lost:
+            if self.unheard_since is not None and now - self.lost_at >= DEAF_S:
+                self.unheard_since = None
             return False
+        self.lost_at = now
         if self.unheard_since is None:
-            self.unheard_since = self.clock()
+            self.unheard_since = now
             _log(f"call {self.id}: Meet's audio is arriving and none of it is anyone's")
-        return self.clock() - self.unheard_since >= DEAF_S
+        return now - self.unheard_since >= DEAF_S
 
     async def _say_in_chat(self, text: str) -> None:
         """Post `text` in the call's chat and the thread, waiting up to 10 s for it to go."""

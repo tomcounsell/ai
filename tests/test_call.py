@@ -4515,3 +4515,14 @@ def test_what_counts_as_deaf(dsn, team):
     assert reads(*one, present=(LOGAN, TOMS)) == [False] * 5
     assert reads(*lost[:4]) == [False] * 4  # under `DEAF_S`
     assert reads(lost[4], {"packets": 25}) == [False, False]  # a new document's counts, from 0
+    # Two loud frames no one is known for, ten minutes apart, in a call that hears: never deaf.
+    the.present, the.heard_last, the.unheard_since = {LOGAN}, None, None
+    out = []
+    for at, unknown in ((0, 0), (2, 1), (4, 1), (600, 1), (602, 2), (604, 2)):
+        t[0] = float(at)
+        out.append(the._deaf({"frames": at * 10, "packets": at * 10, "unknown": unknown, "sent": {}}))
+        if at == 4:
+            assert the.unheard_since is not None  # told the mind, while it may be deaf
+        if at == 600:
+            assert the.unheard_since is None  # no sign of it for `DEAF_S`: no note
+    assert out == [False] * 6
