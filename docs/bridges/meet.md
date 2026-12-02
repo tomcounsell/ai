@@ -164,28 +164,42 @@ against a new Meet with a second device of Valor's account
   after round and said nothing, the live tests, 2026-11-25). A `leave`
   waits for the goodbye to be said. A newer turn drops one not yet said,
   and waits out one that is. An empty reply is silence.
-  A turn Valor answers after a lookup is acknowledged while the mind
-  writes (Tom, 2026-11-27: "During the 7s of “thinking time” can we get a
-  spoken “ok” at least?"): one of `ACKS` ("Ok.", "Sure.", "One sec."),
-  made in his voice as the call starts, said as a reply of its own on the
-  same path (its `meet.say`, playback and cut-off); in a 1:1 for any
-  turn, in a group only when he is named, and only once the mind calls a
-  tool before writing a word: on his name alone it said "One sec." to Tom
-  being asked about Valor, and then nothing (call 601475057f23,
-  2026-11-30); words first are the answer itself. It waits until `ACK_AFTER_S` (2 s)
-  has passed since anyone last spoke and is not said if anyone spoke
-  since, Valor is speaking, or the answer has begun (said 1.6 s after the
-  last word it sounded inside a 1.4 s mid-thought pause the transcriber
-  had ended a turn in, the live Meet test, 2026-11-28). The mind is told
-  one may have been said, so it answers; the answer's first sound waits
-  for one playing. Cut by the person going on, it drops the turn. It is
-  kept in the call's transcript but not in the call so far the mind
-  reads: taken there as an answer of his, the next words to someone else
-  counted as following on from it, and the mind spoke its reasoning for
-  72 s (the live Meet test, 2026-11-28). When the mind writes nothing
-  after one was said, it is asked once more, in words only, for a line
-  (`AFTER_ACK`): "One sec." and then silence, when Tom named Valor to
-  someone else (2026-11-30).
+  A turn Valor answers is acknowledged while the mind writes (Tom,
+  2026-11-27: "During the 7s of “thinking time” can we get a spoken “ok”
+  at least?"): one of `ACKS` ("Ok.", "Sure.", "Right.", "Got it.", "One
+  sec.", "Let me see."), taken in turn so the same one never comes twice
+  running, all made at once in his voice as the call starts (a hello in
+  its first seconds is acknowledged too), and said as a reply of its own
+  on the same path (its `meet.say`, playback and cut-off). In a 1:1 every
+  turn gets one, with no wait for a tool (10 of 36 turns had no sound for
+  a median 6.3 s, call e83c4ef76ce2, 2026-12-02). In a group only a turn
+  that names him gets one, and only once the mind calls a tool before
+  writing a word: on his name alone it said "One sec." to Tom being asked
+  about Valor, and then nothing (call 601475057f23, 2026-11-30); words
+  first are the answer itself. It waits until `ACK_AFTER_S` (2 s) has
+  passed since anyone last spoke and is not said if anyone spoke since,
+  Valor is speaking, the turn before is still playing, or the answer's
+  first sentence is written ("Yes." needs no "Sure." before it; said
+  1.6 s after the last word it sounded inside a 1.4 s mid-thought pause
+  the transcriber had ended a turn in, the live Meet test, 2026-11-28;
+  the longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s).
+  When the answer has still not begun `HOLD_AFTER_S` (6 s) after the
+  acknowledgement was over, one of `HOLDS` ("Still on it.", "Nearly
+  there.", "Bear with me.") is said, once a turn, under the same skips and
+  only with no one having spoken for `ACK_AFTER_S` (four waits of
+  10-24.5 s after the "ok", call e83c4ef76ce2). The mind is told one may
+  have been said, so it answers and says none again; the answer's first
+  sound waits for one playing. Cut by the person going on, it drops the
+  turn. Neither is kept in the call so far the mind reads, only in the
+  call's transcript: taken there as an answer of his, the next words to
+  someone else counted as following on from it, and the mind spoke its
+  reasoning for 72 s (the live Meet test, 2026-11-28). When the mind
+  writes nothing after one was said, it is asked once more, in words
+  only, for a line (`AFTER_ACK`, quoting the acknowledgement): "One sec."
+  and then silence, when Tom named Valor to someone else (2026-11-30).
+  Each turn that is spoken logs, at its first sound, the seconds from the
+  person's last sound to the turn's end, the acknowledgement, the mind's
+  first sentence, the voice's first audio and the answer's first sound.
   Each whole sentence goes to the voice as it is written
   (`settings.call_voice_model`, voice `settings.call_voice`), with only
   the names it says wrong respelled in what it is sent (`call.SAYS`:
