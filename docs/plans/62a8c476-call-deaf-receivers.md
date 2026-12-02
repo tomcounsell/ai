@@ -124,3 +124,13 @@ plain ssh for anything that starts Chrome. Then report in plain lines for thread
 
 No governance added: items 1 and 2 are the hearing path itself, item 3 is call behaviour Tom asked for,
 and the timeline is test instrumentation.
+
+## Found in the build (2026-12-02, the Cowboy, test Meets)
+
+The timeline pointed past both maps. Meet's page now takes every audio frame before the browser decodes
+it (`createEncodedStreams`) and never hands it back: 0 samples decoded while about 100 KB of speech
+arrived. That held headed, without `--mute-audio`, and with no Valor scripts at all. Meet never called
+`getContributingSources`, and the payload's tracks carried no sources, so the 50 ms receiver read found
+nothing and was dropped. The stream map filled normally once a speaking device joined. The fix:
+`page.js` decodes a copy of each Opus frame with WebCodecs and sends it as the person whose stream the
+frame names. The payload's per-person audio is off, so it is one path, not two.

@@ -4,11 +4,11 @@ Chrome, through Playwright, on this Mac's call profile
 (`settings.meet_profile`, signed in as Valor's own Google account, by Tom
 at the Mac or by Valor with its login in 1Password, `google.py`),
 headless and muted, camera off. Attendee's page payloads (`vendor/`, ELv2,
-at Attendee 5acfb99, unmodified, with protobuf.js and pako) read the call:
-each person's audio apart, the call's chat, and who is in it; they give
-the page a virtual microphone and type into the chat. `page.js`, ours,
-streams speech into that microphone, stops it at once, and says where the
-page stands.
+at Attendee 5acfb99, unmodified, with protobuf.js and pako) read the call's
+chat and who is in it, give the page a virtual microphone, and type into the
+chat. `page.js`, ours, hears each person's audio apart (Meet's own audio
+frames, decoded in the page), streams speech into that microphone, stops it
+at once, and says where the page stands and what it has heard.
 
 The payloads send what they read over a WebSocket to `127.0.0.1`
 (`Socket`), which Chrome's local network checks would refuse from Meet's
@@ -84,7 +84,7 @@ def script(port: int) -> str:
     """What every frame of the page runs before Meet's own code."""
     data = {
         "websocketPort": port,
-        "sendPerParticipantAudio": True,
+        "sendPerParticipantAudio": False,  # page.js sends each person's audio
         "collectCaptions": False,
         "recordingView": "speaker_view",
         "perParticipantRealtimeVideoConfiguration": {
@@ -177,8 +177,8 @@ class Socket:
             )
             print(
                 f"the page in the last minute: media sending {'on' if said.get('sending') else 'off'}, "
-                f"{said.get('tracks')} live audio tracks, {said.get('sources')} speakers on "
-                f"{said.get('receivers')} receivers, {said.get('outputs')} people's audio streams known; "
+                f"{said.get('tracks')} live audio tracks, {said.get('frames')} audio frames read, "
+                f"{said.get('unknown')} loud from no one known, {said.get('outputs')} people's audio streams known; "
                 f"audio sent for {sent or 'no one'}",
                 file=sys.stderr, flush=True,
             )  # fmt: skip
@@ -261,6 +261,10 @@ class Page:
     async def open(self, url: str, port: int) -> None:
         await self.launch()
         await self._context.add_init_script(script(port))
+        await self.page.goto(url, wait_until="domcontentloaded")
+
+    async def reopen(self, url: str) -> None:
+        """The call's page again, at `url`, on the same Chrome: a rejoin."""
         await self.page.goto(url, wait_until="domcontentloaded")
 
     async def launch(self) -> None:

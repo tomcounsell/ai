@@ -945,18 +945,18 @@ def test_what_the_page_heard_each_minute_is_written_to_the_calls_log(capsys):
     """Call 2154b7225746 (2026-11-30) saw everyone and heard no one for 52
     minutes; the page's minute report says which link was empty."""
     socket = meet.Socket(lambda *a: None, lambda *a: None, lambda *a: None)
-    socket.read({"type": "ValorHearing", "sending": False, "tracks": 3, "receivers": 3, "sources": 0,
+    socket.read({"type": "ValorHearing", "sending": False, "tracks": 3, "frames": 0, "unknown": 0,
                  "outputs": 4, "samples": {}})  # fmt: skip
-    socket.read({"type": "ValorHearing", "sending": True, "tracks": 3, "receivers": 3, "sources": 2,
+    socket.read({"type": "ValorHearing", "sending": True, "tracks": 3, "frames": 2900, "unknown": 40,
                  "outputs": 4, "samples": {"devices/526": 2_880_000}})  # fmt: skip
     assert capsys.readouterr().err.splitlines() == [
         (
-            "the page in the last minute: media sending off, 3 live audio tracks, 0 speakers on 3 receivers, 4 "
-            "people's audio streams known; audio sent for no one"
+            "the page in the last minute: media sending off, 3 live audio tracks, 0 audio frames read, 0 loud "
+            "from no one known, 4 people's audio streams known; audio sent for no one"
         ),
         (
-            "the page in the last minute: media sending on, 3 live audio tracks, 2 speakers on 3 receivers, 4 "
-            "people's audio streams known; audio sent for devices/526 60.0 s"
+            "the page in the last minute: media sending on, 3 live audio tracks, 2900 audio frames read, 40 loud "
+            "from no one known, 4 people's audio streams known; audio sent for devices/526 60.0 s"
         ),
     ]
 

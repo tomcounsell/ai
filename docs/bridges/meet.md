@@ -242,16 +242,31 @@ against a new Meet with a second device of Valor's account
   local edit to the vendored payload) and `page.js` says hello then. Each of Meet's media
   connections writes its state to `meet.log` ("media connection 2:
   connected"): audio, the call's chat and who sends which stream come
-  over them; who is in the call does not. Once a minute the page writes
+  over them; who is in the call does not. Each person's audio is
+  `page.js`'s own: Meet's page takes every audio frame it receives before
+  the browser decodes it (`createEncodedStreams`) and plays it itself, so
+  the tracks the payload reads stay silent and name no one (the Captain's
+  call fac6be4f62db and the Cowboy's test calls, 2026-12-02). `page.js`
+  decodes a copy of each frame (Opus, WebCodecs, one decoder per stream)
+  and sends it as the audio of the person Meet maps its stream to; the
+  payload's own per-person audio is off. Once a minute the page writes
   what it heard ("the page in the last minute: media sending on, 3 live
-  audio tracks, 4 speakers on 4 receivers, 4 people's audio streams
-  known; audio sent for ..."), a document Meet loads again says so, and
+  audio tracks, 741 audio frames read, 0 loud from no one known, 1
+  people's audio streams known; audio sent for ..."), a document Meet
+  loads again says so, and
   the call writes its own line (`HEARING_S`: each person's seconds of
   audio from the page, the loudest and the seconds at `SPEAKING`, who sent
   none, the seconds sent to the transcriber and the sends that failed,
   and the characters, speech starts and ends that came back), with which
   join button let Valor in: a group call heard no one for 52 minutes and
-  its log said nothing of which link was empty (2026-11-30). Valor's speech is streamed into
+  its log said nothing of which link was empty (2026-11-30). A call that
+  is deaf (someone else is in it, Meet's audio arrives, and none of it
+  goes out as anyone's) tells every turn of its mind so (`DEAF_NOTE`), and
+  after `DEAF_S` (30 s) says in the call's chat and the thread that it
+  can't hear, leaves and joins again through the join screen and lobby;
+  deaf again, it says so and leaves (`DEAF_REASON`). Call fac6be4f62db
+  heard no one for five minutes and answered Tom's typed "I hear nothing"
+  with "I can hear you fine, Tom" (2026-12-02). Valor's speech is streamed into
   the virtual microphone a chunk at a time (`valorStream`) and stopped at
   once (`valorStop`, which says how much played). Meet may have Valor's
   microphone off (it mutes a joiner of a large call, and a profile last

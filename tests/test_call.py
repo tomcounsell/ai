@@ -3095,6 +3095,75 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
     assert fresh == pytest.approx(0.2, abs=0.05)  # the stop emptied the queue
 
 
+MEET_TAKES_FRAMES = """
+window.ws = { ws: { addEventListener() {} }, mediaSendingEnabled: true, sent: [], sendJson() {},
+              sendPerParticipantAudio(id, data) { this.sent.push([id, data.length]); } };
+window.userManager = { streams: {}, getUserByStreamId(s) { const id = this.streams[s]; return id ? { deviceId: id } : null; },
+                       deviceOutputMap: new Map(), currentUserIsInWaitingRoom() { return false; },
+                       getCurrentUsersInMeeting() { return []; } };
+"""
+# Two connections on the page carrying a tone, the receiving one as Meet's page now makes it: it
+# takes each audio frame before the browser decodes it and never hands it back.
+LOOPBACK = """async () => {
+    const a = new RTCPeerConnection(), b = new RTCPeerConnection({ encodedInsertableStreams: true });
+    b.ontrack = (e) => { const r = e.receiver.createEncodedStreams().readable.getReader();
+                         (async () => { while (!(await r.read()).done); })(); };
+    const ctx = new AudioContext(), tone = ctx.createOscillator(), out = ctx.createMediaStreamDestination();
+    tone.connect(out); tone.start();
+    a.addTrack(out.stream.getAudioTracks()[0], out.stream);
+    const gathered = (pc) => new Promise((ok) => pc.iceGatheringState === "complete" ? ok()
+        : pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok()));
+    await a.setLocalDescription(); await gathered(a); await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(); await gathered(b); await a.setRemoteDescription(b.localDescription);
+    for (;;) {
+        const out = [...(await a.getStats()).values()].find((s) => s.type === "outbound-rtp");
+        if (out) return out.ssrc;
+        await new Promise((ok) => setTimeout(ok, 50));
+    }
+}"""
+
+
+def test_the_page_hears_each_person_from_meets_own_audio_frames():
+    """Call fac6be4f62db: Meet's page takes its audio frames before the
+    browser decodes them, so its tracks stay silent and name no one, and
+    the call heard no one. `page.js` decodes a copy of each frame and sends
+    it as the audio of the person its stream is Meet's for, read at each
+    frame: a stream Meet maps to someone else from then on is theirs."""
+    from playwright.async_api import async_playwright
+
+    from bridges.meet import CHROME_ARGS, HERE
+
+    async def go():
+        async with async_playwright() as p:
+            # Local addresses as they are, so the two connections find each other.
+            args = [*CHROME_ARGS, "--disable-features=WebRtcHideLocalIpsWithMdns"]
+            browser = await p.chromium.launch(channel="chrome", headless=True, args=args)
+            page = await browser.new_page()
+            # A secure page, as Meet's is: the decoder is offered to none other.
+            await page.route(
+                "https://meet.test/", lambda r: r.fulfill(body="<html></html>", content_type="text/html")
+            )
+            await page.goto("https://meet.test/")
+            await page.evaluate(STUB + MEET_TAKES_FRAMES + (HERE / "page.js").read_text())
+            ssrc = await page.evaluate(LOOPBACK)
+            await page.evaluate("(s) => { window.userManager.streams[s] = 'devices/1'; }", str(ssrc))
+            await page.wait_for_function("window.ws.sent.length > 20", timeout=5000)
+            await page.evaluate("(s) => { window.userManager.streams[s] = 'devices/2'; }", str(ssrc))
+            await page.wait_for_function(
+                "window.ws.sent.slice(-20).every(([id]) => id === 'devices/2')", timeout=5000
+            )
+            heard = (await page.evaluate("window.valorState()"))["heard"]
+            sent = await page.evaluate("window.ws.sent")
+            await browser.close()
+            return heard, sent
+
+    heard, sent = run(go())
+    assert {who for who, _ in sent} == {"devices/1", "devices/2"}
+    assert all(n == 960 for _, n in sent)  # 20 ms at 48 kHz a frame
+    assert heard["frames"] >= len(sent) and heard["packets"] > 0
+    assert heard["sent"]["devices/1"] > 0 and heard["sent"]["devices/2"] > 0
+
+
 def test_a_summary_sent_with_its_newlines_escaped_is_written_as_markdown():
     """Gemini Flash sent the document as one line of `\\n`s (the live test, 2026-11-05)."""
     assert call._unescaped("# Notes\\n\\n- Ship Monday.") == "# Notes\n\n- Ship Monday."
@@ -4323,3 +4392,126 @@ def test_a_group_turn_tells_the_mind_its_name_said_to_someone_else_is_not_to_it(
     the other thing", and Valor answered "That is noted"."""
     now = call.NOW_GROUP.format(name="Logan")
     assert "inside what one person says to another" in now and "write nothing" in now
+
+
+# -- a deaf call: Meet's audio arriving and none of it anyone's (call fac6be4f62db, 2026-12-02) --
+
+
+class Hearing(Page):
+    """A page reporting what it heard (`page.js`'s `heard`): each read,
+    `arriving` loud frames no one is known for, and `to` people's audio
+    sent; `rejoins` the times the call opened the page again, `lobby_after`
+    keeping a rejoin in Meet's lobby, and `then` whose audio a rejoined page sends."""
+
+    def __init__(self):
+        super().__init__()
+        self.heard = {"frames": 0, "unknown": 0, "sent": {}, "packets": 0}
+        self.arriving, self.to = True, []
+        self.rejoins, self.lobby_after, self.then = 0, False, []
+
+    async def state(self):
+        h = self.heard
+        if self.status == "in":
+            h["frames"] += 25
+            h["packets"] += 25
+            h["unknown"] += 5 if self.arriving and not self.to else 0
+            for who in self.to:
+                h["sent"][who] = h["sent"].get(who, 0) + 48_000
+        return {**await super().state(), "heard": {**h, "sent": dict(h["sent"])}}
+
+    async def leave(self):
+        self.status = "ended"  # Meet's "You left the meeting"
+
+    async def reopen(self, url):
+        self.rejoins += 1
+        self.heard = {"frames": 0, "unknown": 0, "sent": {}, "packets": 0}
+        self.status = "lobby" if self.lobby_after else "in"
+        self.to = self.then
+
+
+@pytest.fixture
+def deaf_quick(quick, monkeypatch):
+    monkeypatch.setattr(call, "DEAF_S", 0.5)
+
+
+def test_a_deaf_call_says_so_rejoins_once_and_a_rejoin_that_hears_stays(dsn, team, deaf_quick):
+    """Call fac6be4f62db: Meet's audio arrived, none went out as anyone's,
+    and the mind told Tom "I can hear you fine". Deaf, every turn is told so;
+    `DEAF_S` deaf, the call says so, rejoins, and hearing again it stays."""
+
+    async def go():
+        page = Hearing()
+        c = await in_call(dsn, team, page=page)
+        assert await until(lambda: c.the.unheard_since is not None)
+        c.gemini.minds.append(["I can't hear you, Tom; type here."])
+        c.the.chat(TOMS, "Can you hear me?")
+        await settle(c.the)
+        page.then = [TOMS]  # the rejoined page hears Tom
+        assert await until(lambda: page.rejoins == 1)
+        assert await until(lambda: c.the.unheard_since is None and page.status == "in")
+        await asyncio.sleep(1.0)  # hearing, it stays
+        assert not c.the.leaving.is_set()
+        return c, await finish(c), page
+
+    c, reason, page = run(go())
+    assert call.DEAF_NOTE in c.gemini.prompts[0]
+    assert page.rejoins == 1 and call.DEAF_LINE in page.posts and call.STILL_DEAF_LINE not in page.posts
+    assert reason == "done"
+
+
+def test_a_call_deaf_after_rejoining_says_so_and_leaves(dsn, team, deaf_quick):
+    async def go():
+        page = Hearing()
+        c = await in_call(dsn, team, page=page)
+        return await asyncio.wait_for(c.running, 15), page
+
+    reason, page = run(go())
+    assert page.rejoins == 1 and reason == call.DEAF_REASON
+    assert page.posts.index(call.DEAF_LINE) < page.posts.index(call.STILL_DEAF_LINE)
+
+
+def test_a_deaf_calls_rejoin_left_in_the_lobby_ends_saying_so(dsn, team, deaf_quick, monkeypatch):
+    monkeypatch.setattr(call, "LOBBY_S", 0.5)
+
+    async def go():
+        page = Hearing()
+        page.lobby_after = True
+        c = await in_call(dsn, team, page=page)
+        return await asyncio.wait_for(c.running, 15), page
+
+    reason, page = run(go())
+    assert page.rejoins == 1 and reason == "no one let Valor in"
+    assert call.STILL_DEAF_LINE not in page.posts
+
+
+def test_what_counts_as_deaf(dsn, team):
+    """Deaf only with someone else here, audio arriving as no one's, and
+    nothing anyone's sent, for `DEAF_S`; packets that no frame was read
+    from count as arriving; a new document's counts are no reading."""
+
+    async def go():
+        _, the = await a_call_of(dsn, team, Page(), Gemini())
+        return the
+
+    the, t = run(go()), [0.0]
+    the.clock = lambda: t[0]
+
+    def reads(*heard, present=(LOGAN,)):
+        the.present, the.heard_last, the.unheard_since = set(present), None, None
+        out = []
+        for i, h in enumerate(heard):
+            t[0] = i * 10.0
+            out.append(the._deaf({"frames": 0, "unknown": 0, "packets": 0, "sent": {}, **h}))
+        return out
+
+    lost = [{"frames": 25 * i, "packets": 25 * i, "unknown": 5 * i} for i in range(5)]
+    assert reads(*lost) == [False, False, False, False, True]  # at 40 s, 30 s after it began
+    assert reads(*lost, present=()) == [False] * 5  # Valor alone
+    silent = [{"frames": 25 * i, "packets": 25 * i} for i in range(5)]
+    assert reads(*silent) == [False] * 5  # a quiet call
+    unread = [{"packets": 25 * i} for i in range(5)]  # Meet's audio, and the page reads none of it
+    assert reads(*unread) == [False, False, False, False, True]
+    one = [{**h, "sent": {LOGAN: 48_000 * i}} for i, h in enumerate(lost)]  # Logan heard, Tom silent
+    assert reads(*one, present=(LOGAN, TOMS)) == [False] * 5
+    assert reads(*lost[:4]) == [False] * 4  # under `DEAF_S`
+    assert reads(lost[4], {"packets": 25}) == [False, False]  # a new document's counts, from 0

@@ -1274,6 +1274,17 @@ EMPTY_S = 120  # after the last other person left
 # call 23 minutes after everyone said goodbye (call 601475057f23, 2026-11-30).
 NOTETAKER = re.compile(r"(?i)notetaker|\bfathom\b|\botter\b|fireflies|\bread\.ai\b|\btl;dv\b")
 SOCKET_S = 30  # without the page's audio, or out of the call
+# Deaf: someone else is in the call, Meet's audio is arriving and none of it has gone out as anyone's
+# for this long (`_deaf`). A call whose page sent no one's audio for five minutes answered "I hear
+# nothing" with "I can hear you fine, Tom" (call fac6be4f62db, 2026-12-02). It rejoins once, then leaves.
+DEAF_S = 30.0
+DEAF_NOTE = (
+    "You cannot hear anyone's voice right now: only what is typed in the call's chat reaches you. "
+    "Asked whether you can hear, say you can't."
+)
+DEAF_LINE = "I can't hear anyone, so I'm leaving and rejoining the call."
+STILL_DEAF_LINE = "I still can't hear anyone, so I'm leaving; type in the thread if you need me."
+DEAF_REASON = "Valor could not hear anyone in the call, after rejoining it once"
 WORKER_WAIT_S = 120  # for questions still with the worker after leaving
 RECONNECTS = 2  # failed opens of the transcriber in a row before the call leaves
 STATE_S = 2.0
@@ -1470,6 +1481,8 @@ class Call:
         self.names: dict[str, str] = {}
         self.first_names: list[str] = []  # who was in the call, for its title
         self.present: set[str] = set()  # who else is in the call now
+        self.heard_last: dict[str, Any] | None = None  # the page's last `heard` (`_deaf`)
+        self.unheard_since: float | None = None  # since when audio arrives and goes out as no one's
         self.me: str | None = None
         self.energy: dict[str, float] = {}  # each person's speech in the turn being heard
         self.heard = ""  # the transcriber's words of that turn so far
@@ -1865,6 +1878,8 @@ class Call:
         kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in t.say]
         notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) + "\n" if kept else ""
         here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
+        if self.unheard_since is not None:
+            here += f"\n{DEAF_NOTE}"
         state = self.state()
         tail = "\n".join(self.lines)
         room = max(0, CALL_SO_FAR - len(notes) - len(state))
@@ -2599,8 +2614,10 @@ class Call:
         job.add_done_callback(self.jobs.discard)
 
     async def watch(self) -> None:
-        """Who is in the call, and the reasons to leave it."""
+        """Who is in the call, and the reasons to leave it; a call deaf
+        (`_deaf`) rejoins once, and deaf again leaves."""
         start, alone, down, seen, came, inside = self.clock(), None, None, set(), set(), self.clock()
+        rejoined = False
         while not self.leaving.is_set():
             state = await self.page.state()
             if state["status"] in ("removed", "denied", "ended"):
@@ -2643,7 +2660,59 @@ class Call:
             down = None if up else down or now
             if down is not None and now - down >= SOCKET_S:
                 self.leave("the call's audio was lost")
+            elif not self.leaving.is_set() and "heard" in state and self._deaf(state["heard"]):
+                if rejoined:
+                    await self._say_in_chat(STILL_DEAF_LINE)
+                    self.leave(DEAF_REASON)
+                    break
+                rejoined = True
+                await self._rejoin()
+                inside, down = self.clock(), None
+                continue
             await asyncio.sleep(STATE_S)
+
+    def _deaf(self, heard: dict[str, Any]) -> bool:
+        """Whether the call has been deaf for `DEAF_S`, from the page's
+        `heard` (`page.js`) against the last: someone else is here and
+        audio arrives (a loud frame no one is known for, or packets with no
+        frame read), and nothing has gone out as anyone's since it began.
+        Deaf at all, every turn of the mind is told (`DEAF_NOTE`)."""
+        last, self.heard_last = self.heard_last, heard
+        if last is None or heard["frames"] < last["frames"]:  # a new document counts from 0
+            return False
+        if any(n > last["sent"].get(who, 0) for who, n in heard["sent"].items()):
+            self.unheard_since = None
+            return False
+        lost = heard["unknown"] > last["unknown"] or (
+            heard["packets"] > last["packets"] and heard["frames"] == last["frames"]
+        )
+        if not lost or not self.present:
+            return False
+        if self.unheard_since is None:
+            self.unheard_since = self.clock()
+            _log(f"call {self.id}: Meet's audio is arriving and none of it is anyone's")
+        return self.clock() - self.unheard_since >= DEAF_S
+
+    async def _say_in_chat(self, text: str) -> None:
+        """Post `text` in the call's chat and the thread, waiting up to 10 s for it to go."""
+        self.posts.put_nowait(Post(None, text, True))
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self.posts.join(), 10)
+
+    async def _rejoin(self) -> None:
+        """Leave the call and join it again, through Meet's join screen and
+        lobby as at first (`joined`); one not let back in ends with why."""
+        _log(f"call {self.id}: heard no one for {DEAF_S:.0f} s while Meet's audio arrived; rejoining")
+        await self._say_in_chat(DEAF_LINE)
+        await self.page.leave()
+        await self.page.reopen(self.info["url"])
+        why = await self.joined()
+        if why is not None:
+            self.leave(why)
+            return
+        await self.page.ready()
+        self.heard_last = self.unheard_since = None
+        _log(f"call {self.id}: rejoined")
 
     @staticmethod
     def _here(names: list[str]) -> str:

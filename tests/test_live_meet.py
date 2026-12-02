@@ -370,6 +370,50 @@ def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path,
     assert any(x.count("(another device)") >= 3 for x in hearing), hearing
 
 
+def test_a_call_joined_alone_hears_who_comes_and_speaks(dsn, tmp_path, monkeypatch):
+    """Call fac6be4f62db (2026-12-02): Valor joined first, Tom came after,
+    and Meet's page took its audio frames before the browser decoded them:
+    Valor heard no one and told Tom it heard him fine. Here Valor joins a
+    test Meet alone; another device joins, silent, then asks Valor aloud.
+    Its speech is heard as its own (`call.heard`, spoken), Valor answers
+    aloud, the minute's line has its audio, and the call is never deaf."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            calling = asyncio.create_task(kernel._call(session))
+            device = Device(tmp_path / "a", seen)
+            try:
+                for _ in range(180):
+                    if any(r["type"] == "call.joined" for r in await bridges.rows(dsn, session)):
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(10)  # Valor alone in the call
+                await device.join(url)
+                await asyncio.sleep(10)  # silent
+                gap = await device.ask(kokoro, "Valor, can you hear me?")
+                await asyncio.sleep(70)  # a full minute's hearing line
+                await device.leave()
+                reason = await asyncio.wait_for(calling, 180)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                await device.close()
+            return session, gap, reason, device.me
+
+    session, gap, reason, me = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    heard = [(r["payload"]["who"], r["payload"]["text"]) for r in rows
+             if r["type"] == "call.heard" and r["payload"].get("via") != "typed"]  # fmt: skip
+    hearing = [x for x in seen["log"] if ": heard in the last" in x]
+    print(json.dumps({"gap": gap, "reason": reason, "heard": heard, "hearing": hearing}, indent=1))
+    assert any(who == me for who, _ in heard), (me, heard)
+    assert gap < 30, gap
+    assert any("(another device)" in x for x in hearing), hearing
+    assert not any("none of it is anyone's" in x for x in seen["log"])
+
+
 def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkeypatch):
     """The group call of 2026-11-30 (call 601475057f23, a calendar event's
     Meet, three people and Fathom's notetaker), its bugs each tried: the
