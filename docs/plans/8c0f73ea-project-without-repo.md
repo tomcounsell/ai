@@ -4,65 +4,66 @@ Tom, #valor-dev, 2026-12-02 16:03-16:38 UTC: Valor was invited to a client's
 own Slack. Join it, take its #operations channel as the PM, and put it under a
 new project, `solace`, run on the Bald. The project has no repository. It does
 get a product Sheet, a knowledge-base folder, and every DM in that workspace.
-Then read the channel's PDF, research the business, and draft the owner's questions
-and Valor's introduction for the room's own session to post. The repository is
-public, so client names, ids, people, tools and room text stay in
-`~/Desktop/Valor/` and the work vault. None of it goes in this repository.
+Then read the channel's PDF, research the business, and draft the owner's
+questions and Valor's introduction. The repository is public, so client names,
+ids, people, tools and room text stay in `~/Desktop/Valor/` and the work vault.
+None of it goes in this repository.
 
-**Premise, checked.** `Spec.from_dict` refuses a spec without `repo`, `kind` and
-`suite` (`core/workspace.py:194`). A chat session's workspace is a clone of
-`spec.repo` (`serve._provision`, `workspace._provision`), and memory keys every
-record by `spec.repo` (`core/memory.py`). No spec or doc describes a project
-without a repository, so the code cannot express one yet. A DM catch-all is
-already expressible: `slack:<team>/*` is in the spec, the bridge and intake. The
-two-workspace bridge already serves a second workspace from a `__<LABEL>` token
-pair. The Bald serves Yudame alone today, so this one makes two, inside the
-63-byte connection-name gap. Build checks this.
+**Premise, checked (revised after critique).** The code can already express a
+project with no repository. A spec's `repo` may be a local path (`_cache`,
+`core/workspace.py:685`, which tests already exercise with a local repo).
+Provisioning, memory's project key, the conditions routine (no decisions file
+means none) and `tasks.repos` all take that path as they take a URL. So `repo`
+names an empty bare repository made once on the Bald, with `kind = "plain"` and
+`suite = "true"`. This needs **no code change**.
 
-## What is built (code, merged)
+Two alternatives were rejected:
 
-1. **`core/workspace.py`.** A spec without `repo` is a project with no
-   repository. `from_dict` requires only `name`. Without `repo`:
-   - `kind` defaults to `plain`, `suite` to `true` and `branch` to `main`;
-   - `repo` becomes the path of the project's own empty repository,
-     `<tasks root>/empty/<name>.git`.
+- Defaulting `repo` in `from_dict` would make spec loading depend on the
+  environment, for one project.
+- Pointing at `work-vault`, as the business specs do, would put Yudame's own
+  vault in a client's sessions.
 
-   `_cache` makes that repository (bare, one empty commit on `main`) the first
-   time it is fetched and reuses it after that. One value serves everywhere: the
-   clone, memory's project key, the Brief and the `Repos:` line. Nothing else
-   changes. A spec that names `repo` loads exactly as before, `suite` still
-   required.
-2. **Docs.** `projects/README.md` (Scope) and the `Spec` docstring get one
-   bullet each. A project with no repository has an empty workspace and nothing
-   to merge. Its material lives in its knowledge base, its Sheet and the record.
-3. **No check, gate or guard is added.** The change removes a refusal for one
-   case.
+The cost is that the path is per-Mac in an iCloud-synced spec. Only the Bald
+fetches it, because only the Bald's kernel serves the project. Other Macs only
+load the spec, which reads no path. A real repository added later changes the
+memory key: records under the old path go out of reach. That is acceptable for a
+project starting empty, and the README bullet says so.
 
-## Tests (`tests/test_workspace.py` style, made-up names)
+DMs already work. `slack:<team>/*` is in the spec, the bridge and intake. The
+two-workspace bridge serves a second workspace from a `__<LABEL>` token pair.
+The Bald serves Yudame alone today, so this makes two, inside the 63-byte
+connection-name gap.
 
-- A spec with only `name`, chats and rooms loads as `plain`/`true`/`main`, with
-  `repo` ending in `empty/<name>.git`. Two such specs get different paths.
-- A spec with `repo` but no `suite` is still refused. Existing specs load
-  unchanged (the current suite).
-- Provisioning a chat session for a repo-less spec gives a git workspace with
-  one commit on a `valor/` branch. A second provisioning reuses the same empty
-  repository and makes no second root commit.
-- A spec naming `repo` provisions from it as before (existing tests).
+## What is built (repository: docs only, merged)
 
-## Operations (after merge; private, none of it in this repository)
+1. **`projects/README.md`** (Scope) gets one bullet: *A project with no
+   repository.* Its `repo` is a local empty bare repository on its Mac
+   (`git init --bare` plus one empty commit on `main`), with `kind = "plain"`
+   and `suite = "true"`. Its work products go to its knowledge base, its Sheet
+   and the record. A task "merged" under it shipped nothing. A real repository
+   added later re-keys its memory.
+2. **No code, no new test, no check, gate or guard.** Tests already cover
+   provisioning from a local repository.
+
+## Operations (after merge; private)
 
 1. **Join.** Find the invite in valor@yuda.me (gws) and accept it in Valor's
    Chrome as Valor Engels. A captcha, phone code or admin approval is the one
    stop: name it and where. Join #operations and note its id, topic, purpose,
-   members and recent history. Make the Bald's internal app from `python -m
-   bridges.slack manifest` and install it on Valor's account. If the workspace
-   requires approval, that click is the owner's or Tom's: say so. Make the app
-   token, put the pair in the vault as `..._VALOR_THE_BALD__SOLACE`, and add
-   Tom's `<team>/<user>` to the Bald's `VALOR_OPERATOR_SLACK_IDS`, as for
-   Mastery.
-2. **Spec**, `~/Desktop/Valor/projects/solace.toml`. No `repo`.
-   `machine = "Valor the Bald"`, `client = "solace"`,
-   `knowledge_base = "Solace"`. Its chats:
+   members and recent history.
+
+   Make the Bald's internal app from `python -m bridges.slack manifest` and
+   install it on Valor's account. If the workspace requires approval, that
+   click is the owner's or Tom's. Make the app token and put the pair in the
+   vault as `..._VALOR_THE_BALD__SOLACE`. Add Tom's `<team>/<user>` to the
+   Bald's `VALOR_OPERATOR_SLACK_IDS`, as for Mastery.
+2. **Empty repository** on the Bald: `~/src/solace.git`, bare, one empty commit
+   on `main`.
+3. **Spec**, `~/Desktop/Valor/projects/solace.toml`. `repo` names the empty
+   repository on the Bald, with `kind = "plain"`, `suite = "true"` and
+   `branch = "main"`. Also `machine = "Valor the Bald"`, `client = "solace"`
+   and `knowledge_base = "Solace"`. Its chats:
    - **#operations:** in `mentions` (team chats wait to be mentioned; Tom,
      2026-10-17 and 2026-11-03), with the `intake.addressed` check like the
      other team rooms. Role `product`: Tom's "as a PM" mapped to `product` for
@@ -75,22 +76,23 @@ pair. The Bald serves Yudame alone today, so this one makes two, inside the
    shows and names the Sheet. With no dev room, anything to build goes to Tom
    in #valor-dev. Load the spec with `Spec.load` on a turn, and the diff goes in
    the report.
-3. **Not bare.** A Sheet from `sheet.py new "Solace" --share tom@yuda.me` (the
+4. **Not bare.** A Sheet from `sheet.py new "Solace" --share tom@yuda.me` (the
    product-sheet skill's onboarding, as valor@yuda.me). On the Bald,
    `~/work-vault/Solace/` gets `README.md`, `CLAUDE.md` and `TODO.md`, as
    Mastery's has.
-4. **Live on the Bald.** Run `/update` on the Bald so `keys` copies the pair and
-   the Slack job reloads. The update must show both workspaces connected. Proof
-   is read-only, through the Bald's kernel, not by loading the spec over ssh
-   (which cannot read the folder):
+5. **Live on the Bald.** Run `/update` on the Bald, so `keys` copies the pair
+   and the Slack job reloads. Proof, read-only through the Bald's kernel:
+   - the update shows both workspaces connected;
    - the Bald lists #operations as a `solace` chat with its role;
-   - the next message anyone posts there binds on the Bald's ledger to a
-     `solace` session;
-   - a DM id in that team resolves to `solace` (`intake` ownership), with
-     nothing sent.
+   - a DM id in that team resolves to `solace` (intake ownership), with
+     nothing sent;
+   - if someone posts in #operations during the task, it binds on the Bald's
+     ledger to a `solace` session.
 
-   Nothing is posted in that Slack and no one there is messaged.
-5. **Report material** goes in the private `~/Desktop/Valor/projects/solace/`,
+   If no one posts, the report says the first three points hold and names live
+   receipt as open. The task does not wait for it. Nothing is posted in that
+   Slack and no one there is messaged.
+6. **Report material** goes in the private `~/Desktop/Valor/projects/solace/`,
    with text in the delivery:
    - the PDF's data connections and abilities, covering the three tools Tom
      named, each with its source, what exists, what is missing and a coarse
@@ -102,6 +104,16 @@ pair. The Bald serves Yudame alone today, so this one makes two, inside the
    - the facts for the Solace session to record. This task's record is
      `valor`'s, so the facts are not recorded here.
 
+## How the introduction gets posted
+
+#operations is mentions-only, and this task may not post there. The delivery
+carries the draft, and the session it reports to (#valor-dev) gets Tom's go.
+That session hands the go and the draft on with `valor-record act steer --in
+slack:<team>/<operations>` (`tools/chat_tasks.py` `TaskSteer`, over ssh to the
+Bald). A handed-on message wakes the room's session in any room, mentions or
+not (`intake._handed_on`), and that session posts it. The delivery names this
+step for the session, with the chat id.
+
 ## Out of scope
 
 Building any connector or ability. Posting or DMing in the client's Slack.
@@ -110,4 +122,5 @@ domain (the owner's call; `google` stays unset). A third workspace on any Mac.
 
 ## Not verified by design
 
-Whether a reply is posted. A DM's live receipt, unless someone there DMs Valor.
+The introduction posted. A DM's live receipt. A message's live receipt in
+#operations, if no one posts during the task.
