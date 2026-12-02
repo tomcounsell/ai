@@ -655,8 +655,7 @@ INSTRUCTIONS = (
     "reasoning (posted instead when answering a typed line): plain spoken sentences, one to three "
     "short ones, never lists, markdown, ids or symbols. When nothing is yours to answer, write nothing at "
     "all: you stay silent.\n\n"
-    '- When to speak is "In a call" below. With only one other person here, everything they say is to '
-    'you: answer it, and lead the call as "In a call" says.\n'
+    '- When to speak is "In a call" below, one text: with one other person, lead the call as it says.\n'
     "- The meeting now is the call's one record of what is open and decided: speak on a topic from it. "
     "Topics come in any order: follow the person. A decided or covered topic stays decided: never ask or "
     "raise it again, under any name, whatever an older line says. Asked what was decided, answer from the "
@@ -1311,7 +1310,9 @@ QUIET_WAIT_S = 10.0
 # Valor's name as a transcript writes it down, misheard too, as one family: "Val", "Valer"
 # (2026-11-18), "Valar", "Valour" (2026-11-25), "Vala" (three times unanswered in a group,
 # 2026-11-30), and the like ("Valla", "Valah", "Valo"); never "value", "valid", "Valerie", "valley".
-MISHEARD = r"val+(?:a+[hr]?|e[rh]|o(?:u?r)?|u?r)?"
+# Written with a B too: "Bala", the one line that named him in a group call, unanswered
+# (call bc875b01ad8e, 2026-12-02); one l and an ending, so never "ball", "Bal", "baller", "balance".
+MISHEARD = r"val+(?:a+[hr]?|e[rh]|o(?:u?r)?|u?r)?|bal(?:a+[hr]?|er|o(?:u?r)?|u?r)"
 # Characters of the call so far in each turn: at about four a token, the
 # context Live's compression held (`CALL_CONTEXT`).
 CALL_SO_FAR = CALL_CONTEXT
@@ -2727,9 +2728,19 @@ class Call:
         to Valor (Tom's "Hello", unanswered, 2026-11-05); with more, the next
         item waits to be asked for (a settled item's reply opened it, live
         test, 2026-11-17), and a question not naming Valor is not to him
-        (the persona's line alone, it took one, 3 of 3, 2026-11-18)."""
+        (the persona's line alone, it took one, 3 of 3, 2026-11-18). Talk
+        plainly to someone else is the exception: told everything was his,
+        the mind argued that line against the persona's "Speak when
+        addressed" aloud for two minutes while Tom talked to someone on
+        another app (call bc875b01ad8e, 2026-12-02; its prompt replayed, 16
+        of 150 did so, 0 of 150 with the exception named, and lines to Valor
+        still answered 120 of 120)."""
         if len(names) == 1:
-            return f"Only {names[0]} is here with you: everything they say is to you, so answer it."
+            return (
+                f"Only {names[0]} is here with you: everything they say is to you, so answer it, unless they "
+                "are plainly talking to someone else (on another call, or in the room with them): then write "
+                "nothing."
+            )
         if len(names) > 1:  # a group call: Valor does not lead it (Tom, 2026-11-17)
             return (
                 f"In the call with you: {', '.join(names)}. Open the next item only when someone asks for it. "

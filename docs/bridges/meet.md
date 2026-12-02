@@ -76,11 +76,14 @@ against a new Meet with a second device of Valor's account
   it. A turn that is Valor's starts a turn of the mind
   (`settings.call_mind_model`, `gemini-3.8-flash` by default; Flash-Lite
   recorded a decision no one made in the live Meet test, 2026-11-25): with
-  one other person here, all they say; in a group, what names him (as
+  one other person here, all they say, except what they plainly say to
+  someone else (the mind, told it was all his, argued that aloud for two
+  minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him (as
   transcripts write it too, one family of spellings, `MISHEARD`: "Val",
-  "Vala", "Valla", "Valer", "Valar", "Valour"; never "value", "valid",
-  "Valerie"; "Vala" went unanswered three times in a group call,
-  2026-11-30), what follows straight on from his
+  "Vala", "Valla", "Valer", "Valar", "Valour", and with a B, one l and an
+  ending: "Bala", "Balah", "Baler", "Balor"; never "value", "valid",
+  "Valerie", "ball", "balance", "Balla", "Baller"; "Vala" went unanswered
+  three times in a group call, 2026-11-30, "Bala" once, 2026-12-02), what follows straight on from his
   spoken answer to someone (the join line or a failed post said aloud
   answers no one: "He's back" after it was answered, then the greeting
   that named him too, call 601475057f23, 2026-11-30), or the rest of a

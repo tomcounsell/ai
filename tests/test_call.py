@@ -583,6 +583,9 @@ def test_with_one_other_person_all_they_say_is_answered_and_words_not_caught_are
         call.NOW_UNCAUGHT.format(name=TOM),
     ]
     assert c.gemini.prompts[0].startswith(f"Only {TOM} is here with you")
+    # Call bc875b01ad8e (2026-12-02): Tom talking to someone on another app was "to you", and the mind
+    # argued that aloud for two minutes; the line names the exception.
+    assert "unless they are plainly talking to someone else" in c.gemini.prompts[0].split("\n")[0]
 
 
 def test_in_a_group_valor_answers_what_names_him_or_follows_his_answer_and_nothing_else(dsn, team, quick):
@@ -630,6 +633,39 @@ def test_in_a_group_vala_as_the_transcriber_writes_it_is_answered(dsn, team, qui
 
     c = run(go())
     assert [now_of(p) for p in c.gemini.prompts][:3] == [call.NOW_GROUP.format(name="Logan")] * 3
+
+
+def test_in_a_group_bala_is_answered_and_talk_about_him_is_the_minds(dsn, team, quick):
+    """Call bc875b01ad8e (2026-12-02), in made-up words: a line naming him as "Bala" took no turn, the
+    B spelling not counted as his name. Three lines about him ("Vala", "Valer") went to the mind, which
+    rightly wrote nothing; talk without his name is no turn."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        await says(c, TOMS, "The slides are nearly ready.")
+        await settle(c.the)
+        c.gemini.minds.append(["Hi, I'm here."])
+        await says(c, LOGAN, "Bala, can you hear us?")
+        await settle(c.the)
+        for who, words in (
+            (LOGAN, "I think Vala joined before me."),
+            (LOGAN, "We kept it here so Valer can be in it."),
+            (TOMS, "Valer is checking that."),
+        ):
+            c.gemini.minds.append([""])
+            await says(c, who, words)
+            await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [now_of(p) for p in c.gemini.prompts] == [
+        call.NOW_GROUP.format(name="Logan"),
+        call.NOW_GROUP.format(name="Logan"),
+        call.NOW_GROUP.format(name="Logan"),
+        call.NOW_GROUP.format(name=TOM),
+    ]
+    assert "Hi, I'm here." in " ".join(c.the.lines)
 
 
 def test_a_greeting_after_the_join_line_said_aloud_is_not_straight_on_from_an_answer(dsn, team, quick):
@@ -3811,7 +3847,8 @@ def test_in_a_one_to_one_valor_opens_the_next_item_and_more_detail_is_taught_not
                    "Each answer adds what the last one lacked; when your notes hold nothing new, ask your worker"):  # fmt: skip
         assert quoted in flat
     told = " ".join(call.system("acme").split())
-    assert 'everything they say is to you: answer it, and lead the call as "In a call" says' in told
+    assert 'When to speak is "In a call" below, one text: with one other person, lead the call' in told
+    assert "With one other person, all they say is to you but what they plainly say to someone else." in told
     # When to speak is the persona's, one text (2026-11-18): read into the call, no copy of its own.
     lines = [
         "is talk between the others",
@@ -4203,7 +4240,7 @@ def test_a_round_rate_limited_per_minute_is_asked_again(monkeypatch):
 
 def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn, team):
     """2026-11-25: "Valar", "Valour" and "ValorStop" in one live call; 2026-11-30: "Vala", three
-    times unanswered in a group call."""
+    times unanswered in a group call; 2026-12-02: "Bala", unanswered in a group call."""
 
     async def go():
         _, the = await a_call_of(dsn, team, Page(), Gemini())
@@ -4226,6 +4263,10 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
             "Valo, look",
             "Valer, please",
             "Vallor, now",
+            "Bala, can you hear us?",
+            "Balor, hi",
+            "Baler, please",
+            "Balah?",
         )
     )
     assert not any(
@@ -4241,6 +4282,15 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
             "the vale",
             "Valhalla",
             "Valencia",
+            "the ball",
+            "Bal Harbour",
+            "balance",
+            "a ballot",
+            "bald",
+            "Balloon",
+            "Baller",
+            "Balla",
+            "Balkan",
         )
     )
 
