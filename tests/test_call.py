@@ -936,7 +936,10 @@ def test_the_person_answered_going_on_while_the_reply_is_held_drops_it(dsn, team
         await asyncio.sleep(0.2)
         c.gemini.think_gate.set()
         await tom
-        await talk(c.the, LOGAN, 0.6)  # and Logan goes on
+        # And Logan goes on, in his buffer at once: fed frame by frame, a late frame under load left a mix
+        # tick empty, reset his unbroken sound, and the reply played (verify red at fd2797fd4).
+        c.the.hear(LOGAN, loud(0.6), 48_000)
+        await until(lambda: not len(c.the.buffers.get(LOGAN, ())))
         await settle(c.the)
         await finish(c)
         return c, await effects(dsn, c.the.id)
