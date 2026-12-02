@@ -286,6 +286,78 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     assert "Gemini's summary of the call is" in report
 
 
+# A 1:1 as Tom's call e83c4ef76ce2 went (2026-12-02): a hello, questions answered from the call's
+# notes and ones that look something up, a statement, and a thought with a pause in it.
+ONE_TO_ONE = (
+    "Hello?",
+    "Valor, what's open for us today?",
+    "Okay. Let's take the support rota first. Who covers launch week?",
+    "Fine, we'll keep the rota as it is.",
+    "What do you know about Logan?",
+    "Where is the pricing page copy?",
+    "Can you have your worker look up the import's error rate?",
+    "Thanks.",
+)
+
+
+def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, tmp_path, monkeypatch):
+    """Tom's 1:1 (call e83c4ef76ce2) had a median 5.3 s (p90 7.5 s) from his last word to Valor's
+    first sound. Printed: that, from this device's own audio; the answer's start; and how many short
+    lines (`call.ACKS`, `HOLDS`) began while the device was speaking. Run against main's call.py for
+    the before."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    shorts = (*call.ACKS, *getattr(call, "HOLDS", ()))
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            a = Device(tmp_path / "a", seen)
+            calling, ends, spans = None, [], []
+            try:
+                await a.join(url)
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(5)
+                for text in ONE_TO_ONE:
+                    started = time.time()
+                    await a.ask(kokoro, text)
+                    ends.append(a.last_end)
+                    spans.append((started, a.last_end))
+                seen["pause"] = await a.pause(kokoro, "So the thing I want to settle today is,", 1.2,
+                                              "whether we launch on Monday or on Thursday.")  # fmt: skip
+                await asyncio.sleep(4)
+                await a.ask(kokoro, "That's all for today, we're done. Goodbye!", wait=False)
+                reason = await asyncio.wait_for(calling, 300)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                await a.close()
+            return session, reason, ends, spans, a.voice
+
+    session, reason, ends, spans, voice = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
+            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
+    starts = sorted((x["at"] - x["played_s"], x["spoken_text"] in shorts) for x in says if x["played_s"])
+    first = sorted(min(t for t in voice if t > end) - end for end in ends if any(t > end for t in voice))
+    answer = sorted(min(t for t, short in starts if not short and t > end) - end for end in ends
+                    if any(not short and t > end for t, short in starts))  # fmt: skip
+    into = [t for t, short in starts if short and any(s0 <= t <= s1 for s0, s1 in spans)]
+    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
+    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
+                      "pause": seen["pause"], "first": first, "answer": answer, "reason": reason,
+                      "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip
+    print(f"live 1:1: first sound {statistics.median(first):.2f} s median, {p90(first):.2f} s p90 over "
+          f"{len(first)} turns; answer {statistics.median(answer):.2f} s median, {p90(answer):.2f} s p90; "
+          f"{sum(1 for _, s in starts if s)} short lines, {len(into)} begun while the device spoke; pause cut: "
+          f"{seen['pause']['cut_off']}")  # fmt: skip
+    assert not into and not seen["pause"]["cut_off"]
+    assert len(first) == len(ONE_TO_ONE)
+
+
 CHATTER = (
     "So the import finished overnight and the numbers look fine to me.",
     "Did anyone hear back from the printer about the flyers?",
@@ -583,6 +655,7 @@ class Device:
     async def ask(self, kokoro, text: str, *, wait: bool = True) -> float:
         """The seconds from the end of `text` to Valor's first sound here."""
         await self.quiet()
+        self.logged = len(self.seen["log"])
         end = await self.say(kokoro, text)
         self.last_end = end
         if not wait:
@@ -596,11 +669,13 @@ class Device:
         return (later[0] - end) if later else float("inf")
 
     async def answered(self, end: float) -> None:
-        """Until Valor's answer after `end` is over: past a short "Ok." (`call.ACKS`), more than a second
-        of his voice (each frame here 10 ms), then quiet. A person told "Ok" waits for the answer; on
-        quiet alone the asker spoke over it (the live run, 2026-11-28)."""
+        """Until Valor's answer after `end` is over: its turn written (past the short lines said while
+        the mind writes, `call.ACKS` and `HOLDS`), then quiet. A person told "Ok" waits for the answer;
+        on quiet alone the asker spoke over it (the live run, 2026-11-28)."""
         for _ in range(240):
-            if sum(1 for t in self.voice if t > end) * 0.01 > 1.0:
+            if any(
+                re.search(r"written in|dropped before|failed", x) for x in self.seen["log"][self.logged :]
+            ):
                 break
             await asyncio.sleep(0.25)
         await self.quiet()
@@ -610,6 +685,7 @@ class Device:
         Valor's sound reached here before `then` was done (a cut-off), and
         the seconds from its end to his first sound."""
         await self.quiet()
+        self.logged = len(self.seen["log"])
         one, rate = kokoro.create(first, voice="af_heart", lang="en-us")
         two, _ = kokoro.create(then, voice="af_heart", lang="en-us")
         pcm = np.concatenate([one, np.zeros(int(pause_s * rate), np.float32), two])
@@ -633,6 +709,7 @@ class Device:
         """Say `text` while `other` says `over` at the same time; the
         seconds from the end of `text` to Valor's first sound here."""
         await self.quiet()
+        self.logged = len(self.seen["log"])
         mine, theirs = await asyncio.gather(self.say(kokoro, text), other.say(kokoro, over))
         end = max(mine, theirs)
         for _ in range(120):

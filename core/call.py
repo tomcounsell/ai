@@ -735,19 +735,29 @@ TOOLS = [
 # the turn and what it held, and it is written again from what they went on to say (the transcriber
 # ends some turns in a pause; P-042).
 # Said as soon as a turn Valor will answer ends, while the mind writes (Tom, 2026-11-27: "During the
-# 7s of “thinking time” can we get a spoken “ok” at least?"), in his voice, made as the call starts.
-ACKS = ("Ok.", "Sure.", "One sec.")
-ACKED = " A short “{ack}” may already have been said aloud for you: do not say it again; answer it."
+# 7s of “thinking time” can we get a spoken “ok” at least?"), in his voice, made as the call starts;
+# taken in turn, so the same one never comes twice running (36 turns of one "ok" otherwise, call
+# e83c4ef76ce2, 2026-12-02).
+ACKS = ("Ok.", "Sure.", "Right.", "Got it.", "One sec.", "Let me see.")
+# Said once in a turn whose answer has still not begun `HOLD_AFTER_S` after its acknowledgement was
+# over: four waits of 10-24.5 s after the "ok" in that call, each a model round after a lookup.
+HOLDS = ("Still on it.", "Nearly there.", "Bear with me.")
+HOLD_AFTER_S = 6.0
+ACKED = (
+    " A short acknowledgement (such as “Ok.” or “Still on it.”) may already have been said aloud for you: "
+    "do not say one again; answer it."
+)
 # Asked once more when the mind wrote nothing after the acknowledgement was said: "One sec." and
 # then silence on Tom naming Valor to someone else (call 601475057f23, 2026-11-30 04:40 UTC).
 AFTER_ACK = (
     "You have said “{ack}” aloud, so the room is waiting on you, and you wrote nothing. Say one short "
-    "line now: your answer; or, if it was not said to you, that you thought you were asked and will "
-    "leave it to them."
+    "line now, with no acknowledgement or holding line again: your answer; or, if it was not said to you, "
+    "that you thought you were asked and will leave it to them."
 )
 # It waits this long after anyone last spoke, and is not said if anyone spoke since: said 1.6 s after
 # the last word it sounded inside a mid-thought pause of 1.4 s the transcriber had ended a turn in
 # (the live Meet test, 2026-11-28); step 1 found no such cut-off with Valor's first sound 2.6 s on.
+# The longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s of 59.
 ACK_AFTER_S = 2.0
 ACTS = ("settle", "ask", "post", "leave")  # the tools whose effects wait for the turn's first sound
 ASKED = "asked: the answer will be posted in the chat and given to you"
@@ -1365,10 +1375,13 @@ class Turn:
     committed: bool = False
     dropped: bool = False
     task: asyncio.Task | None = None
-    ack: Reply | None = None  # the acknowledgement said for it (`ACKS`)
-    ok: tuple[str, bytes] | None = None  # the one to say should the mind call a tool before any word
+    ack: Reply | None = None  # the last short line said for it (`ACKS`, then `HOLDS`)
+    acked: str = ""  # its acknowledgement, as said
+    ok: bool = False  # an acknowledgement due, said once the mind calls a tool before any word (a group)
     lines_at: int = 0  # the call's lines its prompt held
     quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
+    # Seconds from `quiet_from` to its turn end, acknowledgement, mind's first sentence and voice's first audio.
+    times: dict[str, float] = field(default_factory=dict)
 
     def done(self) -> bool:
         return (self.task is None or self.task.done()) and (
@@ -1499,8 +1512,9 @@ class Call:
         self.answering: str | None = None  # whose words the reply playing answers
         self.went_on: str | None = None  # who went on speaking before Valor's first sound, dropping his turn
         self.spoke_to: str | None = None  # whose words Valor's last spoken line answered
-        self.acks: list[tuple[str, bytes]] = []  # `ACKS` in Valor's voice (`_voice_acks`)
-        self.acked = 0  # acknowledgements said, for the next of `ACKS`
+        # `ACKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said, for the next.
+        self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "holds": []}
+        self.said_short = {"acks": 0, "holds": 0}
         self.barge = 0.0
         self.playing_until = 0.0
         self.posts: asyncio.Queue = asyncio.Queue()
@@ -1676,7 +1690,10 @@ class Call:
         if self.leaving.is_set() or who is None:
             return
         if alone:
+            # With one person, every turn is acknowledged once they are quiet, not only one whose mind
+            # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).
             self._answer(NOW_SPOKEN.format(name=name), who, ack=True)
+            self._ok(self.turn)
         elif self.named.search(text) or follows:
             # A group's follow-on may be to someone else, and the mind silent on it: "Sure." then nothing
             # on "Logan, lunch after?" (the tests, 2026-11-27). Acknowledged only when he is named.
@@ -1802,6 +1819,7 @@ class Call:
             self._drop(self.turn, "a newer turn")
         t = Turn(ledger.new_id(), now, typed, who, after=self.turn)
         t.reply = Reply(t.id, to=who)
+        t.quiet_from, t.times["turn end"] = self.last_voice, self.now() - self.last_voice
         self.turn = t
         if ack:
             self._acknowledge(t)
@@ -1810,42 +1828,63 @@ class Call:
         t.task.add_done_callback(self.jobs.discard)
 
     def _acknowledge(self, t: Turn) -> None:
-        """One of `ACKS` for a turn Valor may answer, said (`_ok`) only once
-        the mind calls a tool before writing a word: it has taken the turn
-        as his, and its answer is a round away. Fired on his name alone, it
-        said "One sec." to Tom being asked about Valor, and then nothing
-        (call 601475057f23, 2026-11-30 04:40 UTC); words first are the
-        answer itself. The mind is told one may have been said."""
-        if not self.acks:
-            return
-        t.ok, t.quiet_from = self.acks[self.acked % len(self.acks)], self.last_voice
-        self.acked += 1
-        t.now += ACKED.format(ack=t.ok[0])
+        """An acknowledgement due for a turn Valor may answer: in a group,
+        said (`_ok`) only once the mind calls a tool before writing a word:
+        it has taken the turn as his, and its answer is a round away. Fired
+        on his name alone, it said "One sec." to Tom being asked about
+        Valor, and then nothing (call 601475057f23, 2026-11-30 04:40 UTC);
+        words first are the answer itself. The mind is told one may have
+        been said."""
+        t.ok = True
+        if ACKS:
+            t.now += ACKED
 
     def _ok(self, t: Turn) -> None:
-        """The acknowledgement chosen for `t`, said as a reply of its own on
-        the one voice path (its `meet.say`, the same playback and cut-off)
-        once `ACK_AFTER_S` has passed since anyone spoke, unless someone
-        spoke since, Valor is speaking, or the answer has begun; the turn's
-        first sound waits for one that is playing (`_commit`)."""
-        if t.ok is not None and not t.reply.text:
-            (text, pcm), t.ok = t.ok, None
-            self._spawn(self._ack_when_quiet(t, text, pcm, t.quiet_from))
+        """The acknowledgement due for `t`, said as a reply of its own on the
+        one voice path (its `meet.say`, the same playback and cut-off) once
+        `ACK_AFTER_S` has passed since anyone spoke (`_short`); then, its
+        answer still not begun `HOLD_AFTER_S` after it, one of `HOLDS`, with
+        no one talking. The turn's first sound waits for one that is playing
+        (`_commit`)."""
+        if t.ok and not t.reply.text:
+            t.ok = False
+            self._spawn(self._ack_when_quiet(t))
 
-    async def _ack_when_quiet(self, t: Turn, text: str, pcm: bytes, spoke: float) -> None:
+    async def _ack_when_quiet(self, t: Turn) -> None:
+        spoke = t.quiet_from
         await asyncio.sleep(max(0.0, spoke + ACK_AFTER_S - self.now()))
-        if (
-            t.dropped or t.committed or t.reply.said is not None or self.out is not None
-            or self.last_voice > spoke or (t.after is not None and not t.after.done())
-        ):  # fmt: skip
+        if not await self._short(t, "acks", self.last_voice > spoke):
             return
+        t.acked, t.times["acknowledgement"] = t.ack.text, self.now() - spoke
+        await t.ack.over
+        until = self.now() + HOLD_AFTER_S
+        while self.now() < until and not (t.committed or t.dropped):
+            await asyncio.sleep(0.05)
+        await self._short(t, "holds", self.now() - self.last_voice < ACK_AFTER_S)
+
+    async def _short(self, t: Turn, which: str, spoken: bool) -> bool:
+        """The next of `which` (`acks` or `holds`) said for `t`, unless someone has `spoken`,
+        Valor is speaking, the reply before is not over, or the answer's
+        first sentence is written (its sound is due: "Yes." needs no "Sure."
+        before it)."""
+        lines = self.shorts[which]
+        if (
+            not lines or spoken or t.dropped or t.committed or t.reply.text or self.out is not None
+            or (t.after is not None and not t.after.done())
+        ):  # fmt: skip
+            return False
+        text, pcm = lines[self.said_short[which] % len(lines)]
+        self.said_short[which] += 1
         t.ack = Reply(ledger.new_id(), text=text, generated=True, ack=True)
         self.replies[t.ack.id], self.answering = t.ack, t.answering
         await self._audio(t.ack, pcm)
+        return True
 
     async def _voice_acks(self) -> None:
-        """`ACKS` in Valor's voice, made once as the call starts."""
-        for text in ACKS:
+        """`ACKS`, then `HOLDS`, in Valor's voice, made as the call starts,
+        each set at once: a hello in its first seconds is acknowledged too."""
+
+        async def one(text: str) -> tuple[str, bytes]:
             pcm = b""
             try:
                 async for got in self.gemini.speak(text):
@@ -1854,9 +1893,11 @@ class Call:
                     else:
                         pcm += got
             except Exception as exc:  # noqa: BLE001  a turn with none is answered without one
-                _log(f"call {self.id}: the acknowledgement {text!r} was not made: {exc!r}")
-            if pcm:
-                self.acks.append((text, pcm))
+                _log(f"call {self.id}: the short line {text!r} was not made: {exc!r}")
+            return text, pcm
+
+        for which, texts in (("acks", ACKS), ("holds", HOLDS)):
+            self.shorts[which] = [m for m in await asyncio.gather(*map(one, texts)) if m[1]]
 
     def _drop(self, t: Turn, why: str) -> None:
         """A turn not yet said, dropped with what it held; the person's next
@@ -1937,7 +1978,7 @@ class Call:
                     for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
             if not written.strip() and t.ack is not None:
                 contents += [*([{"role": "model", "parts": parts}] if parts else []),
-                             {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.ack.text)}]}]  # fmt: skip
+                             {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.acked)}]}]  # fmt: skip
                 written = (await self._write(t, contents, tools, usage, words_only=True))[2]
             _log(
                 f"call {self.id}: turn {t.id} written in {self.clock() - began:.1f} s: {written.strip()[:80]!r}"
@@ -1949,7 +1990,7 @@ class Call:
             if written.strip():
                 self.prepare()  # an exchange: the worker updates the state (P-041)
             elif t.ack is not None:  # told it had acknowledged, it still wrote nothing
-                _log(f"call {self.id}: turn {t.id} said {t.ack.text!r} and then nothing")
+                _log(f"call {self.id}: turn {t.id} said {t.acked!r} and then nothing")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001  a turn that fails says nothing, and the call goes on
@@ -1994,15 +2035,21 @@ class Call:
         """One sentence in Valor's voice: its first sound commits the turn."""
         if t.typed:
             return
+        t.times.setdefault("mind's first sentence", self.now() - t.quiet_from)
         t.reply.text = f"{t.reply.text} {sentence}".strip()
         async for got in self.gemini.speak(sentence):
             if isinstance(got, dict):
                 await self._meter(settings.call_voice_model, got["usage"])
                 continue
             if not t.committed:
+                t.times.setdefault("voice's first audio", self.now() - t.quiet_from)
                 if not await self._quiet(t):
                     return
                 await self._commit(t, spoken=True)
+                t.times["answer's first sound"] = self.now() - t.quiet_from
+                # So the wait before the first sound splits into its parts (task 51322df8129b could not).
+                _log(f"call {self.id}: turn {t.id} after their last sound: "
+                     + ", ".join(f"{k} {v:.1f} s" for k, v in t.times.items()))  # fmt: skip
             await self._audio(t.reply, got)
 
     async def _quiet(self, t: Turn) -> bool:

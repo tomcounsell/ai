@@ -636,3 +636,30 @@ def test_the_manifest_asks_for_reactions_and_canvases():
     m = slack_main.manifest()
     assert {"reactions:read", "canvases:write"} <= set(m["oauth_config"]["scopes"]["user"])
     assert "reaction_added" in m["settings"]["event_subscriptions"]["user_events"]
+
+
+def test_a_snapshot_finds_the_board_session_once_for_all_its_open_questions(dsn, dm, monkeypatch):
+    """A call's `open_decisions` read the snapshot in 2.4 s with three open, the board chat's session
+    found again for each (call e83c4ef76ce2, 2026-12-02): it is found once, and each is still known
+    as asked there."""
+    chat = channel()
+    name = f"p{uuid.uuid4().hex[:6]}"
+    project(name, chat)
+    found = []
+    session_of = board.session_of
+
+    async def counted(conn, spec):
+        found.append(spec.name if spec else None)
+        return await session_of(conn, spec)
+
+    async def go():
+        here = await session_task(dsn, chat)
+        for text in ("Ship Friday?", "Rename the app?", "Drop IE?"):
+            await ask(dsn, await child_of(dsn, here), text)
+        monkeypatch.setattr(board, "session_of", counted)
+        async with await db.connect(dsn) as conn:
+            return await board.snapshot(conn, board.board_spec(name))
+
+    snap = run(go())
+    assert len(snap["open"]) == 3 and all(q["asked_here"] for q in snap["open"])
+    assert found == [name]

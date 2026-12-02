@@ -70,13 +70,16 @@ async def session_of(conn, spec: workspace.Spec | None) -> str | None:
     return await intake.chat_session(conn, channel, chat_id)
 
 
-async def here(conn, task_id: str) -> bool:
+async def here(conn, task_id: str, sessions: dict[str | None, str | None] | None = None) -> bool:
     """Whether the task reports to its project's board session: a task the
-    board chat's session started."""
+    board chat's session started. `sessions` keeps each project's board
+    session once found, for a caller asking of many tasks."""
     b = await tasks.brief(conn, task_id)
-    return b.parent_id is not None and b.parent_id == await session_of(
-        conn, board_spec((b.project or {}).get("name"))
-    )
+    name = (b.project or {}).get("name")
+    sessions = {} if sessions is None else sessions
+    if name not in sessions:
+        sessions[name] = await session_of(conn, board_spec(name))
+    return b.parent_id is not None and b.parent_id == sessions[name]
 
 
 async def covers(conn, session_id: str, task_id: str) -> bool:
@@ -122,6 +125,9 @@ async def snapshot(conn, spec: workspace.Spec) -> dict[str, Any]:
             answered.append((task_id, p, at))
     done = {(t, p.get("question_id")) for t, p, _ in answered}
     open_ = []
+    # The board session found once, not once an open item: 2.4 s of a call's `open_decisions` with
+    # three open (call e83c4ef76ce2, 2026-12-02), each a read of every session its chat had.
+    sessions: dict[str | None, str | None] = {}
     for (task_id, qid), q in asked.items():
         if (task_id, qid) in done:
             continue
@@ -135,7 +141,7 @@ async def snapshot(conn, spec: workspace.Spec) -> dict[str, Any]:
                 "question_id": qid,
                 "question": q["text"],
                 "asked_at": q["at"].isoformat(),
-                "asked_here": await here(conn, task_id),
+                "asked_here": await here(conn, task_id, sessions),
                 "stale": q["at"] < stale,
             }
         )
