@@ -4492,9 +4492,14 @@ def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_
         assert call.ACK_AFTER_S - 0.1 <= began - heard <= call.ACK_AFTER_S + 0.3
 
 
-def test_with_one_person_a_reply_written_before_the_acknowledgement_is_due_gets_none(dsn, team, quick, acks):
+def test_with_one_person_a_reply_written_before_the_acknowledgement_is_due_gets_none(
+    dsn, team, quick, acks, monkeypatch
+):
     """The answer "Yes." written at once, its voice still coming, needs no "Sure." before it; nor does a long
     first sentence already written: its sound is due."""
+    # 0.4 s did not cover the turn's end, its model call opening and "Yes." written under the parallel
+    # suite: "Ok." came first (main at fd2797fd4, 2026-12-03).
+    monkeypatch.setattr(call, "ACK_AFTER_S", 1.5)
 
     async def go():
         c = await in_call(dsn, team, alone())
