@@ -212,8 +212,12 @@ def provisioned(dsn, tmp_path, monkeypatch):
         binaries, "require", lambda p: str(shim) if p == binaries.SANDBOX_EXEC else require(p)
     )
     _, origin = scripted.workspace(tmp_path)
-    spec = workspace.Spec(name="app", repo=str(origin), kind="plain", suite="true")
     task = asyncio.run(new_task(dsn))
+    spec = workspace.Spec(name=f"app-{task}", repo=str(origin), kind="plain", suite="true")
+    # The spec on disk now: its setup is the one a check runs.
+    (Path(settings.projects_dir) / f"{spec.name}.toml").write_text(
+        f'name = "{spec.name}"\nrepo = "{origin}"\nkind = "plain"\nsuite = "true"\nsetup = ["echo spec-now"]\n'
+    )
     made = workspace.provision(task, spec, {}, work=tmp_path / "work")
     lay = workspace.Layout(Path(made.mirror).parent)
     repo = Path(made.workspace)
@@ -282,6 +286,8 @@ def test_a_reviews_folder_goes_with_a_verdict_and_without_one(dsn, provisioned, 
     else:
         assert out["status"] == "failed" and "no verdict" in out["turn"]["result"] and decided == []
     assert left(t.lay) == []
+    # The review ran the spec's setup as it is now, not the provisioned copy.
+    assert any("spec-now" in p.read_text() for p in t.lay.checks.glob("review-*.setup-0.out"))
 
 
 def test_the_docs_commit_reaches_the_mirror_before_its_folder_goes(dsn, provisioned):
@@ -333,3 +339,103 @@ def test_review_and_docs_turns_run_at_their_own_entrys_levels(dsn, provisioned, 
     docs = fresh.docs_runner(levels.watching({"verdict": "updated", "findings": []}, commit=True))
     step(dsn, provisioned.task, docs)
     assert levels.seen == ["high", "medium"]
+
+
+# -- a check runs the spec's commands as they are now, against the branch the head merged --
+
+
+def spec_file(projects: Path, origin: Path, setup: str) -> None:
+    (projects / "app.toml").write_text(
+        f'name = "app"\nrepo = "{origin}"\nkind = "plain"\nbranch = "main"\n'
+        f'setup = ["{setup}"]\nsuite = "echo now > {{junit}}.cmd"\nlint = "echo lint now"\n'
+    )
+
+
+@pytest.fixture
+def renamed(tmp_path, monkeypatch):
+    """A repository whose `old/` its main branch renamed to `new/` after a
+    task started at the commit before; the task's head merged main past
+    the rename. The spec on disk already says `cd new`."""
+    monkeypatch.setattr(workspace, "_valor_key", lambda: None)
+    monkeypatch.setattr(workspace, "sandboxed", lambda profile, mark, *argv: list(argv))
+    ws, origin = scripted.workspace(tmp_path)
+    scripted.commit(ws, "old/x.txt", "x\n", "old layout")
+    git(ws, "push", "-q", "origin", "HEAD:refs/heads/main")
+    base = git(ws, "rev-parse", "HEAD")
+    work, projects = tmp_path / "work", tmp_path / "projects"
+    projects.mkdir()
+    with bridges.configure(projects_dir=str(projects), work_dir=str(work)):
+        spec = workspace.Spec(name="app", repo=str(origin), kind="plain", suite="old suite",
+                              setup=("cd old && true",), lint="old lint")  # fmt: skip
+        task = ledger.new_id()
+        made = workspace.provision(task, spec, {}, work=work)
+        lay = workspace.layout(task, work)
+        # The task's own commit, then main renames old/ to new/.
+        scripted.commit(ws, "task.txt", "t\n", "the task's work")
+        own = git(ws, "rev-parse", "HEAD")
+        git(ws, "checkout", "-q", "-b", "main-now", base)
+        git(ws, "mv", "old", "new")
+        git(ws, "commit", "-qm", "rename old to new")
+        git(ws, "push", "-q", "origin", "HEAD:refs/heads/main")
+        rename = git(ws, "rev-parse", "HEAD")
+        git(ws, "checkout", "-q", own)
+        git(ws, "merge", "-q", "--no-edit", rename)
+        head = git(ws, "rev-parse", "HEAD")
+        git(lay.mirror, "fetch", "-q", str(ws), f"+{head}:refs/valor/candidates/c", f"+{own}:refs/valor/own")
+        spec_file(projects, origin, "cd new && true")
+        b = SimpleNamespace(mirror=str(lay.mirror), base_sha=base, project=made.project)
+        yield SimpleNamespace(lay=lay, b=b, base=base, own=own, rename=rename, head=head, projects=projects)
+
+
+def run_suite(lay, b, sha, role):
+    async def go():
+        stop = asyncio.create_task(asyncio.sleep(3600))
+        try:
+            return await checks.suite(SimpleNamespace(task_id=lay.root.name), lay, b, sha, role, stop,
+                                      digest="d", lint=True)  # fmt: skip
+        finally:
+            stop.cancel()
+
+    return asyncio.run(go())
+
+
+def test_a_check_runs_the_setup_suite_and_lint_the_spec_gives_now(renamed):
+    r = renamed
+    # The copy made at provisioning fails setup on the renamed directory.
+    stale = run_suite(r.lay, r.b, r.head, "head")
+    assert stale["cause"] == "commit" and "cd old && true exited 1" in stale["why"], stale
+    now = SimpleNamespace(**{**vars(r.b), "project": workspace.commands_now(r.b.project)})
+    assert now.project["ports"] == r.b.project["ports"]  # the rest stays as provisioned
+    ran = run_suite(r.lay, now, r.head, "head")
+    assert ran["setup"]["ok"] and ran["command"] == "echo now > {junit}.cmd", ran
+    assert ran["lint"]["command"] == "echo lint now", ran["lint"]
+    # The changed setup changes the digest: the stale run is never reused.
+    bin_dir = r.lay.root.parent / "bin"
+    assert checks.environment_digest(r.b.mirror, r.head, r.b.project, bin_dir, {}) != (
+        checks.environment_digest(now.mirror, r.head, now.project, bin_dir, {})
+    )
+
+
+def test_the_base_is_the_newest_branch_commit_the_head_merged_and_runs_the_new_setup(renamed):
+    r = renamed
+    with bridges.configure(projects_dir=str(r.projects), work_dir=str(r.lay.root.parent)):
+        assert checks.test_base(r.b, None, r.head) == r.rename
+        # A head that never merged the branch is compared with its own fork point.
+        assert checks.test_base(r.b, None, r.own) == r.base
+        # A head the branch already holds is never its own base.
+        assert checks.test_base(r.b, None, r.rename) == r.base
+    now = SimpleNamespace(**{**vars(r.b), "project": workspace.commands_now(r.b.project)})
+    assert run_suite(r.lay, now, r.rename, "base")["setup"]["ok"]
+
+
+def test_a_base_whose_setup_failed_charges_mains_red_tests_to_the_head():
+    """What `test_base` spares a head that merged main: with no base results,
+    a test already red on main counts as the candidate's failure."""
+    base = {"cause": "commit", "exit": 1, "tests": None, "why": "setup failed at base"}
+    head = {
+        "cause": None,
+        "exit": 1,
+        "tests": {"passed": ["t::a"], "failed": ["t::red"], "errored": [], "skipped": []},
+    }
+    lists = checks.compare(base, head, lambda tid: False)
+    assert lists["failures"] == ["t::red"] and lists["failing_at_base"] == []

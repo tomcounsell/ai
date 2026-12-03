@@ -101,9 +101,12 @@ def _by_chat(table: dict[str, Any] | None) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Spec:
-    """A project, read once at start and copied into the Brief, so editing
-    the file never changes a running task. `suite` names the command the
-    kernel runs to decide red or pass; a candidate never chooses it.
+    """A project, read at start and copied into the Brief, so editing the
+    file never changes a running task's ports, services, env or harness.
+    Its `setup`, `suite` and `lint` are read again at each check
+    (`commands_now`), so a check runs the commands the repository needs
+    now. `suite` names the command the kernel runs to decide red or pass;
+    the candidate's commits never choose it.
 
     `chats` lists the chats whose messages start tasks under this project
     (`"telegram:<chat id>"`, `"email:<sender address>"`,
@@ -1887,6 +1890,14 @@ def remove_check_services(lay: Layout) -> list[str]:
                 rmtree(d)
                 gone.append(d.name)
     return gone
+
+
+def commands_now(project: dict[str, Any]) -> dict[str, Any]:
+    """A Brief's `project` copy with `setup`, `suite` and `lint` from its
+    spec as it is now: a spec edited after provisioning (a directory the
+    repository renamed) reaches the task's next check."""
+    spec = Spec.load(project["name"])
+    return {**project, "setup": list(spec.setup), "suite": spec.suite, "lint": spec.lint}
 
 
 def spec_of(project: dict[str, Any]) -> Spec:

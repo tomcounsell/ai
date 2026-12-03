@@ -3,8 +3,10 @@
 `test_runner(port)` is the runner for `Check.TEST`. It asks the breadth
 judgement first (about a cent, reused per candidate), so an outage in both
 judgement legs costs no suite run. Then it runs the project's own suite
-command (the spec's `suite`, never the candidate's choice) twice: at the
-base the task started from and at the candidate. Each run gets:
+command (the spec's `suite` as it is now, never the candidate's choice)
+twice: at the base (`test_base`: the task's fork point, or the newest
+commit of its branch the candidate has merged) and at the candidate. Each
+run gets:
 
 - a git worktree of the commit from the kernel mirror under
   `checks/test-<role>-<sha>/repo` (`worktree`);
@@ -29,6 +31,7 @@ the verdict.
 import ast
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import hashlib
 import os
@@ -814,6 +817,19 @@ async def suite(ctx, lay: workspace.Layout, b: tasks.Brief, sha: str, role: str,
 # -- base and head runs -------------------------------------------------------------------
 
 
+def test_base(b: tasks.Brief, rebase_tip: str | None, head: str) -> str:
+    """The commit the head's suite run is compared with: the task's fork
+    point, or, when the head has since merged its branch past it, the
+    newest commit of the branch (fetched now) the head holds. A head that
+    merged main after a rename is compared with main after the rename, so
+    the base runs under the setup the spec gives now. A head the branch
+    already holds is compared with its fork point, never with itself."""
+    fork = git.fork_point(b.mirror, b.base_sha, rebase_tip, head)
+    tip = workspace.fetch_tip(workspace.Spec.load(b.project["name"]), b.mirror)
+    merged = git.trusted(b.mirror, "merge-base", tip, head)
+    return merged if merged != head and git.ancestry(b.mirror, fork, merged)[0] else fork
+
+
 async def base_and_head(ctx, lay: workspace.Layout, b: tasks.Brief, stop: asyncio.Task, base: str, head: str,
                         head_role: str, *, lint: bool = False) -> dict[str, Any]:  # fmt: skip
     """The base run at `base` and the head run at `head` under `head_role`, each a
@@ -896,6 +912,10 @@ def test_runner(port):
 
         if not b.mirror:
             return failed("the test runner runs only in a workspace the kernel provisioned")
+        try:
+            b = dataclasses.replace(b, project=workspace.commands_now(b.project))
+        except workspace.Refused as exc:
+            return failed(f"the project spec: {exc}")
         candidate = f.candidate
         try:
             breadth_id = await judgement_sites.breadth(port, ctx.dsn, ctx.task_id)
@@ -915,10 +935,8 @@ def test_runner(port):
         lay = workspace.Layout(Path(b.mirror).parent)
         command = (b.project or {}).get("suite") or "true"
         try:
-            base_sha = await asyncio.to_thread(
-                git.fork_point, b.mirror, b.base_sha, f.rebase_tip, candidate.sha
-            )
-        except git.GitError as exc:
+            base_sha = await asyncio.to_thread(test_base, b, f.rebase_tip, candidate.sha)
+        except (git.GitError, workspace.Refused) as exc:
             return failed(f"the fork point: {exc}")
         try:
             async with stop_heard(ctx) as stop:

@@ -40,6 +40,7 @@ run starts the stage again.
 """
 
 import asyncio
+import dataclasses
 import json
 import re
 from collections.abc import Callable
@@ -914,6 +915,10 @@ def review_runner(fresh_for: FreshFor, model: str | None = None, seat: str = SEA
             return failed("a fresh session runs only in a workspace the kernel provisioned")
         if f.candidate is None:
             return failed("no candidate to review")
+        try:
+            b = dataclasses.replace(b, project=workspace.commands_now(b.project))
+        except workspace.Refused as exc:
+            return failed(f"the project spec: {exc}")
         candidate = f.candidate.sha
         lay = workspace.Layout(Path(b.mirror).parent)
         project = b.project or {}
