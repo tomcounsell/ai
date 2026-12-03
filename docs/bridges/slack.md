@@ -272,8 +272,9 @@ receive, is acked once it commits, and is received itself if it fails. A
 receive that fails is not acked, so Slack retries it.
 
 **Gap fill.** On every tick for each connected workspace, and on each new
-socket session for its own workspace, for each owned chat there, the
-bridge reads `conversations.history`
+socket session for its own workspace, for each owned chat there and
+then each DM and group DM the workspace's `/*` catches here, the bridge
+reads `conversations.history`
 from the chat's seen `ts`, then `conversations.replies` from that `ts` for
 every thread with recent activity: a parent in the history whose
 `latest_reply` is newer, the roots of Valor's sends (and old notices) in the
@@ -307,7 +308,8 @@ index makes each replay land once.
 **Local state.** `slack-seen.json` in the key directory holds, per chat,
 `{"ts", "inclusive"}`, written whole, flushed, and renamed into place. A
 file that cannot be read is set aside as `slack-seen.json.unreadable`;
-each chat then starts at its lowest recorded `ts`.
+each listed chat then starts at its lowest recorded `ts`, and the
+workspace's next round sets a new catch mark at now.
 
 ## How a message becomes work
 
