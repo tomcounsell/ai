@@ -56,6 +56,9 @@ it (they come from settings), and loading a spec names the folder.
   every sender at that domain unless an address is listed,
   `slack:<team id>/<channel or user id>`, `slack:<team id>/*` for every DM
   and group DM in that workspace that no spec lists by id,
+  `slack:<team id>/#*` for every channel, public or private, Valor is a
+  member of there that no spec lists by id (Slack only; Telegram and
+  iMessage chats are read only when listed),
   `imessage:<handle or group chat guid>`, [imessage.md](../docs/bridges/imessage.md)), and `machine` the
   machine whose bridges receive them; none means the default machine, so
   each chat has one owner. An email in a thread whose root Valor sent

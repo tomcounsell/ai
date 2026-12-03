@@ -269,7 +269,7 @@ and one on someone else's post, is acked and dropped.
 | Field | From |
 |---|---|
 | `chat_id` | `<team>/<channel>`; for a DM, the other person's `sender_id` |
-| `chat_kind` | `dm` for an IM, `group` otherwise |
+| `chat_kind` | `dm` for an IM, `group` for a group DM, `channel` for a channel, public or private (`inbound.KINDS`); `group` for any non-DM whose kind the bridge does not know |
 | `message_id` | The message's `ts` |
 | `sender_id` | `<team>/<user>`, the team being the message's `user_team`, else its `team`, else that of the workspace it came from, uppercased. One function builds it, live, in gap fill, and in send, so a live event and its history copy are one person |
 | `sender_name` | `users.info`'s real name, cached in memory |
@@ -299,7 +299,8 @@ receive that fails is not acked, so Slack retries it.
 
 **Gap fill.** On every tick for each connected workspace, and on each new
 socket session for its own workspace, for each owned chat there and
-then each DM and group DM the workspace's `/*` catches here, the bridge
+then each DM and group DM the workspace's `/*` catches here and each
+channel its `/#*` catches here, the bridge
 reads `conversations.history`
 from the chat's seen `ts`, then `conversations.replies` from that `ts` for
 every thread with recent activity: a parent in the history whose
@@ -315,8 +316,8 @@ index makes each replay land once.
 - A listed chat with no seen entry starts at its lowest recorded `ts`
   (`intake.lowest_ts`); with no rows either, its seen `ts` is set to its
   newest and nothing is recorded. A caught chat (a DM or group DM a
-  workspace's `/*` takes) with no seen entry starts at the workspace's
-  catch mark, rows or not.
+  workspace's `/*` takes, or a channel its `/#*` takes) with no seen entry
+  starts at that catch's mark, rows or not.
 - Reads are budgeted per method, 50 calls a minute each for history,
   replies and the caught chats' list, shared across a workspace's chats (Slack's limit is per
   workspace). A spent budget ends the pass, and the next
