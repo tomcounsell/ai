@@ -472,6 +472,11 @@ def owned(channel: str) -> list[str]:
     return ids
 
 
+def catching(channel: str) -> set[str]:
+    """The Slack teams whose `slack:<team>/*` a spec on this machine lists."""
+    return {ident.partition("/")[0].upper() for ident, _ in _project_chats(channel) if ident.endswith("/*")}
+
+
 def owns(channel: str, id: str, catchable: bool = False) -> bool:
     """Whether this machine's bridge on `channel` receives the chat. A Slack
     chat no spec lists is received through its workspace's `/*` only when

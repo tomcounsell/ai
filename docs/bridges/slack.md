@@ -203,9 +203,17 @@ the send decides (below).
   it is a teammate DM like anyone's, his messages still `by: tom`. A spec
   that does not load (or a `.paused` file) lists nothing, so its DMs fall
   to the entry; while a Mac cannot read `valor.toml`, the Mac holding the
-  workspace entry answers Tom's listed DM too. A caught chat is received
-  live only: gap fill reads listed chats, not `/*`. A Slack Connect
-  user's DM carries their home team, so no `/*` entry takes it.
+  workspace entry answers Tom's listed DM too. A caught chat is gap-filled
+  too: after the listed chats, each pass lists the workspace's open DMs
+  and group DMs (`conversations.list`, once a round, under the budget's
+  `list`) and fills each one the entry catches here, leaving out Valor's
+  own, Slackbot's and a deleted person's. A filled chat leaves the round,
+  so a spent budget resumes the round where it stopped. A caught chat with
+  no seen entry starts at the workspace's catch mark (`<team>/*` in
+  `slack-seen.json`), which the workspace's first round sets to now, so a
+  DM sent while the bridge was down or before it first connected is
+  taken, and nothing older. A Slack Connect user's DM carries their home
+  team, so no `/*` entry takes it.
 
 Any other DM or group DM, and a channel no project lists, is not received.
 Valor's own posts (the event's `user` is the token's own id) are dropped,
@@ -277,11 +285,13 @@ index makes each replay land once.
   have been read.
 - It is held at the `ts` of any receive still running or failed, and a
   read from a held `ts` is inclusive.
-- A chat with no seen entry starts at its lowest recorded `ts`
+- A listed chat with no seen entry starts at its lowest recorded `ts`
   (`intake.lowest_ts`); with no rows either, its seen `ts` is set to its
-  newest and nothing is recorded.
-- Reads are budgeted per method, 50 calls a minute each for history and
-  replies, shared across a workspace's chats (Slack's limit is per
+  newest and nothing is recorded. A caught chat (a DM or group DM a
+  workspace's `/*` takes) with no seen entry starts at the workspace's
+  catch mark, rows or not.
+- Reads are budgeted per method, 50 calls a minute each for history,
+  replies and the caught chats' list, shared across a workspace's chats (Slack's limit is per
   workspace). A spent budget ends the pass, and the next
   tick resumes it where it stopped.
 - A pass's place in a chat (its page cursor, its newest `ts`, its thread

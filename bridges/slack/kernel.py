@@ -28,6 +28,7 @@ class Kernel:
     claimed: Any
     owns: Any
     owned: Any
+    catching: Any  # channel -> the teams whose `/*` a spec here lists
     operators: tuple[str, ...]  # Tom's `<team>/<user>` ids, whose reactions are records
     conn: Any  # an async context manager giving one connection
     inbound_dir: str
@@ -63,6 +64,7 @@ def from_core(dsn: str | None = None) -> Kernel:
         claimed=intake.claimed,
         owns=intake.owns,
         owned=intake.owned,
+        catching=intake.catching,
         operators=settings.operator_slack_ids,
         conn=conn,
         inbound_dir=str(Path(settings.inbound_dir).expanduser()),

@@ -270,6 +270,15 @@ class SlackWire:
         )
         return out.get("messages") or [], _next(out)
 
+    async def conversations(self, cursor: str | None = None) -> tuple[list[dict], str | None]:
+        """One page of the workspace's open DMs and group DMs
+        (`conversations.list`), and the cursor of the next."""
+        out = await self._read(
+            "conversations_list",
+            **_drop_none(types="im,mpim", exclude_archived=True, limit=PAGE, cursor=cursor),
+        )
+        return out.get("channels") or [], _next(out)
+
     async def search(self, query: str, *, count: int) -> list[dict]:
         """`search.messages`'s first page of matches, newest first; the
         user token needs `search:read`."""

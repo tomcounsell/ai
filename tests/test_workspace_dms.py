@@ -6,12 +6,14 @@ never a channel. Made-up teams and people."""
 from __future__ import annotations
 
 import asyncio
+import json
 import pathlib
 from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 
+from bridges.slack import gap
 from bridges.slack import inbound as slack_inbound
 from bridges.slack.bridge import SlackBridge
 from core import db, intake, ledger, tasks, workspace
@@ -202,7 +204,7 @@ def test_slackbot_is_no_person_and_its_dm_is_neither_caught_nor_recorded(root, t
     assert slack_inbound.wanted({"user": "U0KIM", "text": "hi"}, "UVALOR")
 
 
-def test_the_bridge_receives_a_caught_dm_live_and_never_fills_the_entry(root, tmp_path):
+def test_the_bridge_receives_a_caught_dm_live(root, tmp_path):
     got = []
     with on("Captain", root, tmp_path):
         k = SimpleNamespace(**{**vars(fake_kernel(got=got)), "owns": intake.owns, "owned": intake.owned})
@@ -219,10 +221,130 @@ def test_the_bridge_receives_a_caught_dm_live_and_never_fills_the_entry(root, tm
         run(wb.on_message("E1", {**im, "user": "W0LEE"}))
         run(wa.on_message("E2", {**im, "user": "U0KIM"}))  # no A entry on this Mac
         run(wb.on_message("E3", {**im, "user": "USLACKBOT", "ts": "1793700003.000200"}))
-        run(b.tick())
     assert [m.chat_id for m in got] == [LEE_B]
     assert (wb.acked, wa.acked) == (["E1", "E3"], ["E2"])
-    assert ("history", "D0X") not in wb.calls and all(c == "connect" or c[1] != "*" for c in wb.calls)
+
+
+# -- gap fill of caught chats ---------------------------------------------------
+
+MARK = "1793700000.000000"
+
+
+def said(user, ts, text="hey"):
+    return {"type": "message", "user": user, "ts": ts, "text": text}
+
+
+class Dms(Wire):
+    """A workspace whose `conversations.list` pages are `pages` and whose
+    chats hold `msgs`, by Slack channel id."""
+
+    def __init__(self, team, user, pages, msgs):
+        super().__init__(team, user)
+        self.pages, self.msgs = pages, msgs
+
+    async def conversations(self, cursor=None):
+        i = int(cursor or 0)
+        self.calls.append(("list", i))
+        return self.pages[i], (str(i + 1) if i + 1 < len(self.pages) else None)
+
+    async def history(self, channel, *, oldest=None, inclusive=False, cursor=None, limit=None, latest=None):
+        if latest is not None and oldest is None:
+            return [], None
+        self.calls.append(("history", channel))
+        ms = self.msgs.get(channel, [])
+        if oldest is not None:
+            ms = [m for m in ms if m["ts"] > oldest or (inclusive and m["ts"] == oldest)]
+        return sorted(ms, key=lambda m: m["ts"], reverse=True)[: limit or None], None
+
+
+def im(channel, user, **kw):
+    return {"id": channel, "is_im": True, "user": user, **kw}
+
+
+def caught(root, tmp_path, mac, wire, got, *, lowest=None, seen=None):
+    """The bridge on `mac` over `wire`, with the real owns, owned and catching."""
+    async def lowest_ts(conn, channel, chat):
+        return lowest
+
+    k = SimpleNamespace(**{**vars(fake_kernel(got=got)), "owns": intake.owns, "owned": intake.owned,
+                           "catching": intake.catching, "lowest_ts": lowest_ts})  # fmt: skip
+    path = tmp_path / "seen.json"
+    if seen is not None:
+        path.write_text(json.dumps(seen))
+    b = SlackBridge([wire], k, seen=path)
+    connect_all(b)
+    return b
+
+
+@pytest.mark.parametrize("lowest", [None, "1793600000.000000"])
+def test_gap_fill_takes_a_caught_dm_and_group_dm_from_the_workspaces_catch_mark(root, tmp_path, lowest):
+    """A DM sent while the bridge was down is taken from the mark, whether
+    the ledger has the chat's earlier rows or none; a message before the
+    mark that the ledger lacks is not; Valor's own, Slackbot's and a
+    deleted person's DMs are not read."""
+    got = []
+    w = Dms(TB, "UVALORB", [[im("D0LEE", "W0LEE"), im("D0SELF", "UVALORB")],
+                            [im("D0BOT", "USLACKBOT"), im("D0GONE", "U0GONE", is_user_deleted=True),
+                             {"id": "C0MPIM", "is_mpim": True}]],
+            {"D0LEE": [said("W0LEE", "1793690000.000100", "old"), said("W0LEE", "1793700005.000100", "new")],
+             "C0MPIM": [said("W0LEE", "1793700006.000100", "group")],
+             "D0SELF": [said("U0SELF", "1793700007.000100")], "D0BOT": [said("U0X", "1793700007.000100")],
+             "D0GONE": [said("U0GONE", "1793700007.000100")]})  # fmt: skip
+    with on("Captain", root, tmp_path):
+        b = caught(root, tmp_path, "Captain", w, got, lowest=lowest, seen={f"{TB}/*": {"ts": MARK, "inclusive": False}})
+        run(b.tick())
+    assert [(m.chat_id, m.chat_kind, m.text) for m in got] == [
+        (LEE_B, "dm", "new"),
+        (f"{TB}/C0MPIM", "group", "group"),
+    ]
+    read = [c[1] for c in w.calls if c[0] == "history"]
+    assert read == ["C0CRM", "D0LEE", "C0MPIM"]  # the listed channel first
+    assert b._seen.get(LEE_B) == ("1793700005.000100", False)
+
+
+def test_the_first_catch_round_sets_the_mark_to_now_and_takes_nothing_older(root, tmp_path):
+    got = []
+    w = Dms(TB, "UVALORB", [[im("D0LEE", "W0LEE")]], {"D0LEE": [said("W0LEE", "1793700005.000100")]})
+    with on("Captain", root, tmp_path):
+        b = caught(root, tmp_path, "Captain", w, got)
+        run(b.tick())
+    assert got == []
+    assert float(b._seen.get(f"{TB}/*")[0]) > float("1793700005.000100")
+
+
+def test_a_dm_listed_by_id_on_any_mac_and_a_workspace_with_no_entry_are_not_caught(root, tmp_path):
+    """On the Pirate (A's entry): Tom's DM listed on the Cowboy and one
+    listed on the Bald are left to them; the Cowboy, with no entry, lists
+    no conversations."""
+    got = []
+    msgs = {c: [said("U0X", "1793700005.000100")] for c in ("D0TOM", "D0KEPT", "D0KIM")}
+    pages = [[im("D0TOM", "U0TOM"), im("D0KEPT", "U0KEPT"), im("D0KIM", "U0KIM")]]
+    w = Dms(TA, "UVALORA", pages, msgs)
+    with on("Pirate", root, tmp_path):
+        b = caught(root, tmp_path, "Pirate", w, got, seen={f"{TA}/*": {"ts": MARK, "inclusive": False}})
+        run(b.tick())
+    assert [m.chat_id for m in got] == [KIM_A]
+    w = Dms(TA, "UVALORA", pages, msgs)
+    with on("Cowboy", root, tmp_path / "c"):
+        (tmp_path / "c").mkdir()
+        b = caught(root, tmp_path / "c", "Cowboy", w, [])
+        run(b.tick())
+    assert not any(c[0] == "list" for c in w.calls if c != "connect")
+
+
+def test_a_round_out_of_budget_resumes_with_the_dms_it_had_not_filled(root, tmp_path):
+    got = []
+    pages = [[im(f"D0P{i}", f"U0P{i}") for i in range(3)]]
+    w = Dms(TB, "UVALORB", pages, {f"D0P{i}": [said(f"U0P{i}", f"179370000{i + 1}.000100")] for i in range(3)})
+    with on("Captain", root, tmp_path):
+        b = caught(root, tmp_path, "Captain", w, got, seen={f"{TB}/*": {"ts": MARK, "inclusive": False}})
+        for _ in range(3):
+            b.budgets[TB] = gap.Budget(calls=2)  # the listed channel and one DM a tick
+            run(b.tick())
+    read = [c[1] for c in w.calls if c != "connect" and c[0] == "history"]
+    assert read == ["C0CRM", "D0P0", "C0CRM", "D0P1", "C0CRM", "D0P2"]
+    assert [m.chat_id for m in got] == [f"{TB}/U0P{i}" for i in range(3)]
+    assert [c for c in w.calls if c != "connect" and c[0] == "list"] == [("list", 0)]
 
 
 def test_an_unlisted_chat_is_caught_only_when_the_bridge_says_it_is_a_dm_or_group_dm(root, tmp_path):

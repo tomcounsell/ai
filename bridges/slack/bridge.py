@@ -22,15 +22,19 @@ receive that fails is not acked, so Slack retries it; its `ts` holds the
 chat's seen `ts` and its thread root joins the next pass's thread list,
 so gap fill takes it once Slack's retries run out.
 
-Gap fill, per owned chat in a connected workspace: history from the
-chat's seen `ts`, then the replies from that `ts` in every thread with
+Gap fill, per owned chat in a connected workspace, then per DM and group
+DM a workspace's `/*` catches here (listed once a round by
+`conversations.list`, each leaving the round once filled, so a spent
+budget resumes the round): history from the chat's seen `ts`, then the replies from that `ts` in every thread with
 recent activity (a parent in the history whose `latest_reply` is newer,
 the threads of the chat's ledger rows from the last 14 days, and the
 roots of failed receives). The chat's seen `ts` moves only once every
 listed thread is read, and is held at the `ts` of any receive still
-running or failed, read again with `inclusive`. A chat with no seen
-entry starts at its lowest recorded `ts`; with no rows either, its seen
-`ts` is set to its newest and nothing is recorded. The pass is budgeted
+running or failed, read again with `inclusive`. A listed chat with no
+seen entry starts at its lowest recorded `ts`; with no rows either, its
+seen `ts` is set to its newest and nothing is recorded. A caught chat with
+no seen entry starts at the workspace's catch mark (`<team>/*` in seen),
+which its first round sets to now. The pass is budgeted
 per method (`gap.Budget`) and resumes where it stopped. Its place in a
 chat moves only once the page it read is recorded, so a failed ledger
 read leaves the page to be read again. Slack refusing a read (a deleted
@@ -73,6 +77,7 @@ class SlackBridge:
         self._filling = {t: asyncio.Lock() for t in self.wires}
         self._seen = Seen(seen)
         self._passes: dict[str, gap.Pass] = {}
+        self._rounds: dict[str, gap.Round] = {}
         self._busy = False
         # (chat, ts) -> the first receive's result: true once it commits
         self._inflight: dict[tuple[str, str], asyncio.Future] = {}
@@ -335,16 +340,13 @@ class SlackBridge:
             return False
         async with self._filling[team]:
             try:
-                for chat in self.kernel.owned("slack"):
+                owned = self.kernel.owned("slack")
+                for chat in owned:
                     if chat.partition("/")[0].upper() != team:
                         continue  # another workspace's, or one this bridge does not serve
-                    try:
-                        await self._fill_chat(chat)
-                    except Refused as e:
-                        # Valor was taken out of the channel, or it is gone:
-                        # this chat's pass ends, and the next tick tries it again.
-                        self._passes.pop(chat, None)
-                        log.warning("gap fill skipped %s: %s", chat, e)
+                    await self._fill_one(chat)
+                if team in self.kernel.catching("slack"):
+                    await self._fill_caught(team, set(owned))
             except gap.OutOfBudget as e:
                 log.info("gap fill of %s paused: the %s budget is spent; the next tick resumes it", team, e)
                 return False
@@ -356,16 +358,52 @@ class SlackBridge:
                 return False
             return True
 
+    async def _fill_one(
+        self, chat: str, channel: str | None = None, mark: tuple[str, bool] | None = None
+    ) -> None:
+        try:
+            await self._fill_chat(chat, channel, mark)
+        except Refused as e:
+            # Valor was taken out of the chat, or it is gone: this chat's
+            # pass ends, and the next tick tries it again.
+            self._passes.pop(chat, None)
+            log.warning("gap fill skipped %s: %s", chat, e)
+
+    async def _fill_caught(self, team: str, owned: set[str]) -> None:
+        """One round over the DMs and group DMs of `team` that its `/*`
+        catches here, each from its seen `ts`, else from the workspace's
+        catch mark (`<team>/*` in seen), set to now on the first round."""
+        wire, budget = self.wires[team], self.budgets[team]
+        key = f"{team}/*"
+        if self._seen.get(key) is None:
+            self._seen.set(key, f"{datetime.now(UTC).timestamp():.6f}", False)
+        r = self._rounds.setdefault(team, gap.Round())
+        while not r.listed:
+            budget.take("list")
+            page, r.cursor = await wire.conversations(r.cursor)
+            for c in page:
+                if c.get("is_user_deleted") or c.get("user") in (wire.user_id, inbound.SLACKBOT):
+                    continue
+                chat = f"{team}/{c['user']}" if c.get("is_im") else f"{team}/{c['id']}"
+                if chat not in owned and self.kernel.owns("slack", chat, catchable=True):
+                    r.todo.append((chat, c["id"]))
+            r.listed = r.cursor is None
+        while r.todo:
+            chat, channel = r.todo[0]
+            await self._fill_one(chat, channel, self._seen.get(key))
+            r.todo.pop(0)
+        del self._rounds[team]
+
     def _held(self, chat: str) -> list[str]:
         return [ts for c, ts in [*self._inflight, *self._failed] if c == chat]
 
-    async def _fill_chat(self, chat: str) -> None:
+    async def _fill_chat(self, chat: str, channel: str | None, mark: tuple[str, bool] | None) -> None:
         dm = inbound.is_dm(chat)
         wire = self.wire(chat)
         budget = self.budgets[wire.team_id]
         p = self._passes.get(chat)
         if p is None:
-            p = await self._begin(chat, dm, wire, budget)
+            p = await self._begin(chat, dm, wire, budget, channel, mark)
             if p is None:
                 return
             self._passes[chat] = p
@@ -414,11 +452,22 @@ class SlackBridge:
             top, inclusive = min(held), True
         self._seen.set(chat, top, inclusive)
 
-    async def _begin(self, chat: str, dm: bool, wire: SlackWire, budget: gap.Budget) -> gap.Pass | None:
-        """A new pass for `chat`, or None after a first pass: with no seen
-        entry and no rows, the chat's seen `ts` is set to its newest."""
-        channel = await wire.open_im(chat.partition("/")[2]) if dm else chat.partition("/")[2]
-        start = self._seen.get(chat)
+    async def _begin(
+        self,
+        chat: str,
+        dm: bool,
+        wire: SlackWire,
+        budget: gap.Budget,
+        channel: str | None,
+        mark: tuple[str, bool] | None,
+    ) -> gap.Pass | None:
+        """A new pass for `chat`, or None after a first pass. With no seen
+        entry, a caught chat starts at its workspace's `mark`, rows or
+        not; a listed one at its lowest recorded `ts`, and with no rows
+        its seen `ts` is set to its newest."""
+        if channel is None:
+            channel = await wire.open_im(chat.partition("/")[2]) if dm else chat.partition("/")[2]
+        start = self._seen.get(chat) or mark
         if start is None:
             async with self.kernel.conn() as conn:
                 lowest = await self.kernel.lowest_ts(conn, "slack", chat)

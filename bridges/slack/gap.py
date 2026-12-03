@@ -39,6 +39,17 @@ class Budget:
 
 
 @dataclass
+class Round:
+    """One workspace's round over the DMs and group DMs its `/*` catches:
+    the list is read once, then each chat is filled and leaves `todo`, so
+    a spent budget resumes the round where it stopped."""
+
+    cursor: str | None = None
+    listed: bool = False
+    todo: list[tuple[str, str]] = field(default_factory=list)  # (chat, Slack channel id)
+
+
+@dataclass
 class Pass:
     """One chat's pass in progress: it reads history from `start`, then
     each thread on `threads` from `start`, and only then moves the chat's

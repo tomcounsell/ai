@@ -97,6 +97,7 @@ def kernel(owned=(), got=None):
 
     return SimpleNamespace(
         owns=lambda channel, chat, catchable=False: chat in owned, owned=lambda channel: list(owned), conn=conn,
+        catching=lambda channel: set(),
         receive=receive, Inbound=intake.Inbound, inbound_dir="/nonexistent", transcribe=lambda a: a,
         threads=empty, lowest_ts=none, recorded=empty, root_of=none, claimed=empty, serve_tick_s=0.01,
         Failed=broker.Failed, Unknown=broker.Unknown, Release=object, ReactionDue=type(None),
