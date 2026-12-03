@@ -28,10 +28,14 @@ free, and 26.7.3 needs 11.34 GB to install.
      the latest `not_updated` of that request's `restart.restarting` events
      into the `restart.ended` payload.
    - `restart.last()` returns it.
-   - `health.needs` turns `done` with `not_updated` into one item: "its
-     weekly restart was done, but the macOS update was not installed:
-     {reason}". The watch already reports needs (the Cowboy's own, and
-     each peer's over ssh).
+   - The copy reads the `restart.restarting` event of the same
+     `request_id`, never an older request's.
+   - `health.needs` turns `done` with `not_updated` into one item, worded as
+     the update's outcome, not a disk alert: "its weekly restart was done
+     without the macOS update ({labels}): it did not {download|install}".
+     softwareupdate's own output stays in the ledger event only. The watch
+     reports needs to the operator session, which speaks in Tom's DM, and
+     Tom said no low-disk alerts (2026-12-02).
 3. **Text.** Update step 6 of the `core/restart.py` docstring and the
    `routine.toml` instruction to say that a failed update still restarts.
 4. **Rollout after the merge.** On each Mac, start its own update job over ssh
@@ -42,10 +46,13 @@ free, and 26.7.3 needs 11.34 GB to install.
    - Not `core update` over ssh, which reaches the wrong database.
 5. **Backups (operations, no code).** Every Mac keeps its dumps on its boot
    disk. Keep counts sized to stay near 3 GB:
-   - **The Cowboy:** `VALOR_BACKUP_KEEP` 7 → 3 (dumps of 1.03 GB).
-   - **The Captain:** 30 → 1 (2.2 GB). First run `python -m core restore` on
-     its newest dump; set 1 only if that passes, otherwise keep the last
-     dump that passes.
+   - `prune` keeps the newest N by name, verified or not, so a keep of N
+     holds a verified dump only for N-1 more dumps. Counts below keep the
+     newest verified dump through at least one unverified dump.
+   - **The Cowboy:** `VALOR_BACKUP_KEEP` 7 → 3 (dumps of 1.03 GB, about
+     3.1 GB); the verified 2 Dec dump lasts until the third night after it.
+   - **The Captain:** 30 → 2 (2.2 GB each, about 4.4 GB); its 9 and 10 Nov
+     dumps go at the next prune.
    - **The Pirate:** 30 → 6 (0.48 GB).
    - **The Bald:** stays at 30 (0.08 GB).
    - **Where:** set in `com.valor.backup.plist` (bootout and bootstrap that
@@ -60,7 +67,13 @@ free, and 26.7.3 needs 11.34 GB to install.
    - Clear only what is finished: a folder whose task ended, through the
      kernel's own removal. Leave alone any folder whose task is running or
      whose Postgres is up.
-   - Record the free space before and after, and whether 11.34 GB now fits.
+   - Record the free space before and after, and whether the update fits:
+     the 3.18 GB download stays staged, so the need is 3.18 + 11.34 GB.
+   - Not verifiable here: whether `softwareupdate --install --restart`
+     with too little space exits non-zero before the reboot (the fallback
+     runs) or reboots and fails during the install (then `NOT_BACK_UPDATE`
+     reports it); and whether a failed install leaves the staged download
+     on disk. Named as open in the report.
 7. **The list for Tom (findings, no deletion).**
    - The pre-staged 27.2.1: its size, and the exact admin command or System
      Settings path that removes it, checked against Apple's documentation.
@@ -87,8 +100,13 @@ free, and 26.7.3 needs 11.34 GB to install.
 - **Install fails:** the next call is authrestart with the plist. The request
   stays open, so the hold holds. After a later boot, `open_request` ends it
   `done` with `not_updated`, and health shows the one need.
-- **Install fails, then authrestart fails:** ended `failed`, the reason names
-  both, the hold is lifted.
+- **Install fails, then authrestart fails:** the `Mac` fake takes several
+  refused tokens and never refuses the `-l` setup check. Ended `failed`, the
+  reason names both, the hold is lifted.
+- The fallback's stdin is the plist, not the password line the install got;
+  the password is in no event.
+- Health: with an older request's `not_updated` in the ledger, a later
+  request that updated cleanly ends `done` with no need.
 - **A normal update or plain restart:** `done` with no `not_updated` gives no
   need (the existing tests still pass).
 - The current parametrized failed-download/install test is replaced by
