@@ -135,10 +135,11 @@ def test_health_reads_the_request_without_ending_it(fresh):
 
 class Mac:
     """Stand-in shell: what each command answers, and every call with its stdin.
-    `refuse` fails the first command holding it, as sudo without its line does."""
+    `refuse` fails every command holding it, as sudo without its line does;
+    `fail` fails each command holding one of its words, the setup check aside."""
 
-    def __init__(self, dsn, *, listing="", refuse=None):
-        self.dsn, self.listing, self.refuse = dsn, listing, refuse
+    def __init__(self, dsn, *, listing="", refuse=None, fail=()):
+        self.dsn, self.listing, self.refuse, self.fail = dsn, listing, refuse, fail
         self.calls: list[tuple[list[str], bytes | None]] = []
         self.requested_at_download: int | None = None
 
@@ -152,6 +153,8 @@ class Mac:
             self.requested_at_download = len(typed(await rows(self.dsn, restart.STREAM), "restart.requested"))
         if self.refuse and self.refuse in argv:
             return 1, "sudo: a password is required\n"
+        if "-l" not in argv and any(w in argv for w in self.fail):
+            return 1, "Error: not enough free space\n"
         return 0, ""
 
 
@@ -274,14 +277,97 @@ def test_a_turn_with_no_time_for_an_update_reads_none_and_authrestarts_with_the_
     assert PASSWORD not in written and "restart.restarting" in written
 
 
-@pytest.mark.parametrize(
-    "refuse, kw", [("--install", {"listing": LISTING}), ("--download", {"listing": LISTING})]
-)
-def test_a_failed_install_or_download_ends_the_turn_failed_and_lifts_the_hold(fresh, mac, refuse, kw):
-    turn(fresh, Mac(fresh, refuse=refuse, **kw))
+LABEL = "macOS Tahoe 26.7.3-25G342"
+AUTHRESTART = ["/usr/bin/sudo", "-n", *restart.FDESETUP]
+
+
+def booted_later(dsn):
+    """The kernel's first wake after the boot: it ends the open request `done`."""
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            return await restart.open_request(conn, booted=datetime.now(UTC) + timedelta(minutes=1))
+
+    return run(go())
+
+
+def test_an_update_that_does_not_download_still_restarts_with_authrestart_and_health_says_why(
+    fresh, mac, monkeypatch, tmp_path
+):
+    """Tom asked for the restart; the update rides along."""
+    shell = Mac(fresh, listing=LISTING, fail=("--download",))
+    did = turn(fresh, shell)
+    assert did.outcome == "finished" and did.summary == f"restarting without {LABEL}, which did not download"
+    assert ends(fresh) == []
+    (req,) = typed(run(rows(fresh, restart.STREAM)), "restart.requested")
+    assert req["update"] == []  # held and drained as a plain restart
+    argv, stdin = shell.calls[-1]
+    assert argv == AUTHRESTART and plistlib.loads(stdin) == {"Username": "pirate", "Password": PASSWORD}
+    assert not any("--install" in a for a, _ in shell.calls)
+    (went,) = typed(run(rows(fresh, restart.STREAM)), "restart.restarting")
+    assert went["not_updated"] == {"labels": [LABEL], "step": "download",
+                                   "reason": "Error: not enough free space"}  # fmt: skip
+    assert PASSWORD not in ledger.render(run(rows(fresh, restart.STREAM)))
+    booted_later(fresh)
     (ended,) = ends(fresh)
-    assert ended["outcome"] == "failed" and "password is required" in ended["reason"]
-    assert run(opened(fresh)) is None and PASSWORD not in ended["reason"]
+    assert ended["outcome"] == "done" and ended["not_updated"]["step"] == "download"
+    h = report(fresh, monkeypatch, tmp_path)
+    assert h["restart"]["last"]["not_updated"]["labels"] == [LABEL]
+    assert h["needs"] == [
+        f"its weekly restart was done without the macOS update ({LABEL}): it did not download"
+    ]
+
+
+def test_an_install_that_exits_is_followed_by_authrestart_in_the_same_held_request(
+    fresh, mac, monkeypatch, tmp_path
+):
+    shell = Mac(fresh, listing=LISTING, fail=("--install",))
+    did = turn(fresh, shell)
+    assert did.summary == f"restarting without {LABEL}, which did not install"
+    install, authrestart = shell.calls[-2:]
+    assert "--install" in install[0] and install[1] == f"{PASSWORD}\n".encode()
+    assert authrestart[0] == AUTHRESTART
+    assert plistlib.loads(authrestart[1]) == {"Username": "pirate", "Password": PASSWORD}
+    (req,) = typed(run(rows(fresh, restart.STREAM)), "restart.requested")
+    assert req["update"] == [LABEL] and run(opened(fresh))["request_id"] == req["request_id"]  # still held
+    first, second = typed(run(rows(fresh, restart.STREAM)), "restart.restarting")
+    assert "not_updated" not in first and second["not_updated"]["step"] == "install"
+    assert second["argv"] == AUTHRESTART and PASSWORD not in ledger.render(run(rows(fresh, restart.STREAM)))
+    booted_later(fresh)
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == [
+        f"its weekly restart was done without the macOS update ({LABEL}): it did not install"
+    ]
+
+
+def test_an_install_and_then_authrestart_that_both_exit_end_the_turn_failed_and_lift_the_hold(fresh, mac):
+    turn(fresh, Mac(fresh, listing=LISTING, fail=("--install", "authrestart")))
+    (ended,) = ends(fresh)
+    assert ended["outcome"] == "failed" and run(opened(fresh)) is None
+    assert ended["reason"] == (
+        f"{restart.SOFTWAREUPDATE} --install exited 1: Error: not enough free space; "
+        "then /usr/bin/fdesetup authrestart exited 1: Error: not enough free space"
+    )
+    assert PASSWORD not in ended["reason"]
+
+
+def test_a_plain_restart_that_exits_ends_the_turn_failed_and_lifts_the_hold(fresh, mac):
+    turn(fresh, Mac(fresh, fail=("authrestart",)), update=False)
+    (ended,) = ends(fresh)
+    assert ended["outcome"] == "failed" and ended["reason"].startswith(
+        "/usr/bin/fdesetup authrestart exited 1:"
+    )
+    assert run(opened(fresh)) is None
+
+
+def test_only_the_requests_own_missed_update_is_carried_to_its_end(fresh, mac, monkeypatch, tmp_path):
+    """An older request's `not_updated` never reaches a later clean restart's end."""
+    turn(fresh, Mac(fresh, listing=LISTING, fail=("--download",)))
+    booted_later(fresh)
+    turn(fresh, Mac(fresh, listing=LISTING))
+    booted_later(fresh)
+    older, newer = ends(fresh)
+    assert older["not_updated"] and "not_updated" not in newer
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
 
 
 def test_the_sudoers_line_in_the_rollout_doc_is_the_routines_own_argv():
@@ -794,6 +880,15 @@ def test_ensure_writes_the_chrome_login_job_once_and_never_rewrites_it(tmp_path,
     assert plistlib.loads((tmp_path / "com.valor.chrome.plist").read_bytes())["Kept"] and reloaded == [
         "com.valor.chrome"
     ]
+
+
+def report(dsn, monkeypatch, tmp_path):
+    monkeypatch.setattr(health, "services", lambda agents: {})
+    monkeypatch.setattr(health, "logged_in", lambda: True)
+    monkeypatch.setattr(health, "apps", dict)
+    monkeypatch.setattr(health, "claude", lambda: None)
+    monkeypatch.setattr(health, "tailscale", lambda: "Running")
+    return run(health.report(dsn, agents=tmp_path))
 
 
 def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_otherwise(

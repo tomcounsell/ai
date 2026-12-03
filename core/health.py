@@ -491,6 +491,12 @@ def needs(h: dict[str, Any]) -> list[str]:
         # No time: a Mac still not set up, retried every 5 min, is one item, reported once.
         found.append(f"its weekly restart {last['outcome'].replace('not set up', 'was skipped, not set up')}: "
                      f"{last.get('reason')}")  # fmt: skip
+    elif last.get("outcome") == "done" and last.get("not_updated"):
+        # The update's outcome only: softwareupdate's output (often a disk-space message,
+        # and Tom wants no low-disk alerts) stays on the ledger's `restart.restarting`.
+        u = last["not_updated"]
+        found.append(f"its weekly restart was done without the macOS update ({', '.join(u['labels'])}): "
+                     f"it did not {u['step']}")  # fmt: skip
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
         # The installed version alone: a Mac still behind is not reported again at each new release.

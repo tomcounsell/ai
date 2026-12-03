@@ -86,12 +86,14 @@ def runner(
         if may_update:
             version = (await shell(["/usr/bin/sw_vers", "-productVersion"], None))[1].strip()
             update = restart.pending((await shell([restart.SOFTWAREUPDATE, "-l"], None))[1], version)
+        # Tom asked for the restart; the update rides along. One that cannot download or
+        # install leaves the Mac restarting without it, the reason on `restart.restarting`.
+        missed: dict[str, Any] | None = None
         if update:
             status, out = await shell([*restart.SUDO, restart.SOFTWAREUPDATE, "--download", *update], None)
             if status != 0:
-                return await ended(
-                    ctx, None, "failed", f"downloading {', '.join(update)} failed: {out.strip()[-200:]}"
-                )
+                missed = {"labels": update, "step": "download", "reason": out.strip()[-200:]}
+                update = []
         request_id = await restart.request(ctx.conn, update)
         deadline = time.monotonic() + wait.total_seconds()
         while time.monotonic() < deadline:
@@ -100,16 +102,21 @@ def runner(
             await asyncio.sleep(poll_s)
         if await call.in_progress(ctx.conn):
             return await ended(ctx, request_id, "skipped", "a call began while work ended")
-        argv = restart.restart_argv(update, who)
-        await ledger.append(
-            ctx.conn, restart.STREAM, "restart.restarting", {"request_id": request_id, "argv": argv}
-        )
-        status, out = await shell(argv, restart.stdin(update, who, password))
-        if status != 0:
-            return await ended(
-                ctx, request_id, "failed", f"{' '.join(argv[2:4])} exited {status}: {out.strip()[-200:]}"
-            )
-        return Ran(None, "finished", f"restarting{' to install ' + ', '.join(update) if update else ''}")
+        failed: list[str] = []
+        for attempt in [update, []] if update else [[]]:
+            argv = restart.restart_argv(attempt, who)
+            await ledger.append(ctx.conn, restart.STREAM, "restart.restarting",
+                                {"request_id": request_id, "argv": argv, **({"not_updated": missed} if missed else {})})  # fmt: skip
+            status, out = await shell(argv, restart.stdin(attempt, who, password))
+            if status == 0:
+                if attempt:
+                    return Ran(None, "finished", f"restarting to install {', '.join(attempt)}")
+                return Ran(None, "finished", "restarting" + (f" without {', '.join(missed['labels'])}, "
+                           f"which did not {missed['step']}" if missed else ""))  # fmt: skip
+            failed.append(f"{' '.join(argv[2:4])} exited {status}: {out.strip()[-200:]}")
+            if attempt:
+                missed = {"labels": attempt, "step": "install", "reason": out.strip()[-200:]}
+        return await ended(ctx, request_id, "failed", "; then ".join(failed))
 
     async def sent(ctx: Context, occ: str) -> dict[str, dict[str, Any]]:
         """Each Mac's latest `restart.sent`, `.back` and `.not_back` in this occurrence."""

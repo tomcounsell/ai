@@ -39,6 +39,15 @@ A Mac given `GO` (`local`):
    --restart --stdinpass` with updates, else `fdesetup authrestart
    -inputplist`, both through `sudo -n`.
 
+The restart is Tom's ask; the update rides along. An update that does not
+download (step 3) leaves the turn going on with none; an install that
+exits non-zero is followed, in the same request, by `fdesetup authrestart`.
+Either way `restart.restarting` carries `not_updated` (the labels, the step,
+and softwareupdate's output), the request ends `done` with it after the
+boot, and health names the update not done as a need. Whether an install
+short of space exits before its reboot (then this runs) or reboots and
+fails is not known; in the second case `NOT_BACK_UPDATE` reports it.
+
 FileVault stays on: `authrestart` unlocks the disk once for the next boot.
 A failure ends the request `failed`, which lifts the hold; health's
 `restart.last` carries a failure or `not set up`, with its reason, as a
@@ -108,6 +117,13 @@ OPEN = (
 )
 
 
+# The update a request restarted without (`not_updated` on its own `restart.restarting`).
+MISSED = (
+    "SELECT payload->'not_updated' FROM events WHERE task_id = %(s)s AND type = 'restart.restarting' "
+    "AND payload->>'request_id' = %(r)s AND payload ? 'not_updated' ORDER BY id DESC LIMIT 1"
+)
+
+
 async def open_request(
     conn, now: datetime | None = None, booted: datetime | None = None, *, settle: bool = True
 ) -> dict[str, Any] | None:
@@ -121,7 +137,11 @@ async def open_request(
     now, booted = now or datetime.now(UTC), booted or boot_time()
     if booted > at:
         if settle:
-            await end(conn, payload["request_id"], "done", booted=booted.isoformat(timespec="seconds"))
+            more = {"booted": booted.isoformat(timespec="seconds")}
+            missed = await (await conn.execute(MISSED, {"s": STREAM, "r": payload["request_id"]})).fetchone()
+            if missed is not None:
+                more["not_updated"] = missed[0]
+            await end(conn, payload["request_id"], "done", **more)
         return None
     if now - at >= LAPSE:
         if settle:
@@ -143,6 +163,7 @@ async def last(conn) -> dict[str, Any] | None:
         "outcome": payload["outcome"],
         "at": at.isoformat(timespec="seconds"),
         "reason": payload.get("reason"),
+        **({"not_updated": payload["not_updated"]} if payload.get("not_updated") else {}),
     }
 
 
