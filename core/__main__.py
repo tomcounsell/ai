@@ -601,6 +601,7 @@ async def _call(session_id: str) -> str:
         spending.HOLDER.set(f"run:{session_id}")  # its Gemini calls are this run's
         try:
             key = credentials.read_key(settings.google_keyfile, call.GOOGLE_KEY, "google-key")
+            judge = port()  # whether a group's line is to Valor (`call.addressed`), for his acknowledgement
         except credentials.MissingKey as exc:
             await call.end(holder, session_id, f"Valor's call process could not start: {exc}")
             return str(exc)
@@ -648,6 +649,7 @@ async def _call(session_id: str) -> str:
         the = call.Call(
             session_id, info, _page(info), dsn=dsn, gemini=call.Gemini(key),
             worker=worker, worker_ready=ready, reader=read_up, preparer=turn, project=(b.project or {}).get("name"), held=held,
+            judge=judge,
         )  # fmt: skip
         socket = Socket(the.hear, the.chat, the.people)
         the.socket = socket
@@ -659,6 +661,7 @@ async def _call(session_id: str) -> str:
                 await the.page.close()
             await socket.close()
             await gateway.close()
+            await judge.drain()
     finally:
         await held.close()
 

@@ -332,5 +332,50 @@ ADDRESSED = JudgementTask(
     primary="gemini",
 )
 
-TASKS: tuple[JudgementTask, ...] = (JUDGE, BREADTH, OVERLAP, HANDLING, COMPLETED, ADDRESSED)
+# Whether a group call's line that names Valor, or follows his answer, is said to him, so the call's
+# acknowledgement can sound about 2 s after it (Tom, 2026-12-03: "Group calls are unchanged? I'd expect
+# they get the same speed improvements"). Fired on his name alone, it said "One sec." to talk about him
+# (call 601475057f23, 2026-11-30). Gemini first: on made-up lines shaped as that call's cases and the
+# 2026-12-02 group call's, 48 of 48 right, 0.48 s median (docs/plans/b9cf7466-group-call-ack.md).
+CALL_ADDRESSED_LABELS = {
+    "to_valor": "said to Valor now: the speaker asks him something, tells him something, or greets him, "
+    "expecting him to answer",
+    "not_to_valor": "not said to him: said to someone else, about him (his name inside what one person tells "
+    "another), or quoting or imagining words to him (you could say hey Valor, do X); the usual answer",
+}
+CALL_ADDRESSED = JudgementTask(
+    site="call.addressed",
+    questions=(
+        Question(
+            id="to",
+            text=(
+                "Valor is an AI teammate in a live voice call; the transcriber often writes his name "
+                "misheard (Val, Vala, Valer, Bala). Is the last line, just said, said to Valor, so he "
+                "should answer it now?"
+            ),
+            kind=Kind.PICK,
+            labels=CALL_ADDRESSED_LABELS,
+            proceed=frozenset(CALL_ADDRESSED_LABELS),
+        ),
+    ),
+    inputs={
+        "line": "the line just said, as `name: text`, from the call's transcriber",
+        "before": "the call's lines before it, the last six, one per line, or (nothing)",
+    },
+    error_cost="low",
+    floor={"primary": 0.7, "fallback": 0.7},
+    on_abstain="caution",
+    on_failure="caution",
+    consumer={
+        "proceed": "to_valor says the call's acknowledgement once quiet (core/call.py, `_judged`); "
+        "not_to_valor says nothing",
+        "caution": "no acknowledgement from it; the mind's first lookup may still say one",
+    },
+    serves="Mission item 1",
+    guard="none: a label that adds a spoken acknowledgement, no gate",
+    calibrated=None,
+    primary="gemini",
+)
+
+TASKS: tuple[JudgementTask, ...] = (JUDGE, BREADTH, OVERLAP, HANDLING, COMPLETED, ADDRESSED, CALL_ADDRESSED)
 BY_SITE = {t.site: t for t in TASKS}

@@ -1413,7 +1413,7 @@ class Turn:
     task: asyncio.Task | None = None
     ack: Reply | None = None  # the last short line said for it (`ACKS`, then `HOLDS`)
     acked: str = ""  # its acknowledgement, as said
-    ok: bool = False  # an acknowledgement due, said once the mind calls a tool before any word (a group)
+    ok: bool = False  # an acknowledgement due (`_ok`): in a group, said once judged to him or on a tool call
     lines_at: int = 0  # the call's lines its prompt held
     quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
     # Seconds from `quiet_from` to its turn end, acknowledgement, mind's first sentence and voice's first audio.
@@ -1482,6 +1482,7 @@ class Call:
         clock: Callable[[], float] = time.monotonic,
         store: str | None = None,
         held: db.Held | None = None,
+        judge=None,
     ):
         from core import bridge
 
@@ -1489,6 +1490,7 @@ class Call:
         self.kind = platform(info["url"])  # "Meet" or "Zoom", as the call's records name it
         self.waited: set[str] = set()  # the `WAITING` lines told
         self.held = held  # the call's locks (`core/__main__.py` `_call`), taken again after a restart
+        self.judge = judge  # the judgement port, asked whether a group's line is to Valor (`_judged`)
         self.worker, self.worker_ready, self.project = worker, worker_ready, project
         # A call asked for in a chat joins first; its worker's first turn reads up (`_read_up`).
         self.reader = reader if not info.get("starts") else None
@@ -1735,9 +1737,12 @@ class Call:
             self._answer(NOW_SPOKEN.format(name=name), who, ack=True)
             self._ok(self.turn)
         elif self.named.search(text) or follows:
-            # A group's follow-on may be to someone else, and the mind silent on it: "Sure." then nothing
-            # on "Logan, lunch after?" (the tests, 2026-11-27). Acknowledged only when he is named.
-            self._answer(NOW_GROUP.format(name=name), who, ack=bool(self.named.search(text)))
+            # Acknowledged as in a 1:1 once judged said to him (`_judged`), or once the mind looks
+            # something up first: his name alone, or following his answer, is not enough ("Sure." then
+            # nothing on "Logan, lunch after?", the tests, 2026-11-27; P-049's defect 5).
+            self._answer(NOW_GROUP.format(name=name), who, ack=True)
+            if self.judge is not None:
+                self._spawn(self._judged(self.turn, f"{name}: {text}", self.lines[-7:-1]))
 
     async def _heard(self, who: str, name: str, text: str, via: str) -> None:
         async with await self._connect() as conn:
@@ -1869,14 +1874,34 @@ class Call:
 
     def _acknowledge(self, t: Turn) -> None:
         """An acknowledgement due for a turn Valor may answer: in a group,
-        said (`_ok`) only once the mind calls a tool before writing a word:
-        it has taken the turn as his, and its answer is a round away. Fired
-        on his name alone, it said "One sec." to Tom being asked about
-        Valor, and then nothing (call 601475057f23, 2026-11-30 04:40 UTC);
-        words first are the answer itself. The mind is told one may have
+        said (`_ok`) once the line is judged said to him (`_judged`), or once
+        the mind calls a tool before writing a word: it has taken the turn as
+        his, and its answer is a round away. Fired on his name alone, it said
+        "One sec." to Tom being asked about Valor, and then nothing (call
+        601475057f23, 2026-11-30 04:40 UTC). The mind is told one may have
         been said."""
         t.ok = True
         t.now += ACKED
+
+    async def _judged(self, t: Turn, line: str, before: list[str]) -> None:
+        """`call.addressed` asked of a group's line that names Valor or follows
+        his answer, as the mind starts on it: said to him, its acknowledgement
+        comes as in a 1:1 (`_ok`), about 2 s after the last sound when the
+        answer is back in time (0.48 s median through the port, 2026-12-03).
+        Not to him, unsure, or unanswered: nothing from it."""
+        from core.judgement_tasks import CALL_ADDRESSED
+
+        try:
+            j = await self.judge.judge(CALL_ADDRESSED, {"line": line, "before": "\n".join(before) or "(nothing)"},
+                                       task_id=self.id, ref={"turn_id": t.id}, dsn=self.dsn)  # fmt: skip
+        except Exception as exc:  # noqa: BLE001  a stopped call or its database: no acknowledgement from it
+            _log(f"call {self.id}: turn {t.id} not judged: {exc!r}")
+            return
+        to = (j.payload.get("picked") or {}).get("to") if j.answered else None
+        t.times["judged"] = self.now() - t.quiet_from
+        _log(f"call {self.id}: turn {t.id} judged {to} at {t.times['judged']:.1f} s after their last sound")
+        if to == "to_valor":
+            self._ok(t)
 
     def _ok(self, t: Turn) -> None:
         """The acknowledgement due for `t`, said as a reply of its own on the

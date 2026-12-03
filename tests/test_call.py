@@ -275,7 +275,18 @@ async def until(check, s=5.0):
 
 
 async def a_call_of(
-    dsn, team, page, gemini, *, worker=None, ready=True, reader=None, preparer=None, starts=None, target="new"
+    dsn,
+    team,
+    page,
+    gemini,
+    *,
+    worker=None,
+    ready=True,
+    reader=None,
+    preparer=None,
+    starts=None,
+    target="new",
+    judge=None,
 ):
     async def ready_now():
         return ready
@@ -293,7 +304,7 @@ async def a_call_of(
     if starts:
         info["starts"] = starts
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
-                    worker_ready=ready_now, reader=reader, preparer=preparer, project=team.project, store=str(team.profile.parent / "store" / "Meetings"))  # fmt: skip
+                    worker_ready=ready_now, reader=reader, preparer=preparer, project=team.project, store=str(team.profile.parent / "store" / "Meetings"), judge=judge)  # fmt: skip
     return brief, the
 
 
@@ -4747,6 +4758,145 @@ def test_in_a_group_the_holding_line_follows_only_an_acknowledgement_and_never_o
         return await effects(dsn, c.the.id)
 
     assert said_texts(run(go())) == ["Ok.", "Still on it.", "Monday.", "Sure.", "Tuesday.", "Noted."]
+
+
+# -- a group's acknowledgement, judged said to him (Tom, 2026-12-03) -------------------------------
+
+
+class Judge:
+    """The judgement port as a call asks it `call.addressed`: the words in `to` are said to him, the
+    rest not, those in `unsure` abstain; each answered `delay` s on, or `fail` raised."""
+
+    def __init__(self, to=(), unsure=(), delay=0.0, fail=None):
+        self.to, self.unsure, self.delay, self.fail = set(to), set(unsure), delay, fail
+        self.asked: list[tuple[str, dict[str, str]]] = []
+
+    async def judge(self, task, inputs, *, task_id, ref, dsn):
+        self.asked.append((task.site, dict(inputs)))
+        await asyncio.sleep(self.delay)
+        if self.fail is not None:
+            raise self.fail
+        words = inputs["line"].partition(": ")[2]
+        picked = {} if words in self.unsure else {"to": "to_valor" if words in self.to else "not_to_valor"}
+        return SimpleNamespace(answered=True, payload={"picked": picked})
+
+
+async def heard_out(c, who, words, mind, wait):
+    """`who` says `words` to the group; the mind, `mind`, is held `wait` s past their last sound."""
+    c.gemini.think_gate = asyncio.Event()
+    c.gemini.minds.append(mind)
+    stopped = await says(c, who, words)
+    await asyncio.sleep(max(0.0, stopped + wait - asyncio.get_running_loop().time()))
+    c.gemini.think_gate.set()
+    await settle(c.the)
+    return stopped
+
+
+def test_in_a_group_bala_judged_to_him_is_acknowledged_once_quiet_and_the_lines_about_him_are_not(
+    dsn, team, quick, acks
+):
+    """Call bc875b01ad8e (2026-12-02), in made-up words: its one line to him, named "Bala", and its three
+    about him. Judged to him, the acknowledgement comes `ACK_AFTER_S` after the last sound with no tool
+    called, as in a 1:1; the lines about him, judged not, get none while the mind writes."""
+    to = "Bala, can you hear us?"
+    judge = Judge(to={to})
+
+    async def go():
+        page = Timed()
+        page.people = Page().people
+        c = await in_call(dsn, team, page, judge=judge)
+        assert await until(lambda: len(c.the.shorts["acks"]) == 2)
+        await says(c, TOMS, "The slides are nearly ready.")
+        await settle(c.the)
+        stopped = await heard_out(c, LOGAN, to, ["Hi, I'm here."], call.ACK_AFTER_S + 0.6)
+        for who, words in (
+            (LOGAN, "I think Vala joined before me."),
+            (LOGAN, "We kept it here so Valer can be in it."),
+            (TOMS, "Valer is checking that."),
+        ):
+            await heard_out(c, who, words, [""], call.ACK_AFTER_S + 0.6)
+        await finish(c)
+        return page.began, stopped, await effects(dsn, c.the.id)
+
+    began, stopped, done_ = run(go())
+    assert said_texts(done_) == ["Ok.", "Hi, I'm here."]
+    assert call.ACK_AFTER_S - 0.1 <= began[0] - stopped <= call.ACK_AFTER_S + 0.4
+    assert [a["line"] for _, a in judge.asked] == [
+        f"Logan: {to}", "Logan: I think Vala joined before me.", "Logan: We kept it here so Valer can be in it.",
+        f"{TOM}: Valer is checking that.",
+    ]  # fmt: skip
+    assert {site for site, _ in judge.asked} == {"call.addressed"}
+    # What came before, never the line itself: the slides line, unnamed, asked nothing of its own.
+    assert "slides are nearly ready" in judge.asked[0][1]["before"] and to not in judge.asked[0][1]["before"]
+
+
+def test_in_a_group_p049s_cases_are_acknowledged_only_when_judged_to_him_or_taken_with_a_lookup(
+    dsn, team, quick, acks
+):
+    """Call 601475057f23 (2026-11-30), in made-up words: "One sec." on Valor's name said to Tom, and then
+    nothing. Straight on from his answer is not enough either ("Logan, lunch after?"), unless the mind
+    takes the turn with a lookup; "And the paid ones?", judged to him, is acknowledged with no lookup."""
+    judge = Judge(to={"Val, can you pull up the signups?", "And the paid ones?"})
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        assert await until(lambda: len(c.the.shorts["acks"]) == 2)
+        wait = call.ACK_AFTER_S + 0.6
+        await heard_out(c, LOGAN, "Tom, do I message Valer and tell him to remove him?", [""], wait)
+        await heard_out(c, LOGAN, "Worst case you just say hey Valor, do the other thing.", [""], wait)
+        await heard_out(c, LOGAN, "Val, can you pull up the signups?", ["Signups were 212."], wait)
+        await heard_out(c, TOMS, "And the paid ones?", ["Forty of them."], wait)
+        await heard_out(c, TOMS, "Logan, lunch after?", ["Noted."], wait)  # straight on, judged not
+        await heard_out(
+            c, LOGAN, "Sure, at one?", [LOOKUP, "Thursday is free."], wait
+        )  # straight on, a lookup
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == [
+        "Ok.", "Signups were 212.", "Sure.", "Forty of them.", "Noted.", "Ok.", "Thursday is free.",
+    ]  # fmt: skip
+    # Each turn that may be acknowledged is told so, before the line is judged.
+    assert all(p.endswith(call.ACKED) for p in c.gemini.prompts)
+
+
+def test_in_a_group_a_late_unsure_or_failed_judgement_and_the_holding_line(dsn, team, quick, acks, holds):
+    """A judgement back after the quiet acknowledges then; back after the answer is written, or unsure,
+    or failed (a stopped call, its database), nothing from it, and a lookup still does. The holding line
+    follows a judged acknowledgement once."""
+    judge = Judge(
+        to={"Valor, the rota?", "Valor, the budget?", "Valor, and the emails?"}, unsure={"Valor, hm?"}
+    )
+
+    async def go():
+        page = Timed()
+        page.people = Page().people
+        c = await in_call(dsn, team, page, judge=judge)
+        assert await until(lambda: len(c.the.shorts["holds"]) == 2)
+        judge.delay = call.ACK_AFTER_S + 0.4
+        stopped = await heard_out(c, LOGAN, "Valor, the rota?", ["Sam has it."], call.ACK_AFTER_S + 0.8)
+        late = page.began[0] - stopped
+        judge.delay = 0.0
+        await heard_out(c, LOGAN, "Valor, hm?", [""], call.ACK_AFTER_S + 0.6)
+        judge.delay = call.ACK_AFTER_S + 0.4
+        c.gemini.minds.append(["Under plan."])
+        await says(c, LOGAN, "Valor, the budget?")  # answered before the judgement is back
+        await settle(c.the)
+        judge.delay, judge.fail = 0.0, tasks.TaskStopped("stopped")
+        await heard_out(c, LOGAN, "Valor, the deadline?", [LOOKUP, "Friday."], call.ACK_AFTER_S + 0.6)
+        judge.fail = None
+        await heard_out(
+            c, LOGAN, "Valor, and the emails?", ["Sent."], call.ACK_AFTER_S + 2 * call.HOLD_AFTER_S
+        )
+        await finish(c)
+        return late, await effects(dsn, c.the.id)
+
+    late, done_ = run(go())
+    assert said_texts(done_) == [
+        "Ok.", "Sam has it.", "Under plan.", "Sure.", "Friday.", "Ok.", "Still on it.", "Sent.",
+    ]  # fmt: skip
+    assert call.ACK_AFTER_S + 0.4 <= late <= call.ACK_AFTER_S + 0.9
 
 
 def test_a_group_turn_tells_the_mind_its_name_said_to_someone_else_is_not_to_it():
