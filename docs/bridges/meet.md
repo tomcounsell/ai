@@ -175,11 +175,16 @@ against a new Meet with a second device of Valor's account
   its first seconds is acknowledged too), and said as a reply of its own
   on the same path (its `meet.say`, playback and cut-off). In a 1:1 every
   turn gets one, with no wait for a tool (10 of 36 turns had no sound for
-  a median 6.3 s, call e83c4ef76ce2, 2026-12-02). In a group only a turn
-  that names him gets one, and only once the mind calls a tool before
-  writing a word: on his name alone it said "One sec." to Tom being asked
-  about Valor, and then nothing (call 601475057f23, 2026-11-30); words
-  first are the answer itself. It waits until `ACK_AFTER_S` (2 s) has
+  a median 6.3 s, call e83c4ef76ce2, 2026-12-02). In a group a turn that
+  names him or follows straight on from his answer gets one once the
+  `call.addressed` judgement (`core/judgement_tasks.py`, asked through the
+  judgement port as the mind starts) says it is said to him, or once the
+  mind calls a tool before writing a word (Tom, 2026-12-03: "I'd expect
+  they get the same speed improvements"); never on his name alone: that
+  said "One sec." to Tom being asked about Valor, and then nothing (call
+  601475057f23, 2026-11-30). The judgement is back about 0.5 s after the
+  turn's end (0.48 s median, 0.54 s p90 through the port, 2026-12-03); a
+  later answer says it then, under the same skips. It waits until `ACK_AFTER_S` (2 s) has
   passed since anyone last spoke and is not said if anyone spoke since,
   Valor is speaking, the turn before is still playing, or the answer's
   first sentence is written ("Yes." needs no "Sure." before it; said
@@ -203,7 +208,8 @@ against a new Meet with a second device of Valor's account
   only, for a line (`AFTER_ACK`, quoting the acknowledgement): "One sec."
   and then silence, when Tom named Valor to someone else (2026-11-30).
   Each turn that is spoken logs, at its first sound, the seconds from the
-  person's last sound to the turn's end, the acknowledgement, the mind's
+  person's last sound to the turn's end, the judgement (a group's), the
+  acknowledgement, the mind's
   first sentence, the voice's first audio and the answer's first sound.
   Each whole sentence goes to the voice as it is written
   (`settings.call_voice_model`, voice `settings.call_voice`), with only
