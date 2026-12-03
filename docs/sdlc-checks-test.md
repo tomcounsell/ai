@@ -11,8 +11,11 @@ kind at caution as a behavior and refuses a caller's. Both legs failing
 leaves no verdict and runs no suite; after two such runs it is a behavior.
 While breadth has no passing calibration record, what it lists is
 information shown in the delivery, never a behavior. Then the project's own
-suite command, deterministic, at the task's base commit and then at the
-candidate's head, each in a worktree of the commit from the kernel mirror
+setup and suite commands, read from its spec as it is now (`workspace.commands_now`),
+deterministic, at the base and then at the candidate's head. The base is the
+task's fork point or, when the head has merged its branch past it, the
+newest commit of the branch (fetched now) the head holds
+(`checks.test_base`). Each run is in a worktree of the commit from the kernel mirror
 (`checks.worktree`), the Mac's package caches, and fresh Postgres and Redis on the task's ports
 (`core/checks.py`). A base run whose setup failed is never reused. No
 setup command or suite has a time limit; a stop ends a running one.
