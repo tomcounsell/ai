@@ -77,6 +77,8 @@ SERVICES = ("postgres", "redis")
 HOME = Path.home()
 # The businesses' knowledge bases, one folder each, under the user's home.
 VAULT = "work-vault"
+# The accessory tools a project spec's `tools` may name, one directory each.
+TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
 
 
 class Refused(ValueError):
@@ -153,6 +155,10 @@ class Spec:
     client gave Valor in its own domain (lowercased); without it, Valor's
     own (`bridges/meet/google.py`, `Account`).
 
+    `tools` maps the accessory tools its turns load, each a directory
+    `tools/<name>/` holding an `mcp.json`, to that tool's settings
+    (`tasks.tool_servers`; tools/README.md, Accessory tools).
+
     `links` maps a reference prefix to its URL prefix (`{"ENG-" =
     "https://linear.app/<workspace>/issue/ENG-"}`): in a call's saved
     summary, the prefix and its digits link to the URL plus the digits
@@ -188,6 +194,7 @@ class Spec:
     call_chat: str | None = None
     links: dict[str, str] = field(default_factory=dict)
     google: str | None = None
+    tools: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Spec:
@@ -316,6 +323,15 @@ class Spec:
             for k, v in links.items()
         ):
             raise Refused('links maps a reference prefix to its URL prefix: {"ENG-" = "https://.../ENG-"}')
+        tools = raw.get("tools") or {}
+        if not isinstance(tools, dict) or not all(
+            isinstance(t, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in t.items())
+            for t in tools.values()
+        ):
+            raise Refused('tools maps a tool to its settings: {companycam = {token = "op://..."}}')
+        for name in tools:
+            if not (TOOLS_DIR / name / "mcp.json").is_file():
+                raise Refused(f"tools names {name!r}, which is no tools/<name>/mcp.json")
         return cls(
             name=raw["name"],
             repo=raw["repo"],
@@ -347,6 +363,7 @@ class Spec:
             call_chat=call_chat,
             links=dict(links),
             google=google.strip().lower() if google else None,
+            tools={k: dict(v) for k, v in tools.items()},
         )
 
     def takes(self, chat: str) -> str | None:

@@ -20,6 +20,61 @@ Governed by [docs/architecture.md](../docs/architecture.md) (effect classes and 
   is in: the call's process posts it in the asking thread), and starts the call's process
   ([docs/bridges/meet.md](../docs/bridges/meet.md)).
 
+## Accessory tools
+
+A tool one project's turns load and no other's (Tom, 2026-12-03: "distinct
+modules with clear separation of concern ... accessory tools, not core
+capabilities"). Each is a directory here holding an `mcp.json` (Claude
+Code's `mcpServers` shape) and whatever that server needs; a project's spec
+names it under `tools`, with its settings (projects/README.md). Each turn of
+that project, chat sessions and tasks alike, reads the spec and loads the
+tool's servers after the operator's own (`tasks.tool_servers`, passed as
+`--mcp-config`), with `{dir}` the tool's directory, `{op_token}` the
+variable the client's own 1Password token is in
+(`OP_SERVICE_ACCOUNT_TOKEN_<CLIENT>`, named whether or not the token is
+placed yet), and each setting by its name. Claude Code turns only; a Codex
+or Pi turn loads none. "Only that project" holds at the MCP config: a
+tool's files on the Mac (PLAUD's `~/.plaud`) are readable by any turn there,
+as everything outside the kernel's paths is.
+
+- `companycam/` (`read`): CompanyCam's official MCP server (beta),
+  streamable HTTP at `https://api.companycam.com/public_api/mcp`, Bearer
+  auth. Setting `token`, a 1Password reference to a Read-only Personal
+  Access Token (CompanyCam, Integrations > Access Tokens, made by an Admin
+  or Manager). Claude Code's `headersHelper` runs `headers.py` each time it
+  connects: `op read` of the reference with the client's own service
+  account, the header printed to Claude Code alone; no token in a file, a
+  log or the config. With the client's token not yet placed, or the item
+  missing, the server fails to connect and `headers.py`'s one stderr line
+  says which.
+- `plaud/` (`read`): PLAUD's official MCP server, `plaud-mcp` from
+  `@plaud-ai/mcp@0.3.15` installed globally (`npm install -g
+  @plaud-ai/mcp@0.3.15`, Node 20 or later), over stdio; its tokens are in
+  `~/.plaud`, refreshed by the package. Not PLAUD's remote server
+  (`https://mcp.plaud.ai/mcp`): Claude Code keeps a remote server's OAuth
+  tokens in each turn's own config directory, so they would not outlast the
+  turn. The vendor's `plaud-mcp login` (and the server's `login` tool) needs
+  a terminal and a browser on this Mac within two minutes, so its "run
+  plaud-mcp login in an interactive terminal" means instead `login.mjs`,
+  which drives the package's own OAuth client (its default identity chain:
+  client registration, authorize and token at `mcp.plaud.ai`) in two steps:
+  - `node tools/plaud/login.mjs start` prints a link and keeps its PKCE
+    verifier in `~/.plaud/valor-login.json` (mode 600); a later `start`
+    replaces it. The account's owner opens the link in any browser where they
+    can sign in to Plaud, on their own computer, and clicks Authorize. The
+    browser then lands on `http://localhost:8199/auth/callback?code=…`,
+    which fails to load there; they copy that address from the address bar
+    and send it back, within minutes (the code's lifetime is PLAUD's, not
+    stated).
+  - `node tools/plaud/login.mjs finish '<address>'` exchanges the code
+    (the package writes `tokens-mcp-identity.json`, mode 600), clears any
+    pending identity confirmation the vendor's own login left, and prints
+    the account it signed in as. The vendor's "confirm this identity" step
+    is skipped: the owner's own Authorize is that confirmation.
+
+  The address carries a one-time code, useless without the verifier kept
+  on this Mac, so it may pass through a chat and the record.
+
 ## Workspace tools
 
 Installed into every turn's `bin/` (`core/workspace.py` `WORKSPACE_TOOLS`, before each turn).

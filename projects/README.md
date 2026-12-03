@@ -147,6 +147,13 @@ it (they come from settings), and loading a spec names the folder.
   call's saved summary, the prefix and its digits become a link to the URL
   plus the digits, as PR and issue numbers link to the project's GitHub
   `repo`. Read when the call is saved.
+- `tools` names the accessory tools the project's turns load, each a
+  directory in `tools/` with its settings (`tools.companycam = { token =
+  "op://<vault>/<item>/<field>" }`, `tools.plaud = {}`; Tom, 2026-12-03):
+  their MCP servers join the operator's in every turn of the project, and
+  no other project's ([tools/README.md](../tools/README.md), Accessory
+  tools). Read live each turn, so a running chat session gets an edit at
+  its next turn.
 - `{port}` and `{passfile}` in `env` become the task's Postgres port and its
   password file.
 

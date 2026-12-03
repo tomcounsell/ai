@@ -43,3 +43,5 @@ knowledge_base = "Example"
 calendar = { id = "example-calendar-id@group.calendar.google.com", since = 2026-11-01 }
 # References linked in a call's saved summary: the prefix and its digits.
 links = { "EX-" = "https://linear.app/example/issue/EX-" }
+# Accessory tools its turns load (tools/README.md): a setting per tool.
+tools.companycam = { token = "op://Example/CompanyCam/credential" }

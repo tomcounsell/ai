@@ -6,6 +6,7 @@ stored field, so a stop at any instant leaves nothing to reconcile between
 the two.
 """
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, fields
@@ -428,8 +429,34 @@ def client_op(name: str | None) -> tuple[str, str] | None:
     path = Path(settings.claude_token_file).with_name(f"op-token.{client}")
     if not (client and path.is_file()):
         return None
-    var = "OP_SERVICE_ACCOUNT_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", client.upper())
-    return var, path.read_text().strip()
+    return client_op_var(client), path.read_text().strip()
+
+
+def client_op_var(client: str) -> str:
+    """The variable a client's own 1Password token is in on its turns."""
+    return "OP_SERVICE_ACCOUNT_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", client.upper())
+
+
+def tool_servers(name: str | None) -> dict:
+    """The MCP servers of the accessory tools the project's spec names
+    (`tools`, read live each turn): each `tools/<tool>/mcp.json`'s
+    `mcpServers`, with `{dir}` its directory, `{op_token}` the variable the
+    client's 1Password token is in (`client_op_var`, named whether or not
+    the token is there yet), and each of the tool's settings by its name.
+    Empty for no project or a spec that does not load."""
+    try:
+        spec = workspace.Spec.load(name) if name else None
+    except workspace.Refused:
+        return {}
+    servers = {}
+    for tool, opts in (spec.tools if spec else {}).items():
+        here = workspace.TOOLS_DIR / tool
+        fill = {"dir": str(here), "op_token": client_op_var(spec.client or ""), **opts}
+        text = (here / "mcp.json").read_text()
+        for key, value in fill.items():
+            text = text.replace("{" + key + "}", json.dumps(value)[1:-1])
+        servers.update(json.loads(text)["mcpServers"])
+    return servers
 
 
 def role_text(name: str) -> str:

@@ -290,7 +290,8 @@ def _turn_for(prompt: str, resume: str | None, b: tasks.Brief):
         workspace.install_tools(lay.root.parent / "bin")
         harness = {**harness, "env": {**harness.get("env", {}), **_reading_env(b)}}
     if b.project:
-        harness = {**harness, "env": {**harness.get("env", {}), **_client_env(b)}}
+        harness = {**harness, "env": {**harness.get("env", {}), **_client_env(b)},
+                   "mcp_servers": tasks.tool_servers(b.project["name"])}  # fmt: skip
         # The project's specialist memory, linked on every turn, so a task or
         # chat session provisioned before it existed has it too.
         if harness.get("claude_config_dir"):

@@ -144,7 +144,9 @@ def workspace_turn(
     `--effort` when given (`core.settings.EFFORT`); `tmpdir`, the turn's
     own `TMPDIR`, which `core.runs` empties at the turn's start and removes
     at its end; `claude_config_dir`, its own Claude Code config directory,
-    which holds no login and where its transcript lies; `chat_channel`,
+    which holds no login and where its transcript lies; `mcp_servers`, the
+    project's accessory tools' MCP servers, loaded after the operator's
+    (`tasks.tool_servers`); `chat_channel`,
     set for a chat session, which Claude Code compacts only past its
     model's forced compaction (`core.settings.compaction`;
     `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
@@ -221,7 +223,8 @@ def workspace_turn(
         for d in settings.plugin_dirs:
             if os.path.isdir(d):
                 argv += ["--plugin-dir", d]
-        if servers := user_mcp_servers():
+        # The operator's servers, then the project's accessory tools' (`tasks.tool_servers`).
+        if servers := {**user_mcp_servers(), **harness.get("mcp_servers", {})}:
             argv += ["--mcp-config", json.dumps({"mcpServers": servers})]
         # The session id is the kernel's, so where its transcript lies is
         # known before the turn starts.
