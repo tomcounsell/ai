@@ -23,7 +23,8 @@ chat's seen `ts` and its thread root joins the next pass's thread list,
 so gap fill takes it once Slack's retries run out.
 
 Gap fill, per owned chat in a connected workspace, then per DM and group
-DM a workspace's `/*` catches here (listed once a round by
+DM a workspace's `/*` catches here, and per channel Valor is a member of
+that its `/#*` catches (listed once a round by
 `conversations.list`, each leaving the round once filled, so a spent
 budget resumes the round): history from the chat's seen `ts`, then the replies from that `ts` in every thread with
 recent activity (a parent in the history whose `latest_reply` is newer,
@@ -33,8 +34,8 @@ listed thread is read, and is held at the `ts` of any receive still
 running or failed, read again with `inclusive`. A listed chat with no
 seen entry starts at its lowest recorded `ts`; with no rows either, its
 seen `ts` is set to its newest and nothing is recorded. A caught chat with
-no seen entry starts at the workspace's catch mark (`<team>/*` in seen),
-which its first round sets to now. The pass is budgeted
+no seen entry starts at its catch's mark (`<team>/*` or `<team>/#*` in
+seen), which that catch's first round sets to now. The pass is budgeted
 per method (`gap.Budget`) and resumes where it stopped. Its place in a
 chat moves only once the page it read is recorded, so a failed ledger
 read leaves the page to be read again. Slack refusing a read (a deleted
@@ -264,16 +265,16 @@ class SlackBridge:
             await self._reaction(envelope_id, event, wire)
             return
         channel = event.get("channel") or ""
-        kind = event.get("channel_type")
-        dm = kind == "im"
+        kind = inbound.KINDS.get(event.get("channel_type") or "")
+        dm = kind == "dm"
         if not inbound.wanted(event, wire.user_id):
             await wire.ack(envelope_id)
             return
         chat = inbound.chat_of(wire.team_id, channel, event, dm=dm)
-        if not self.kernel.owns("slack", chat, catchable=kind in ("im", "mpim")):
+        if not self.kernel.owns("slack", chat, kind=kind):
             await wire.ack(envelope_id)
             return
-        if await self._take(chat, channel, event, dm=dm, wire=wire):
+        if await self._take(chat, channel, event, dm=dm, wire=wire, kind=kind):
             await wire.ack(envelope_id)
 
     async def _reaction(self, envelope_id: str, event: dict[str, Any], wire: SlackWire) -> None:
@@ -283,7 +284,7 @@ class SlackBridge:
         fill reads no reactions."""
         fields = await inbound.reaction(wire, event, self.kernel.operators)
         dm = fields is not None and fields["chat_kind"] == "dm"
-        if fields is None or not self.kernel.owns("slack", fields["chat_id"], catchable=dm):
+        if fields is None or not self.kernel.owns("slack", fields["chat_id"], kind="dm" if dm else None):
             await wire.ack(envelope_id)
             return
         try:
@@ -295,7 +296,16 @@ class SlackBridge:
         log.info("reaction %s by %s in %s recorded", fields["text"], fields["sender_id"], fields["chat_id"])
         await wire.ack(envelope_id)
 
-    async def _take(self, chat: str, channel: str, msg: dict[str, Any], *, dm: bool, wire: SlackWire) -> bool:
+    async def _take(
+        self,
+        chat: str,
+        channel: str,
+        msg: dict[str, Any],
+        *,
+        dm: bool,
+        wire: SlackWire,
+        kind: str | None = None,
+    ) -> bool:
         """Receive one message of `wire`'s workspace once in this process:
         while its `(chat, ts)` is being received, wait for that receive,
         and take it again only if it failed. True once it is recorded."""
@@ -307,7 +317,7 @@ class SlackBridge:
         self._inflight[where] = done
         ok = False
         try:
-            await self._receive(chat, channel, msg, dm=dm, wire=wire)
+            await self._receive(chat, channel, msg, dm=dm, wire=wire, kind=kind)
             ok = True
             self._failed.pop(where, None)
         except asyncio.CancelledError:
@@ -321,9 +331,18 @@ class SlackBridge:
         return ok
 
     async def _receive(
-        self, chat: str, channel: str, msg: dict[str, Any], *, dm: bool, wire: SlackWire
+        self,
+        chat: str,
+        channel: str,
+        msg: dict[str, Any],
+        *,
+        dm: bool,
+        wire: SlackWire,
+        kind: str | None = None,
     ) -> None:
-        fields = await inbound.build(wire, chat, channel, msg, Path(self.kernel.inbound_dir), dm=dm)
+        fields = await inbound.build(
+            wire, chat, channel, msg, Path(self.kernel.inbound_dir), dm=dm, kind=kind
+        )
         fields["attachments"] = [
             await asyncio.to_thread(self.kernel.transcribe, a) for a in fields["attachments"]
         ]
@@ -345,8 +364,9 @@ class SlackBridge:
                     if chat.partition("/")[0].upper() != team:
                         continue  # another workspace's, or one this bridge does not serve
                     await self._fill_one(chat)
-                if team in self.kernel.catching("slack"):
-                    await self._fill_caught(team, set(owned))
+                kinds = self.kernel.catching("slack").get(team)
+                if kinds:
+                    await self._fill_caught(team, set(owned), kinds)
             except gap.OutOfBudget as e:
                 log.info("gap fill of %s paused: the %s budget is spent; the next tick resumes it", team, e)
                 return False
@@ -359,45 +379,61 @@ class SlackBridge:
             return True
 
     async def _fill_one(
-        self, chat: str, channel: str | None = None, mark: tuple[str, bool] | None = None
+        self,
+        chat: str,
+        channel: str | None = None,
+        mark: tuple[str, bool] | None = None,
+        kind: str | None = None,
     ) -> None:
         try:
-            await self._fill_chat(chat, channel, mark)
+            await self._fill_chat(chat, channel, mark, kind)
         except Refused as e:
             # Valor was taken out of the chat, or it is gone: this chat's
             # pass ends, and the next tick tries it again.
             self._passes.pop(chat, None)
             log.warning("gap fill skipped %s: %s", chat, e)
 
-    async def _fill_caught(self, team: str, owned: set[str]) -> None:
-        """One round over the DMs and group DMs of `team` that its `/*`
-        catches here, each from its seen `ts`, else from the workspace's
-        catch mark (`<team>/*` in seen), set to now on the first round."""
+    async def _fill_caught(self, team: str, owned: set[str], kinds: set[str]) -> None:
+        """One round over the chats of `team` that its catches take here:
+        with "dm" (`/*`) its DMs and group DMs, with "channel" (`/#*`) the
+        channels Valor is a member of. Each from its seen `ts`, else from
+        its catch's mark (`<team>/*` or `<team>/#*` in seen), set to now on
+        the first round, so a newly caught chat's backlog is never read."""
         wire, budget = self.wires[team], self.budgets[team]
-        key = f"{team}/*"
-        if self._seen.get(key) is None:
-            self._seen.set(key, f"{datetime.now(UTC).timestamp():.6f}", False)
+        marks = {"dm": f"{team}/*", "channel": f"{team}/#*"}
+        for k in kinds:
+            if self._seen.get(marks[k]) is None:
+                self._seen.set(marks[k], f"{datetime.now(UTC).timestamp():.6f}", False)
+        types = ",".join(
+            t for k, t in (("dm", "im,mpim"), ("channel", "public_channel,private_channel")) if k in kinds
+        )
         r = self._rounds.setdefault(team, gap.Round())
         while not r.listed:
             budget.take("list")
-            page, r.cursor = await wire.conversations(r.cursor)
+            page, r.cursor = await wire.conversations(r.cursor, types=types)
             for c in page:
                 if c.get("is_user_deleted") or c.get("user") in (wire.user_id, inbound.SLACKBOT):
                     continue
+                kind = "dm" if c.get("is_im") else "group" if c.get("is_mpim") else "channel"
+                if kind == "channel" and not c.get("is_member"):
+                    continue
                 chat = f"{team}/{c['user']}" if c.get("is_im") else f"{team}/{c['id']}"
-                if chat not in owned and self.kernel.owns("slack", chat, catchable=True):
-                    r.todo.append((chat, c["id"]))
+                if chat not in owned and self.kernel.owns("slack", chat, kind=kind):
+                    r.todo.append((chat, c["id"], kind))
             r.listed = r.cursor is None
         while r.todo:
-            chat, channel = r.todo[0]
-            await self._fill_one(chat, channel, self._seen.get(key))
+            chat, channel, kind = r.todo[0]
+            mark = self._seen.get(marks["channel" if kind == "channel" else "dm"])
+            await self._fill_one(chat, channel, mark, kind)
             r.todo.pop(0)
         del self._rounds[team]
 
     def _held(self, chat: str) -> list[str]:
         return [ts for c, ts in [*self._inflight, *self._failed] if c == chat]
 
-    async def _fill_chat(self, chat: str, channel: str | None, mark: tuple[str, bool] | None) -> None:
+    async def _fill_chat(
+        self, chat: str, channel: str | None, mark: tuple[str, bool] | None, kind: str | None = None
+    ) -> None:
         dm = inbound.is_dm(chat)
         wire = self.wire(chat)
         budget = self.budgets[wire.team_id]
@@ -415,7 +451,7 @@ class SlackBridge:
             page, cursor = await wire.history(
                 p.channel, oldest=p.start, inclusive=p.inclusive, cursor=p.cursor
             )
-            await self._receive_found(chat, p, dm, page, wire)
+            await self._receive_found(chat, p, dm, page, wire, kind)
             for m in sorted(page, key=lambda m: m["ts"]):
                 if not p.after(m["ts"]):
                     continue
@@ -441,7 +477,7 @@ class SlackBridge:
                 log.warning("gap fill dropped thread %s in %s: %s", p.threads.pop(0), chat, e)
                 p.thread_cursor = None
                 continue
-            await self._receive_found(chat, p, dm, page, wire)
+            await self._receive_found(chat, p, dm, page, wire, kind)
             p.thread_cursor = cursor
             if cursor is None:
                 p.threads.pop(0)
@@ -486,7 +522,7 @@ class SlackBridge:
         return gap.Pass(channel=channel, start=start[0], inclusive=start[1], top=start[0])
 
     async def _receive_found(
-        self, chat: str, p: gap.Pass, dm: bool, page: list[dict], wire: SlackWire
+        self, chat: str, p: gap.Pass, dm: bool, page: list[dict], wire: SlackWire, kind: str | None = None
     ) -> None:
         """Receive the page's wanted messages that the pass reads and the
         ledger lacks, oldest first, each through `_take`."""
@@ -501,4 +537,4 @@ class SlackBridge:
                 continue
             if (chat, m["ts"]) in self._inflight:
                 continue
-            await self._take(chat, p.channel, m, dm=dm, wire=wire)
+            await self._take(chat, p.channel, m, dm=dm, wire=wire, kind=kind)

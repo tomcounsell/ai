@@ -531,8 +531,8 @@ async def dispatch(
 
         # A call's session has the room and role of the chat that asked for the call.
         chat = ((await call.marker(conn, task_id)) or {}).get("asked_by") or b.chat
-        found = room(chat["channel"], chat["chat_id"], (b.project or {}).get("name"))
-        played = role(chat["channel"], chat["chat_id"], (b.project or {}).get("name"))
+        found = room(chat["channel"], chat["chat_id"], (b.project or {}).get("name"), chat.get("chat_kind"))
+        played = role(chat["channel"], chat["chat_id"], (b.project or {}).get("name"), chat.get("chat_kind"))
         if found:
             head += f"\nRoom: {found}"
         listed = repos((b.project or {}).get("name"))

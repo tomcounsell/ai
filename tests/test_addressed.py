@@ -149,9 +149,15 @@ def test_a_message_in_a_chat_that_takes_every_message_is_never_asked(dsn, team):
 def test_the_site_is_declared_quiet_a_pick_leaning_to_none_and_calibrated_on_pick_labels(tmp_path):
     (q,) = ADDRESSED.questions
     assert BY_SITE[ADDRESSED.site] is ADDRESSED and ADDRESSED.site in ledger.QUIET_SITES
-    assert q.kind is judgement.Kind.PICK and set(q.labels) == {"engaged", "aside", "react", "none"}
+    assert q.kind is judgement.Kind.PICK and set(q.labels) == {"engaged", "mistake", "offer", "react", "none"}
     assert q.proceed == set(q.labels) and ADDRESSED.floor == {"primary": 0.5, "fallback": 0.5}
-    assert "none is the usual answer" in q.text and judgement.route(ADDRESSED) == ("gemini", "jev")
+    assert "none is the usual answer" in q.text and "teammate" not in q.text
+    assert (
+        "prevent a mistake" in q.text
+        and "done_before" in q.text
+        and "done_before" in ADDRESSED.inputs
+        and judgement.route(ADDRESSED) == ("gemini", "jev")
+    )
     assert ledger.quiet({"type": "judgement.answered", "payload": {"site": ADDRESSED.site}})
     flat = {k: 0.25 for k in q.labels}
     assert judgement.decide(q, flat, 0.5)["decision"] == "abstain"
@@ -238,24 +244,65 @@ def test_engaged_steers_the_session_as_a_mention_does(dsn, team):
     assert prompt.count("the deadline is friday") == 1 and "not addressed to you" not in prompt
 
 
-def test_aside_steers_it_marked_not_addressed_with_no_eyes(dsn, team):
+@pytest.mark.parametrize(
+    ("label", "text", "why"),
+    [
+        (
+            "mistake",
+            "i'll just push the migration straight to prod",
+            "a mistake one line from you could prevent",
+        ),
+        ("offer", "can someone update the pricing page?", "work like what you have done before"),
+        ("aside", "does anyone know the staging url?", None),  # a row from before 2026-12-03
+    ],
+)
+def test_mistake_and_offer_steer_it_marked_not_addressed_with_why_and_no_eyes(dsn, team, label, text, why):
     async def go():
         await fresh(dsn)
-        m = await said(dsn, "does anyone know the staging url?", chat=QUIET_GROUP)
+        m = await said(dsn, text, chat=QUIET_GROUP)
         s = m["task_id"]
-        await address(dsn, Port("aside"), s)
+        await address(dsn, Port(label), s)
         return m, await rows_of(dsn, s)
 
     m, rows = run(go())
     (steer,) = steers(rows, m["received_id"])
-    assert steer["addressed"] == "aside" and session.chat_waiting(rows)
+    assert steer["addressed"] == label and session.chat_waiting(rows)
     assert not [
         r
         for r in rows
         if r["type"] == "reaction.requested" and r["payload"]["received_id"] == m["received_id"]
     ]
     prompt = session.chat_prompt(rows)
-    assert prompt.count("does anyone know the staging url?") == 1 and "not addressed to you" in prompt
+    assert prompt.count(text) == 1 and "not addressed to you" in prompt
+    assert why is None or why in prompt
+
+
+def test_done_before_is_the_projects_delivered_tasks_and_no_others(dsn, team, tmp_path):
+    """What Valor has done end to end before, for `offer`: this project's
+    tasks with a delivery, newest first; not one stopped after delivering,
+    not one never delivered, not a chat session, not another project's."""
+
+    async def task(conn, project, text, *, delivered=True, stopped=False):
+        b = tasks.Brief(instruction=text, model="m", harness_name="claude", project={"name": project})
+        await tasks.start(conn, b, by="tom", via="test")
+        if delivered:
+            await ledger.append(conn, b.id, "task.delivered", {"summary": "done"})
+        if stopped:
+            await ledger.append(conn, b.id, "task.stopped", {"reason": "x"})
+
+    async def go():
+        m = await said(dsn, "a new session", chat=QUIET_GROUP)
+        async with await db.connect(dsn) as conn:
+            await task(conn, "meadow", "Update the pricing page with the new tiers")
+            await task(conn, "meadow", "Draft the launch email")
+            await task(conn, "meadow", "Rebuild the CRM import", delivered=False)
+            await task(conn, "meadow", "Fix the sitemap", stopped=True)
+            await task(conn, "elsewhere", "Rotate the keys")
+            return await intake.done_before(conn, m["task_id"])
+
+    got = run(go()).splitlines()
+    assert got[:2] == ["- Draft the launch email", "- Update the pricing page with the new tiers"]
+    assert not any(w in line for line in got for w in ("CRM", "sitemap", "keys", "a new session"))
 
 
 def test_react_owes_a_done_told_it_is_an_acknowledgement_and_wakes_nothing(dsn, team):

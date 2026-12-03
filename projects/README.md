@@ -73,13 +73,18 @@ it (they come from settings), and loading a spec names the folder.
   (`chat_roles."slack:<team>/<channel>" = "ops"`, and `chat_roles.email`):
   `engineer`, `teammate`, `customer-service` or `ops`, each a file in
   `skills/sdlc/roles/` rendered after the chat session's `converse.md`
-  ([ONTOLOGIES.md](../ONTOLOGIES.md)). Tom's own chats have none. A role
+  ([ONTOLOGIES.md](../ONTOLOGIES.md)). A chat with no entry is `ops`, the
+  default for DMs and chat groups (Tom, 2026-12-03), and the rare
+  `teammate` is named; an empty entry (`""`) is no role. Tom's own chats
+  have none. A role
   named with no file fails that chat's turns, so after editing it render a
   dispatch for each listed chat.
 - `mentions` lists those chats where only a message naming Valor, a
   reply to his post or down a reply chain from it, or an untagged message
-  the `intake.addressed` question judges meant for him wakes the chat
-  session, as the old teammate groups did; the rest reach it with the next.
+  the `intake.addressed` question judges he should step in on (meant for
+  him, a mistake he would prevent, or a task like one he has done before
+  to offer; Tom, 2026-12-03) wakes the chat session; the rest reach it with
+  the next.
 - `board` names the one of its Slack channels whose canvas is the
   project's decision board: that chat's session keeps it, from the
   project's open questions and recent answers in the ledger
@@ -95,7 +100,7 @@ it (they come from settings), and loading a spec names the folder.
   not, so a change to Valor's own code is a `--project valor` task and never
   a commit in a Mac's live `~/src/ai` (`tasks.repos`).
   Every chat of the project gets them, its team chats too; their room
-  role (`teammate`) is what keeps engineering out of a team chat. A child runs on the
+  role (`ops`, or the rare `teammate`) is what keeps engineering out of a team chat. A child runs on the
   Mac holding the chat session, whatever the listed spec's `machine`, so a
   listed project is placed on the same machine as the one listing it. Another
   repository is one spec and one name here.

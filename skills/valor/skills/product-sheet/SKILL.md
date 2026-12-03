@@ -75,8 +75,8 @@ reports on; nothing waits on it.
    seeded blind; the room adds rows as items come up.
 3. **Every room names the Sheet.** Each `rooms` line of the spec carries
    the Sheet's URL: an engineering room keeps it there (or names the
-   ops room where there is one); a teammate room or client email says
-   it is kept in the Eng or ops room. Load the spec with `Spec.load`
+   ops room where there is one); a team chat or client email says it is
+   kept in the Eng or ops room. Load the spec with `Spec.load`
    on its path and put the diff in the report.
 4. **Ops room, only where Tom made one.** Never create a channel. Find
    its id from a Mac that holds the workspace's Slack keys (`ssh

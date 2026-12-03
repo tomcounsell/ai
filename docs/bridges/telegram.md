@@ -390,15 +390,19 @@ long-lived chat session (Tom, 2026-10-16: "more like Hermes agent
 system"): a task naming the chat (`Brief.chat`), started by its first
 message with the chat's last 20 recorded messages, and resumed for every
 message after, anyone's, with no rights by sender. A message that wakes it
-is a steer; in a chat the spec lists under `mentions` (the old teammate
-groups) only one naming Valor ("valor", "@valor", "@valorengels", or a Slack tag of Valor, which the Slack bridge labels `<@U..|valor>`) or replying to his post
+is a steer; in a chat the spec lists under `mentions` (most team chats)
+only one naming Valor ("valor", "@valor", "@valorengels", or a Slack tag of Valor, which the Slack bridge labels `<@U..|valor>`) or replying to his post
 wakes it, the post replied to or any up its reply chain (`thread`, which
 the bridge fetches from Telegram), and the rest are heard
 (`message.heard`, quiet) and reach it with the next. Each heard one is
-then asked `intake.addressed` (`intake.address`, a kernel job): `engaged`
-steers the session with it as a mention does, `aside` steers it marked
-`not addressed to you`, `react` owes it a done reaction, and `none`, an
-abstain or a failure leaves it heard ([docs/plans/3138d3b5-addressed.md](../plans/3138d3b5-addressed.md)). Each turn's prompt is what came in since the last, with
+then asked `intake.addressed` (`intake.address`, a kernel job): not named,
+Valor stays out by default (Tom, 2026-12-03: "Waiting to be mentioned is
+now fully a judgement call"). `engaged` steers the session with it as a
+mention does; `mistake` (one line would prevent a mistake) and `offer` (a
+task like one the project's delivered tasks show he has done, its
+`done_before`) steer it marked `not addressed to you` with why; `react`
+owes it a done reaction; and `none`, an abstain or a failure leaves it
+heard ([docs/plans/3138d3b5-addressed.md](../plans/3138d3b5-addressed.md)). Each turn's prompt is what came in since the last, with
 when, who and message ids; a message that wakes it during a turn reaches
 that turn after its current step, with the heard messages before it, and
 one the turn did not take goes in at the next
@@ -425,8 +429,14 @@ purpose"). Beside its room a chat may carry a role, the spec's
 `chat_roles` entry (`chat_roles.email` for its email threads; Tom's own
 chats have none), whose guidance (`skills/sdlc/roles/<role>.md`,
 `intake.role`) is rendered after `converse.md` on every dispatch; a room
-and its role together are what Tom calls a "hat" (ONTOLOGIES.md). The
-`teammate` role is a Q&A teammate's (Tom, 2026-12-03): it answers,
+and its role together are what Tom calls a "hat" (ONTOLOGIES.md). A chat
+a spec takes with no `chat_roles` entry is an ops room (Tom, 2026-12-03:
+"This ops role should be considered the default for all DMs and chat
+groups"); an empty entry is no role. Telegram and iMessage still receive
+only the chats a spec lists (Tom, 2026-12-03: "still require explicit
+whitelisting in order to even read"); only Slack catches unlisted
+channels (slack.md). The rare `teammate` role, which Tom names for a
+room, is a Q&A teammate's (Tom, 2026-12-03): it answers,
 researches, synthesises and recommends, web search and filing GitHub
 issues included; engineering requests go to the project's Eng chat and
 other real work to its ops room, or a task under the project where it has

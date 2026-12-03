@@ -88,16 +88,18 @@ CHANNELS: dict[str, Channel] = {
     # A Slack id is `<team>/<channel>` for a channel and `<team>/<user>`
     # for a DM, both as Slack writes them: capitals and digits; a project
     # lists `<team>/*` for every DM and group DM in the workspace no spec
-    # lists by id.
+    # lists by id, and `<team>/#*` for every channel Valor is a member of
+    # there that no spec lists (Tom, 2026-12-03: "No more restricting to a
+    # defined list"). Slack only: Telegram and iMessage read listed chats.
     "slack": Channel(
         name="slack",
         verified=True,
         replies=True,
         threaded=True,
         reacts=True,
-        chat=r"[A-Z0-9]+/(?:[A-Z0-9]+|\*)",
+        chat=r"[A-Z0-9]+/(?:[A-Z0-9]+|\*|#\*)",
         case="upper",
-        hint="slack:<team id>/<channel or user id, or * for every DM>",
+        hint="slack:<team id>/<channel or user id, * for every DM, or #* for every channel>",
     ),
     # An iMessage id is the other person's handle for a 1:1 (an email
     # lowercased, a phone in E.164, as the bridge writes it) or a group's

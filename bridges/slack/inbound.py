@@ -38,6 +38,12 @@ def person(team: str, msg: dict[str, Any]) -> str:
     return f"{(msg.get('user_team') or msg.get('team') or team).upper()}/{msg['user']}"
 
 
+# A Slack event's `channel_type` as a chat's kind: a DM, a group DM
+# ("group", as other channels name a group chat), or a channel, public or
+# private ("channel"), which only a workspace's `/#*` catches.
+KINDS = {"im": "dm", "mpim": "group", "channel": "channel", "group": "channel"}
+
+
 def is_dm(chat: str) -> bool:
     """Whether a chat id names a person (a DM), not a channel."""
     return chat.partition("/")[2][:1] in ("U", "W")
@@ -218,10 +224,18 @@ def posts(wire: SlackWire, before: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 async def build(
-    wire: SlackWire, chat: str, channel: str, msg: dict[str, Any], inbound_dir: Path, *, dm: bool
+    wire: SlackWire,
+    chat: str,
+    channel: str,
+    msg: dict[str, Any],
+    inbound_dir: Path,
+    *,
+    dm: bool,
+    kind: str | None = None,
 ) -> dict[str, Any]:
     """The `Inbound` fields for one message in `chat` (Slack channel
-    `channel`)."""
+    `channel`), of `kind` (`KINDS`) when the bridge knows it; a chat that
+    is not a DM is otherwise recorded a "group"."""
     files = []
     for f in files_of(msg):
         try:
@@ -244,7 +258,7 @@ async def build(
     return {
         "channel": "slack",
         "chat_id": chat,
-        "chat_kind": "dm" if dm else "group",
+        "chat_kind": "dm" if dm else kind or "group",
         "message_id": msg["ts"],
         "sender_id": person(wire.team_id, msg),
         "sender_name": await wire.user_name(msg["user"]),

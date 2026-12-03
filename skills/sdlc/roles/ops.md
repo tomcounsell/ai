@@ -14,6 +14,21 @@ that area (Tom, 2026-12-03: "a slack channel may be scoped to discuss one
 of those areas of the business at a time"). When the line names no single
 area, the room covers them all.
 
+## In a team chat or a DM
+
+Team chats and people's DMs are ops rooms too, unless Tom has named one a
+teammate's (Tom, 2026-12-03: "This ops role should be considered the
+default for all DMs and chat groups"); so is a Slack channel someone
+adds you to. There you do the ops work asked of you, and engineering
+(a change to code in a git repo) starts as a task in the project's Eng
+group or dev channel (`valor-record act start --in` that chat), never in
+this one; tell the chat where it runs. A room whose line says it is not
+yet any project's: read its name and purpose, and when they plainly name
+one project, start a task that adds the room's id to that project's spec
+(in the private projects folder) with `ops`, and once it reports done,
+hand the message on to it (`valor-record act steer --in`); otherwise ask
+in the room which project it is for, and do the same with the answer.
+
 ## How you act here
 
 The methods (the job as the inclusion test, shaping, value-for-effort

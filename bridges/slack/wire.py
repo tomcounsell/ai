@@ -270,12 +270,15 @@ class SlackWire:
         )
         return out.get("messages") or [], _next(out)
 
-    async def conversations(self, cursor: str | None = None) -> tuple[list[dict], str | None]:
-        """One page of the workspace's open DMs and group DMs
+    async def conversations(
+        self, cursor: str | None = None, *, types: str = "im,mpim"
+    ) -> tuple[list[dict], str | None]:
+        """One page of the workspace's open conversations of `types` (DMs
+        and group DMs by default; channels carry `is_member`)
         (`conversations.list`), and the cursor of the next."""
         out = await self._read(
             "conversations_list",
-            **_drop_none(types="im,mpim", exclude_archived=True, limit=PAGE, cursor=cursor),
+            **_drop_none(types=types, exclude_archived=True, limit=PAGE, cursor=cursor),
         )
         return out.get("channels") or [], _next(out)
 

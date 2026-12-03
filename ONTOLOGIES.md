@@ -23,11 +23,13 @@ and written in `skills/sdlc/roles/<role>.md`, rendered after the chat
 session's `converse.md`:
 
 - `engineer`: an Eng group or dev channel; engineering work starts here.
-- `teammate`: a team chat, someone's DM, client email; a Q&A teammate
-  who answers, researches and recommends, and sends real work on to the
-  ops or engineering room.
+- `teammate`: rare, a room Tom names (a public or outside group, a
+  project's email); a Q&A teammate who answers, researches and
+  recommends, and sends real work on to the ops or engineering room.
 - `customer-service`: a customer's room.
-- `ops`: everything but engineering in git repos (Tom, 2026-12-03):
+- `ops`: everything but engineering in git repos (Tom, 2026-12-03), and
+  the role of any DM or chat group a spec takes with no `chat_roles`
+  entry (`intake.DEFAULT_ROLE`; an empty entry is no role):
   product, business paperwork, marketing and company sites, in one room
   or, when the room's line names one area, that area only. It keeps the
   project's Sheet (the `product-sheet` skill), approves each item that

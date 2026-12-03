@@ -1634,37 +1634,42 @@ def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tm
     )
 
 
-def test_a_teammate_writes_like_the_chat_and_moves_a_long_answer_into_a_made_thing():
+def test_team_chats_and_dms_write_like_the_chat_and_move_a_long_answer_into_a_made_thing():
     """Tom, 2026-11-17 (valor team chat): in team chats short casual messages like everyone
-    else's; a long answer as a short reply and a made thing whose form is Valor's call.
-    Only the teammate role: engineer, ops and Tom's rooms keep the ordinary document."""
+    else's; a long answer as a short reply and a made thing whose form is Valor's call. Once
+    ops became the default for DMs and chat groups (Tom, 2026-12-03), the voice moved from
+    the teammate role to the persona, for any team chat or DM whatever its role; engineering
+    rooms and Tom's own chats keep the ordinary document."""
     from core import persona
 
-    teammate = " ".join(tasks.role_text("teammate").split())
+    flat = " ".join(persona.render(REPO / "persona").split())
     for line in (
-        "## How you sound here",
-        "Write like the people around you",
+        "### Writing in a team chat or a DM",
+        "A team chat is any chat with people besides Tom, other than an engineering room",
+        "Write like the people around you".lower(),
         "yours should be about as long",
         "One thought per message: say the one thing",
         "No bullet lists, headers, bold labels or wrap-up summaries in chitchat",
         "the opposite of the casual down to earth that people prefer",
         "longer than the chat's own messages",
-        "told it comes from a teammate room",
+        'In a team chat or someone\'s DM, whatever your role, write as "Writing in a team chat or a DM" below says.',
+        (
+            "In a team chat or someone's DM (the voice's \"Writing in a team chat or a DM\"), and in a task "
+            "started from one"
+        ),
+        "made with the present skill and using the medium",
+        "not paragraphs printed to a page",
+        "may merit a full deck or a narrated video, unasked",
+        "Every other room keeps the ordinary document above.",
+        "When it is too long for a chat (past about 600 words",
     ):
-        assert line in teammate, line
-    for role in ("engineer", "ops"):
+        assert line in flat, line
+    assert flat.count("Casual, plain, down to earth") == 1  # one home: the persona
+    for role in ("engineer", "ops", "teammate", "customer-service"):
         assert "How you sound here" not in tasks.role_text(role)
-    flat = " ".join(persona.render(REPO / "persona").split())
-    assert 'Where you play the teammate role, the role\'s "How you sound here" says how.' in flat
-    assert "Casual, plain, down to earth" not in flat  # one home: the role, not the persona
-    assert "In a room where you play the teammate role, and in a task started from one" in flat
-    assert "made with the present skill and using the medium" in flat
-    assert "not paragraphs printed to a page" in flat
-    assert "may merit a full deck or a narrated video, unasked" in flat
-    assert "Every other room keeps the ordinary document above." in flat
-    assert "When it is too long for a chat (past about 600 words" in flat
+        assert "Casual, plain, down to earth" not in tasks.role_text(role)
     chat = " ".join((REPO / "skills/sdlc/converse.md").read_text().split())
-    assert "From a room where you play the teammate role, say so in its context" in chat
+    assert "From a team chat or someone's DM, say so in its context" in chat
 
 
 def test_the_persona_runs_projects_and_writes_for_how_technical_the_reader_is():
@@ -1908,14 +1913,35 @@ def test_the_teammate_answers_and_sends_real_work_on():
     teammate = " ".join(tasks.role_text("teammate").split())
     assert teammate.startswith("# Your role here: Q&A teammate")
     for line in (
+        "This room is one of the rare few Tom has named as a teammate's",
+        "The teammate role is now very rare (Agent Builders Chat group is the only one that comes to mind)",
+        "Team chats and DMs are otherwise ops rooms",
         "You answer, research, synthesise and recommend; real work is sent on to the room that does it",
         "goes to the project's ops room (`valor-record act start --in` that room)",
         "A project with no ops room starts it as a task under the project (`valor-record act start`, no `--in`)",
         "goes to the project's Eng group or dev channel",
         "What only Tom holds, and a request the project has no room for, goes to Tom",
-        "## How you sound here",
     ):
         assert line in teammate, line
+
+
+def test_team_chats_and_dms_are_ops_rooms_and_engineering_still_goes_to_the_eng_chat():
+    """Tom, 2026-12-03: "This ops role should be considered the default for all DMs and
+    chat groups"; a Slack channel someone adds Valor to is taken up at once; a room no
+    project owns yet finds its project from its name and purpose, or asks."""
+    ops = " ".join(tasks.role_text("ops").split())
+    for line in (
+        "## In a team chat or a DM",
+        "This ops role should be considered the default for all DMs and chat groups",
+        "so is a Slack channel someone adds you to",
+        "starts as a task in the project's Eng group or dev channel (`valor-record act start --in` that chat)",
+        "never in this one; tell the chat where it runs",
+        "otherwise ask in the room which project it is for",
+    ):
+        assert line in ops, line
+    assert intake.DEFAULT_ROLE == "ops"
+    example = workspace.Spec.from_dict(tomllib.loads((REPO / "projects" / "example.toml").read_text()))
+    assert "teammate" not in example.chat_roles.values() and "slack:T0EXAMPLE1/#*" in example.mentions
 
 
 def test_the_ops_agents_are_defined_for_their_one_job():
@@ -1942,7 +1968,9 @@ def test_the_ops_agents_are_defined_for_their_one_job():
 
 
 def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, tmp_path):
-    group, quiet = (f"-{uuid.uuid4().int % 10**12}" for _ in range(2))
+    """A listed group with no entry plays ops, the default (Tom, 2026-12-03); one with an
+    empty entry, and Tom's own chat, play none."""
+    group, quiet, bare = (f"-{uuid.uuid4().int % 10**12}" for _ in range(3))
 
     async def text(task, **kw):
         async with await db.connect(dsn) as conn:
@@ -1957,16 +1985,19 @@ def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, t
     with bridges.operator(tmp_path):
         (pathlib.Path(settings.projects_dir) / "flowers.toml").write_text(
             f'name = "flowers"\nrepo = "r"\nkind = "plain"\nsuite = "true"\n'
-            f'chats = ["telegram:{group}", "telegram:{quiet}"]\n'
-            f'chat_roles."telegram:{group}" = "ops"\nchat_roles.email = "teammate"\n'
+            f'chats = ["telegram:{group}", "telegram:{quiet}", "telegram:{bare}"]\n'
+            f'chat_roles."telegram:{group}" = "ops"\nchat_roles."telegram:{quiet}" = ""\n'
+            f'chat_roles.email = "teammate"\n'
         )
         played = run(start({"channel": "telegram", "chat_id": group}, {"name": "flowers"}))
         none = run(start({"channel": "telegram", "chat_id": quiet}, {"name": "flowers"}))
+        default = run(start({"channel": "telegram", "chat_id": bare}, {"name": "flowers"}))
         mail = run(start({"channel": "email", "chat_id": "<root@example.com>"}, {"name": "flowers"}))
         own = run(start({"channel": "telegram", "chat_id": bridges.OPERATOR}, {"name": "flowers"}))
         found = run(text(played))
         assert found.index("# A chat session") < found.index(tasks.role_text("ops"))
         assert tasks.role_text("teammate") in run(text(mail))
+        assert tasks.role_text("ops") in run(text(default))
         for task in (none, own):
             assert "# Your role here: " not in run(text(task))
         assert intake.role("telegram", bridges.OPERATOR, "flowers") is None

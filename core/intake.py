@@ -151,7 +151,7 @@ class Inbound:
     # person's `<team>/<user>`; iMessage: the other person's handle, or a
     # group's chat guid.
     chat_id: str
-    chat_kind: str  # "dm", "group", or "email"
+    chat_kind: str  # "dm", "group" (a group chat or group DM), "channel" (a Slack channel), or "email"
     message_id: str  # Telegram: message id as text; email: Message-ID; Slack: `ts`; iMessage: its guid
     # Telegram: user id as text; email: From address, lowercased; Slack:
     # `<team>/<user>`; iMessage: the handle
@@ -392,10 +392,13 @@ def _project_chats(channel: str) -> list[tuple[str, workspace.Spec]]:
     return found
 
 
-def _taking(channel: str, chat_id: str, anywhere: bool = False) -> tuple[str, workspace.Spec] | None:
+def _taking(
+    channel: str, chat_id: str, anywhere: bool = False, kind: str | None = None
+) -> tuple[str, workspace.Spec] | None:
     """The spec of this machine (with `anywhere`, of any Mac: whose
     `machine` owns the chat) that takes the chat, and the `chats` entry
-    it takes it by: one listing it, else one whose `slack:<team>/*` covers
+    it takes it by: one listing it, else one whose `slack:<team>/*` (a DM
+    or group DM) or `slack:<team>/#*` (a channel, `kind` "channel") covers
     a Slack chat that no spec on any Mac lists by id (`Spec.takes`). A spec
     that does not load lists nothing. None when no spec here takes it."""
     row = channels.get(channel)
@@ -408,15 +411,20 @@ def _taking(channel: str, chat_id: str, anywhere: bool = False) -> tuple[str, wo
     if any(key in s.chats for s in every):
         return None
     for spec in here:
-        if (found := spec.takes(key)) is not None:
+        if (found := spec.takes(key, kind)) is not None:
             return found, spec
     return None
+
+
+def _catch(entry: str) -> bool:
+    """Whether a `chats` entry is a Slack workspace's catch, `/*` or `/#*`."""
+    return entry.endswith(("/*", "/#*"))
 
 
 def _caught(channel: str, chat_id: str) -> bool:
     """Whether a workspace's `/*` entry takes the chat here, not its id."""
     taken = _taking(channel, chat_id)
-    return taken is not None and taken[0].endswith("/*")
+    return taken is not None and _catch(taken[0])
 
 
 # What Tom's own chat is for (his Telegram and Slack DMs, the local chat;
@@ -425,12 +433,12 @@ TOMS_OWN_ROOM = "Running the business with Tom, Yudame first; engineering only w
 EMAIL_ROOM = "Valor's own correspondence for the business."
 
 
-def room(channel: str, chat_id: str, project: str | None = None) -> str | None:
+def room(channel: str, chat_id: str, project: str | None = None, kind: str | None = None) -> str | None:
     """What the chat is for: its `rooms` entry in a spec this machine
     owns, else Tom's own chat's, else for an email thread its `project`'s
     `rooms.email` or `EMAIL_ROOM`, else None (its session's opening names
-    only its project and kind)."""
-    taken = _taking(channel, chat_id)
+    only its project and kind). `kind` is the chat's as its Brief keeps it."""
+    taken = _taking(channel, chat_id, kind=kind)
     if taken is not None and taken[0] in taken[1].rooms:
         return taken[1].rooms[taken[0]]
     if _toms_own({"channel": channel, "chat_id": chat_id}):
@@ -440,16 +448,26 @@ def room(channel: str, chat_id: str, project: str | None = None) -> str | None:
     return workspace.Spec.load(project).rooms.get("email", EMAIL_ROOM) if project else EMAIL_ROOM
 
 
-def role(channel: str, chat_id: str, project: str | None = None) -> str | None:
+# The role of a DM or chat group a spec takes with no `chat_roles` entry
+# (Tom, 2026-12-03: "This ops role should be considered the default for all
+# DMs and chat groups. The teammate role is now very rare").
+DEFAULT_ROLE = "ops"
+
+
+def role(channel: str, chat_id: str, project: str | None = None, kind: str | None = None) -> str | None:
     """The role Valor plays in the chat (`skills/sdlc/roles/<role>.md`): its
-    `chat_roles` entry in a spec this machine owns, else for an email thread
-    its `project`'s `chat_roles.email`, else None, as in Tom's own chats."""
-    taken = _taking(channel, chat_id)
+    `chat_roles` entry in a spec this machine owns (an empty one is none),
+    else none in Tom's own chats, else for an email thread its `project`'s
+    `chat_roles.email`, else `DEFAULT_ROLE` for any chat a spec here takes.
+    `kind` is the chat's as its Brief keeps it."""
+    taken = _taking(channel, chat_id, kind=kind)
     if taken is not None and taken[0] in taken[1].chat_roles:
-        return taken[1].chat_roles[taken[0]]
-    if channel != "email" or not project or _toms_own({"channel": channel, "chat_id": chat_id}):
+        return taken[1].chat_roles[taken[0]] or None
+    if _toms_own({"channel": channel, "chat_id": chat_id}):
         return None
-    return workspace.Spec.load(project).chat_roles.get("email")
+    if channel == "email":
+        return (workspace.Spec.load(project).chat_roles.get("email") or None) if project else None
+    return DEFAULT_ROLE if taken is not None else None
 
 
 def owned(channel: str) -> list[str]:
@@ -467,20 +485,31 @@ def owned(channel: str) -> list[str]:
     ):
         ids.append(settings.operator_chat)
     for ident, _ in _project_chats(channel):
-        if ident not in ids and not ident.endswith("/*"):
+        if ident not in ids and not _catch(ident):
             ids.append(ident)
     return ids
 
 
-def catching(channel: str) -> set[str]:
-    """The Slack teams whose `slack:<team>/*` a spec on this machine lists."""
-    return {ident.partition("/")[0].upper() for ident, _ in _project_chats(channel) if ident.endswith("/*")}
+def catching(channel: str) -> dict[str, set[str]]:
+    """The Slack teams whose catch a spec on this machine lists, each with
+    what it catches: "dm" for `slack:<team>/*`, "channel" for `/#*`."""
+    found: dict[str, set[str]] = {}
+    for ident, _ in _project_chats(channel):
+        if _catch(ident):
+            found.setdefault(ident.partition("/")[0].upper(), set()).add(
+                "channel" if ident.endswith("/#*") else "dm"
+            )
+    return found
 
 
-def owns(channel: str, id: str, catchable: bool = False) -> bool:
+def owns(channel: str, id: str, kind: str | None = None) -> bool:
     """Whether this machine's bridge on `channel` receives the chat. A Slack
-    chat no spec lists is received through its workspace's `/*` only when
-    `catchable`: the bridge says so for a DM or group DM, never a channel."""
+    chat no spec lists is received through its workspace's catch only when
+    the bridge names its `kind`: `/*` takes a "dm" or "group" (a group DM),
+    `/#*` a "channel" (Tom, 2026-12-03: "Any you are suddenly a member in
+    is allowed"). Telegram and iMessage receive only the chats a spec lists
+    (Tom, 2026-12-03: "still require explicit whitelisting in order to even
+    read")."""
     row = channels.get(channel)
     ident = row.normal(id) if row is not None else id
     ids = owned(channel)
@@ -488,8 +517,8 @@ def owns(channel: str, id: str, catchable: bool = False) -> bool:
         return True
     if channel != "slack":
         return False
-    taken = _taking(channel, ident)
-    return taken is not None and (catchable or not taken[0].endswith("/*"))
+    taken = _taking(channel, ident, kind=kind)
+    return taken is not None and (kind is not None or not _catch(taken[0]))
 
 
 # Google's own notices of an invite or a share, mailed to a client's account:
@@ -546,9 +575,9 @@ def team_spec(p: dict[str, Any]) -> workspace.Spec | None:
     """The project whose team chat the message is in: a group chat or
     someone else's DM a spec of this machine lists, other than Tom's own
     chat. None for any other message."""
-    if not p.get("verified") or p.get("chat_kind") not in ("group", "dm") or _toms_own(p):
+    if not p.get("verified") or p.get("chat_kind") not in ("group", "dm", "channel") or _toms_own(p):
         return None
-    taken = _taking(p["channel"], p["chat_id"])
+    taken = _taking(p["channel"], p["chat_id"], kind=p.get("chat_kind"))
     return taken[1] if taken is not None else None
 
 
@@ -815,7 +844,7 @@ async def _handed_on(conn, p: dict[str, Any]) -> str:
     session, by whoever said it where it was said (`handed_on.by`), waking
     it in any room; never a stop or an update. No project here taking the
     chat raises, so `_bind_failed` reports it."""
-    taken = _taking(p["channel"], p["chat_id"])
+    taken = _taking(p["channel"], p["chat_id"], kind=p.get("chat_kind"))
     own = _toms_own(p)
     spec = taken[1] if taken else _project_for(p) if own else None
     if spec is None:
@@ -899,7 +928,9 @@ async def _chat(
     task_id, brief = (
         (session, None)
         if session is not None
-        else await open_session(conn, channel, chat, spec, own=own, before=p["received_id"])
+        else await open_session(
+            conn, channel, chat, spec, own=own, before=p["received_id"], kind=p.get("chat_kind")
+        )
     )
     if brief is None and session is None:
         # Tree, then task, the order every tree writer takes; a stop that
@@ -907,7 +938,9 @@ async def _chat(
         await tasks.lock_tree(conn, task_id)
         await ledger.lock(conn, f"task:{task_id}")
         if machine.fold(await ledger.read(conn, task_id)).state in tasks.TERMINAL:
-            brief = await _session_brief(conn, channel, chat, spec, own=own, before=p["received_id"])
+            brief = await _session_brief(
+                conn, channel, chat, spec, own=own, before=p["received_id"], kind=p.get("chat_kind")
+            )
             task_id = brief.id
     stop = own and not handed_on and text.casefold() == "stop"
     as_ = await _bound(conn, p, task_id, "stop" if stop else "steer" if wakes else "heard")
@@ -1106,14 +1139,48 @@ def _read(rows: list[dict], heard_id: int) -> bool:
     return heard_id <= max([f.steer_since, *prompts]) or any(heard_id < i for i in taken)
 
 
+# How a steer the addressed question let in without naming Valor is marked
+# on his prompt, by its label (`aside` is the label rows before 2026-12-03
+# carry).
+NOT_ADDRESSED = {
+    "aside": "",
+    "mistake": ", but a mistake one line from you could prevent",
+    "offer": ", but work like what you have done before, to offer to take on",
+}
+# How many of the project's finished tasks the question is shown.
+DONE_BEFORE = 20
+
+
+async def done_before(conn, task_id: str) -> str:
+    """The requests of the project's tasks (not chat sessions) that were
+    delivered and not stopped, newest first, one per line: what Valor has
+    done end to end there before (Tom, 2026-12-03). The project is the one
+    of the session `task_id`."""
+    from core.notices import short
+
+    rows = await (
+        await conn.execute(
+            "SELECT d.body->>'instruction' FROM documents d WHERE d.kind = 'task' "
+            "AND d.body->'project'->>'name' = (SELECT body->'project'->>'name' FROM documents "
+            "WHERE kind = 'task' AND id = %s) AND coalesce(d.body->'chat', 'null') = 'null' "
+            "AND EXISTS (SELECT 1 FROM events e WHERE e.task_id = d.id AND e.type = 'task.delivered') "
+            "AND NOT EXISTS (SELECT 1 FROM events e WHERE e.task_id = d.id AND e.type = 'task.stopped') "
+            "ORDER BY d.body->>'created_at' DESC LIMIT %s",
+            (task_id, DONE_BEFORE),
+        )
+    ).fetchall()
+    return "\n".join(f"- {short(r[0], 200)}" for r in rows if r[0]) or "none"
+
+
 async def address(port, conn, item: dict[str, Any], dsn: str) -> str | None:
     """Ask whether a heard message (`unaddressed`) is meant for Valor, and
     do what the answer says: `engaged` steers the session with it as a
-    mention does, 👀 and all; `aside` steers it marked not addressed to
-    him; `react` owes it a done reaction; `none`, or an abstain, leaves it
-    heard. A message the session already read is not steered again. The
-    label, or None when no judgement answered (asked again on a later
-    wake, up to `judgement.UNANSWERED_RUNS`)."""
+    mention does, 👀 and all; `mistake` and `offer` steer it marked not
+    addressed to him, with why (`NOT_ADDRESSED`); `react` owes it a done
+    reaction; `none`, or an abstain, leaves it heard. A message the session
+    already read is not steered again. The label, or None when no judgement
+    answered (asked again on a later wake, up to
+    `judgement.UNANSWERED_RUNS`)."""
     from core.judgement_tasks import ADDRESSED
 
     task_id, p = item["task_id"], item["payload"]
@@ -1123,7 +1190,10 @@ async def address(port, conn, item: dict[str, Any], dsn: str) -> str | None:
             (p["received_id"],),
         )
     ).fetchone()
-    inputs = addressed_inputs(await ledger.read(conn, task_id), item, received[0])
+    inputs = {
+        **addressed_inputs(await ledger.read(conn, task_id), item, received[0]),
+        "done_before": await done_before(conn, task_id),
+    }
     try:
         j = await port.judge(
             ADDRESSED, inputs, task_id=task_id, ref={"received_id": p["received_id"]}, dsn=dsn
@@ -1158,7 +1228,7 @@ async def address(port, conn, item: dict[str, Any], dsn: str) -> str | None:
 def _mentions_only(spec: workspace.Spec, p: dict[str, Any]) -> bool:
     row = channels.get(p["channel"])
     chat = f"{p['channel']}:{row.normal(p['chat_id']) if row is not None else p['chat_id']}"
-    return (spec.takes(chat) or chat) in spec.mentions
+    return (spec.takes(chat, p.get("chat_kind")) or chat) in spec.mentions
 
 
 async def chat_session(conn, channel: str, chat_id: str) -> str | None:
@@ -1179,18 +1249,40 @@ async def chat_session(conn, channel: str, chat_id: str) -> str | None:
 
 
 async def open_session(
-    conn, channel: str, chat_id: str, spec: workspace.Spec, *, own: bool, before: str | None = None
+    conn,
+    channel: str,
+    chat_id: str,
+    spec: workspace.Spec,
+    *,
+    own: bool,
+    before: str | None = None,
+    kind: str | None = None,
 ) -> tuple[str, tasks.Brief | None]:
     """Under the chat's lock: its open session and None, or a new
     session's id and its Brief, for the caller to start in the same
     transaction. `before` is the received id the new session's history
-    stops at."""
+    stops at; `kind` the chat's, else the one its messages were recorded
+    with (`recorded_kind`)."""
     await ledger.lock(conn, f"chat:{channel}:{chat_id}")
     task_id = await chat_session(conn, channel, chat_id)
     if task_id is not None:
         return task_id, None
-    brief = await _session_brief(conn, channel, chat_id, spec, own=own, before=before)
+    kind = kind or await recorded_kind(conn, channel, chat_id)
+    brief = await _session_brief(conn, channel, chat_id, spec, own=own, before=before, kind=kind)
     return brief.id, brief
+
+
+async def recorded_kind(conn, channel: str, chat_id: str) -> str | None:
+    """The `chat_kind` the chat's latest message was recorded with here, or
+    None when it has none."""
+    row = await (
+        await conn.execute(
+            "SELECT payload->>'chat_kind' FROM events WHERE type = 'message.received' AND task_id = %s "
+            "AND payload->>'chat_id' = %s ORDER BY id DESC LIMIT 1",
+            (channel, chat_id),
+        )
+    ).fetchone()
+    return row[0] if row else None
 
 
 async def operator_session(conn) -> str | None:
@@ -1227,7 +1319,7 @@ async def session_for(conn, channel: str, chat_id: str, spec: workspace.Spec | N
         return found
     p = {"channel": channel, "chat_id": chat_id, "sender_id": chat_id}
     own = _toms_own(p)
-    taken = _taking(channel, chat_id)
+    taken = _taking(channel, chat_id, kind=await recorded_kind(conn, channel, chat_id))
     spec = spec or (taken[1] if taken else None) or (_project_for(p) if own else None)
     if spec is None:
         return None
@@ -1238,8 +1330,10 @@ async def session_for(conn, channel: str, chat_id: str, spec: workspace.Spec | N
 
 
 async def _session_brief(
-    conn, channel: str, chat_id: str, spec: workspace.Spec, *, own: bool, before: str | None
+    conn, channel: str, chat_id: str, spec: workspace.Spec, *, own: bool, before: str | None, kind: str | None
 ) -> tasks.Brief:
+    """A new chat session's Brief. A Slack channel's chat keeps its kind, so
+    its room and role are its workspace's `/#*`, not `/*` (`Spec.takes`)."""
     harness_name, model = resolve_seat("chat")
     return tasks.Brief(
         instruction=await _chat_start(conn, channel, chat_id, spec, own, before),
@@ -1247,7 +1341,7 @@ async def _session_brief(
         harness_name=harness_name,
         project={"name": spec.name},
         max_effect_class="act",
-        chat={"channel": channel, "chat_id": chat_id},
+        chat={"channel": channel, "chat_id": chat_id, **({"chat_kind": kind} if kind == "channel" else {})},
     )
 
 
@@ -1334,7 +1428,11 @@ def chat_line(m: dict[str, Any], reaction: str | None = None) -> str:
         )
         where = m["thread_tag"] if "thread_tag" in m else thread_tag(m)
         ids += f", {where}" if where else ""
-    ids += "; not addressed to you" if m.get("addressed") == "aside" else ""
+    ids += (
+        f"; not addressed to you{NOT_ADDRESSED[m['addressed']]}"
+        if m.get("addressed") in NOT_ADDRESSED
+        else ""
+    )
     ids += "; you are in Cc, not To" if m.get("copied") or copied(m) else ""
     ids += f"; {reaction}" if reaction else ""
     files = _files(m.get("attachments") or [])

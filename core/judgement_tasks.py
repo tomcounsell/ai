@@ -273,20 +273,30 @@ COMPLETED = JudgementTask(
     calibrated=None,
 )
 
-# Whether an untagged message in a mentions-only team chat is for Valor
-# (docs/plans/3138d3b5-addressed.md). Four labels; the top one is taken at a
-# floor over half, so an unsure leg abstains and the message stays heard.
+# Whether an untagged message in a mentions-only chat is for Valor
+# (docs/plans/3138d3b5-addressed.md). Not named, he stays out by default
+# (Tom, 2026-12-03: "When not mentioned, lean towards not getting involved
+# unless your preventing mistakes, or the task is clearly something you can
+# offer to take off someone's hands because you've already demonstrated in
+# the past you can do it end to end"; docs/plans/a0ff1e4f-ops-default.md).
+# The top label is taken at a floor over half, so an unsure leg abstains and
+# the message stays heard.
 ADDRESSED_LABELS = {
     "engaged": (
         "plainly in response to something Valor was already engaged in here (it answers or follows up "
         "his post or the work he is doing), or plainly asks him: he handles it as if he were named"
     ),
-    "aside": (
-        "not for Valor, but a teammate in his seat would add one short line: a question to the group "
-        "he can clearly answer, or a wrong claim about his own work. Rare"
+    "mistake": (
+        "not for Valor, but someone is about to make a mistake, or states something wrong about the "
+        "project or his own work, that one short line from him would prevent. Rare"
     ),
-    "react": "not for Valor, but a teammate would acknowledge it with an emoji: good news, thanks, a nod",
-    "none": "talk between others, a link or a share with no ask, chit-chat: Valor stays out. The usual answer",
+    "offer": (
+        "not for Valor, but someone has a task that is clearly the same kind as one in done_before, "
+        "which he could offer in one line to take off their hands. Rare"
+    ),
+    "react": "not for Valor, but worth acknowledging with an emoji: good news, thanks, a nod",
+    "none": "talk between others, a link or a share with no ask, chit-chat, anything else: Valor stays out. "
+    "The usual answer",
 }
 ADDRESSED = JudgementTask(
     site="intake.addressed",
@@ -294,11 +304,12 @@ ADDRESSED = JudgementTask(
         Question(
             id="addressed",
             text=(
-                "Valor is a teammate in this group chat, woken when someone names him or replies to his "
-                "post. This message did neither. Who is it for, and what would a teammate in Valor's "
-                "seat do? Most messages are between others: none is the usual answer, then react; aside "
-                "is rare; engaged only when the message is clearly in response to something Valor was "
-                "already engaged in, or clearly asks him."
+                "Valor is in this group chat, woken when someone names him or replies to his post. This "
+                "message did neither. Who is it for, and what would a colleague in Valor's seat do? Most "
+                "messages are between others: none is the usual answer, then react; engaged only when the "
+                "message is clearly in response to something Valor was already engaged in, or clearly asks "
+                "him. Not named, he stays out unless stepping in would prevent a mistake (mistake) or the "
+                "task is clearly like one in done_before that he could offer to take on (offer); both rare."
             ),
             kind=Kind.PICK,
             labels=ADDRESSED_LABELS,
@@ -310,6 +321,7 @@ ADDRESSED = JudgementTask(
         "room": "the chat's messages before it in the session's ledger, Valor's sends as Valor, one per line",
         "valor_last": "how many messages and minutes since Valor last posted in the chat",
         "thread": "the earlier messages of its reply chain, oldest first, one per line, or none",
+        "done_before": "the requests of the project's tasks Valor delivered, newest first, one per line, or none",
     },
     error_cost="low",
     floor={"primary": 0.5, "fallback": 0.5},
@@ -317,8 +329,8 @@ ADDRESSED = JudgementTask(
     on_failure="caution",
     consumer={
         "proceed": (
-            "engaged steers the chat session with the message as a mention does; aside steers it marked "
-            "not addressed to you; react owes the message a done reaction; none leaves it heard "
+            "engaged steers the chat session with the message as a mention does; mistake and offer steer "
+            "it marked not addressed to you, with why; react owes the message a done reaction; none leaves it heard "
             "(core/intake.py, address)"
         ),
         "caution": "the message stays heard, as before",

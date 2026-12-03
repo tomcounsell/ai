@@ -427,7 +427,7 @@ def slack_bridge(tmp_path, transcribe=bridge.transcribe):
 
     kernel = SimpleNamespace(
         inbound_dir=str(tmp_path / "inbound"), transcribe=transcribe, conn=Conn, receive=receive,
-        Inbound=intake.Inbound, owns=lambda channel, chat, catchable=False: True, split_text=None,
+        Inbound=intake.Inbound, owns=lambda channel, chat, kind=None: True, split_text=None,
     )  # fmt: skip
     wire = SlackWire(tmp_path)
     return SlackBridge(wire, kernel), wire, got

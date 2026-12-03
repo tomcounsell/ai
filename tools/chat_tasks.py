@@ -236,6 +236,22 @@ class TaskSteer(_ChatTask):
             raise broker.Failed(f"no route from {settings.machine} to {owner}: {out.strip()}")
         return {"chat": action.payload["in"], "machine": owner, "received_id": _received(owner, status, out)}
 
+    async def _kind(self, channel: str, chat_id: str) -> str:
+        """The kind of chat a hand-on goes into: as its messages were recorded
+        here, else "channel" for a Slack channel id no spec lists that a
+        workspace's `/#*` takes on any Mac (hand-ons go into rooms), else
+        "group" or "dm"."""
+        if not channels.group(channel, chat_id):
+            return "dm"
+        async with await db.connect(self.dsn) as conn:
+            found = await intake.recorded_kind(conn, channel, chat_id)
+        if found:
+            return found
+        taken = (
+            intake._taking(channel, chat_id, anywhere=True, kind="channel") if channel == "slack" else None
+        )
+        return "channel" if taken is not None and taken[0].endswith("/#*") else "group"
+
     async def _handed(self, action, key: str) -> tuple[workspace.Spec, dict]:
         """The spec owning chat `in`, and the `intake.Inbound` fields of the
         record `from` handed into it: who said it, when, and its words as
@@ -246,7 +262,8 @@ class TaskSteer(_ChatTask):
         channel, _, ident = into.partition(":")
         row = channels.get(channel)
         chat_id = row.normal(ident) if row is not None else ident
-        taken = intake._taking(channel, chat_id, anywhere=True)
+        kind = await self._kind(channel, chat_id)
+        taken = intake._taking(channel, chat_id, anywhere=True, kind=kind)
         if taken is None:
             raise broker.Failed(f"no project on any Mac takes {into}")
         frm = str(action.payload.get("from") or "").lstrip("#")
@@ -275,7 +292,7 @@ class TaskSteer(_ChatTask):
             for a in m.get("attachments") or []
         ]  # fmt: skip
         inbound = intake.Inbound(
-            channel=channel, chat_id=chat_id, chat_kind="group" if channels.group(channel, chat_id) else "dm",
+            channel=channel, chat_id=chat_id, chat_kind=kind,
             message_id=f"handon:{key}", sender_id=m["sender_id"], sender_name=m.get("sender_name") or "",
             sent_at=m["sent_at"], kind=m.get("kind") or "message", text=m.get("text") or "",
             attachments=files, handed_on=handed_on,

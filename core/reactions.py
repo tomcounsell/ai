@@ -470,8 +470,8 @@ async def inputs(conn, item: dict[str, Any]) -> dict[str, str]:
     # Its binding, or the steer a heard message was later judged worth.
     bound = await (
         await conn.execute(
-            "SELECT CASE WHEN type = 'message.bound' THEN payload->>'as' WHEN payload->>'addressed' = 'aside' "
-            "THEN 'steer (aside)' ELSE 'steer' END FROM events WHERE payload->>'received_id' = %s "
+            "SELECT CASE WHEN type = 'message.bound' THEN payload->>'as' WHEN payload->>'addressed' IN ('aside', 'mistake', 'offer') "
+            "THEN 'steer (' || (payload->>'addressed') || ')' ELSE 'steer' END FROM events WHERE payload->>'received_id' = %s "
             "AND (type = 'message.bound' OR (type = 'message.steered' AND payload ? 'addressed')) "
             "ORDER BY id DESC LIMIT 1",
             (rid,),

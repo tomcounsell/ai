@@ -59,6 +59,11 @@ def macs(tmp_path):
     )
     (root / "client.toml").write_text(f'name = "client"\n{BASE}machine = "{CAPTAIN}"\nchats = ["{CLIENT}"]\n')
     (root / "far.toml").write_text(f'name = "far"\n{BASE}machine = "{BALD}"\nchats = ["{FAR}"]\n')
+    (root / "wide.toml").write_text(
+        f'name = "wide"\n{BASE}machine = "{CAPTAIN}"\nchats = ["slack:T0WIDE/*", "slack:T0WIDE/#*"]\n'
+        f'rooms."slack:T0WIDE/*" = "A DM."\nrooms."slack:T0WIDE/#*" = "A new channel."\n'
+        f'chat_roles."slack:T0WIDE/*" = "teammate"\n'
+    )
     with bridges.configure(
         projects_dir=str(root), work_dir=str(tmp_path / "work"), machine=COWBOY, default_machine=COWBOY,
         operator_telegram_id=TOM_TG, operator_slack_ids=(TOM_SLACK,), operator_email=(TOM_EMAIL,),
@@ -398,3 +403,28 @@ def test_the_command_hands_on_by_record_number_and_messages_shows_it_was_handed_
     ):
         assert valor_record.main(wrong) == 2
     assert "act steer takes TASK --text, or --in CHAT --from RECORD" in capsys.readouterr().err
+
+
+def test_a_hand_on_into_a_channel_a_workspaces_channel_entry_takes_arrives_as_that_channel(dsn, macs, peers):
+    """Tom, 2026-12-03: any Slack channel Valor is in is taken. A hand-on
+    into an unlisted channel of a workspace with a `/#*` arrives as a
+    channel, so its session has that entry's room and role, not the DM
+    catch's."""
+    chan = f"slack:T0WIDE/C0LAUNCH{TAG}"
+    record, dm_session = asyncio.run(tom_in_dm(dsn, "Plan the launch in the new channel", "13001"))
+    assert asyncio.run(hand(dsn, dm_session, chan, record)).kind == "done"
+    received, b, _ = asyncio.run(bound_there(dsn, CAPTAIN, chan))
+    assert received["chat_kind"] == "channel" and b["as"] == "steer"
+
+    async def its_room():
+        async with await db.connect(dsn) as conn:
+            chat = (await tasks.brief(conn, b["task_id"])).chat
+        with on(CAPTAIN):
+            return (
+                chat,
+                intake.room("slack", chat["chat_id"], "wide", chat.get("chat_kind")),
+                intake.role("slack", chat["chat_id"], "wide", chat.get("chat_kind")),
+            )
+
+    chat, room, role = asyncio.run(its_room())
+    assert chat["chat_kind"] == "channel" and (room, role) == ("A new channel.", "ops")

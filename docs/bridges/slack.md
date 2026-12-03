@@ -199,31 +199,47 @@ the send decides (below).
   as `slack:<team>/<channel>`, and a DM a spec lists as
   `slack:<team>/<user>`;
 - every other DM and group DM in a workspace whose `slack:<team>/*` a spec
-  on this machine lists (Tom, 2026-11-03: "direct messages with anyone in
-  Slack for teammate persona use", each workspace's to one project; group
-  DMs, 2026-12-01), with that entry's `rooms`, `chat_roles` and `mentions`.
+  on this machine lists (Tom, 2026-11-03, each workspace's to one project;
+  group DMs, 2026-12-01), with that entry's `rooms`, `chat_roles` and
+  `mentions`;
+- every other channel, public or private, Valor is a member of in a
+  workspace whose `slack:<team>/#*` a spec on this machine lists (Tom,
+  2026-12-03: "No more restricting to a defined list. Any you are suddenly
+  a member in is allowed"), with that entry's `rooms`, `chat_roles` and
+  `mentions`. A client's own workspace's `/#*` is in its project's spec, so
+  a channel someone makes and adds Valor to is that project's at once; the
+  shared Yudame workspace's is in a spec of its own, whose room line has
+  the session find the channel's project from its name and purpose, or ask.
+  Slack only: Telegram and iMessage read only the chats a spec lists (Tom,
+  2026-12-03: "Telegram and iMessage are not so safe and still require
+  explicit whitelisting in order to even read").
+
   A group DM's id is a channel id (`<team>/C..`), so only the bridge,
-  reading the event's `channel_type` (`im` or `mpim`), knows a chat is
-  one: it passes `catchable` to `intake.owns`, and an unlisted channel is
-  never caught. A DM or group DM any spec on any Mac lists by id is never
-  caught by one, so Tom's DM listed in `valor.toml`
-  stays his own chat on the Cowboy; his DM in a workspace whose `/*` takes
-  it is a teammate DM like anyone's, his messages still `by: tom`. A spec
+  reading the event's `channel_type` (`im` or `mpim` for `/*`, `channel`
+  or `group` for `/#*`), knows which catch a chat falls to: it passes the
+  chat's `kind` ("dm", "group" or "channel") to `intake.owns` and records
+  it as the message's `chat_kind`, and a chat session keeps a channel's
+  (`Brief.chat`'s `chat_kind`), so its room and role are its `/#*`'s. A chat any
+  spec on any Mac lists by id is never caught, so Tom's DM listed in
+  `valor.toml` stays his own chat on the Cowboy; his DM in a workspace
+  whose `/*` takes it is a DM like anyone's, his messages still `by: tom`. A spec
   that does not load (or a `.paused` file) lists nothing, so its DMs fall
   to the entry; while a Mac cannot read `valor.toml`, the Mac holding the
   workspace entry answers Tom's listed DM too. A caught chat is gap-filled
   too: after the listed chats, each pass lists the workspace's open DMs
-  and group DMs (`conversations.list`, once a round, under the budget's
-  `list`) and fills each one the entry catches here, leaving out Valor's
-  own, Slackbot's and a deleted person's. A filled chat leaves the round,
+  and group DMs, and with a `/#*` its channels (`conversations.list`, once
+  a round, under the budget's `list`), and fills each one a catch takes
+  here, leaving out Valor's own, Slackbot's, a deleted person's, and a
+  channel Valor is not a member of. A filled chat leaves the round,
   so a spent budget resumes the round where it stopped. A caught chat with
-  no seen entry starts at the workspace's catch mark (`<team>/*` in
-  `slack-seen.json`), which the workspace's first round sets to now, so a
-  DM sent while the bridge was down or before it first connected is
+  no seen entry starts at its catch's mark (`<team>/*` or `<team>/#*` in
+  `slack-seen.json`), which that catch's first round sets to now, so a
+  message sent while the bridge was down or before it first connected is
   taken, and nothing older. A Slack Connect user's DM carries their home
   team, so no `/*` entry takes it.
 
-Any other DM or group DM, and a channel no project lists, is not received.
+Any other DM, group DM or channel (one in a workspace with no catch for
+its kind) is not received.
 Valor's own posts (the event's `user` is the token's own id) are dropped,
 live and in gap fill; so are bots' posts and Slackbot's (`USLACKBOT`,
 which carry no `bot_id`), and every subtype but none,

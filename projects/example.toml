@@ -12,16 +12,19 @@ suite = "uv run pytest -q -p no:cacheprovider --junitxml={junit}"
 lint = "uv run ruff check ."
 env = { DATABASE_URL = "postgres://app@127.0.0.1:{port}/app" }
 # Its Eng group, a team chat that waits to be mentioned, the client's
-# Slack dev channel, every sender at the client's domain, and every DM
-# in the client's Slack that no spec lists by id.
+# Slack dev channel, every sender at the client's domain, every DM in the
+# client's Slack that no spec lists by id, and every channel there Valor
+# is a member of that no spec lists (Slack only: Telegram and iMessage
+# chats are read only when listed).
 chats = [
     "telegram:-1009000000010",
     "telegram:-1009000000011",
     "slack:T0EXAMPLE1/C0EXAMPLE2",
     "email:@example.com",
     "slack:T0EXAMPLE1/*",
+    "slack:T0EXAMPLE1/#*",
 ]
-mentions = ["telegram:-1009000000011"]
+mentions = ["telegram:-1009000000011", "slack:T0EXAMPLE1/#*"]
 # Copied on every email Valor sends for the project.
 email_cc = ["lead@example.com"]
 board = "slack:T0EXAMPLE1/C0EXAMPLE2"
@@ -29,13 +32,13 @@ rooms."telegram:-1009000000010" = "Engineering on the example app."
 rooms."telegram:-1009000000011" = "The client's team chat."
 rooms."slack:T0EXAMPLE1/C0EXAMPLE2" = "Engineering on the example app."
 rooms.email = "Email with the client's team."
-rooms."slack:T0EXAMPLE1/*" = "A direct message, 1:1 or a group DM, with teammates in the client's Slack; answer every message. No engineering or SDLC work starts here; engineering requests go to the project's Eng chat, else Tom."
-# The role Valor plays in each chat (skills/sdlc/roles/<role>.md).
+rooms."slack:T0EXAMPLE1/*" = "A direct message, 1:1 or a group DM, with someone in the client's Slack; answer every message. Engineering requests go to the project's Eng chat."
+rooms."slack:T0EXAMPLE1/#*" = "A channel someone in the client's team made and added you to, for a new project or initiative; its name, topic and first messages say what it is for. Engineering requests go to the project's Eng chat."
+# The role Valor plays in each chat (skills/sdlc/roles/<role>.md); a chat
+# with none is ops, the default for DMs and chat groups.
 chat_roles."telegram:-1009000000010" = "engineer"
-chat_roles."telegram:-1009000000011" = "teammate"
 chat_roles."slack:T0EXAMPLE1/C0EXAMPLE2" = "engineer"
-chat_roles.email = "teammate"
-chat_roles."slack:T0EXAMPLE1/*" = "teammate"
+chat_roles.email = "ops"
 machine = "Valor the Example"
 knowledge_base = "Example"
 # Valor's working time on this project, written daily by the `hours` routine

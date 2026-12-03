@@ -28,7 +28,9 @@ class Kernel:
     claimed: Any
     owns: Any
     owned: Any
-    catching: Any  # channel -> the teams whose `/*` a spec here lists
+    catching: (
+        Any  # channel -> each team whose catch a spec here lists, with "dm" (`/*`) and "channel" (`/#*`)
+    )
     operators: tuple[str, ...]  # Tom's `<team>/<user>` ids, whose reactions are records
     conn: Any  # an async context manager giving one connection
     inbound_dir: str

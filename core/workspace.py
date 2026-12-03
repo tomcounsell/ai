@@ -110,9 +110,11 @@ class Spec:
 
     `chats` lists the chats whose messages start tasks under this project
     (`"telegram:<chat id>"`, `"email:<sender address>"`,
-    `"slack:<team id>/<channel or user id>"`, or `"slack:<team id>/*"`
+    `"slack:<team id>/<channel or user id>"`, `"slack:<team id>/*"`
     for every DM and group DM in that workspace that no spec lists by id
-    (`takes`; Tom, 2026-11-03, group DMs 2026-12-01); each id normalised as `core/channels.py` says), and
+    (`takes`; Tom, 2026-11-03, group DMs 2026-12-01), or
+    `"slack:<team id>/#*"` for every channel Valor is a member of there
+    that no spec lists (Tom, 2026-12-03); each id normalised as `core/channels.py` says), and
     `machine` the
     machine whose bridges receive them; none means
     `settings.default_machine`, so each chat has one owner. In a group
@@ -123,7 +125,7 @@ class Spec:
     chat is for, rendered into every turn of its chat session
     (`intake.room`), and `chat_roles` maps them to the role Valor plays
     there (`skills/sdlc/roles/<role>.md`, rendered after the room;
-    `intake.role`); `roles` is the Postgres roles. `board` names the one of its Slack channels whose
+    `intake.role`: ops for a chat with no entry, none for an empty one); `roles` is the Postgres roles. `board` names the one of its Slack channels whose
     canvas is the project's decision board (`core/board.py`).
     `update_chat` names the one of its chats where exactly `/update`
     updates the Mac that receives it (`core/intake.py`).
@@ -375,18 +377,28 @@ class Spec:
             tools={k: dict(v) for k, v in tools.items()},
         )
 
-    def takes(self, chat: str) -> str | None:
+    def takes(self, chat: str, kind: str | None = None) -> str | None:
         """The `chats` entry that lists `chat` (`<channel>:<id>`, normalised):
         the chat itself, else for any other Slack chat in a workspace its
-        `slack:<team>/*`; None when neither is listed. Which chats reach the
-        entry, a DM or group DM and never a channel, the Slack bridge decides
-        (`intake.owns`, `catchable`): only it knows a chat's kind."""
+        catch: `slack:<team>/#*` for a channel (`kind` "channel"),
+        `slack:<team>/*` for a DM or group DM (a person's id, or `kind`
+        "dm" or "group"); None when none is listed. Only the bridge knows a
+        chat's kind (`intake.owns`); with none, a channel's id is taken by
+        `/*` first, then `/#*`."""
         if chat in self.chats:
             return chat
         channel, _, ident = chat.partition(":")
         team, _, rest = ident.partition("/")
-        every = f"slack:{team}/*"
-        return every if channel == "slack" and rest and every in self.chats else None
+        if channel != "slack" or not rest:
+            return None
+        dms, rooms = f"slack:{team}/*", f"slack:{team}/#*"
+        if kind == "channel":
+            order = [rooms]
+        elif kind in ("dm", "group") or rest[:1] in ("U", "W"):
+            order = [dms]
+        else:
+            order = [dms, rooms]
+        return next((c for c in order if c in self.chats), None)
 
     @classmethod
     def all(cls) -> list[Spec]:
