@@ -1,153 +1,184 @@
-# Ops is the default role for DMs and chat groups
+# Ops is the default role; every Slack channel Valor is in is taken up
 
-Tom, #valor-dev, 2026-12-03 16:06 UTC: "This ops role should be considered
-the default for all DMs and chat groups. The teammate role is now very rare
-(Agent Builders Chat group is the only one that comes to mind)". 16:07 UTC:
-"we can expect anyone to create a new Slack channel and add Valor and
-immediately get to work on a new project or initiative in the company".
-16:10 UTC: "Waiting to be mentioned is now fully a judgement call. When not
-mentioned, lean towards not getting involved unless your preventing
-mistakes, or the task is clearly something you can offer to take off
-someone's hands because you've already demonstrated in the past you can do
-it end to end." Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
+Tom, #valor-dev, 2026-12-03, as written:
+- 16:06 "This ops role should be considered the default for all DMs and chat
+  groups. The teammate role is now very rare (Agent Builders Chat group is
+  the only one that comes to mind)"
+- 16:07 "we can expect anyone to create a new Slack channel and add Valor and
+  immediately get to work on a new project or initiative in the company"
+- 16:10 "Waiting to be mentioned is now fully a judgement call. When not
+  mentioned, lean towards not getting involved unless your preventing
+  mistakes, or the task is clearly something you can offer to take off
+  someone's hands because you've already demonstrated in the past you can
+  do it end to end."
+- 16:11 "Regarding slack channels, No more restricting to a defined list. Any
+  you are suddenly a member in is allowed."
+- 16:13 "Telegram and iMessage are not so safe and still require explicit
+  whitelisting in order to even read"
+
+Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
 
 ## What is built
 
-1. **The default role is ops.** `intake.role` returns `ops` for a chat a
-   spec takes (by id or by a workspace catch) whose spec sets no
-   `chat_roles` entry. Unchanged: Tom's own chats (still no role: his room
-   line and the persona carry them), and email (its project's
-   `chat_roles.email`, else none).
-2. **A channel catch for a Slack workspace.** A new `chats` entry form,
-   `slack:<team>/#*`, takes every channel (public or private) of that
-   workspace that Valor is in and no spec lists by id. It has its own
-   `rooms`, `chat_roles` and `mentions` entries, as `/*` does. `/*` stays
-   DMs and group DMs only, so the Yudame workspace's catch does not start
-   taking its channels.
-   - **The kind travels with the chat.** The Slack bridge already knows it:
-     `channel_type` on an event, and `is_im`/`is_mpim` in
-     `conversations.list`. `intake.owns(..., catchable=)` becomes
-     `kind=` ("dm" for im/mpim, "channel" for channel/group). Slack's
-     inbound `chat_kind` is `"channel"` for a channel event and for a caught
-     channel in gap fill. `team_spec` accepts it. `Spec.takes` and
-     `_taking` take the kind. `_mentions_only` reads it from the message.
-     The session's Brief `chat` keeps it, so `room` and `role` at dispatch
-     pick `/#*` over `/*`. An old session's chat has no kind and resolves
-     as today.
+1. **Ops is the default role.** `intake.role` follows this order:
+   - the chat's `chat_roles` entry;
+   - else None for Tom's own chats (`_toms_own`) and email (unchanged);
+   - else `ops`.
+
+   An empty entry (`chat_roles."<chat>" = ""`) means no role. It exists for
+   a Tom-and-Valor group that is not a Mac's operator chat (below).
+2. **Every Slack channel Valor is a member of is taken (Slack only).**
+   - **The catch.** A `chats` entry `slack:<team>/#*` takes every channel of
+     that workspace, public or private, that Valor is in and no spec lists by
+     id. It has its own `rooms`, `chat_roles` and `mentions` entries.
+   - **What `/*` keeps.** `/*` stays for DMs and group DMs, whose line says
+     to answer every message.
+   - **Remove the drop.** `owns(..., catchable=)` refuses an unlisted channel
+     today. It becomes `kind=` ("dm" for im and mpim, "channel" for channel
+     and group), so `/#*` takes channels and `/*` takes DMs.
+   - **The kind travels.** The bridge already knows it, from `channel_type`
+     and `is_im`/`is_mpim`. Slack's inbound `chat_kind` becomes `"channel"`
+     for a channel. `team_spec`, `Spec.takes`, `_taking` and
+     `_mentions_only` take the kind, and the session's Brief `chat` keeps it,
+     so `room` and `role` pick `/#*` or `/*`. An old session's chat, with no
+     kind, resolves as today. An id a spec lists, on any Mac, wins.
    - **Gap fill.** For a team with a `/#*` here, `conversations.list` also
-     lists `public_channel,private_channel`. A caught channel starts from
-     its own catch mark (`<team>/#*` in seen, set to now on the first round),
-     so no channel's backlog is ingested.
-   - `channels.py`'s Slack chat pattern accepts `/#*`. `owned()` and
-     `catching()` treat it like `/*` (never read as a chat id).
-3. **Wording.** `teammate.md` opens as the rare exception: a public or
-   outside group Tom names. Team chats and DMs are ops rooms. Its "How you
-   sound here" moves to its one home in `persona/voice.md`'s chat bullet,
-   which applies it in a team chat or someone's DM, whatever the role. That
-   keeps Tom's 2026-11-17 voice rule on the rooms it was made for once they
-   are ops. `persona/delivery.md`'s lower bar for a made thing applies in the
-   same rooms (a team chat, someone's DM, or a task started from one), and
-   `converse.md:28` follows it. Engineer rooms, ops rooms that are not team
-   chats or DMs, and Tom's own rooms keep the ordinary document. Mirrored
-   in `docs/persona.md`, `ONTOLOGIES.md` (Role), `projects/README.md` (the
-   `chat_roles`, `mentions` and `projects` lines, plus `/#*`),
-   `projects/example.toml` (DMs and the team chat on ops, a `/#*` example),
-   `docs/bridges/slack.md` (`/#*`, the kind) and `docs/bridges/telegram.md`.
-4. **Specs (private iCloud folder, no repo change), after every Mac runs the
-   merge.** These entries move from teammate to ops (DMs and chat groups):
-   - client projects: 4 Telegram team groups, 3 client-Slack team channels,
-     4 Telegram DMs, and 2 client-Slack `/*` catches
-   - valor: the outside build-comp group, one DM and Slack #general
-   - yudame: the Telegram team group and the Slack `/*`
+     lists `public_channel,private_channel`, keeping only those with
+     `is_member`. A caught channel starts at its own catch mark (`<team>/#*`
+     in seen, set to now on the first round), so no backlog is ingested.
+   - `channels.py`'s Slack pattern accepts `/#*`. `owned()` and `catching()`
+     treat it like `/*`.
+   - **Which project.** A client's own workspace gets its project's `/#*`, so
+     a new channel there is that project's.
+   - **The Yudame workspace.** A new private spec, `new-channels.toml`, holds
+     the shared Yudame workspace's `/#*`. It has no repo, Sheet or knowledge
+     base, and runs on the default machine (the Cowboy). Its room line tells
+     the session what to do on the first message addressed to it:
+     - read the channel's name and purpose;
+     - when they plainly name one project's slug, take it as that project's:
+       add the channel id to that spec with ops, hand the message on to that
+       project's new session, and say so in one line;
+     - otherwise ask in the channel which project it is for, as an
+       unmatched invite does, then do the same.
 
-   `mentions` entries stay; what an untagged message there gets is item 5. The two client projects with their own Slack each gain a `/#*`: ops,
-   mentions-only, and a room line. The line says this is a channel someone
-   in the client's team made and added Valor to, for a new project or
-   initiative; its name, topic and first messages say what it is for; and
-   engineering goes to the project's Eng chat. The moved rooms' lines are
-   read, and any that call the room Q&A or teammate are fixed.
-
-   **Stays teammate:** the agent-builders group, and the email lanes
-   (`chat_roles.email`), which are email, not DMs or chat groups.
-
-5. **The untagged-message judgement (one mechanism: `ADDRESSED` in
-   `core/judgement_tasks.py`, consumed by `intake.address`).** Its rule
-   becomes: not named, stay out by default. `aside` is replaced by two
-   labels, each steering the session marked not addressed, with its reason:
-   - `mistake`: a step about to go wrong, or a wrong claim, that one short
-     line would prevent;
-   - `offer`: a task like one Valor has already done end to end for this
-     project, which he can offer to take off someone's hands in one line.
-
-   **How the check knows "done before":** a new input, `done_before`. It
-   lists the instruction lines of the project's tasks that ended merged or
-   delivered, newest first, about 20. The message must match one of them in
-   kind.
-
-   `engaged`, `react` and `none` stay. The question text drops "a
-   teammate", so it is role-neutral. Old rows marked `aside` still render.
-   `converse.md`'s "Untagged messages", the `ADDRESSED` comment and
-   `projects/README.md`'s `mentions` line say the new rule, each in one
-   place.
+     This reuses the spec edit and hand-on that sessions already use, with
+     no new code. I chose a judgement on the first message over code that
+     matches slugs, because a bridge-side match would need a channel-info
+     read on every unlisted event.
+   - **Every connected workspace gets one `/#*`** (the rollout checks this
+     against `slack-keys`).
+   - **Telegram and iMessage are unchanged:** only listed chats are read.
+     Their listed DMs and groups get ops by default, like any other. The docs
+     that describe the Slack catch say this, quoting 16:13.
+3. **The untagged-message judgement.** It stays one mechanism: `ADDRESSED`
+   in `core/judgement_tasks.py`, used by `intake.address`.
+   - **The new rule:** not named, stay out by default.
+   - **`aside` becomes two labels.** Each steers the session marked not
+     addressed, with its reason:
+     - `mistake`: a step about to go wrong, or a wrong claim, that one line
+       would prevent;
+     - `offer`: a task like one Valor has already done end to end for this
+       project, offered in one line.
+   - **How it knows "done before":** a new input, `done_before`. It lists the
+     instructions of the project's merged or delivered tasks, newest first,
+     about 20.
+   - `engaged`, `react` and `none` stay, and the question is role-neutral.
+     Old `aside` rows still render.
+   - **Wording that follows:** `converse.md`'s "Untagged messages", the
+     comment and `projects/README.md`'s `mentions` line.
+4. **Wording.**
+   - **`teammate.md`** opens as the rare exception: a public or outside
+     group Tom names.
+   - **The persona.** The chat voice (from `teammate.md`'s "How you sound
+     here") moves to `persona/voice.md`'s chat bullet. It applies in any
+     team chat or someone's DM, whatever the role. `persona/delivery.md`'s
+     lower bar for a made thing covers the same rooms, and `converse.md:28`
+     follows.
+   - **Mirrored in** `docs/persona.md`, `ONTOLOGIES.md`, `projects/README.md`
+     and `projects/example.toml` (ops DMs and team chat, a `/#*`), plus
+     `docs/bridges/slack.md` and `telegram.md`.
+5. **Specs (private folder, after every Mac runs the merge).**
+   - **Move to ops (18 entries):**
+     - client projects: 4 Telegram team groups, 3 client-Slack team channels,
+       4 Telegram DMs and 2 client-Slack `/*` catches;
+     - valor: the outside build-comp group, one DM and Slack #general;
+     - yudame: its Telegram group and its Slack `/*`.
+   - **Stay teammate:** the agent-builders group, and three projects'
+     `chat_roles.email` (email, not a DM or chat group).
+   - **valor.toml's four chats with no role:**
+     - Tom's Telegram DM, Tom's Slack DM and his iMessage stay None, as Tom's
+       own (operator ids, checked on the Cowboy's kernel job).
+     - The status-and-approvals Telegram group is not the Cowboy's operator
+       chat (that is Tom's Slack DM), so it gets `""` and stays role-less.
+   - **Room lines:** the moved rooms' lines are read, and any that call the
+     room Q&A or teammate are fixed. The two client projects and
+     `new-channels` gain `/#*` with ops, a `mentions` entry and a room line.
+   - **The full list:** every DM and chat group, with its role before and
+     after, goes to `~/Desktop/Valor/projects/roles-2026-12-03.md` and into
+     the report. It is not in the repo.
 
 ## Not here
 
 No new check, gate or guard. Governance: none is added, so no grant is
-needed. No greeting when Valor is added to a channel; the first message
-starts the session. Tom's own chats get no role. Engineer and
-customer-service rooms are unchanged. Nothing is posted in any client room.
-No client name, chat id or workspace id goes in the repo.
+needed. The change removes the drop of unlisted Slack channels. No greeting
+when Valor is added to a channel. Telegram and iMessage are not widened.
+Engineer and customer-service rooms are unchanged. Nothing is posted in any
+room. No client name, chat id or workspace id goes in the repo.
 
 ## Tests
 
-- `role`: a listed DM and a listed group with no `chat_roles` give `ops`;
-  `/*` and `/#*` with none give `ops`; an explicit `teammate` stays; Tom's
-  own chat gives None; email is unchanged.
-- `owns` and `takes`: `/#*` takes a channel (kind "channel") and not a DM;
-  `/*` takes a DM or group DM and not a channel; an id any spec lists wins
-  over both, on this Mac or another.
-- Intake: in a `/#*` channel on mentions, an untagged message is heard and
-  goes to the addressed judgement, and a mention wakes the session. A DM caught by `/*` in the same
-  workspace wakes on every message. The session's room and role come from
-  `/#*`, and the DM's from `/*`.
-- Slack bridge: a channel event in a workspace with `/#*` is received; with
-  only `/*`, it is acked and dropped. Gap fill lists channels only for
-  `/#*` teams and starts from that catch mark. The emulator style of
-  `tests/test_workspace_dms.py` is extended.
-- Addressed: `mistake` and `offer` steer marked with their reason, with no
-  eyes. `done_before` lists only the project's merged or delivered tasks,
-  not another project's and not open or stopped ones. An old `aside` row
-  renders. A live replay (made-up cases, as `test_live_call_addressed.py`
-  does) covers three cases each: a mistake about to be made, a task Valor
-  has done before, and ordinary talk between people, which must come back
-  `none` or `react`. The private 2026-11-17 cases are re-run as evidence.
-- Wording: teammate.md reads as the rare exception. The chat voice and the
-  made-thing bar sit in the persona for team chats and DMs. The role set is
-  unchanged. `test_kernel.py`'s teammate-voice test moves with the text.
-- The full suite stays under 5 minutes.
+- **`role`:**
+  - a listed DM or group with no entry is `ops`, and so are `/*` and `/#*`;
+  - an explicit `teammate` stays, and `""` is None;
+  - Tom's own chat is None, and email is unchanged.
+- **`owns` and `takes`:**
+  - `/#*` takes a channel and not a DM, and `/*` takes a DM and not a
+    channel;
+  - a listed id wins, on this Mac or another;
+  - an unlisted Telegram or iMessage group is not owned.
+- **Intake:**
+  - in a `/#*` channel on mentions, an untagged message is heard and asked,
+    and a mention wakes the session;
+  - a `/*` DM in the same workspace wakes on every message;
+  - each gets its own entry's room and role.
+- **Slack bridge** (in the emulator style of `test_workspace_dms.py`):
+  - a channel event in a workspace with `/#*` is received, and with only
+    `/*` it is dropped;
+  - gap fill lists member channels only for `/#*` teams, from that catch
+    mark.
+- **Addressed:**
+  - `mistake` and `offer` steer marked with their reason, with no eyes;
+  - `done_before` lists only this project's merged or delivered tasks;
+  - an old `aside` renders;
+  - a live replay on made-up cases (as `test_live_call_addressed.py` does)
+    runs 3 of each kind: a mistake about to be made, a task done before, and
+    talk between people, which must be `none` or `react`.
+- **Wording:** `teammate.md` reads as the exception, and the voice and the
+  made-thing bar sit in the persona. `test_kernel.py`'s voice test moves
+  with the text.
+- **Suite time:** the full suite stays under 5 minutes.
 
 ## Rollout and acceptance
 
-1. Merge, then trigger each Mac's own update job (Cowboy, Bald, Captain,
-   Pirate; not `core update` over ssh). Confirm each is at the merge.
-2. Before the spec edit, list the unlisted channels Valor is in, in each
-   client workspace (read-only `conversations.list`). Those start being
-   caught, from now; the report names how many.
-3. Edit the specs. On each Mac, run `intake.role`, `intake.room` and
-   `tasks.role_text` for every `chats` entry; none may raise. Restart the
-   Slack bridge where the update skill says a spec change needs it.
-4. Proof:
-   - Create a test channel in the Yudame workspace and add a temporary
-     Yudame `/#*`, mentions-only.
-   - Show from the bridge log that its events arrive and are taken, and
-     that the two client workspaces' real channels answer `owns(kind="channel")`
-     as true.
-   - Then remove the temporary entry and archive the test channel. Valor's
-     own posts are dropped, so a reply to another person's message is not
-     shown end to end; the report says so.
+1. Merge. Trigger each Mac's own update job (Cowboy, Bald, Captain, Pirate)
+   and confirm each is at the merge.
+2. Read-only, per workspace in `slack-keys`: list the channels Valor is a
+   member of that no spec lists. They start being caught from now; the
+   report gives the count per workspace.
+3. Edit the specs. On each Mac, print every `chats` entry's resolved `role`
+   and `room` (and `role_text`) and diff the roles against the intended list
+   from item 5. Nothing may raise or differ. Restart the Slack bridge where
+   the update skill says a spec change needs it.
+4. Proof, read-only, with no post, test channel or temporary entry:
+   - `owns("slack", <team>/<channel>, kind="channel")` is true on the owning
+     Mac for a real unlisted channel in each workspace;
+   - after the first gap-fill round, the bridge's seen file holds that
+     channel;
+   - any real message since then is in the ledger as received.
 5. Report in two plain lines: which rooms moved, and which stayed teammate.
-   Add what a new client channel gets on its first message: a session under
-   that workspace's project, as ops, woken when someone names Valor or
-   replies to him; an untagged message gets him only when it is meant for him,
-   would prevent a mistake, or is a task he has done before and can offer to
-   take on.
+   Then say what a new channel gets on its first message:
+   - in a client's Slack, a session under that project as ops;
+   - in Yudame's Slack, a session that asks which project, unless the name
+     says so;
+   - in either, an untagged message gets Valor only to prevent a mistake or
+     to offer a task he has done before.
