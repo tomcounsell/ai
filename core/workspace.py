@@ -178,6 +178,7 @@ class Spec:
     setup: tuple[str, ...] = ()
     lint: str | None = None
     merge_url: str | None = None
+    merge: str | None = None
     target_branch: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     max_output_tokens: int | None = None
@@ -208,6 +209,10 @@ class Spec:
         unknown = sorted(set(raw) - known)
         if unknown:
             raise Refused(f"unknown project spec keys: {unknown}")
+        if raw.get("merge") not in (None, "pr"):
+            raise Refused(
+                'merge is "pr" (land through the GitHub pull request), or absent (push to the branch)'
+            )
         if raw["kind"] not in KINDS:
             raise Refused(f"kind {raw['kind']!r} is not one of {', '.join(KINDS)}")
         services = tuple(raw.get("services") or ())
@@ -347,6 +352,7 @@ class Spec:
             setup=tuple(raw.get("setup") or ()),
             lint=raw.get("lint"),
             merge_url=raw.get("merge_url"),
+            merge=raw.get("merge"),
             target_branch=raw.get("target_branch"),
             env=dict(env),
             max_output_tokens=cap,
@@ -977,6 +983,7 @@ def _provision(lay: Layout, task_id: str, spec: Spec, ports: dict[str, int], *, 
         "ports": ports,
         "repo": spec.repo,
         "merge_url": spec.merge_url,
+        "merge": spec.merge,
         "env": spec.env,
         "knowledge_base": str(kb) if kb else None,
     }
@@ -1529,28 +1536,46 @@ def bring_merged(
     target: str,
     turn_profile_path: str | Path,
     mark: str,
+    squash: str | None = None,
 ) -> None:
     """Bring a merged head into the task's work branch, so the next round
     builds on what the merge landed: the candidate and the docs check's
     commits, which the kernel keeps only in its mirror. The kernel pushes
     the head from the mirror to the bare origin's `target` (already there
     when the merge landed on that origin), then git in `repo` fetches it and
-    fast-forwards the work branch, under the turn's own profile. Raises
-    `git.GitError` with the reason when the branch cannot fast-forward."""
-    git.trusted(mirror, "push", "-q", "--no-verify", str(origin), f"{head}:refs/heads/{target}")
+    fast-forwards the work branch, under the turn's own profile. A merge
+    through a pull request left its `squash` commit on the target instead,
+    whose tree is the head's with others' changes: the branch moves to it
+    when it is at the head or below (`reset --keep`), so the next round's
+    pull request carries only that round, and stays when already on it.
+    Raises `git.GitError` with the reason when the branch cannot move."""
+    # The squash commit replaces the head the origin's target may hold.
+    landed = f"+{squash}" if squash else head
+    git.trusted(mirror, "push", "-q", "--no-verify", str(origin), f"{landed}:refs/heads/{target}")
     prefix = [
         binaries.require(binaries.SANDBOX_EXEC), "-D", "GATEWAY_PORT=1", "-D", f"VALOR_TURN={mark}",
         "-f", str(turn_profile_path),
     ]  # fmt: skip
+
+    def step(*args: str) -> int:
+        done = git._git(repo, *args, prefix=prefix)
+        if done.returncode not in (0, 1) or (done.returncode == 1 and args[0] != "merge-base"):
+            raise git.GitError(f"git {args[0]}: {done.stderr.strip()}")
+        return done.returncode
+
     try:
-        for args in (
-            ("fetch", "-q", "--no-tags", "--no-recurse-submodules", str(origin),
-             f"+refs/heads/{target}:refs/remotes/origin/{target}"),
-            ("merge", "-q", "--ff-only", "--no-edit", head),
-        ):  # fmt: skip
-            done = git._git(repo, *args, prefix=prefix)
-            if done.returncode != 0:
-                raise git.GitError(f"git {args[0]}: {done.stderr.strip()}")
+        step("fetch", "-q", "--no-tags", "--no-recurse-submodules", str(origin),
+             f"+refs/heads/{target}:refs/remotes/origin/{target}")  # fmt: skip
+        if squash is None:
+            step("merge", "-q", "--ff-only", "--no-edit", head)
+        elif step("merge-base", "--is-ancestor", squash, "HEAD") == 0:
+            pass  # already built on the squash commit
+        elif step("merge-base", "--is-ancestor", "HEAD", head) == 0:
+            step("reset", "-q", "--keep", squash)
+        else:
+            raise git.GitError(
+                f"the work branch has commits past {head}, which the pull request squashed as {squash}"
+            )
     finally:
         runs.reap(mark)
 

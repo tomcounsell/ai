@@ -329,8 +329,22 @@ def merge_action(f: machine.Fold, b: tasks.Brief) -> broker.Action | None:
             "target_branch": b.target_branch,
             "head_sha": docs.payload.get("head") or f.candidate.sha,
             "candidate": {"sha": f.candidate.sha, "turn_id": f.candidate.turn_id},
+            # For a merge through the pull request (`PullRequestMerge`): the
+            # heads the kernel carried this work from, whose pull request
+            # this one supersedes, and the pull request's body.
+            "earlier": [c["from"]["head"] for c in f.carried if (c.get("from") or {}).get("head")],
+            "pr_body": _pr_body(f, b),
         },
     )
+
+
+def _pr_body(f: machine.Fold, b: tasks.Brief) -> str:
+    review = f.checks.get(Check.REVIEW)
+    summary = ((f.delivery or {}).get("summary") or "").split("\n---\n", 1)[-1].strip()
+    lines = [summary or b.instruction.strip()[:2000], "", f"Valor task `{b.id}`."]
+    if review is not None:
+        lines.append(f"Valor's review of this head: {review.verdict}.")
+    return "\n".join(lines)
 
 
 # A merge that failed is requested again, after a delay that doubles from
@@ -341,11 +355,18 @@ def merge_action(f: machine.Fold, b: tasks.Brief) -> broker.Action | None:
 # its paths (`_carry`), else sends the work back to be rebased (spending
 # no round; some merge always lands first, so this ends), and one that
 # needs the push credential asks Tom for it, the one thing only he holds,
-# and is tried again every `CREDENTIAL_RETRY_S` until it lands.
+# and is tried again every `CREDENTIAL_RETRY_S` until it lands. A merge
+# through a pull request whose checks are still running (`waiting`) is
+# tried again every `MERGE_BACKOFF_S` without spending a try, until
+# `MERGE_WAIT_MAX_S` after the candidate's first wait.
 MERGE_TRIES = 5
 MERGE_BACKOFF_S = 60.0
 MERGE_BACKOFF_MAX_S = 3600.0
 CREDENTIAL_RETRY_S = 600.0
+MERGE_WAIT_MAX_S = 7200.0
+# The first words of a merge whose pull request is not ready to merge yet
+# (`tools/push_branch.PullRequestMerge`).
+WAITING = "the pull request is waiting"
 # Git's words for a push the target refused because its branch moved on.
 MOVED = ("[rejected]", "non-fast-forward", "fetch first")
 # The credential's name, as a missing key says it (`credentials.MissingKey`),
@@ -403,11 +424,13 @@ def merge_tries(rows: list[dict[str, Any]], candidate: machine.Candidate) -> lis
 
 def merge_failure(t: MergeTry) -> str:
     """Why a merge did not land, as the kernel acts on it: `credential`
-    (the push credential is missing or refused), `moved` (the target's
-    branch moved on), `refused` (the broker or the predicate refused it; a
+    (the push credential is missing or refused), `waiting` (its pull
+    request's checks have not finished), `moved` (the target's branch moved on), `refused` (the broker or the predicate refused it; a
     try again gets the same answer), or `transient`."""
     if any(m in t.reason for m in CREDENTIAL):
         return "credential"
+    if t.state == "failed" and WAITING in t.reason:
+        return "waiting"
     if t.state == "failed" and any(m in t.reason for m in MOVED):
         return "moved"
     if t.state == "refused":
@@ -488,11 +511,18 @@ async def ensure_merge(
         if why == "refused" or (why == "transient" and len(transient) >= MERGE_TRIES):
             await end(conn, task_id, "merge", _first_line(last.reason), effect_id=last.effect_id, why=why)
             return None
+        if why == "waiting":
+            waited = next(t.at for t in tries if merge_failure(t) == "waiting")
+            if waited is not None and now - waited >= timedelta(seconds=MERGE_WAIT_MAX_S):
+                await end(conn, task_id, "merge", _first_line(last.reason), effect_id=last.effect_id, why=why)
+                return None
         if why == "credential":
             await notices.credential(
                 conn, task_id, f.candidate.sha, missing=credentials.GITHUB_KEY in last.reason
             )
-        delay = CREDENTIAL_RETRY_S if why == "credential" else _backoff(len(transient))
+        delay = {"credential": CREDENTIAL_RETRY_S, "waiting": MERGE_BACKOFF_S}.get(why) or _backoff(
+            len(transient)
+        )
         due = (last.at or now) + timedelta(seconds=delay)
         if now < due:
             return broker.Outcome(last.effect_id, "unknown", error=f"tried again at {due.isoformat()}")

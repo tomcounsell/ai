@@ -509,6 +509,32 @@ the header is written for is plain `https://host/path`, with no user,
 port, query, or quoting. A merge to a local origin needs no token; a
 `--workspace` task merges with no token.
 
+A project whose spec sets `merge = "pr"` lands its merges through the
+task's GitHub pull request instead (`tools/push_branch.PullRequestMerge`),
+read from the spec each time the merge is tried, so a running task follows
+it. The kernel never pushes the target branch. The merge is done with
+nothing to do when the target already holds the head, or when a pull request
+at the head or the candidate was merged into it (a task that merged its own;
+docs commits above that candidate are named in the result as `left`).
+Otherwise it takes the task's open pull request (from the same repository,
+its head a commit the task added) and pushes the head to its branch when
+that is a fast-forward, or pushes to `valor/<task id>` under an explicit
+lease and closes the superseded one naming the new one; it opens a pull
+request when there is none and marks a draft ready. It merges only once the
+pull request's own checks have passed: a failed check fails the try (tried
+again on the usual backoff), a conflict takes the moved target's path, and
+checks still running, none registered yet on a new pull request, or a
+state GitHub has not settled (`BLOCKED`, `UNKNOWN`) leave the merge
+`waiting`, tried every minute without spending a try, and ended two hours
+after the candidate first waited. The kernel waits on the checks itself
+because the repository's own rules may not hold Valor: Valor's account is an
+admin that bypasses a ruleset's required checks. It then squashes with `gh
+pr merge --squash --delete-branch --match-head-commit <head>`, and records
+the squash commit (`squash_sha`), which the merge's revert reading and the
+next round's work branch build on. gh runs with the same token as
+`GH_TOKEN`; a token GitHub refuses or one without pull-request rights takes
+the credential path.
+
 What a merge can reach beyond its Brief is bounded by the token alone.
 `GITHUB_PUSH_TOKEN` belongs to Valor's own GitHub account, `valorengels`,
 and that account is a collaborator only on the repositories Valor builds,

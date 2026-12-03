@@ -221,17 +221,31 @@ def _git(
     a program git started still holds them. `prefix` runs it under a
     sandbox (`sandbox-exec ... -f <profile>`). Inside `marked(mark)` its
     environment carries the mark."""
-    git_bin = binary()
+    argv = [*(prefix or []), binary(), "-C", str(workspace), *PINNED, *args]
+    return program(argv, env(), extra_env, text=text)
+
+
+def program(
+    argv: list[str],
+    environ: dict[str, str],
+    extra_env: dict[str, str] | None = None,
+    *,
+    text: bool = True,
+    cwd: str | None = None,
+) -> subprocess.CompletedProcess:
+    """Run `argv` as `_git` runs git: its own process group on the current
+    watch, the effect's lock descriptor and the turn mark passed on, output
+    to files the kernel holds. `core.github` runs gh through it."""
     held = _WATCH.get()
     mark = {} if _MARK.get() is None else {"VALOR_TURN": _MARK.get()}
     lock = performing.held()
-    argv = [*(prefix or []), git_bin, "-C", str(workspace), *PINNED, *args]
     with output_file() as out, output_file() as err:
         proc = start(
             argv,
             stdout=out,
             stderr=err,
-            env={**env(), **mark, **(extra_env or {})},
+            env={**environ, **mark, **(extra_env or {})},
+            cwd=cwd,
             pass_fds=() if lock is None else (lock,),
         )
         try:
@@ -580,6 +594,30 @@ def push(workspace: str | Path, url: str, sha: str, branch_name: str, credential
         credential=credential,
         url=url,
     )
+
+
+def push_pr_branch(
+    workspace: str | Path,
+    url: str,
+    sha: str,
+    branch_name: str,
+    expected: str | None,
+    credential: Path | None = None,
+) -> None:
+    """Push one commit to a pull request's branch at an explicit URL,
+    replacing it only while the remote still holds `expected` (None: no
+    such branch yet). The lease is explicit because the kernel's mirror
+    keeps no remote-tracking ref to lease against."""
+    if run(workspace, "check-ref-format", "--branch", branch_name).returncode != 0:
+        raise ValueError(f"branch name {branch_name!r} is malformed")
+    out(
+        workspace,
+        "push", "--no-verify", "--no-follow-tags", "--no-recurse-submodules", "--no-signed",
+        "--receive-pack=git-receive-pack", f"--force-with-lease=refs/heads/{branch_name}:{expected or ''}",
+        url, f"{sha}:refs/heads/{branch_name}",
+        credential=credential,
+        url=url,
+    )  # fmt: skip
 
 
 def remote_sha(

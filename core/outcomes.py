@@ -51,8 +51,9 @@ def merges(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     `action_type: merge`. Each carries its `effect_id`, `head_sha`, `url`,
     and `target_branch` (from that row), `merged_at` and `event_id` (the
     outcome row), `landed` (from the intent; None for a merge recorded
-    before it was), and `delivery_event_id`, the latest `task.delivered`
-    before that row. A failed merge is not one."""
+    before it was), `squash_sha` (the commit a merge through a pull request
+    left on the target; None for a push), and `delivery_event_id`, the
+    latest `task.delivered` before that row. A failed merge is not one."""
     held: dict[str, dict[str, Any]] = {}
     intents: dict[str, dict[str, Any]] = {}
     delivered = None
@@ -79,6 +80,7 @@ def merges(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "merged_at": _at(row),
                     "event_id": row["id"],
                     "landed": (intents.get(p["effect_id"]) or {}).get("landed"),
+                    "squash_sha": (p.get("result") or {}).get("squash_sha"),
                     "delivery_event_id": h["delivery_event_id"],
                 }
             )
@@ -150,7 +152,7 @@ async def done_merges(conn, url: str | None = None, branch: str | None = None) -
     with `kind: done` and its `effect.intent`, optionally only those to
     `url` and `branch`. Each
     as `task_id`, `effect_id`, `head_sha`, `url`, `target_branch`,
-    `merged_at`, `event_id` (the outcome row), and `landed`."""
+    `merged_at`, `event_id` (the outcome row), `landed`, and `squash_sha`."""
     where = ""
     args: tuple[Any, ...] = ()
     if url is not None:
@@ -164,7 +166,7 @@ async def done_merges(conn, url: str | None = None, branch: str | None = None) -
             "SELECT h.task_id, h.payload->>'effect_id' AS effect_id, "
             "h.payload->'payload'->>'head_sha' AS head_sha, h.payload->'payload'->>'url' AS url, "
             "h.payload->'payload'->>'target_branch' AS target_branch, o.at, o.id AS event_id, "
-            "i.payload->'landed' AS landed "
+            "i.payload->'landed' AS landed, o.payload->'result'->>'squash_sha' AS squash_sha "
             "FROM events h JOIN events o ON o.task_id = h.task_id AND o.type = 'effect.outcome' "
             "AND o.payload->>'effect_id' = h.payload->>'effect_id' AND o.payload->>'kind' = 'done' "
             "LEFT JOIN events i ON i.task_id = h.task_id AND i.type = 'effect.intent' "
@@ -319,7 +321,8 @@ def revert(brief, merge: dict[str, Any]) -> tuple[dict[str, Any] | None, str | N
     origin (`PRIVATE_TARGET`), a `--workspace` task (`NO_KERNEL_COPY` of
     the target), no cache of the target, a head the cache lacks, or git's
     error. A revert is a commit whose body holds `This reverts commit
-    <40 hex>` naming one of the merge's recorded commits; with no recorded
+    <40 hex>` naming one of the merge's recorded commits or its squash
+    commit; with no recorded
     commits, `reverted_by` is None."""
     if brief.push_url and brief.origin_url == brief.push_url:
         return None, PRIVATE_TARGET
@@ -328,14 +331,15 @@ def revert(brief, merge: dict[str, Any]) -> tuple[dict[str, Any] | None, str | N
     cache = _target_cache(brief)
     if cache is None or not cache.is_dir():
         return None, NO_CACHE
-    head, branch = merge["head_sha"], merge["target_branch"]
+    # A merge through a pull request left its squash commit, not its head.
+    head, branch = merge.get("squash_sha") or merge["head_sha"], merge["target_branch"]
     try:
         if not head or not git.has_commit(cache, head):
             return None, NOT_FETCHED
         on_branch, why = git.ancestry(cache, head, f"refs/heads/{branch}")
         if on_branch is None:
             return None, f"git: {why}"
-        commits = set((merge.get("landed") or {}).get("commits") or ())
+        commits = set((merge.get("landed") or {}).get("commits") or ()) | ({head} - {merge["head_sha"]})
         reverted_by = None
         if (merge.get("landed") or {}).get("commits") is not None:
             out = git.trusted(

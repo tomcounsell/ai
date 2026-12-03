@@ -34,13 +34,18 @@ it (they come from settings), and loading a spec names the folder.
   candidate chose could be `true`. A spec is read once at start and copied
   into the task's Brief, so editing it never changes a running task's
   ports, services or environment; its `setup`, `suite` and `lint` are read
-  again at each test check and review, and `email_cc` and `links` are read
-  live (below).
+  again at each test check and review, and `email_cc`, `links` and `merge`
+  are read live (below).
 - Without `merge_url` the merge lands on the task's own bare origin. With
   it, the merge lands on that URL; the kernel records it, and the target
   branch, in the task's Brief at start, and no turn changes either. The
   GitHub token's own reach bounds which repositories that can be
   ([machine.md](../docs/machine.md), Where a merge lands).
+- `merge = "pr"` lands a project's merges through the task's GitHub pull
+  request, squashed once its checks pass, instead of a push to the branch
+  ([machine.md](../docs/machine.md), Where a merge lands). It is read live
+  at each merge try, like `email_cc` and `links`. A kernel that predates it
+  refuses the spec, so add it only once every Mac runs one that knows it.
 - `branch` is the branch a task's clone, bare origin, and merge target use;
   without it the remote's default branch is used. A
   task started by a message has no `--branch`, so a project whose messages

@@ -14,19 +14,20 @@ approval of Valor's own, and a project gets it only by its spec.
 `verdicts.merge_action` builds `merge` with the Brief's `origin_url` (the
 spec's `merge_url`) and `target_branch`; `tools/push_branch.Merge._perform`
 pushes `head:refs/heads/<target>`. No PR is involved. The client case: the
-task's PR was open, green and reviewed at `00b8a9d`. Effect 1 pushed it and
-git rejected a non-fast-forward (target moved from base `95f9d83` to
-`581691a6e`); `merge_failure` read `moved`, `_carry` replayed candidate and
-docs head onto `581691a6e` (`bf549ed`, `bdf6edb`), and effect 2 pushed
-`bdf6edb` at 10:12 UTC, through the bypass; required checks started at
-10:13. An earlier docs task landed by effect 1 alone.
+task's PR was open, green and reviewed at its docs head. Effect 1 pushed it
+and git rejected a non-fast-forward (the target had moved past the task's
+base); `merge_failure` read `moved`, `_carry` replayed candidate and docs
+head onto the new tip, and effect 2 pushed the replayed head, through the
+bypass, before the required checks had started. An earlier docs task landed
+by effect 1 alone.
 
 ## What will be built
 
 1. **Spec.** `merge = "pr"` (absent: today's push), validated in
    `Spec.from_dict`. Read **live** in `_performers`, so running tasks use it;
    URL and branch stay the Brief's. A spec that does not load gives a
-   `Merge` that fails every try with the spec's error and pushes nothing.
+   `Merge` that fails every try with the spec's error and pushes nothing;
+   a spec no longer in the folder leaves the Brief's recorded copy.
 2. **`Merge` PR mode** (`tools/push_branch.py`). `OWNER/REPO` from
    `merge_url` (strip `https://github.com/`, `.git`; other hosts fail), for
    `-R` and `gh api repos/OWNER/REPO/...`; gh from `binaries.which("gh")`,

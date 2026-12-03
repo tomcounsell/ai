@@ -692,7 +692,8 @@ def context_report(rows: list[dict], model: str) -> str:
 
 
 def merged_into_work(brief: tasks.Brief, rows: list[dict]) -> str | None:
-    """Bring the task's last done merge's head into its work branch
+    """Bring the task's last done merge's head, or the squash commit a merge
+    through a pull request left, into its work branch
     (`workspace.bring_merged`), so a feedback round builds on what the
     merge landed and its own merge is a fast-forward of it. A task without
     a mirror or a done merge has nothing to bring. When it cannot, a note
@@ -700,7 +701,7 @@ def merged_into_work(brief: tasks.Brief, rows: list[dict]) -> str | None:
     done = outcomes.merges(rows)
     if not done or not brief.mirror or not brief.workspace or not brief.push_url:
         return None
-    head, target = done[-1]["head_sha"], done[-1]["target_branch"]
+    head, target, squash = done[-1]["head_sha"], done[-1]["target_branch"], done[-1].get("squash_sha")
     try:
         workspace.bring_merged(
             brief.workspace,
@@ -710,8 +711,16 @@ def merged_into_work(brief: tasks.Brief, rows: list[dict]) -> str | None:
             target,
             brief.harness["sandbox_profile"],
             f"merged-{brief.id}",
+            squash=squash,
         )
     except git.GitError as exc:
+        if squash:
+            return (
+                f"# The merged head\n\nThe merge landed {head} on {target} as the squash commit {squash}; "
+                f"this round builds on {squash}. The kernel could not move the work branch to it: {exc}\n"
+                f"Rebase this round's own commits onto it: git fetch origin {target}, then "
+                f"git rebase --onto {squash} {head}"
+            )
         return (
             f"# The merged head\n\nThe merge landed {head} on {target}; this round builds on it. "
             f"The kernel could not bring it into the work branch: {exc}\n"

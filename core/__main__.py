@@ -248,25 +248,38 @@ def _performers(b: tasks.Brief) -> broker.Performers:
     session speaks as Valor. push_branch goes to the task's own bare
     origin; the merge pushes to the Brief's origin URL, from the kernel mirror
     with the GitHub credential when the kernel provisioned the task, and from
-    the workspace with none otherwise. A declared send sizes its files in the
-    session's workspace or a reporting task's. A chat session also starts, answers and stops its
+    the workspace with none otherwise, or, when the project's spec as it
+    reads now sets `merge = "pr"`, lands through the task's pull request. A
+    declared send sizes its files in the session's workspace or a reporting task's. A chat session also starts, answers and stops its
     tasks (`tools/chat_tasks.py`), and a group chat's asks Valor into a
     Meet call (`tools/meet.py`)."""
+    from core import binaries
     from core.bridge import declared_performers
     from tools import chat_tasks, meet
-    from tools.push_branch import Merge, PushBranch
+    from tools.push_branch import Merge, PullRequestMerge, PushBranch, SpecRefused
 
     kernel = []
     if b.workspace:
-        kernel = [
-            PushBranch(b.workspace, url=b.push_url or b.origin_url, protected=b.target_branch),
-            Merge(
-                b.mirror or b.workspace,
-                url=b.origin_url,
-                branch=b.target_branch,
-                credential=settings.github_keyfile if b.mirror else None,
-            ),
-        ]
+        repo, credential = b.mirror or b.workspace, settings.github_keyfile if b.mirror else None
+        merge = Merge(repo, url=b.origin_url, branch=b.target_branch, credential=credential)
+        if b.project:
+            # How the merge lands is read live, so a running task follows its
+            # spec; a spec no longer in the folder leaves the Brief's copy.
+            mode = b.project.get("merge")
+            if (Path(settings.projects_dir) / f"{b.project['name']}.toml").exists():
+                try:
+                    mode = workspace.Spec.load(b.project["name"]).merge
+                except workspace.Refused as exc:
+                    merge, mode = (
+                        SpecRefused(repo, url=b.origin_url, branch=b.target_branch, why=str(exc)),
+                        None,
+                    )
+            if mode == "pr":
+                merge = PullRequestMerge(
+                    repo, url=b.origin_url, branch=b.target_branch, task_id=b.id,
+                    credential=credential, gh=binaries.which("gh"),
+                )  # fmt: skip
+        kernel = [PushBranch(b.workspace, url=b.push_url or b.origin_url, protected=b.target_branch), merge]
     # Only a chat session sends (Tom's grant of 2026-11-01, guard `send.sessions_only`).
     sends = declared_performers(b.workspace, b.id) if b.chat else []
     return broker.Performers(*kernel, *chat_tasks.performers(b), *meet.performers(b), *sends)
