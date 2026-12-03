@@ -33,8 +33,8 @@ session's `converse.md`:
   project's Sheet (the `product-sheet` skill), approves each item that
   passes its readiness review, sends its parts to engineering, a site or
   marketing, and does skilled work through the agents made for it
-  (`valor:wordpress`, `valor:marketing`). It replaces `product` and
-  `business`, whose files stay only until every room has moved.
+  (`valor:wordpress`, `valor:marketing`). It replaced `product` and
+  `business` (2026-12-03).
 
 Tom's own chats carry none: there Valor is his deputy, as the persona
 says. A role is what Tom calls a **hat**: one person wearing many hats,
