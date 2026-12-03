@@ -5,7 +5,7 @@ Non-core components and vendor-dependent tooling.
 ## Scope
 
 - Anything the core can run without: vendor API clients, ingestion, search.
-- Each tool declares its effect class and reaches the world through the broker. The judgement legs are the exception: `read`-class clients the judgement port calls directly from the kernel process, metered and recorded on the task.
+- Each tool declares its effect class and reaches the world through the broker. The judgement legs are the exception: `read`-class clients the judgement port calls directly from the kernel process, metered and recorded on the task. The accessory tools are the other: MCP servers a project's turns call directly, every operation `read`.
 - A tool is extracted on a demonstrated second need, never on a first. A tool unused for ninety days is deleted by default.
 
 Governed by [docs/architecture.md](../docs/architecture.md) (effect classes and the broker) and [docs/tech-stack.md](../docs/tech-stack.md) (the broker's performers, in [docs/performers.md](../docs/performers.md)).
