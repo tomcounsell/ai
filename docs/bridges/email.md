@@ -157,6 +157,11 @@ session, naming its sender. The session reads, answers by replying to all
 its project's `rooms.email` (tailspin's says customer service), else
 `intake.EMAIL_ROOM`, Valor's own correspondence for the business
 ([telegram.md](telegram.md#chat-sessions-one-per-chat-every-message-a-steer)).
+An email whose receiving mailbox (`headers.mailbox`, else Valor's own
+address) is in its `Cc` and not its `To` is marked `copied` on the row the
+session reads (`intake.copied`), and its line says `you are in Cc, not To`;
+the session then follows Tom's rule on copied email (`skills/sdlc/converse.md`,
+Copied on an email).
 
 **No rights by sender.** A `From` header is a claim anyone can write, so
 `intake.receive` sets every email record's `verified` false and the bridge

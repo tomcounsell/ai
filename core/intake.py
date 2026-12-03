@@ -951,6 +951,7 @@ async def _chat(
             **({"replying_to": under} if under else {}),
             # A heard message is asked whether it is meant for Valor (`address`).
             **({} if wakes else {"addressed": ASKED}),
+            **({"copied": True} if copied(p) else {}),
             "provenance": ledger.provenance(by, channel, False),
         },
     )
@@ -1298,10 +1299,24 @@ async def _chat_start(
     return "\n".join(lines)
 
 
+def copied(m: dict[str, Any]) -> bool:
+    """Whether an email had the mailbox that received it (`headers.mailbox`,
+    else Valor's own address) in its Cc and not its To, for the session's
+    line (Tom, 2026-12-03, `skills/sdlc/converse.md`)."""
+    if m.get("channel") != "email":
+        return False
+    headers = m.get("headers") or {}
+    own = str(headers.get("mailbox") or settings.email_address).lower()
+    return own in {a.lower() for a in headers.get("cc") or []} and own not in {
+        a.lower() for a in headers.get("to") or []
+    }
+
+
 def chat_line(m: dict[str, Any], reaction: str | None = None) -> str:
     """One chat message as a chat session reads it: when, who, its id and
-    the message it replies to, the reaction on it (`reactions.shown`), its
-    words, and its files; Tom's reaction on a post, as that."""
+    the message it replies to, whether you were only in its Cc (an email,
+    `copied`), the reaction on it (`reactions.shown`), its words, and its
+    files; Tom's reaction on a post, as that."""
     try:
         when = datetime.fromisoformat(str(m.get("sent_at"))).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
     except ValueError:
@@ -1320,6 +1335,7 @@ def chat_line(m: dict[str, Any], reaction: str | None = None) -> str:
         where = m["thread_tag"] if "thread_tag" in m else thread_tag(m)
         ids += f", {where}" if where else ""
     ids += "; not addressed to you" if m.get("addressed") == "aside" else ""
+    ids += "; you are in Cc, not To" if m.get("copied") or copied(m) else ""
     ids += f"; {reaction}" if reaction else ""
     files = _files(m.get("attachments") or [])
     said = (m.get("text") or "").strip() or "(no text)"

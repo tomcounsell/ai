@@ -275,3 +275,73 @@ def test_poll_receives_its_threads_on_a_mac_that_owns_no_address(dsn, macs, tmp_
     (tmp_path / "none").mkdir()
     n, received = run(go())
     assert n == 1 and received == [ours] and box.seen == [b"1"]
+
+
+# -- copied on an email (Tom, 2026-12-03; skills/sdlc/converse.md) ----------
+
+MARK = "you are in Cc, not To"
+
+
+def mail_to(to=(), cc=(), mailbox=None, channel="email") -> dict:
+    headers = {"to": list(to), "cc": list(cc), **({"mailbox": mailbox} if mailbox else {})}
+    return {"channel": channel, "message_id": "<m@x>", "text": "hi", "headers": headers}
+
+
+def test_an_email_is_copied_when_its_mailbox_is_in_cc_and_not_to(macs):
+    own = settings.email_address
+    assert intake.copied(mail_to(to=["a@client.test"], cc=[own]))
+    assert intake.copied(mail_to(to=["a@client.test"], cc=[own.upper()]))
+    assert not intake.copied(mail_to(to=[own], cc=["a@client.test"]))
+    assert not intake.copied(mail_to(to=[own], cc=[own]))
+    assert not intake.copied(mail_to(to=["a@client.test"], cc=["b@client.test"]))  # Bcc
+    box = "help@client.test"
+    assert intake.copied(mail_to(to=["a@client.test"], cc=[box], mailbox=box))
+    assert not intake.copied(mail_to(to=[box], cc=[own], mailbox=box))
+    assert not intake.copied(mail_to(to=["a@client.test"], cc=[own], channel="slack"))
+    assert MARK in intake.chat_line(mail_to(to=["a@client.test"], cc=[own]))
+    assert MARK not in intake.chat_line(mail_to(to=[own]))
+    assert MARK not in intake.chat_line({"channel": "email", "message_id": "<m@x>", "text": "hi"})
+
+
+def test_an_open_email_session_reads_which_emails_it_was_only_copied_on(dsn, macs):
+    """The row a session reads carries no headers, so the copied fact rides
+    on it; a history line is marked from its own headers."""
+    root = f"<CAK+{uuid.uuid4().hex}@mail.gmail.com>"
+    own = settings.email_address
+
+    async def email(conn, to, cc, mid=None):
+        mid = mid or f"<{uuid.uuid4().hex}@mail.test>"
+        got = await intake.receive(conn, intake.Inbound(
+            channel="email", chat_id=root, chat_kind="email", message_id=mid, sender_id=bridges.OPERATOR_EMAIL,
+            sender_name="Tom", sent_at="2026-12-01T13:00:00+00:00", text="Re: reports\n\nhere",
+            reply_to=root, thread=[{"id": root}], headers={"to": to, "cc": cc},
+        ))  # fmt: skip
+        await intake.bind(conn)
+        return got.received_id
+
+    async def go():
+        with on(COWBOY):
+            async with await db.connect(dsn) as conn:
+                first = await email(conn, ["a@client.test"], [own], mid=root)
+                await email(conn, [own], ["a@client.test"])
+                task = (await email_sessions(conn, root))[0]
+                rows = [r["payload"] for r in await ledger.read(conn, task) if r["type"] == "message.steered"]
+                spec = intake.workspace.Spec.load("valor")
+                history = await intake._chat_start(conn, "email", root, spec, False, None)
+                await tasks.stop(conn, task, reason="test")
+        return first, rows, history
+
+    first, rows, history = run(go())
+    assert [r.get("copied") for r in rows] == [True, None]
+    assert rows[0]["received_id"] == first
+    assert MARK in intake.chat_line(rows[0]) and MARK not in intake.chat_line(rows[1])
+    assert history.count(MARK) == 1
+
+
+def test_converse_carries_toms_rule_on_copied_email():
+    text = " ".join((pathlib.Path(__file__).parents[1] / "skills/sdlc/converse.md").read_text().split())
+    rule = text[text.index("**Copied on an email** (Tom, 2026-12-03") :][:900]
+    for words in ("you generally do not reply", "obvious critical correction",
+                  "context a decision maker is missing and needs", "nice-to-have information is no reason",
+                  "no acknowledgement", "a later email has you in To", MARK):  # fmt: skip
+        assert words in rule
