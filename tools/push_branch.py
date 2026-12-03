@@ -403,16 +403,3 @@ class PullRequestMerge(Merge):
             return self._with_credential(self.url, lambda c: self._landed(action, c))
         except (git.GitError, credentials.CredentialError, ValueError) as exc:
             raise broker.Unknown(str(exc)) from None
-
-
-class SpecRefused(Merge):
-    """The merge of a task whose project spec does not load now: it fails
-    every try with the spec's error and pushes nothing, since the spec says
-    how the merge lands."""
-
-    def __init__(self, repo, *, url, branch, why: str):
-        super().__init__(repo, url=url, branch=branch)
-        self.why = why
-
-    def _perform(self, action) -> dict:
-        raise git.GitError(f"the project spec does not load: {self.why}")

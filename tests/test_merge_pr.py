@@ -24,7 +24,7 @@ from core.settings import settings
 from tests import scripted
 from tests.scripted import commit, git
 from tools import push_branch
-from tools.push_branch import PullRequestMerge, SpecRefused, repo_slug
+from tools.push_branch import PullRequestMerge, repo_slug
 
 pytestmark = pytest.mark.spend(usd=0)
 
@@ -366,13 +366,9 @@ def _follows(tmp_path, _performers, Brief):
     assert type(_performers(b).get("merge")) is push_branch.Merge
     (tmp_path / "acme.toml").write_text(lines + 'merge = "pr"\n')
     assert type(_performers(b).get("merge")) is PullRequestMerge
-    (tmp_path / "acme.toml").write_text(lines + 'merge = "push"\n')
-    broken = _performers(b).get("merge")
-    assert type(broken) is SpecRefused
-    with pytest.raises(gitlib.GitError, match="does not load"):
-        broken._perform(
-            broker.Action("merge", "main", {"url": URL, "target_branch": "main", "head_sha": "a" * 40})
-        )
+    (tmp_path / "acme.toml").unlink()  # a spec gone from the folder leaves the Brief's copy
+    b.project["merge"] = "pr"
+    assert type(_performers(b).get("merge")) is PullRequestMerge
 
 
 def test_repo_slug():

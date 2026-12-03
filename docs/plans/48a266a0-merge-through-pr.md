@@ -25,9 +25,8 @@ by effect 1 alone.
 
 1. **Spec.** `merge = "pr"` (absent: today's push), validated in
    `Spec.from_dict`. Read **live** in `_performers`, so running tasks use it;
-   URL and branch stay the Brief's. A spec that does not load gives a
-   `Merge` that fails every try with the spec's error and pushes nothing;
-   a spec no longer in the folder leaves the Brief's recorded copy.
+   URL and branch stay the Brief's. A spec that is gone or does not load
+   leaves the Brief's recorded copy, as `email_cc` falls back.
 2. **`Merge` PR mode** (`tools/push_branch.py`). `OWNER/REPO` from
    `merge_url` (strip `https://github.com/`, `.git`; other hosts fail), for
    `-R` and `gh api repos/OWNER/REPO/...`; gh from `binaries.which("gh")`,

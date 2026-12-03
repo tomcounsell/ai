@@ -256,7 +256,7 @@ def _performers(b: tasks.Brief) -> broker.Performers:
     from core import binaries
     from core.bridge import declared_performers
     from tools import chat_tasks, meet
-    from tools.push_branch import Merge, PullRequestMerge, PushBranch, SpecRefused
+    from tools.push_branch import Merge, PullRequestMerge, PushBranch
 
     kernel = []
     if b.workspace:
@@ -264,16 +264,10 @@ def _performers(b: tasks.Brief) -> broker.Performers:
         merge = Merge(repo, url=b.origin_url, branch=b.target_branch, credential=credential)
         if b.project:
             # How the merge lands is read live, so a running task follows its
-            # spec; a spec no longer in the folder leaves the Brief's copy.
+            # spec; a spec that is gone or does not load leaves the Brief's copy.
             mode = b.project.get("merge")
-            if (Path(settings.projects_dir) / f"{b.project['name']}.toml").exists():
-                try:
-                    mode = workspace.Spec.load(b.project["name"]).merge
-                except workspace.Refused as exc:
-                    merge, mode = (
-                        SpecRefused(repo, url=b.origin_url, branch=b.target_branch, why=str(exc)),
-                        None,
-                    )
+            with contextlib.suppress(workspace.Refused):
+                mode = workspace.Spec.load(b.project["name"]).merge
             if mode == "pr":
                 merge = PullRequestMerge(
                     repo, url=b.origin_url, branch=b.target_branch, task_id=b.id,
