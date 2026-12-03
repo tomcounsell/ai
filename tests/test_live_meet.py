@@ -33,7 +33,7 @@ import pytest
 
 from bridges.meet import Page, Socket
 from core import broker, call, credentials, db, intake, ledger, runs, tasks
-from core.settings import settings
+from core.settings import JEV_KEY, settings
 from tests import bridges
 from tools import meet
 
@@ -76,6 +76,9 @@ def live(tmp_path, monkeypatch, topics: str):
     key = credentials.op_read(settings.google_key_ref, settings.vault_env)
     assert credentials.store_keys(keyfile, {call.GOOGLE_KEY: key})[call.GOOGLE_KEY] in ("written", "kept")
     monkeypatch.setattr(type(settings), "google_keyfile", property(lambda _: str(keyfile)))
+    judgement_keys = tmp_path / "keys" / "judgement-keys"  # the judgement port's Jev key (`port`)
+    credentials.copy_keys(settings.vault_env, judgement_keys, [JEV_KEY])
+    monkeypatch.setattr(type(settings), "judgement_keyfile", property(lambda _: str(judgement_keys)))
     folder = Path(settings.tts_model_dir).expanduser()
     kokoro = Kokoro(str(folder / "kokoro-v1.0.onnx"), str(folder / "voices-v1.0.bin"))
     seen: dict = {"gaps": {}, "chat": [], "log": []}
@@ -355,6 +358,97 @@ def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, 
           f"{seen['pause']['cut_off']}")  # fmt: skip
     assert not into and not seen["pause"]["cut_off"]
     assert len(first) == len(ONE_TO_ONE)
+
+
+# A group call (docs/plans/b9cf7466-group-call-ack.md): (device, kind, words); kinds: `to` him, by name
+# or straight on from his answer to that device; `about` him, to the other device; `side` talk.
+GROUP = (
+    ("a", "to", "Valor, are you with us?"),
+    ("b", "side", "Did anyone hear back from the printer about the flyers?"),
+    ("a", "about", "I think Valor joined before me, didn't he?"),
+    ("b", "to", "Valor, what's open for us today?"),
+    ("b", "to", "And who covers launch week?"),
+    ("a", "side", "Honestly the support queue has been quiet this week."),
+    ("b", "about", "We kept the notes in here so Valor can see them later."),
+    ("a", "to", "Valor, can you have your worker look up the import's error rate?"),
+    ("b", "side", "I think we should move the review to Thursday afternoon."),
+    ("b", "to", "Valor, where is the pricing page copy?"),
+    ("a", "about", "I asked Valor about the rota yesterday, so that's covered."),
+    ("a", "side", "The new onboarding emails went out yesterday, about two hundred of them."),
+    ("a", "to", "Valor, what do you know about Logan?"),
+    ("b", "about", "Valor will have the notes after this, so no need to write it down."),
+    ("b", "to", "Valor, what is the launch date right now?"),
+)
+
+
+def test_a_group_call_acknowledges_turns_to_valor_once_quiet_and_nothing_else(dsn, tmp_path, monkeypatch):
+    """Tom, 2026-12-03: group calls should get the 1:1's fast acknowledgement. Two devices: turns to
+    Valor, about him and side talk (`GROUP`). Printed: first sound at the asker for turns to him, median
+    and p90; short lines (`call.ACKS`, `HOLDS`) begun in the 10 s after a turn not to him; short lines
+    begun while a device spoke. Run on main for the before."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    shorts = (*call.ACKS, *call.HOLDS)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            devices = {x: Device(tmp_path / x, seen) for x in "ab"}
+            calling, first, spans, nots = None, [], [], []
+            try:
+                for d in devices.values():
+                    await d.join(url)
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(5)
+                for who, kind, text in GROUP:
+                    d = devices[who]
+                    other = devices["b" if who == "a" else "a"]
+                    await d.quiet()
+                    await other.quiet()
+                    started = time.time()
+                    if kind == "to":
+                        first.append(await d.ask(kokoro, text))
+                        spans.append((started, d.last_end))
+                    else:
+                        end = await d.say(kokoro, text)
+                        spans.append((started, end))
+                        await asyncio.sleep(max(0.0, end - time.time()) + 10)
+                        nots.append((kind, end, end + 10))
+                await asyncio.sleep(3)
+                await devices["a"].ask(kokoro, "Valor, please leave the call now, thanks.", wait=False)
+                reason = await asyncio.wait_for(calling, 300)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                for d in devices.values():
+                    await d.close()
+            return session, reason, first, spans, nots
+
+    session, reason, first, spans, nots = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
+            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
+    starts = sorted((x["at"] - x["played_s"], x["spoken_text"] in shorts) for x in says if x["played_s"])
+    stray = [(kind, t - e0) for kind, e0, e1 in nots for t, short in starts if short and e0 < t <= e1]
+    answered_not = [
+        (kind, t - e0) for kind, e0, e1 in nots for t, short in starts if not short and e0 < t <= e1
+    ]
+    into = [t for t, short in starts if short and any(s0 <= t <= s1 for s0, s1 in spans)]
+    heard = sorted(g for g in first if g != float("inf"))
+    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
+    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
+                      "first": first, "stray": stray, "answered_not": answered_not, "reason": reason,
+                      "timing": [x for x in seen["log"] if "after their last sound" in x or " judged " in x]},
+                     indent=1))  # fmt: skip
+    print(f"live group: first sound {statistics.median(heard):.2f} s median, {p90(heard):.2f} s p90 over "
+          f"{len(heard)} of {len(first)} turns to him; {sum(1 for _, s in starts if s)} short lines, {len(stray)} "
+          f"on turns not to him, {len(into)} begun while a device spoke; {len(answered_not)} answers on turns "
+          f"not to him")  # fmt: skip
+    assert not stray and not into
+    assert len(heard) == len(first)
 
 
 CHATTER = (
