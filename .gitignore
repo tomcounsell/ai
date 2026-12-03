@@ -455,6 +455,7 @@ telegram_session.session
 !tests/fixtures/hooks/*.json
 !tests/fixtures/openai/*.json
 !tools/**/manifest.json
+!tools/*/mcp.json
 
 # Telegram session files
 telegram_sessions/

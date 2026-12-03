@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "companycam": {
+      "type": "http",
+      "url": "https://api.companycam.com/public_api/mcp",
+      "headersHelper": "python3 '{dir}/headers.py' '{token}' {op_token}"
+    }
+  }
+}

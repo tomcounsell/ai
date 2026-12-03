@@ -94,7 +94,7 @@ Skill rendering), and so do the plugin directories in `settings.plugin_dirs`: Va
 by default the yudame and yudame-dev plugins of the yudame marketplace clone under
 `~/.claude/plugins/marketplaces/`, which the vault's nightly job `com.valor.brew-nightly` pulls), each passed as `--plugin-dir` when it exists. The operator's own user-scope MCP servers (`mcpServers` in
 `settings.claude_json`, `VALOR_CLAUDE_JSON`, default `~/.claude.json`; the logged-in browser
-among them) are passed as `--mcp-config`, since the turn's own config directory holds none.
+among them) are passed as `--mcp-config`, since the turn's own config directory holds none, followed by the servers of the accessory tools the project's spec names (`tasks.tool_servers`; [tools/README.md](../tools/README.md), Accessory tools).
 
 It defaults to the light seat's pinned model id
 (`claude-haiku-5-5`), and a Brief to the frontier seat's (a chat
