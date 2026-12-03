@@ -402,6 +402,9 @@ left, which in a 45-minute slot only the first Mac has. The Cowboy, last,
 has macOS 26.7.3 pending: it installs it only in a slot of about 90
 minutes, which the first session, with the setup at each Mac, also needs:
 the 3 December occurrence alone runs 14:00-15:30.
+An update that cannot download or install (for example, too little free
+disk) does not stop the restart: the Mac restarts without it, and health
+names the update not done.
 Four Macs without updates fit in 45 minutes. Upgrading the Cowboy to macOS 27 is not the routine's
 job: it installs only updates of the release a Mac already runs.
 

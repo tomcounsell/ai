@@ -345,8 +345,14 @@ scheduler, supervisor, or watchdog on the machine.
   again, then gives the password only on stdin to `sudo -n softwareupdate
   --install ... --restart --stdinpass`, or with no update to `sudo -n
   fdesetup authrestart -inputplist`. FileVault stays on: authrestart
-  unlocks the disk once for the next boot. A failure ends the request
-  `failed` and lifts the hold; health reports a failure or `not set up`
+  unlocks the disk once for the next boot. The restart is the ask and the
+  update rides along: an update that does not download leaves the turn
+  going on with none, and an install that exits non-zero is followed, in
+  the same request, by `fdesetup authrestart`. Either way
+  `restart.restarting` carries `not_updated` (the labels, the step, and
+  softwareupdate's output), and the request ends `done` with it after the
+  boot. A restart that still fails ends the request `failed`, its reason
+  naming each failure, and lifts the hold; health reports a failure or `not set up`
   as a need (below), the one path on all four Macs. The kernel ends the
   request `done` only after a boot later than it, and one open 90 minutes
   holds nothing. The slot is in the afternoon, so no nightly job is
@@ -367,7 +373,9 @@ scheduler, supervisor, or watchdog on the machine.
   the system database will not open. A grant with no row is shown, not
   reported, and reads `unknown` while a database will not open (the Captain
   has no per-user one). A last turn that failed or was `not set up`
-  (`restart.last`, with its reason) is a need too: the routine sends no
+  (`restart.last`, with its reason) is a need too, and so is one `done`
+  without its macOS update (the labels and the step that did not happen,
+  softwareupdate's output left on the ledger): the routine sends no
   notice of its own, so the watch is how it reaches Tom from any Mac. Claude Code counts across a minor release as the new
   minor's patches and its .0, so a fresh 2.2.0 is one behind. Each thing
   that needs a person is a `needs` item with what to click. None is part of `healthy`:
