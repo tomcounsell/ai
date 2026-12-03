@@ -523,3 +523,41 @@ def test_a_new_channel_opens_an_ops_session_that_waits_to_be_named(dsn, root, tm
         assert intake.room("slack", new, "ma", b.chat["chat_kind"]) == NEW_ROOM
         assert intake.role("slack", new, "ma", b.chat["chat_kind"]) == "ops"
         assert later.chat == b.chat and later.project == {"name": "ma"}
+
+
+class Kinds(Wire):
+    async def kind(self, channel):
+        self.calls.append(("kind", channel))
+        return "group" if channel.startswith("C0MPIM") else "channel"
+
+
+def test_toms_reaction_on_valors_post_in_a_caught_channel_is_received_as_that_channel(root, tmp_path):
+    """The event carries no kind, so the bridge reads it for an unlisted chat; a
+    workspace with no `/#*` drops one in a channel."""
+    got = []
+    react = {"type": "reaction_added", "user": "U0TOMB", "reaction": "+1", "item_user": "UVALORB",
+             "event_ts": "1793800001.000100"}  # fmt: skip
+    with on("Captain", root, tmp_path):
+        k = SimpleNamespace(**{**vars(fake_kernel(got=got)), "owns": intake.owns, "owned": intake.owned,
+                               "operators": (TOM_B,)})  # fmt: skip
+        wb = Kinds(TB, "UVALORB")
+        b = SlackBridge([wb], k, seen=tmp_path / "seen.json")
+        connect_all(b)
+        for i, channel in enumerate(("C0LAUNCH", "C0MPIM", "C0CRM")):
+            item = {"type": "message", "channel": channel, "ts": f"1793800000.00{i}"}
+            run(wb.on_message(f"R{i}", {**react, "item": item}))
+    assert [(m.chat_id, m.chat_kind, m.kind) for m in got] == [
+        (f"{TB}/C0LAUNCH", "channel", "reaction"), (f"{TB}/C0MPIM", "group", "reaction"),
+        (f"{TB}/C0CRM", "group", "reaction"),
+    ]  # fmt: skip
+    assert ("kind", "C0CRM") not in wb.calls  # listed: no read
+    got.clear()
+    with on("Pirate", root, tmp_path):
+        k = SimpleNamespace(**{**vars(fake_kernel(got=got)), "owns": intake.owns, "owned": intake.owned,
+                               "operators": (TOM_A,)})  # fmt: skip
+        wa = Kinds(TA, "UVALORA")
+        b = SlackBridge([wa], k, seen=tmp_path / "seen2.json")
+        connect_all(b)
+        item = {"type": "message", "channel": "C0RANDOM", "ts": "1793800000.009"}
+        run(wa.on_message("R9", {**react, "user": "U0TOM", "item_user": "UVALORA", "item": item}))
+    assert got == [] and wa.acked == ["R9"]

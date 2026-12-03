@@ -777,8 +777,8 @@ def _toms_own(p: dict[str, Any]) -> bool:
     if channel == "telegram":
         return settings.operator_telegram_id is not None and chat == settings.operator_telegram_id
     if channel == "slack":
-        # His DM in a workspace whose `/*` entry takes it is a teammate DM
-        # like anyone's (Tom, 2026-11-03).
+        # His DM in a workspace whose `/*` entry takes it is a DM like
+        # anyone's, with that entry's room and role (Tom, 2026-11-03).
         return chat in settings.operator_slack_ids and not _caught(channel, chat)
     if channel == "imessage":
         return chat in settings.operator_imessage

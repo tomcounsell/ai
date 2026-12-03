@@ -86,9 +86,10 @@ async def reach(conn, spec: workspace.Spec) -> dict[str, dict[str, Any]]:
     def inside(task_id: str) -> bool:
         body = bodies[task_id]
         if task_id in asked:
-            return spec.takes(_key(asked[task_id])) is not None
+            return spec.takes(_key(asked[task_id]), asked[task_id].get("chat_kind")) is not None
         if body.get("chat"):
-            return body["chat"]["channel"] == "email" or spec.takes(_key(body["chat"])) is not None
+            chat = body["chat"]
+            return chat["channel"] == "email" or spec.takes(_key(chat), chat.get("chat_kind")) is not None
         parent = body.get("parent_id")
         return inside(parent) if parent in bodies else True
 
@@ -110,12 +111,14 @@ def _limit(query: dict[str, str], default: int = LIMIT, most: int = MOST) -> int
 
 async def chats(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], query) -> list[dict[str, Any]]:
     sessions: dict[str, list[str]] = {}
+    kinds: dict[str, str | None] = {}
     for task_id, body in tasks.items():
         if body.get("chat"):
             sessions.setdefault(_key(body["chat"]), []).append(task_id)
+            kinds[_key(body["chat"])] = body["chat"].get("chat_kind")
     found = [{"chat": c, "room": spec.rooms.get(c), "sessions": sessions.pop(c, [])} for c in spec.chats]
     found += [
-        {"chat": c, "room": spec.rooms.get(spec.takes(c) or "email"), "sessions": s}
+        {"chat": c, "room": spec.rooms.get(spec.takes(c, kinds.get(c)) or "email"), "sessions": s}
         for c, s in sessions.items()
     ]
     return found

@@ -435,3 +435,26 @@ def test_the_task_list_shows_a_routines_run_as_a_node_never_open(fresh, tmp_path
             "judge",
             "stopped",
         )
+
+
+def test_a_caught_channels_sessions_show_the_channel_entrys_room_not_the_dm_entrys(fresh, tmp_path):
+    """Tom, 2026-12-03: a workspace's `/#*` takes its channels and `/*` its DMs; a channel
+    session keeps its kind, so the record shows its room as its own catch's."""
+    with World(fresh, tmp_path):
+        (tmp_path / "projects" / "w.toml").write_text(
+            SPEC.format(name="w", chats='"slack:T0W/*", "slack:T0W/#*"')
+            + 'rooms."slack:T0W/*" = "A DM."\nrooms."slack:T0W/#*" = "A new channel."\n'
+        )
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                b = tasks.Brief(instruction="chat", project={"name": "w"},
+                                chat={"channel": "slack", "chat_id": "T0W/C0NEW", "chat_kind": "channel"})  # fmt: skip
+                await tasks.start(conn, b)
+                dm = tasks.Brief(instruction="chat", project={"name": "w"}, chat=chat("T0W/U0KIM", "slack"))
+                await tasks.start(conn, dm)
+                spec = record.workspace.Spec.load("w")
+                return await record.chats(conn, spec, await record.reach(conn, spec), {})
+
+        rooms = {c["chat"]: c["room"] for c in asyncio.run(go())}
+        assert rooms["slack:T0W/C0NEW"] == "A new channel." and rooms["slack:T0W/U0KIM"] == "A DM."

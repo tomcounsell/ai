@@ -342,6 +342,12 @@ class SlackWire:
             if e.error != "no_reaction":
                 raise
 
+    async def kind(self, channel: str) -> str:
+        """A channel id's kind as `inbound.KINDS` names it: "group" for a
+        group DM, else "channel" (`conversations.info`)."""
+        out = await self._read("conversations_info", channel=channel)
+        return "group" if (out.get("channel") or {}).get("is_mpim") else "channel"
+
     async def canvas_tab(self, channel: str, title: str) -> str | None:
         """The file id of the channel's canvas tab titled `title`, by the
         tab's label, else the canvas's own title (a tab someone added keeps

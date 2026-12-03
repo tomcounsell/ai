@@ -283,8 +283,16 @@ class SlackBridge:
         once. A receive that fails is not acked, so Slack retries it; gap
         fill reads no reactions."""
         fields = await inbound.reaction(wire, event, self.kernel.operators)
-        dm = fields is not None and fields["chat_kind"] == "dm"
-        if fields is None or not self.kernel.owns("slack", fields["chat_id"], kind="dm" if dm else None):
+        if (
+            fields is not None
+            and fields["chat_kind"] != "dm"
+            and not self.kernel.owns("slack", fields["chat_id"])
+        ):
+            # Unlisted: a workspace's catch may take it, by its kind, which
+            # the event does not carry.
+            fields["chat_kind"] = await wire.kind(fields["chat_id"].partition("/")[2])
+        kind = None if fields is None else fields["chat_kind"]
+        if fields is None or not self.kernel.owns("slack", fields["chat_id"], kind=kind):
             await wire.ack(envelope_id)
             return
         try:

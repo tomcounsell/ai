@@ -254,7 +254,9 @@ another one: that is their message, and it is received.
 
 **Tom's reactions.** A `reaction_added` by one of
 `VALOR_OPERATOR_SLACK_IDS` on Valor's own post, in a chat this bridge
-owns, is a record of kind `reaction`: `message_id` is `<post ts>/<emoji
+owns (an unlisted one by its kind, which the event lacks, so the bridge
+reads it, `conversations.info`, and a catch takes it as it takes messages),
+is a record of kind `reaction`: `message_id` is `<post ts>/<emoji
 name>`, `text` the name as Slack writes it (`:+1:`), `reply_to` and
 `topic_id` the post's `ts`, so it binds as a reply to the post (in a team
 chat, a steer of its session) and the session reads `Tom reacted :+1: to
