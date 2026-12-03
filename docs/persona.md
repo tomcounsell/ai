@@ -599,7 +599,7 @@ Measured that day in one public group: Valor's median message 183 words,
 the people's 10. So in a teammate-role room (and a task started from one)
 the bar is "longer than the chat's own messages" and the form is Valor's,
 unasked; how a teammate sounds is the role's "How you sound here"
-(`skills/sdlc/roles/teammate.md`). Engineer, product and Tom's own rooms
+(`skills/sdlc/roles/teammate.md`). Engineer, ops and Tom's own rooms
 keep the rules above.
 
 ## What may leave under Valor's name

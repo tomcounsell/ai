@@ -426,10 +426,12 @@ purpose"). Beside its room a chat may carry a role, the spec's
 chats have none), whose guidance (`skills/sdlc/roles/<role>.md`,
 `intake.role`) is rendered after `converse.md` on every dispatch; a room
 and its role together are what Tom calls a "hat" (ONTOLOGIES.md). The
-`teammate` role says no engineering or SDLC work starts there, that web
-search and filing GitHub issues are fine, and that engineering requests
-go to the project's Eng chat (Tom, 2026-10-17; guidance, not a lock: no
-incident yet calls for one). The room is the
+`teammate` role is a Q&A teammate's (Tom, 2026-12-03): it answers,
+researches, synthesises and recommends, web search and filing GitHub
+issues included; engineering requests go to the project's Eng chat and
+other real work to its ops room, or a task under the project where it has
+none (Tom, 2026-10-17; guidance, not a lock: no incident yet calls for
+one). The room is the
 Brief's `Room:` line, read on every dispatch (`intake.room`), so it rides
 in the appended system prompt beside the persona and the corrections and
 no compaction removes it; editing it reaches an open session at its next
