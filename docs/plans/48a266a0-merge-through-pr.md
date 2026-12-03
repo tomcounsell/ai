@@ -33,27 +33,25 @@ docs head onto `581691a6e` (`bf549ed`, `bdf6edb`), and effect 2 pushed
    `GH_TOKEN` from the same key file. `H` is the payload head, `C` the
    candidate.
    1. *Already landed* (done, nothing pushed): the target holds `H`
-      (`squash_sha` absent), or a merged PR into the target has head `H`,
-      `C`, or the PR head sha this merge pushed earlier (`commits/{sha}/pulls`;
-      `squash_sha` is its `merge_commit_sha`). When only `C`'s PR merged, the
+      (`squash_sha` absent), or a merged PR into the target has head `H` or
+      `C` (`commits/{sha}/pulls`; `squash_sha` is its `merge_commit_sha`). When only `C`'s PR merged, the
       docs commits above it are listed as `left` in the report; no second PR.
-   2. *The PR head* `P`: `H`, or, when an earlier merge of this task
-      squashed (`squash_sha` S at head H₀, from the ledger), `H₀..H`
-      replayed onto S (`git.replay` given an explicit base: S's tree is H₀'s
-      plus others' changes, so only this round's commits show and the patch
-      is unchanged). The work branch still builds on H₀ (`merged_into_work`
-      unchanged).
-   3. *The task's PR*: `gh pr list --base <target> --state open --json
-      number,headRefName,headRefOid,isDraft`; the one whose head is `C` or
-      an ancestor of `P` in the mirror (fetched by sha) is the task's. Push
-      `P` to its branch when a fast-forward, else to `valor/<task id[:8]>`
-      and close the superseded PR with a comment naming the new one. A new
-      `git.push_pr_branch` pushes with
-      `--force-with-lease=refs/heads/<b>:<git.remote_sha or empty>`, and
-      refuses any branch the task's target is; `git.push` stays never-force.
-      No PR on the branch: `gh pr create` (title C's subject, body the
-      delivery summary and review verdict, added to the payload). A draft is
-      marked ready (`gh pr ready`): the kernel's delivery is the readiness.
+   2. *The task's PR*: `gh pr list --base <target> --state open --json
+      number,headRefName,headRefOid,isDraft,isCrossRepository`; the task's
+      is the one not cross-repository whose head is `C` or a commit the
+      task added (reachable from `H`, not from the target tip, read in the
+      mirror after fetching both). Push `H` to its branch when a
+      fast-forward, else to `valor/<task id[:8]>` and close the superseded
+      PR with a comment naming the new one. A new `git.push_pr_branch`
+      pushes with `--force-with-lease=refs/heads/<b>:<git.remote_sha or
+      empty>`; `git.push` stays never-force. No PR on the branch: `gh pr
+      create` (title C's subject, body the delivery summary and review
+      verdict, added to the payload). A draft is marked ready (`gh pr
+      ready`): the kernel's delivery is the readiness.
+   3. *A later round* needs nothing here: after a squash,
+      `session.merged_into_work` brings the target's squash commit `S`, not
+      `H₀`, into the work branch (below), so round two's `H` sits on `S`
+      and its PR shows only round two.
    4. *Its checks*, from `gh pr view N --json
       mergeable,mergeStateStatus,statusCheckRollup,createdAt`, in order:
       any rollup conclusion FAILURE, CANCELLED, TIMED_OUT or ACTION_REQUIRED
@@ -63,13 +61,16 @@ docs head onto `581691a6e` (`bf549ed`, `bdf6edb`), and effect 2 pushed
       `mergeStateStatus` CLEAN, HAS_HOOKS or UNSTABLE → merge; else
       (`UNKNOWN`, `BLOCKED`, …) → waiting. Waiting raises opening `the pull
       request is waiting:` with the state.
-   5. `gh pr merge N --squash --delete-branch --match-head-commit P`; a
-      refusal raises with gh's words. gh's `HTTP 401`, `Bad credentials` and
-      `HTTP 403: Resource not accessible` raise a credential error saying
-      the token lacks pull-request rights or was refused (not only "rotate
-      it"), so the credential path runs (Tom told once, tried every 10 min).
-   6. Result `{remote, branch, sha: H, pr, pr_head: P, squash_sha}`;
-      `_lookup` runs step 1.
+   5. `gh pr merge N -R OWNER/REPO --squash --delete-branch
+      --match-head-commit H`, every gh call run with a cwd outside any git
+      repository (so `--delete-branch` touches no local branch); a refusal
+      raises with gh's words. gh's `HTTP 401`, `Bad credentials` and `HTTP
+      403: Resource not accessible` raise "GitHub refused the credential:
+      the token lacks pull-request rights or was refused", keeping
+      `verdicts.CREDENTIAL`'s phrase, so the credential path runs (Tom told
+      once, tried every 10 min).
+   6. Result `{remote, branch, sha: H, pr, squash_sha}`; the squash commit
+      is fetched into the mirror. `_lookup` runs step 1.
 3. **Waiting.** `merge_failure` reads `waiting`: tried again every
    `MERGE_BACKOFF_S`, not counted in `MERGE_TRIES`; the task ends (kind
    `merge`, GitHub's state) `MERGE_WAIT_MAX_S` (2 h) after the first
@@ -77,13 +78,23 @@ docs head onto `581691a6e` (`bf549ed`, `bdf6edb`), and effect 2 pushed
 4. **What a squash leaves.** `outcomes.merges` and `done_merges` carry the
    outcome's `result.squash_sha`; `outcomes.revert` reads `on_branch` from
    it when present and matches a revert of it in `reverted_by`.
+   `session.merged_into_work` brings `squash_sha` when present, else the
+   head as now: `workspace.bring_merged` pushes it to the bare origin's
+   target and, when the work branch is at `H₀` or below it (nothing since the merge, as
+   a feedback round starts), moves it to `S` with `git reset --keep S`
+   under the turn's profile; otherwise the existing note. `S`'s tree is
+   `H₀`'s plus others' changes, so nothing is lost, and a later move of the
+   target rebases from `S` with no round-one commits to conflict.
 5. **Docs.** `docs/machine.md` "Where a merge lands"; `projects/README.md`
    (`merge`); `tools/push_branch.py`'s docstring.
 6. **Client spec** (private): `~/Desktop/Valor/projects/<client>.toml` is
-   the live copy (no `VALOR_PROJECTS` in launchd; synced to every Mac). The
-   builder adds `merge = "pr"` citing Tom 2026-11-24; old kernels ignore it.
-   The token cannot be tried from a turn (key file unreadable here,
-   observed); the first client merge after update is the evidence.
+   the live copy (no `VALOR_PROJECTS` in launchd; synced to every Mac). An
+   old kernel refuses unknown spec keys (`from_dict`, "unknown project spec
+   keys"), so the key goes in only after this merges, every Mac has
+   updated, and each is checked running it; until then the builder does not
+   touch the spec, and the delivery names the step and its order. The
+   token cannot be tried from a turn (key file unreadable here, observed);
+   the first client merge after that is the evidence.
 
 ## Out of scope
 
@@ -106,13 +117,16 @@ The fake keeps PRs in JSON, reports scripted state, accepts any merge
   PR merged, none left open. Diverged task PR: `valor/<id>` opened, old PR
   closed with a comment.
 - Lease: new branch, fast-forward, rebased replacement, a branch moved
-  under the lease refused; the target refused.
+  under the lease refused.
+- Not the task's PR: another open PR whose head is on the target, and a
+  cross-repository PR at C, are left alone; a new PR is opened.
 - Already landed: H on target (no `squash_sha`); merged PR at H; at C with
   docs above (`left`, `squash_sha` its merge commit); `_lookup` agrees.
-- Second merge of a task after a squash: PR shows only round two's
-  commits, merges clean.
-- `401`/`Bad credentials`/`403: Resource not accessible` → credential; a
-  SHA containing 403 does not. `owner/repo` from URL; non-GitHub fails.
+- Second merge after a squash: the work branch moves to `S`; round two
+  changes a path round one changed; its PR shows only round two and merges
+  clean. A work branch with commits past `H₀` gets the note, unmoved.
+- `401`/`Bad credentials`/`403: Resource not accessible` → `merge_failure`
+  reads `credential`; a SHA containing 403 does not. gh runs outside a repo. `owner/repo` from URL; non-GitHub fails.
 - Spec: `"pr"` loads, others refused; broken spec's `Merge` pushes nothing;
   absent keeps the push (existing pipeline tests).
 - `revert` after a squash: `on_branch` true; a revert of `squash_sha` found.
