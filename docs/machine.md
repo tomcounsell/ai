@@ -676,9 +676,13 @@ the rows.
 setting, by default `~/valor-backups` on the Mac's own disk, which covers a
 bad migration or a damaged database but not the disk itself.
 `VALOR_BACKUP_DIR` moves it, carried in the backup job and in the kernel's
-job, whose rollout backs up before a schema change. The Cowboy keeps its
-dumps on its own disk, with `VALOR_BACKUP_KEEP=7` in both jobs, since its
-disk has no room for 30 (each about 530 MB in 2026-11). Each dump is a
+job, whose rollout backs up before a schema change. Every Mac keeps its
+dumps on its own disk, so `VALOR_BACKUP_KEEP`, in both jobs, holds them
+near 3 GB (set 2026-12-03, from each Mac's dump size then): the Cowboy 3
+(about 1 GB a dump), the Captain 2 (about 2.2 GB), the Pirate 6 (about
+0.5 GB), the Bald the default 30 (about 80 MB). The prune keeps the newest
+dumps by name, verified or not: with a keep of N, a dump that passed its
+restore is kept for N-1 later dumps. Each dump is a
 `pg_dump` custom-format file with a manifest beside it (counts and SHA-256
 digests of the events and documents, read from the dump's own snapshot,
 and the dump's own SHA-256). The newest 30 are kept; the ledger itself is
