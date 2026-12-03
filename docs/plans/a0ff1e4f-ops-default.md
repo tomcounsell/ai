@@ -55,16 +55,12 @@ it end to end." Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
    `docs/bridges/slack.md` (`/#*`, the kind) and `docs/bridges/telegram.md`.
 4. **Specs (private iCloud folder, no repo change), after every Mac runs the
    merge.** These entries move from teammate to ops (DMs and chat groups):
-   - gato-os: one Telegram DM
-   - mastery: one Telegram team group, three Slack team channels, and the
-     Slack `/*`
-   - psyoptimal: two team groups and two DMs
-   - satsol: one team group and one DM
-   - solace: the Slack `/*`
-   - valor: the outside build-comp group, one DM, and Slack #general
+   - client projects: 4 Telegram team groups, 3 client-Slack team channels,
+     4 Telegram DMs, and 2 client-Slack `/*` catches
+   - valor: the outside build-comp group, one DM and Slack #general
    - yudame: the Telegram team group and the Slack `/*`
 
-   `mentions` entries stay; what an untagged message there gets is item 5. Mastery and Solace each gain a `/#*`: ops,
+   `mentions` entries stay; what an untagged message there gets is item 5. The two client projects with their own Slack each gain a `/#*`: ops,
    mentions-only, and a room line. The line says this is a channel someone
    in the client's team made and added Valor to, for a new project or
    initiative; its name, topic and first messages say what it is for; and
@@ -144,7 +140,7 @@ No client name, chat id or workspace id goes in the repo.
    - Create a test channel in the Yudame workspace and add a temporary
      Yudame `/#*`, mentions-only.
    - Show from the bridge log that its events arrive and are taken, and
-     that the real Mastery and Solace channels answer `owns(kind="channel")`
+     that the two client workspaces' real channels answer `owns(kind="channel")`
      as true.
    - Then remove the temporary entry and archive the test channel. Valor's
      own posts are dropped, so a reply to another person's message is not
