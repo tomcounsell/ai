@@ -364,7 +364,8 @@ The Macs restart with Tom in the room, in the slot of the weekly event
 (Thursdays 14:00-14:45 Bangkok), only in a week he has accepted
 (`routines/weekly_restart`, [machine.md](machine.md#launchd)). One Mac at
 a time: Pirate, Bald, Captain, then the Cowboy. A Mac whose setup is not
-done is skipped and tried again five minutes later, so the first accepted
+done is skipped and tried again once every other Mac has had its turn
+(at least five minutes later), so the first accepted
 session is also the setup visit. At each Mac, in Terminal, before its turn:
 
 1. **Its password in 1Password.** In the `Valor env` vault, add a Login

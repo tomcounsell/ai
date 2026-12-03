@@ -26,7 +26,7 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    the first due Mac the time left fits. A Mac starts with 15 min left (the last, 7) and may update
    with 40 left: in a 45-min slot only the first; the Cowboy's update and
    the first session with its setup need about 90. On its turn: skip on a live call; `not set up`
-   when `sudo -n -l` refuses or no 1Password item (tried again after 5 min);
+   when `sudo -n -l` refuses or no 1Password item (tried again once every Mac due has had a turn, at least 5 min after its own);
    download same-major updates; `restart.requested`; wait up to 5 min for
    `restart.drained`; recheck the call; `sudo -n softwareupdate --install …
    --stdinpass`, else `sudo -n fdesetup authrestart -inputplist`, password

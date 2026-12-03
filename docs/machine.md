@@ -323,7 +323,13 @@ scheduler, supervisor, or watchdog on the machine.
   inside the slot), and may install an update only with 40 left; the rest
   waits for the next accepted week. The next turn goes to the first due Mac
   the time left fits, so with under 15 minutes left the Cowboy still takes
-  its turn while an earlier Mac waits.
+  its turn while an earlier Mac waits. A Mac not yet given a turn in the
+  slot goes before any retry, and retries go oldest turn first, so every
+  Mac has one turn before any has a second: the Cowboy is last of the
+  first round, and a retry may follow its restart. A Mac not set up is
+  due again 5 minutes after the firing that gave it its turn. A turn
+  command whose kickstart fails takes back `restart-go`, so that Mac does
+  not restart on its own while the next one has the turn.
 
   **Does 45 minutes fit?** Four Macs without updates, yes, just: each
   takes about 10 minutes (up to 5 to drain, the restart, and the next

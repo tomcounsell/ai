@@ -50,8 +50,10 @@ async def _calendar(now: datetime) -> list[dict[str, Any]]:
 def _go(until: datetime, update: bool) -> str:
     """The ssh command that gives a Mac its turn: `restart.GO`, then its routine started."""
     body = shlex.quote(json.dumps({"until": until.isoformat(), "update": update}))
+    # A kickstart that fails takes the file back, so the Mac's own next firing does not
+    # restart it while the next Mac has the turn.
     return (f"mkdir -p ~/.config/valor && printf %s {body} > ~/.config/valor/restart-go && "
-            f"launchctl kickstart gui/$(id -u)/{restart.LABEL}")  # fmt: skip
+            f"launchctl kickstart gui/$(id -u)/{restart.LABEL} || {{ rm -f ~/.config/valor/restart-go; false; }}")  # fmt: skip
 
 
 def runner(
@@ -176,10 +178,9 @@ def runner(
                 ended_turn = bool(last) and datetime.fromisoformat(last["at"]) >= since
                 late = restart.NOT_BACK_UPDATE if go["update"] else restart.NOT_BACK
                 if ended_turn:
-                    retry = (
-                        last["outcome"] == "not set up"
-                        and ctx.now - datetime.fromisoformat(last["at"]) >= restart.RETRY
-                    )
+                    # On the Cowboy's own clock, from its firing that gave the turn: the
+                    # next firing is a whole interval later, so the retry is `RETRY`.
+                    retry = last["outcome"] == "not set up" and ctx.now - since >= restart.RETRY
                     states[name] = "due" if retry else last["outcome"]
                 elif ctx.now - since < late:
                     states[name] = "restarting"  # given its turn, not yet back or ended it
@@ -203,7 +204,12 @@ def runner(
             return Ran(None, "finished", f"{said}; the slot has ended")  # settled, no new turn
         if "restarting" in states.values():
             return Ran(None, "finished", said)  # one Mac at a time
-        due = [n for n in restart.ORDER if states[n] == "due"]
+        # A Mac not yet given a turn in this slot goes before any retry, in `ORDER`; retries
+        # go oldest turn first, so every Mac has one turn before any has a second.
+        tried = {n: done[n]["restart.sent"]["at"] for n in done if "restart.sent" in done[n]}
+        due = sorted(
+            (n for n in restart.ORDER if states[n] == "due"), key=lambda n: (n in tried, tried.get(n, ""))
+        )
         left = occ["end"] - ctx.now
         # The first due Mac the time left fits (the last needs only its drain and the
         # command); one whose turn command fails is reported and the next takes the firing.

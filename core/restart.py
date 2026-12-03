@@ -17,7 +17,10 @@ once as `restart.unreachable` and skipped while it stays so; a turn is
 recorded (`restart.sent`) only once the ssh that gives it succeeded. A Mac
 starts only with `MAC_FIT` of the slot left (the last, `LAST_FIT`),
 and installs an update only with `UPDATE_FIT` left; the rest waits for the
-next accepted week. The Cowboy restarts itself last, in its own firing.
+next accepted week. The Cowboy restarts itself last of the first round, in its
+own firing. A Mac not yet given a turn in the slot goes before any retry,
+and retries go oldest turn first, so every Mac has one turn before any has
+a second; a retry may come after the Cowboy's restart.
 
 A Mac given `GO` (`local`):
 
@@ -25,7 +28,9 @@ A Mac given `GO` (`local`):
 2. skips, `not set up`, when sudo would ask for a password for the restart
    (`sudo -n -l`: the one sudoers line, `SUDOERS`, not yet installed) or
    its login password is not in Valor's 1Password (`PASSWORD_REF`); a Mac
-   not set up is tried again `RETRY` later in the same slot;
+   not set up is tried again in the same slot once every other Mac due
+   has had its turn, and no sooner than `RETRY` after the Cowboy's
+   firing that gave its last turn;
 3. downloads the pending macOS updates of the release it runs (`pending`;
    another major release is left to Tom), when it may install;
 4. writes `restart.requested` on `STREAM`, its `update` the labels it

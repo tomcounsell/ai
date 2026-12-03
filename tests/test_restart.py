@@ -504,7 +504,7 @@ def test_a_mac_not_back_is_reported_once_and_the_next_goes_on(fresh, cowboy):
     ]
 
 
-def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_while_none_restarts(fresh, cowboy):
+def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_once_every_mac_had_a_turn(fresh, cowboy):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
     walk(fresh, objective, macs, items, NOW)
     macs.ended("valor-the-pirate", "not set up", NOW + timedelta(minutes=1))
@@ -513,8 +513,61 @@ def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_while_none_restart
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=8))  # Bald still on its turn
     assert macs.sent[-1] == "valor-the-bald"
     macs.back("valor-the-bald", NOW + timedelta(minutes=9))
-    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-pirate"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))  # the Captain, never tried, first
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
+    macs.back("valor-the-captain", NOW + timedelta(minutes=11))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=12), Mac(fresh, refuse="authrestart"))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))  # the Cowboy had its turn: the retry
+    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain", "valor-the-pirate"]
+    hosts = [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")]
+    assert hosts[3:] == ["Valor the Cowboy", "Valor the Pirate"]
+
+
+def fire(fresh, objective, macs, items, firings, not_set_up, cowboy_shell):
+    """The slot at the routine's real cadence (a firing every 5 min 10 s): each Mac in
+    `not_set_up` ends its turn so 10 s after it; the Captain, set up, is back 8 min after
+    its turn. The hosts given a turn, in order."""
+    start = datetime.fromisoformat(items[0]["start"]["dateTime"])
+    for k in range(firings):
+        at = start + timedelta(seconds=23 + 310 * k)
+        before = len(macs.sent)
+        walk(fresh, objective, macs, items, at, cowboy_shell)
+        for host in macs.sent[before:]:
+            if host in not_set_up:
+                macs.ended(host, "not set up", at + timedelta(seconds=10))
+            else:
+                macs.back(host, at + timedelta(minutes=8))
+    return [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")]
+
+
+def test_the_2026_12_03_slot_replayed_with_two_macs_not_set_up_first_gives_all_four_a_turn(fresh, cowboy):
+    """On 2026-12-03 the Pirate, not set up, took every firing for 73 min and neither the
+    Bald nor the Captain was given a turn."""
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
+    hosts = fire(fresh, objective, macs, items, 5, {"valor-the-pirate", "valor-the-bald"}, Mac(fresh))
+    assert hosts == ["Valor the Pirate", "Valor the Bald", "Valor the Captain", "Valor the Cowboy"]
+
+
+def test_with_every_mac_not_set_up_each_has_its_nth_turn_before_any_has_another(fresh, cowboy):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
+    every = {"valor-the-pirate", "valor-the-bald", "valor-the-captain"}
+    hosts = fire(fresh, objective, macs, items, 10, every, Mac(fresh, refuse="authrestart"))
+    assert hosts[:8] == [*restart.ORDER, *restart.ORDER]
+
+
+def test_a_mac_not_set_up_is_tried_again_5_minutes_after_its_turn_on_the_cowboys_clock(
+    fresh, cowboy, monkeypatch
+):
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
+    monkeypatch.setattr(restart, "boot_time", lambda: NOW)  # the Cowboy is back
+    for host in ("valor-the-bald", "valor-the-captain"):
+        macs.back(host, NOW - timedelta(seconds=30))
+    walk(fresh, objective, macs, items, NOW)
+    macs.ended("valor-the-pirate", "not set up", NOW + timedelta(seconds=10))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=4, seconds=59))
+    assert macs.sent == ["valor-the-pirate"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
+    assert macs.sent == ["valor-the-pirate", "valor-the-pirate"]
 
 
 def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, cowboy):
@@ -598,13 +651,27 @@ def test_a_reachable_mac_that_neither_restarts_nor_ends_its_turn_is_reported_and
     ]
 
 
-def test_the_turn_command_writes_the_slot_end_and_starts_the_macs_routine():
+@pytest.mark.parametrize("kickstart", [0, 1])
+def test_the_turn_command_writes_the_slot_end_and_a_failed_kickstart_leaves_no_turn_file(tmp_path, kickstart):
+    import subprocess
+
     from routines.weekly_restart import runner
 
-    command = runner._go(NOW, True)
-    assert command.startswith("mkdir -p ~/.config/valor && printf %s ")
-    assert f'"until": "{NOW.isoformat()}"' in command and '"update": true' in command
-    assert command.endswith(f"launchctl kickstart gui/$(id -u)/{restart.LABEL}")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "launchctl").write_text(f'#!/bin/sh\necho "$@" > "$HOME/kicked"\nexit {kickstart}\n')
+    (bin_ / "launchctl").chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": f"{bin_}:/usr/bin:/bin"}
+    done = subprocess.run(["/bin/sh", "-c", runner._go(NOW, True)], env=env, check=False)
+    go = tmp_path / ".config/valor/restart-go"
+    assert (tmp_path / "kicked").read_text().strip().endswith(f"/{restart.LABEL}")
+    if kickstart:
+        assert done.returncode != 0 and not go.exists()
+    else:
+        assert done.returncode == 0 and json.loads(go.read_text()) == {
+            "until": NOW.isoformat(),
+            "update": True,
+        }
 
 
 # -- health: the permissions check ----------------------------------------------------------
