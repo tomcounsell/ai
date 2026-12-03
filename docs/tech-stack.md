@@ -267,10 +267,10 @@ reviewer_openai; the judgement legs are pinned beside the seats.
   message runs on it, the same seat a kernel task's build lead runs on,
   and so do critique, docs, the advisor's Claude seat, a call's worker and
   routines.
-- **Chat**: Fable 5.2, every chat session's turn (Tom, 2026-11-16).
+- **Chat**: Opus 5.5, every chat session's turn (Tom, 2026-12-03).
   `core/intake.py` starts a chat session on it, and `tasks.turn_model`
   runs every chat session's working turn on it whatever model its Brief
-  was written with, so sessions started on Opus moved too. A call's worker
+  was written with. A call's worker
   is a fresh turn and keeps its Brief's model.
 - **Effort**: passed as `--effort`. `MODEL_EFFORT` in `core/settings.py`
   runs every Claude Code call on Opus 5.5 at medium unless its turn names a
@@ -282,8 +282,8 @@ reviewer_openai; the judgement legs are pinned beside the seats.
   it unless started with `--model light`: the SDLC stages are frontier work,
   which the light model does not hold, so `python -m core start --model`
   and a Brief default to frontier.
-- **Reviewer**: Opus-class, never cheaper (Tom, 2026-10-01): Fable 5.2
-  since 2026-11-16 (Tom), in a fresh session, or an Opus-class model
+- **Reviewer**: Opus-class, never cheaper (Tom, 2026-10-01): Opus 5.5
+  since 2026-12-03 (Tom), in a fresh session, or an Opus-class model
   from another vendor through another harness. What a weaker judge loses is
   [18]; the baseline's Sonnet reviewer accepted #191 at fidelity 1. A
   model's preference for its own output [16] is countered by a fresh session with no narration when

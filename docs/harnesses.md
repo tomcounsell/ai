@@ -215,7 +215,7 @@ when the machine's turn slots allow (`docs/machine.md`); the docs session
 works in its own checkout of the candidate and commits only doc paths. Its
 prompt is the request, the plan, and the diff, asking for
 the docs the change made untrue. The reviewer runs the reviewer seat's
-model (Fable 5.2) or an Opus-class model from another vendor through that vendor's harness; the
+model (Opus 5.5) or an Opus-class model from another vendor through that vendor's harness; the
 port below is what lets either run without the kernel knowing which.
 
 The kernel's support today: the working session for every row above, and

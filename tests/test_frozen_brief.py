@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from core import db, ledger, tasks
-from core.settings import PRICES, compaction, resolve_model
+from core.settings import PRICES, SEATS, compaction, resolve_model
 from harnesses import claude_code
 from tests import bridges, scripted
 from tests.test_compaction import chat_task, say, turns, wake
@@ -86,7 +86,8 @@ def test_a_task_and_a_calls_worker_get_a_fresh_brief_and_no_news(dsn, tmp_path):
         assert d["news"] == "" and "brief_sections" not in d
 
 
-def test_a_chat_session_turns_on_the_chat_seat_and_a_task_or_call_keeps_its_model(dsn, tmp_path):
+def test_a_chat_session_turns_on_the_chat_seat_and_a_task_or_call_keeps_its_model(dsn, tmp_path, monkeypatch):
+    monkeypatch.setitem(SEATS, "chat", ("claude_code", "claude-sonnet-5-5"))
     ws, _ = scripted.workspace(tmp_path)
     scripted.steer(ws, chat=[{}])
     models = []
@@ -110,8 +111,8 @@ def test_a_chat_session_turns_on_the_chat_seat_and_a_task_or_call_keeps_its_mode
         return b
 
     stored = asyncio.run(go())
-    assert stored.model == "claude-opus-5-5" and models == ["claude-fable-5-2"]
-    assert tasks.turn_model(stored) == resolve_model("chat") == "claude-fable-5-2"
+    assert stored.model == "claude-opus-5-5" and models == ["claude-sonnet-5-5"]
+    assert tasks.turn_model(stored) == resolve_model("chat") == "claude-sonnet-5-5"
     assert tasks.turn_model(tasks.Brief(instruction="a task")) == "claude-opus-5-5"
     # A call's worker runs `_turn_for` on its call session's own Brief: its model is the Brief's.
     assert resolve_model("frontier") == "claude-opus-5-5"
@@ -122,7 +123,7 @@ def test_fable_is_priced_and_compacted_like_opus():
     fable = PRICES["claude-fable-5-2"]
     assert (fable.input, fable.output, fable.cache_write, fable.cache_write_1h, fable.cache_read) == (
         8.00, 40.00, 10.00, 16.00, 0.20)  # fmt: skip
-    assert resolve_model("reviewer") == "claude-fable-5-2"
+    assert resolve_model("chat") == resolve_model("reviewer") == "claude-opus-5-5"
 
 
 def test_news_follows_the_prompt_and_subagents_get_the_cut_without_it():

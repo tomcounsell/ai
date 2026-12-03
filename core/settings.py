@@ -220,11 +220,12 @@ OPENAI_LOOPING_TOOLS = frozenset({"web_search", "file_search", "mcp"})
 # one the gateway's OpenAI price table pins (m3-openai-route.md). Editing
 # this is a change inside the trust boundary, reviewed like kernel code.
 # `chat` is every chat session's turn (`tasks.turn_model`), and `reviewer`
-# code review, both on Fable (Tom, 2026-11-16); tasks stay on `frontier`.
+# code review, both on Opus 5.5 (Tom, 2026-12-03: Fable cost twice as much
+# a call for results Opus matched, docs/research/effort-levels.md).
 SEATS: dict[str, tuple[str, str]] = {
     "frontier": ("claude_code", "claude-opus-5-5"),
-    "chat": ("claude_code", "claude-fable-5-2"),
-    "reviewer": ("claude_code", "claude-fable-5-2"),
+    "chat": ("claude_code", "claude-opus-5-5"),
+    "reviewer": ("claude_code", "claude-opus-5-5"),
     "light": ("claude_code", "claude-haiku-5-5"),
     "reviewer_openai": ("pi", "gpt-6.1-sol"),
 }
