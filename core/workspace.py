@@ -2094,7 +2094,8 @@ def chrome_clones(root: Path | None = None) -> list[str]:
     2026-11-17). Removes each copy older than `CHROME_CLONE_AGE_S` that no
     process holds open, by what `lsof` prints (a live Chrome holds its copy
     as its executable). The root is resolved first: `/var` is a link and
-    lsof prints `/private/var`. Returns the names removed."""
+    lsof prints `/private/var`. A copy gone once listed (a Chrome that
+    exited cleanly took its own) is skipped. Returns the names removed."""
     if root is None:
         tmp = subprocess.run(
             ["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, check=True
@@ -2115,9 +2116,12 @@ def chrome_clones(root: Path | None = None) -> list[str]:
     }
     removed = []
     for copy in root.iterdir():
-        if copy.name in held or time.time() - copy.lstat().st_mtime < CHROME_CLONE_AGE_S:
+        try:
+            if copy.name in held or time.time() - copy.lstat().st_mtime < CHROME_CLONE_AGE_S:
+                continue
+            rmtree(copy)
+        except FileNotFoundError:
             continue
-        rmtree(copy)
         removed.append(copy.name)
     return removed
 

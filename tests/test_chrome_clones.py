@@ -84,6 +84,23 @@ def test_what_lsof_printed_is_held_whatever_its_exit(tmp_path, monkeypatch):
         workspace.chrome_clones(tmp_path)
 
 
+def test_a_copy_chrome_took_after_the_listing_is_skipped_and_the_rest_go(tmp_path, monkeypatch):
+    """A Chrome that exits cleanly deletes its own copy, which can fall
+    between the listing and the age test (VALOR-NZ, the Cowboy, 2026-12-02)."""
+    a, b, c = copy(tmp_path, "a"), copy(tmp_path, "b"), copy(tmp_path, "c")
+    real_iterdir = workspace.Path.iterdir
+
+    def iterdir(self):
+        listed = list(real_iterdir(self))
+        if self == tmp_path.resolve():
+            workspace.rmtree(b)
+        return iter(listed)
+
+    monkeypatch.setattr(workspace.Path, "iterdir", iterdir)
+    assert sorted(workspace.chrome_clones(tmp_path)) == ["a", "c"]
+    assert not a.exists() and not b.exists() and not c.exists()
+
+
 def test_a_missing_root_is_nothing_to_do(tmp_path):
     assert workspace.chrome_clones(tmp_path / "none") == []
 
