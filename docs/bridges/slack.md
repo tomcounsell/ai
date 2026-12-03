@@ -36,7 +36,7 @@ has no dev channel, and one with no Mac yet goes unanswered.
 **Ops channels** (Tom, 2026-12-03: one ops role for product, business
 and company sites, a channel scoped to one area or covering all; it
 replaced the "product" role of 2026-10-31 and the "business" role of
-2026-11-05). A product channel (one project first, others when he asks) Each is `<project>-product`, made by
+2026-11-05). A product channel (one project first, others when he asks) is `<project>-product`, made by
 Tom (or by Valor with Tom invited, when he asks; Tom adds the other
 members; public or private alike), listed in its
 project's spec with `chat_roles` `ops` (ONTOLOGIES.md), not
@@ -57,6 +57,12 @@ engineer, but for business paperwork and things") is private, Tom
 and Valor, its own project on the work vault with `chat_roles` `ops`,
 its room line scoping it to that area's paperwork, not mentions-only; which channels, and
 what each may open in the vault, is in their private specs.
+
+A company-site channel is an ops room too, its room line naming the site
+and the 1Password item that logs in to it. The work runs as a task whose
+worker starts the agent made for it, `valor:wordpress` for a site edit
+(left a draft until the asker says publish) and `valor:marketing` for a
+marketing piece (`skills/valor/agents/`).
 
 **Decision boards** (Tom, 2026-10-27: "more like a todo board that can be
 reorganized and evolve"; "I won't do work on the board. I'll chat with
