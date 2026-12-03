@@ -1637,7 +1637,7 @@ def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tm
 def test_a_teammate_writes_like_the_chat_and_moves_a_long_answer_into_a_made_thing():
     """Tom, 2026-11-17 (valor team chat): in team chats short casual messages like everyone
     else's; a long answer as a short reply and a made thing whose form is Valor's call.
-    Only the teammate role: engineer, product and Tom's rooms keep the ordinary document."""
+    Only the teammate role: engineer, ops and Tom's rooms keep the ordinary document."""
     from core import persona
 
     teammate = " ".join(tasks.role_text("teammate").split())
@@ -1652,7 +1652,7 @@ def test_a_teammate_writes_like_the_chat_and_moves_a_long_answer_into_a_made_thi
         "told it comes from a teammate room",
     ):
         assert line in teammate, line
-    for role in ("engineer", "product"):
+    for role in ("engineer", "ops"):
         assert "How you sound here" not in tasks.role_text(role)
     flat = " ".join(persona.render(REPO / "persona").split())
     assert 'Where you play the teammate role, the role\'s "How you sound here" says how.' in flat
@@ -1704,7 +1704,7 @@ def test_the_persona_runs_projects_and_writes_for_how_technical_the_reader_is():
         "Never ask in their vocabulary",
     ):
         assert method in flat
-    product = " ".join(tasks.role_text("product").split())
+    product = " ".join(tasks.role_text("ops").split())
     assert (
         'persona\'s "How product decisions are made"' in product and "Jobs to be Done, as the inclusion test" not in product
     )
@@ -1730,7 +1730,7 @@ def test_only_decisions_the_person_holds_reach_a_call_or_the_board():
     )
     assert "a blocker on someone else is status, with who and since when" in chat
     assert "Open holds only what Tom holds" in chat and '(`valor-record act answer`, `--by valor`)' in chat
-    product = " ".join(tasks.role_text("product").split())
+    product = " ".join(tasks.role_text("ops").split())
     assert "You draft them from what the people who own the product have said, set them" in product
     assert "they correct or override them, and their word replaces yours" in product
     assert "Adding, rating, ranking and blocking rows are yours and never a question" in product
@@ -1846,14 +1846,14 @@ def test_a_chat_roles_entry_matches_its_chat_as_chats_normalises_it():
             "suite": "true",
             "chats": ["slack:t0abc/c0123", "telegram:-1001"],
             "chat_roles": {
-                "slack:t0abc/c0123": " product ",
+                "slack:t0abc/c0123": " ops ",
                 "telegram:-1001": "engineer",
                 "email": "teammate",
             },
         }
     )
     assert spec.chat_roles == {
-        "slack:T0ABC/C0123": "product",
+        "slack:T0ABC/C0123": "ops",
         "telegram:-1001": "engineer",
         "email": "teammate",
     }
@@ -1866,10 +1866,80 @@ def test_a_chat_roles_entry_matches_its_chat_as_chats_normalises_it():
 def test_each_role_file_renders_and_the_example_spec_names_only_roles_that_exist():
     example = workspace.Spec.from_dict(tomllib.loads((REPO / "projects" / "example.toml").read_text()))
     names = {p.stem for p in (pathlib.Path(settings.stages_dir) / "roles").glob("*.md")}
-    assert names == {"engineer", "teammate", "customer-service", "product", "business"}
+    # product and business stay until every room's spec has moved to ops (P-054's rollout).
+    assert names == {"engineer", "teammate", "customer-service", "ops", "product", "business"}
     assert set(example.chat_roles.values()) <= names
     for name in names:
         assert tasks.role_text(name).startswith("# Your role here: ")
+
+
+def test_ops_runs_everything_but_engineering_in_git_repos_through_agents_made_for_each_job():
+    """Tom, #valor-product, 2026-12-03: one ops role for product, business and company
+    sites, a room scoped to one area or covering all, skilled work by subagents."""
+    ops = " ".join(tasks.role_text("ops").split())
+    for line in (
+        "everything the project needs except engineering in git repos",
+        "When it names one area",
+        "point the rest to the room that owns that area",
+        "When the line names no single area, the room covers them all",
+        'persona\'s "How product decisions are made"',
+        "are the `product-sheet` skill",
+        "One Sheet ranks all of the project's work",
+        "Adding, rating, ranking and blocking rows are yours and never a question",
+        "You draft them from what the people who own the product have said, set them",
+        "they correct or override them, and their word replaces yours",
+        "Decisions only Tom holds** (signing, paying, committing the company) go to Tom",
+        "`valor:wordpress`",
+        "`valor:marketing`",
+        "goes out on the asker's say-so",
+        "Post a new top-level message in the dev chat",
+        "`valor-record act start --in` the dev chat",
+        "**A site or marketing part**",
+        "only once each command prints `done`",
+    ):
+        assert line in ops, line
+    assert "Jobs to be Done, as the inclusion test" not in ops  # one copy: the persona's
+    assert "How you sound here" not in ops
+
+
+def test_the_teammate_answers_and_sends_real_work_on():
+    """Tom, 2026-12-03: a Q&A teammate, "not meant for accomplishing tasks other than
+    research, synthesis, and recommendations"; work goes to the ops or Eng room, or with
+    no ops room a task under the project."""
+    teammate = " ".join(tasks.role_text("teammate").split())
+    assert teammate.startswith("# Your role here: Q&A teammate")
+    for line in (
+        "You answer, research, synthesise and recommend; real work is sent on to the room that does it",
+        "goes to the project's ops room (`valor-record act start --in` that room)",
+        "A project with no ops room starts it as a task under the project (`valor-record act start`, no `--in`)",
+        "goes to the project's Eng group or dev channel",
+        "What only Tom holds, and a request the project has no room for, goes to Tom",
+        "## How you sound here",
+    ):
+        assert line in teammate, line
+
+
+def test_the_ops_agents_are_defined_for_their_one_job():
+    agents = REPO / "skills/valor/agents"
+
+    def front(name):
+        text = (agents / f"{name}.md").read_text()
+        head = text.split("---")[1]
+        fields = dict(line.split(": ", 1) for line in head.strip().splitlines())
+        return fields, " ".join(text.split("---", 2)[2].split())
+
+    wp, wp_body = front("wordpress")
+    mk, mk_body = front("marketing")
+    assert wp["name"] == "wordpress" and mk["name"] == "marketing"
+    assert "mcp__byob__browser_navigate" in wp["tools"] and "Bash" in wp["tools"]
+    assert "saved as a draft" in wp_body and "unless your prompt says the asker said publish" in wp_body
+    assert "work in wp-admin through the browser" in wp_body
+    assert "Never change the site's settings, plugins or environment type" in wp_body
+    assert "Never include a password in what you return" in wp_body
+    assert "Web" not in mk["tools"] and "byob" not in mk["tools"]
+    assert "You never publish, post or send" in mk_body and "yudame:de-slop" in mk_body
+    web, _ = front("web")
+    assert "The one agent with web access" not in web["description"]
 
 
 def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, tmp_path):
@@ -1889,14 +1959,14 @@ def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, t
         (pathlib.Path(settings.projects_dir) / "flowers.toml").write_text(
             f'name = "flowers"\nrepo = "r"\nkind = "plain"\nsuite = "true"\n'
             f'chats = ["telegram:{group}", "telegram:{quiet}"]\n'
-            f'chat_roles."telegram:{group}" = "product"\nchat_roles.email = "teammate"\n'
+            f'chat_roles."telegram:{group}" = "ops"\nchat_roles.email = "teammate"\n'
         )
         played = run(start({"channel": "telegram", "chat_id": group}, {"name": "flowers"}))
         none = run(start({"channel": "telegram", "chat_id": quiet}, {"name": "flowers"}))
         mail = run(start({"channel": "email", "chat_id": "<root@example.com>"}, {"name": "flowers"}))
         own = run(start({"channel": "telegram", "chat_id": bridges.OPERATOR}, {"name": "flowers"}))
         found = run(text(played))
-        assert found.index("# A chat session") < found.index(tasks.role_text("product"))
+        assert found.index("# A chat session") < found.index(tasks.role_text("ops"))
         assert tasks.role_text("teammate") in run(text(mail))
         for task in (none, own):
             assert "# Your role here: " not in run(text(task))

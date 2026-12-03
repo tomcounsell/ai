@@ -617,7 +617,7 @@ def _wake_report(owed_wakes: list[dict[str, Any]]) -> str:
 
 
 WAITS = (
-    "Before you choose, run `valor-record waits` (in a product room also `sheet.py due` on its Sheet): "
+    "Before you choose, run `valor-record waits` (in a room with a product Sheet also `sheet.py due` on it): "
     "what is waiting, on whom, since when and what it holds up. Then wait, nudge, go ahead on your stated "
     "default where it is a two-way door, or take it to the next best person, as your persona's "
     '"Nothing stalls on one person" says, and say in the chat what you did.'

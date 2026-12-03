@@ -33,14 +33,16 @@ group's. Which project has which channel, and on which Mac, is in the private sp
 ([projects/README.md](../../projects/README.md)); a project with no Eng group
 has no dev channel, and one with no Mac yet goes unanswered.
 
-**Product channels** (Tom, 2026-10-31: a "product" role and room; one
-project first, others when he asks). Each is `<project>-product`, made by
+**Ops channels** (Tom, 2026-12-03: one ops role for product, business
+and company sites, a channel scoped to one area or covering all; it
+replaced the "product" role of 2026-10-31 and the "business" role of
+2026-11-05). A product channel (one project first, others when he asks) Each is `<project>-product`, made by
 Tom (or by Valor with Tom invited, when he asks; Tom adds the other
 members; public or private alike), listed in its
-project's spec with `chat_roles` `product` (ONTOLOGIES.md), not
+project's spec with `chat_roles` `ops` (ONTOLOGIES.md), not
 mentions-only, and received by the same Mac as the project's dev channel.
 Its room line names the project's backlog Sheet and its dev channel; the
-role (`skills/sdlc/roles/product.md`) keeps the queue in the Sheet, copied
+role (`skills/sdlc/roles/ops.md`) keeps the queue in the Sheet, copied
 from the product Sheet template and kept by the `product-sheet` skill
 (`skills/valor/skills/product-sheet/`). Every client project has a Sheet
 (Tom, 2026-11-06), product channel or not: its rooms name it, and the
@@ -50,10 +52,10 @@ should be the approver"), with a new thread in the dev channel and a
 `valor-record act start --in` the dev channel, so the task reads and reports
 there (`tools/chat_tasks.py`).
 
-**Business channels** (Tom, 2026-11-05: "a coworker, like a PM or
-engineer, but for business paperwork and things"). Each is private, Tom
-and Valor, its own project on the work vault with `chat_roles` `business`
-(`skills/sdlc/roles/business.md`), not mentions-only; which channels, and
+A business channel (Tom, 2026-11-05: "a coworker, like a PM or
+engineer, but for business paperwork and things") is private, Tom
+and Valor, its own project on the work vault with `chat_roles` `ops`,
+its room line scoping it to that area's paperwork, not mentions-only; which channels, and
 what each may open in the vault, is in their private specs.
 
 **Decision boards** (Tom, 2026-10-27: "more like a todo board that can be

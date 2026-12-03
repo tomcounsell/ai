@@ -23,15 +23,18 @@ and written in `skills/sdlc/roles/<role>.md`, rendered after the chat
 session's `converse.md`:
 
 - `engineer`: an Eng group or dev channel; engineering work starts here.
-- `teammate`: a team chat, someone's DM, client email; no engineering
-  starts here.
+- `teammate`: a team chat, someone's DM, client email; a Q&A teammate
+  who answers, researches and recommends, and sends real work on to the
+  ops or engineering room.
 - `customer-service`: a customer's room.
-- `product`: a product room; a product owner keeping the project's
-  product Sheet (the `product-sheet` skill), who approves each item that
-  passes its readiness review into the sibling dev room.
-- `business`: a business room (legal, services); a coworker owning that
-  area's paperwork, whose documents start here as tasks and live in the
-  business's knowledge base folder.
+- `ops`: everything but engineering in git repos (Tom, 2026-12-03):
+  product, business paperwork, marketing and company sites, in one room
+  or, when the room's line names one area, that area only. It keeps the
+  project's Sheet (the `product-sheet` skill), approves each item that
+  passes its readiness review, sends its parts to engineering, a site or
+  marketing, and does skilled work through the agents made for it
+  (`valor:wordpress`, `valor:marketing`). It replaces `product` and
+  `business`, whose files stay only until every room has moved.
 
 Tom's own chats carry none: there Valor is his deputy, as the persona
 says. A role is what Tom calls a **hat**: one person wearing many hats,

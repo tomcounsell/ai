@@ -3395,7 +3395,9 @@ def test_an_invited_call_joined_before_its_start_waits_for_the_others_from_the_s
 def test_every_call_is_joined_as_the_projects_manager():
     # Tom, 2026-11-11: the persona's "In a call" carries it into the call's instruction.
     text = call.system("acme")
-    assert "as the project's manager" in text and "priority" in text
+    flat = " ".join(text.split())
+    assert "The project's ops lead.** You join every call, invited or asked for, as its ops lead" in flat
+    assert "priority" in text
 
 
 # -- the database restarting under a call ---------------------------------------
@@ -3875,7 +3877,7 @@ def test_in_a_one_to_one_valor_opens_the_next_item_and_more_detail_is_taught_not
     one text says to lead a 1:1 and wait in a group, and to teach a second
     answer in the present skill's words; the call's mechanics point at it."""
     flat = " ".join(persona.section(settings.persona_dir, "In a call").split())
-    assert "With one other person in the call you lead it as the project's manager (Tom, 2026-11-17)" in flat
+    assert "With one other person in the call you lead it as the project's ops lead (Tom, 2026-11-17)" in flat
     assert "a short question confirming it is settled is always fine" in flat
     assert (
         "the same reply that reads it back or answers their confirmation ends by opening the next item"

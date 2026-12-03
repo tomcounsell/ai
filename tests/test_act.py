@@ -253,7 +253,7 @@ def test_a_chat_session_is_offered_no_task_effect_file_and_its_prompts_name_the_
     effect = re.compile(r"\btask\.(start|answer|steer|stop)\b(?!ed)")
     from core import notices
 
-    prompts = ("skills/sdlc/converse.md", "skills/sdlc/roles/product.md", "skills/sdlc/roles/teammate.md",
+    prompts = ("skills/sdlc/converse.md", "skills/sdlc/roles/ops.md", "skills/sdlc/roles/teammate.md",
                "skills/valor/skills/product-sheet/SKILL.md", "core/call.py")  # fmt: skip
     texts = {p: (REPO / p).read_text() for p in prompts}
     texts["notices.STALE"] = notices.STALE

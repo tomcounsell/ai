@@ -869,7 +869,7 @@ def app(kind: str) -> str:
 def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
     """The mind's standing instruction: Valor in the call, its tools, and
     the persona's "In a call" section and its "How product decisions are
-    made" (Valor's own process as the project's manager, Tom, 2026-11-13),
+    made" (Valor's own process as the project's ops lead, Tom, 2026-11-13),
     read as the call starts; with a `sheet`, when to use `backlog`. What
     changes from turn to turn (who is here, the meeting now, the call so
     far) is the turn's own (`Call.prompt`)."""

@@ -1,16 +1,16 @@
 ---
 name: product-sheet
-description: Keep a product room's backlog Sheet (Google Sheets, valor@yuda.me) to Yudame's product standard - create one from the template for a new product room, add, rate and rank items, run the readiness review that approves an item for build, chase blockers, and review what shipped. Use in a product room, or when setting one up.
+description: Keep a project's backlog Sheet (Google Sheets, valor@yuda.me) to Yudame's product standard - create one from the template for a new project, add, rate and rank items, run the readiness review that approves an item for build, chase blockers, and review what shipped. Use in an ops room, or when setting one up.
 ---
 
 # The product Sheet
 
-One Google Sheet per client project (in its product room where it has
+One Google Sheet per client project (in its ops room where it has
 one), owned by valor@yuda.me (or, for a project whose spec names `google`,
 by that account or a shared drive in its domain, which `sheet.py` reaches
 as it since the turn's gws is that account), in its own Drive folder with its companion
-Doc, copied from the template "Product sheet template" (`TEMPLATE` in `sheet.py`). The product
-role (`skills/sdlc/roles/product.md`) and the persona's "Run the project" and
+Doc, copied from the template "Product sheet template" (`TEMPLATE` in `sheet.py`). The ops
+role (`skills/sdlc/roles/ops.md`) and the persona's "Run the project" and
 "How product decisions are made" say how to act; this says how the
 Sheet is kept. The standard comes from Tom's review of the first room
 (2026-11-01): no scores or decimals, lanes first, rank only what is ready,
@@ -75,17 +75,17 @@ reports on; nothing waits on it.
    seeded blind; the room adds rows as items come up.
 3. **Every room names the Sheet.** Each `rooms` line of the spec carries
    the Sheet's URL: an engineering room keeps it there (or names the
-   product room where there is one); a teammate room or client email says
-   it is kept in the Eng or product room. Load the spec with `Spec.load`
+   ops room where there is one); a teammate room or client email says
+   it is kept in the Eng or ops room. Load the spec with `Spec.load`
    on its path and put the diff in the report.
-4. **Product room, only where Tom made one.** Never create a channel. Find
+4. **Ops room, only where Tom made one.** Never create a channel. Find
    its id from a Mac that holds the workspace's Slack keys (`ssh
    valorengels@<mac>`, then `users.conversations` with the user token in
    `~/.config/valor-kernel/slack-keys`; a task cannot read its own Mac's
    key directory, and `valor-slack read` needs the id first). A public
    channel is received like a private one. In the spec: the channel in
-   `chats` (not `mentions`), `chat_roles` `product`, and a `rooms` line
-   naming the Sheet and the dev chat's id, as the first product room's is.
+   `chats` (not `mentions`), `chat_roles` `ops`, and a `rooms` line
+   naming the Sheet and the dev chat's id, as the first ops room's is.
    On the spec's `machine` (over ssh: `stat` the spec for the iCloud sync,
    the bridge's log `~/Library/Logs/valor/slack.log` for a live
    connection): ownership is reread on every message, so no restart; a

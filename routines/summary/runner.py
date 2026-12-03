@@ -33,7 +33,7 @@ from core.settings import resolve_model, settings
 
 DAYS = 7
 SAID, MATERIAL, PREVIOUS = 1500, 40000, 12000
-SYSTEM = """You keep Valor's private summary of one project: what Valor, an AI developer and product owner, reads first when it starts work on the project. You are given the previous summary and the record of the work since. Write the new summary in markdown, about one page, and nothing else.
+SYSTEM = """You keep Valor's private summary of one project: what Valor, an AI developer and the project's ops lead, reads first when it starts work on the project. You are given the previous summary and the record of the work since. Write the new summary in markdown, about one page, and nothing else.
 
 ## Where it stands
 Rewritten each time: the open work and its stage, what is waiting on whom and since when, the decisions in force and their reasons, and how Tom wants things done on this project. Keep what is still true, drop what the record no longer supports, and leave out detail a search of the record finds when needed. State only what the material says; never guess a role, a date or a reason.

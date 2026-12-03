@@ -281,7 +281,7 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     assert seen["side_talk_frames"] == 0
     assert seen["barge_at"]["cut"] and not seen["over_at"]["cut"]
     # Two people at once is reported, not asserted: one mixed stream loses the question (6 of 8 runs,
-    # 2026-11-25); a transcriber per speaker is the product room's to weigh (the dev thread, 2026-11-25).
+    # 2026-11-25); a transcriber per speaker is the ops room's to weigh (the dev thread, 2026-11-25).
     print(f"live: two people at once, answered after {seen['both']['gap']:.1f} s")
     # The transcriber reopened in the call, and Valor heard and answered after it.
     assert [x for x in seen["log"] if "reopening the transcriber" in x] and gaps["after_reopen"] < 30

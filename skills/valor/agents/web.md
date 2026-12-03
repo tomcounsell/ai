@@ -1,6 +1,6 @@
 ---
 name: web
-description: The one agent with web access. Start it for anything on the web, a search or a page; every other agent reaches the web through it.
+description: The one agent that searches the web and reads pages. Start it for a search or a page; every other agent searches and reads the web through it (valor:wordpress only drives a browser on the site it was told to edit).
 tools: WebFetch, WebSearch
 model: claude-haiku-5-5
 ---

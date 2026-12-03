@@ -9,8 +9,8 @@ asked and a few lines of context it writes (where the work came from, what
 its room allows and forbids), under its own project or the one it names (its Brief's `Repos:`
 line lists its spec's `projects`, the repository the request is about), carrying the session's chat so the
 child reads it (`project.chat`), or with `in` another chat of its project
-as that chat's session's child, reading that chat (a product room
-approving a build in its sibling dev chat, `skills/sdlc/roles/product.md`); answers a task's open question with what the chat said; steers a
+as that chat's session's child, reading that chat (an ops room
+approving a build in its sibling dev chat, `skills/sdlc/roles/ops.md`); answers a task's open question with what the chat said; steers a
 task with what the chat added, or hands a message of its record to another
 chat's session, any project's on any Mac (`in` and `from`, `TaskSteer.hand_on`:
 who said it, where and when, verbatim, recorded on the Mac owning the chat,

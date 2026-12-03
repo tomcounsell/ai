@@ -1,4 +1,4 @@
-"""A product room's Sheet (SKILL.md beside this file), through `gws sheets`.
+"""A project's Sheet (SKILL.md beside this file), through `gws sheets`.
 
     python3 sheet.py new "<Product>" --share tom@yuda.me [--share ...]
     python3 sheet.py doc SHEET_ID [--share EMAIL ...]
