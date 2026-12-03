@@ -5,7 +5,11 @@ the default for all DMs and chat groups. The teammate role is now very rare
 (Agent Builders Chat group is the only one that comes to mind)". 16:07 UTC:
 "we can expect anyone to create a new Slack channel and add Valor and
 immediately get to work on a new project or initiative in the company".
-Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
+16:10 UTC: "Waiting to be mentioned is now fully a judgement call. When not
+mentioned, lean towards not getting involved unless your preventing
+mistakes, or the task is clearly something you can offer to take off
+someone's hands because you've already demonstrated in the past you can do
+it end to end." Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
 
 ## What is built
 
@@ -60,7 +64,7 @@ Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
    - valor: the outside build-comp group, one DM, and Slack #general
    - yudame: the Telegram team group and the Slack `/*`
 
-   Mentions stay as they are. Mastery and Solace each gain a `/#*`: ops,
+   `mentions` entries stay; what an untagged message there gets is item 5. Mastery and Solace each gain a `/#*`: ops,
    mentions-only, and a room line. The line says this is a channel someone
    in the client's team made and added Valor to, for a new project or
    initiative; its name, topic and first messages say what it is for; and
@@ -69,6 +73,26 @@ Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
 
    **Stays teammate:** the agent-builders group, and the email lanes
    (`chat_roles.email`), which are email, not DMs or chat groups.
+
+5. **The untagged-message judgement (one mechanism: `ADDRESSED` in
+   `core/judgement_tasks.py`, consumed by `intake.address`).** Its rule
+   becomes: not named, stay out by default. `aside` is replaced by two
+   labels, each steering the session marked not addressed, with its reason:
+   - `mistake`: a step about to go wrong, or a wrong claim, that one short
+     line would prevent;
+   - `offer`: a task like one Valor has already done end to end for this
+     project, which he can offer to take off someone's hands in one line.
+
+   **How the check knows "done before":** a new input, `done_before`. It
+   lists the instruction lines of the project's tasks that ended merged or
+   delivered, newest first, about 20. The message must match one of them in
+   kind.
+
+   `engaged`, `react` and `none` stay. The question text drops "a
+   teammate", so it is role-neutral. Old rows marked `aside` still render.
+   `converse.md`'s "Untagged messages", the `ADDRESSED` comment and
+   `projects/README.md`'s `mentions` line say the new rule, each in one
+   place.
 
 ## Not here
 
@@ -86,14 +110,21 @@ No client name, chat id or workspace id goes in the repo.
 - `owns` and `takes`: `/#*` takes a channel (kind "channel") and not a DM;
   `/*` takes a DM or group DM and not a channel; an id any spec lists wins
   over both, on this Mac or another.
-- Intake: in a `/#*` channel on mentions, an unaddressed message does not
-  wake the session and a mention does. A DM caught by `/*` in the same
+- Intake: in a `/#*` channel on mentions, an untagged message is heard and
+  goes to the addressed judgement, and a mention wakes the session. A DM caught by `/*` in the same
   workspace wakes on every message. The session's room and role come from
   `/#*`, and the DM's from `/*`.
 - Slack bridge: a channel event in a workspace with `/#*` is received; with
   only `/*`, it is acked and dropped. Gap fill lists channels only for
   `/#*` teams and starts from that catch mark. The emulator style of
   `tests/test_workspace_dms.py` is extended.
+- Addressed: `mistake` and `offer` steer marked with their reason, with no
+  eyes. `done_before` lists only the project's merged or delivered tasks,
+  not another project's and not open or stopped ones. An old `aside` row
+  renders. A live replay (made-up cases, as `test_live_call_addressed.py`
+  does) covers three cases each: a mistake about to be made, a task Valor
+  has done before, and ordinary talk between people, which must come back
+  `none` or `react`. The private 2026-11-17 cases are re-run as evidence.
 - Wording: teammate.md reads as the rare exception. The chat voice and the
   made-thing bar sit in the persona for team chats and DMs. The role set is
   unchanged. `test_kernel.py`'s teammate-voice test moves with the text.
@@ -121,4 +152,6 @@ No client name, chat id or workspace id goes in the repo.
 5. Report in two plain lines: which rooms moved, and which stayed teammate.
    Add what a new client channel gets on its first message: a session under
    that workspace's project, as ops, woken when someone names Valor or
-   replies to him, or when an untagged message is judged meant for him.
+   replies to him; an untagged message gets him only when it is meant for him,
+   would prevent a mistake, or is a task he has done before and can offer to
+   take on.
