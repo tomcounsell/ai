@@ -490,9 +490,11 @@ Each term is deterministic: a row exists, or not. No model call decides whether 
 The broker checks all three and writes the merge's intent in one transaction under the task's lock. A
 term that does not hold is an `effect.refused` naming it. A merge that does not land is acted on by
 why (`verdicts.ensure_merge`): a failure is tried again after a delay doubling from a minute, and
-the fifth ends the task; a push the moved target rejected is a carry or a rebase; a refusal ends the
-task; a missing or refused push credential, which only Tom holds, sends him one request for it per
-candidate and is tried every ten minutes. Each try is its own request
+the fifth ends the task; a push the moved target rejected, or a pull request that conflicts with
+it, is a carry or a rebase; a pull request whose checks have not finished (`waiting`, a project whose
+spec sets `merge = "pr"`) is tried every minute without spending a try, and ends the task two hours
+after the candidate first waited; a refusal ends the task; a missing or refused push credential,
+which only Tom holds, sends him one request for it per candidate and is tried every ten minutes. Each try is its own request
 (`merge:<digest>:<grants>:<tries>`). A merge whose performing process died leaves an intent with no
 outcome; a later run settles it from the target once it answers (`broker.reconcile`).
 
@@ -501,7 +503,8 @@ target branch (the flag, or the branch origin's `HEAD` names). The merge's paylo
 the head and the candidate, so the request binds them, and the push goes to that URL whatever the
 workspace's config says later; the kernel's own merge runs git with `core.hooksPath` off (`core/git.py`, `PINNED`). For a task the kernel provisioned, the
 origin is the project spec's `merge_url`, else its own bare one, and the target branch the spec's;
-any branch may be the target. The docs cut and the merge's push read the kernel mirror, which no
+any branch may be the target. A project whose spec sets `merge = "pr"` lands through the task's
+GitHub pull request instead of a push to the target ([machine.md](machine.md), Where a merge lands). The docs cut and the merge's push read the kernel mirror, which no
 turn writes. A turn cannot request a merge, and its `push_branch` cannot target the target branch.
 
 After the merge the task is `merged`; a defect found in use comes back as

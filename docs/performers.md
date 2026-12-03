@@ -48,7 +48,13 @@ Status: **in use**.
   (docs/business.md, constraint "The record is the safety mechanism"). A
   merge to a branch that deploys to production is the harder-to-reverse
   case, which gets the longer argument (docs/business.md, Business item 4);
-  the performer treats it like any other branch.
+  the performer treats it like any other branch. For a project whose spec
+  sets `merge = "pr"`, read live at each try, the merge is
+  `PullRequestMerge` instead: it pushes the head to the task's pull-request
+  branch, opens or reuses that pull request, and squashes it with `gh` once
+  its checks have passed, never pushing the target branch; a pull request
+  the task already merged is found and not merged again ([machine.md](machine.md),
+  Where a merge lands).
 - **`WorkspaceWrite`** (`propose`) and **`OutboxAppend`** (`act`)
   (`tests/performers.py`), for the tests only: a file in the workspace, and
   a local outbox that stands where a bridge's send will.
