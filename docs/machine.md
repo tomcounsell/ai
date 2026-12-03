@@ -342,7 +342,8 @@ scheduler, supervisor, or watchdog on the machine.
   On its turn a Mac skips while a call is live. It skips as `not set up`
   when `sudo -n -l` says the restart's sudoers line is missing or its
   login password is not in 1Password; a Mac not set up is given its turn
-  again five minutes later in the same slot, once no other is mid-turn.
+  again in the same slot once every other due Mac has had one, and no
+  sooner than five minutes after its last.
   Otherwise it downloads the pending macOS updates of the running release
   when it may install, and writes `restart.requested`. The kernel then
   starts no job, lets running ones end, cancels background turns four
