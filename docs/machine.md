@@ -685,7 +685,7 @@ dumps by name, verified or not: with a keep of N, a dump that passed its
 restore is kept for N-1 later dumps. Each dump is a
 `pg_dump` custom-format file with a manifest beside it (counts and SHA-256
 digests of the events and documents, read from the dump's own snapshot,
-and the dump's own SHA-256). The newest 30 are kept; the ledger itself is
+and the dump's own SHA-256). The newest `backup_keep` (default 30) are kept; the ledger itself is
 kept forever. The dump refuses a missing directory (an unmounted disk) and a
 `pg_data_dir` setting that is
 not the cluster's real data directory (read from the server), since every
