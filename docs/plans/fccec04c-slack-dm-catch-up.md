@@ -13,13 +13,18 @@ Task fccec04ceeea, from Tom in #valor-dev (2026-12-03 02:41 UTC): "what happened
 
 1. **`SlackWire.conversations()`**: the workspace's open DMs and group DMs (`conversations.list`, `types=im,mpim`, `exclude_archived`, paged), as `(chat, channel)` pairs. A DM's chat is `<team>/<user>`, with the other person's id; a group DM's is `<team>/<channel>`. Valor's own self-DM and Slackbot's DM are left out.
 2. **`intake.catching(channel)`** lists the Slack teams that a spec on this Mac covers with `/*`. It is exposed on the port `Kernel`.
-3. **`SlackBridge.fill(team)`**: after the listed chats, if the team is in `catching`, it fills each conversation that `owns(..., catchable=True)` takes and that is not already in `owned`. The listed chats still go first, so the shared `gap.Budget` never starves them. A run that hits `OutOfBudget` resumes on the next tick, as it does now.
-4. **Where a caught chat starts:** if the chat has no seen entry and no ledger rows, it starts from the workspace's catch mark, `seen["<team>/*"]`, not from its newest message. The first catch pass in a workspace sets the mark to now. A DM opened while the bridge is down is therefore taken. Turning this on in the workspaces that already have `/*` (two other Macs) ingests nothing from before the rollout.
+3. **`SlackBridge.fill(team)`**: after the listed chats, if the team is in `catching`, it fills the workspace's caught conversations in rounds. A conversation is caught when `owns(..., catchable=True)` takes it and it is not in `owned`.
+   - A round starts by listing the conversations once (`conversations.list`, one `budget.take("list")` per page). It then fills each caught chat not yet done in that round.
+   - A chat that completes is marked done for the round. On the next tick after an `OutOfBudget`, the round resumes with the chats not yet done, so the same tail DMs are never starved.
+   - When every chat is done, the round ends and the next tick lists again.
+   - The listed chats still go first, so the shared `gap.Budget` never starves them.
+   - IMs with `is_user_deleted` are dropped.
+4. **Where a caught chat starts:** a caught chat with no seen entry starts from the workspace's catch mark, `seen["<team>/*"]`, whether or not the ledger has rows for it. A chat already received live therefore does not re-read its history from its lowest recorded `ts`. The first catch pass in a workspace sets the mark to now. A DM opened while the bridge is down is still taken, and turning this on in the workspaces that already have `/*` (two other Macs) ingests nothing from before the rollout. Listed chats keep their present start (seen, else lowest row, else newest).
 5. **Docs:** in `docs/bridges/slack.md`, "A caught chat is received live only" becomes how caught chats are gap-filled and where the mark sits. The bridge's docstring gets the same change.
 
 ## Rollout and live proof (operational, ids kept in the private folder)
 
-- Before the fixed bridge's first pass on that Mac, set its catch mark for the client workspace to just before the first missed DM (16:20 UTC, 2 Dec). This makes the first pass recover both DMs, and the workspace's DM session answers the sender once: what Valor can do for them (project communication tracking, scheduling, organisation, as they asked), pointing to the channel thread where that work has already started. The sender's real DM is the job, not a test (the reporting session, 2026-12-03). Nothing else is sent there.
+- Before the fixed bridge's first pass on that Mac, set its catch mark for the client workspace to just before the first missed DM (16:20 UTC, 2 Dec). This makes the first pass recover both DMs, and the workspace's DM session answers the sender once: what Valor can do for them (project communication tracking, scheduling, organisation, as they asked), pointing to the channel thread where that work has already started. The sender's real DM is the job, not a test (the reporting session, 2026-12-03). Nothing else is sent there. The delivery says plainly that Tom sent no DM in that workspace and that the one reply went to the person who did, so Tom sees it.
 - Read the app's Event Subscriptions on api.slack.com and confirm that `message.im` and `message.mpim` are subscribed; fix them if not.
 - Merge, then roll out to that Mac. The ledger shows `message.received` for the two DMs and the session's send outcome.
 - The delivery asks Tom to send Valor one DM in that workspace. Its live receipt is the remaining proof.
@@ -27,6 +32,8 @@ Task fccec04ceeea, from Tom in #valor-dev (2026-12-03 02:41 UTC): "what happened
 ## Tests (`tests/test_slack_workspaces.py`, fake wire and kernel)
 
 - A caught DM with no seen entry and no rows is filled from the catch mark: a message after the mark is received, one before it is not.
+- A caught DM with ledger rows and no seen entry also starts at the mark: a message before the mark and absent from the ledger is not received, and one after it is.
+- A round that runs out of budget resumes on the next tick with the caught DMs it had not done, not from the first. A deleted user's IM is not filled.
 - The first catch pass sets the mark to now and receives nothing older.
 - A team with no `/*` does not list conversations.
 - A DM listed by id, Valor's self-DM and Slackbot's DM are not filled through the catch path. A DM another Mac's spec lists is not filled, because `owns` refuses it.
