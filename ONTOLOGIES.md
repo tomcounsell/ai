@@ -18,8 +18,8 @@ on), "chat session" (the task that serves a room, Tom's top agent).
 ## Role
 
 How Valor acts in a room: what it takes up there, what may start from it,
-and the frame it brings. One per room, named in the spec's `chat_roles`
-and written in `skills/sdlc/roles/<role>.md`, rendered after the chat
+and the frame it brings. Every room has one, named in the spec's
+`chat_roles` or else the default below, and written in `skills/sdlc/roles/<role>.md`, rendered after the chat
 session's `converse.md`:
 
 - `engineer`: an Eng group or dev channel; engineering work starts here.
