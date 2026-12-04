@@ -43,8 +43,10 @@ here is a check, gate, approval step or limit.
    - **A named wake:** `wake.md`'s first line `<delay> name: <word>`. Keyed
      by its name: replaced only by a newer wake of the same name, never by
      a no-post wake, never dropped by a reply; a turn whose prompt gave it
-     spends it. `waits` does not list it (it waits on no one); `# Your
-     wake-up` says "your `rhythm` wake".
+     spends it, whatever woke that turn (a message turn too). `waits`
+     lists it as its own kind (`named`: name, due, note), so a turn can
+     see the chain is alive. `# Your wake-up` says "your `rhythm` wake:
+     do its beat and set the next one".
    - **Several wakes in one `wake.md`**, separated by a line `---`, so the
      brief turn can set the next `rhythm` wake and a wake on a question it
      posted. `turn.collected`'s `wake` is a list when there are several
@@ -52,12 +54,18 @@ here is a check, gate, approval step or limit.
      error says which.
    One `rhythm` wake per project room. The lead and their zone come from
    the room's line in the private spec (already where a person's zone
-   goes). Each rhythm turn does its beat, then sets the next rhythm wake
-   (delay computed in the lead's zone) with a note naming the beat:
+   goes). Any turn whose prompt gave it the `rhythm` wake (a message turn
+   too) does the beat, then sets the next rhythm wake with a note naming
+   the beat. The delay is computed by a command (python `zoneinfo` in the
+   lead's zone, skipping weekends, so Friday 17:30 to Monday 06:30 and
+   DST come out right), never by mental arithmetic. The sweep, and any
+   turn that sees in `waits` no `rhythm` wake pending in a rhythm room,
+   sets it again, so a failed or forgetful beat does not end the chain:
    - **Morning brief**, ~06:30 the lead's time on working days: done since
      yesterday, today's plan, what is waiting on whom; give before asking;
      at most the one batch of held questions that now block work. Readable
-     on a phone in 30 seconds. Monday's adds the week ahead; the first
+     on a phone in 30 seconds. It never links or quotes the private notes;
+     detail comes in its thread when asked. Monday's adds the week ahead; the first
      working day of a month adds the monthly review.
    - **End-of-day sweep**, ~17:30: every promise and loop gets a next step
      or a date (facts superseded), the notes rewritten; Friday's adds the
@@ -74,8 +82,12 @@ client-visible, no renderer in the kernel, no client names in this repo.
 - `tests/test_wake.py`: a named wake survives a later no-post wake and a
   reply in the chat; a same-name wake replaces it; a woken turn spends it;
   two sections in one file both pend; a bad section sets none and errors;
-  a one-wake file still writes a dict (old rows read); the report names
-  it; `record.waits` leaves it out.
+  a one-wake file still writes a dict (old rows read); a named wake and
+  a no-post wake pend together (different keys, both reported); a
+  same-name wake in a later section of one file replaces the earlier; a
+  message turn after it is due spends it and its report names the
+  `rhythm` wake and says to do the beat; `record.waits` lists it as
+  `named` with its due time.
 - `tests/test_facts.py`: a dossier orders `trust`, `question` after
   `decision`; a person's own answer still carries only WHO kinds.
 - `tests/test_product_sheet.py`: `notes` creates with the project mark
