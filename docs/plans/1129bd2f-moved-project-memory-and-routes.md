@@ -23,9 +23,9 @@ after it: `python -m core memory move FROM TO` appends `memory.moved {from, to}`
 on the marks stream (`MARKS`, taken whole). Ingest takes it in ledger order:
 it stores a `Moved(from, to)` record in the memory store, then re-keys every
 memory row of the project `FROM`, and every row of `TO` whose stored `_pk` is
-not the key its fields give. A loaded popoto object's `_redis_key` is computed
-from its fields at load, so it cannot show a stale key: the sweep reads `_pk`
-by SQL, compares it with `db_key.redis_key`, deletes the stale row by `_pk`
+not the key its fields give. popoto's Postgres backend loads a row with its
+stored `_pk` as `_redis_key` (observed in the test), so the sweep compares
+that with the key its fields give under `TO`, deletes the stale row by it,
 and creates it under the new key, as popoto's refusal of a key change says.
 Facts are re-made chain by chain, oldest first (`save_and_invalidate` for each
 successor at its `since`), so intervals, `--as-of` reads and heads survive.
