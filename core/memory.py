@@ -23,6 +23,7 @@ and a rebuild is every Mac ingesting its own again.
   reached, `Memory: recall skipped: ...`, without waiting for it.
 - `search(conn, spec, query, limit, offset)` is a turn's search of the
   same memory recall reads (`valor-record memory`, `core/record.py`).
+- `move(conn, old, new)` moves a project's memory to its new repo.
 - `mark(conn, record, by=..., via=...)` records Valor's judgement that a
   record is a standard of working, recalled for any client's task.
 - `import_old(conn, lines)` appends one `memory.imported` row per line of
@@ -73,6 +74,7 @@ TYPES = (
     "turn.ended",
     "memory.marked",
     "memory.imported",
+    "memory.moved",
 )
 # The fact, entity, link and source rows (`memory.facts.TYPES`), written
 # on the `memory` stream by `fact_write`.
@@ -251,6 +253,22 @@ async def mark(conn, record: str, *, by: str = "valor", via: str = "the command 
     return await ledger.append(
         conn, MARKS, "memory.marked", {"record": record, "provenance": ledger.provenance(by, via, False)}
     )
+
+
+async def move(
+    conn, old: str, new: str, *, by: str = "valor", via: str = "the command line"
+) -> dict[str, Any]:
+    """Move a project's memory from its old repo to its new one (a spec's
+    `repo` changed): a `memory.moved` row, then an ingest, which keeps the
+    old project's rows, and any taken later, under the new one
+    (`memory/ingest.py`). Never by SQL: popoto keys each row by its project.
+    Returns the row's id and what the ingest took."""
+    if not old or not new or old == new:
+        raise ValueError("a move names two different repos")
+    row = await ledger.append(
+        conn, MARKS, "memory.moved", {"from": old, "to": new, "provenance": ledger.provenance(by, via, False)}
+    )
+    return {"row": row, **await ingest(conn)}
 
 
 # What a later `memory.imported` row of the same `memory_id` may change.

@@ -19,6 +19,13 @@ the Mac (`served` false) the record is deleted and none is saved.
 A fact,
 entity, link or source row (`facts.TYPES`) makes no record: `facts.take`
 stores it, in the project and client its payload carries.
+
+A `memory.moved` row (`python -m core memory move`) records that a
+project's repo moved: every row of the old project, and every row of the
+new one stored under a key its fields no longer give (a project changed by
+SQL, 2026-12-03), is made again under the new project and the old row
+deleted, popoto keying each row by its project. Every row taken after it
+for the old project is kept under the new one (`records.moved`).
 """
 
 import json
@@ -26,10 +33,12 @@ from datetime import datetime
 from typing import Any
 
 from memory import facts
-from memory.records import Confined, Ingested, Record, Standard, use
+from memory.records import Confined, Ingested, Moved, Record, Standard, moved, use
 
 # The row that marks a standard of working.
 MARKED = "memory.marked"
+# The row that moves a project's memory to its new repo.
+MOVED = "memory.moved"
 
 # The ledger rows memory takes records from, and the origin each one's
 # records carry.
@@ -117,6 +126,7 @@ def save(dsn: str, unit: dict[str, Any]) -> int:
     """Save one row's records, then mark the row taken. Returns the number
     of records."""
     use(dsn)
+    unit = {**unit, "project": moved(unit["project"])}
     payload = unit["payload"]
     made = entries(unit) if unit["type"] in ORIGINS else []
     if unit["type"] in facts.TYPES:
@@ -139,5 +149,29 @@ def save(dsn: str, unit: dict[str, Any]) -> int:
         Standard.create(record=str(payload["record"]))
     if unit["type"] == "correction.recorded" and payload.get("memory_record"):
         Confined.create(record=str(payload["memory_record"]))
+    if unit["type"] == MOVED:
+        move(payload["from"], payload["to"])
     Ingested.create(ledger=unit["ledger"], ledger_id=str(unit["id"]))
     return len(made)
+
+
+def move(old: str, new: str) -> None:
+    """Keep project `old`'s rows under `new` from now on, and make each
+    row of either stored under a key its fields do not give again under
+    `new`; its facts chain by chain (`facts.remake`)."""
+    for m in Moved.query.filter(project=new):
+        m.delete()
+    Moved.create(project=old, to=new)
+    stale = []
+    for model in (Record, *facts.KEYED):
+        for row in [*model.query.filter(project=old), *model.query.filter(project=new)]:
+            values = {n: getattr(row, n) for n in row._meta.fields if n not in facts.DERIVED} | {
+                "project": new
+            }
+            if row._redis_key != type(row)(**values).db_key.redis_key:
+                stale.append((row, values))
+    for row, values in stale:
+        row.delete()
+        if not isinstance(row, facts.Fact):
+            type(row).create(**values)
+    facts.remake([values for row, values in stale if isinstance(row, facts.Fact)])

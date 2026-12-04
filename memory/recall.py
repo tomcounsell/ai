@@ -23,7 +23,7 @@ from typing import Any
 from popoto.fields._tokenizer import tokenize
 from popoto.recipes.context_assembler import _estimate_tokens
 
-from memory.records import Confined, Record, Standard, ref, split, use
+from memory.records import Confined, Record, Standard, moved, ref, split, use
 
 # popoto's ContextAssembler recipe: ten records, 4000 tokens.
 LIMIT = 10
@@ -43,7 +43,9 @@ def candidates(
     """Every record recall may choose from, by popoto key, for a task of
     `client` and `project` whose `task.started` is row `cutoff` of `ledger`,
     written at `started_at` (epoch seconds); with no `cutoff`, every record
-    ingested so far, as `search` reads them."""
+    ingested so far, as `search` reads them. A moved project's records are
+    read where they were moved to."""
+    project = moved(project)
     own = (
         Record.query.filter(project=project)
         if cutoff is None

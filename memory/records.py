@@ -73,6 +73,26 @@ class Confined(popoto.Model):
         backend = "postgres"
 
 
+class Moved(popoto.Model):
+    """A project whose repo moved: its rows are kept under `to`, and any
+    row taken later for `project` is too. Made from a `memory.moved` row."""
+
+    project = popoto.KeyField()
+    to = popoto.StringField()
+
+    class Meta:
+        backend = "postgres"
+
+
+def moved(project: str) -> str:
+    """The project `project`'s rows are kept under, after every recorded
+    move. A move drops the record of a move away from its own `to`, so the
+    walk always ends."""
+    while hits := Moved.query.filter(project=project):
+        project = hits[0].to
+    return project
+
+
 def ref(ledger: str, key: str) -> str:
     """A record's name across the store."""
     return f"{ledger}/{key}"

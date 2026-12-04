@@ -528,3 +528,155 @@ def test_a_turn_looks_a_person_up_and_a_person_only_mentioned_brings_no_dossier(
     assert "  > the usage report for October" in shown
     ((_, none), _) = valor(dsn, task, ["person", "the", "plumber"])
     assert none.strip() == "nobody fits"
+
+
+# -- a project's repo moves (task 1129bd2f) -------------------------------------------
+
+MOVED_TO = "https://example.test/moved.git"
+
+
+def at(repo_url: str) -> workspace.Spec:
+    return workspace.Spec.from_dict(
+        {"name": "a", "client": "acme", "repo": repo_url, "kind": "plain", "suite": "true"}
+    )
+
+
+def moved_rows(dsn: str, *writes: dict) -> dict[str, str]:
+    return run(dsn, lambda conn: memory.fact_write(conn, at(MOVED_TO), list(writes)))
+
+
+def read_at(dsn: str, repo_url: str, **query) -> dict:
+    return run(dsn, lambda conn: memory.facts_read(conn, at(repo_url), query))
+
+
+def found(dsn: str, repo_url: str, words: str) -> list[str]:
+    page = run(dsn, lambda conn: memory.search(conn, at(repo_url), words, 10, 0))
+    return [h["text"] for h in page["records"]]
+
+
+def stale_keys(dsn: str) -> dict[str, int]:
+    """Per memory table, its rows under the old repo and its rows whose
+    stored key names the old repo."""
+    with psycopg.connect(run(dsn, _mdsn)) as m:
+        old, enc = repo("a"), "example.test//a.git"
+        return {
+            t: m.execute(
+                f'SELECT count(*) FROM memory."{t}" WHERE project = %s OR "_pk" LIKE %s', (old, f"%{enc}%")
+            ).fetchone()[0]
+            for t in ("record", "fact", "entity", "alias", "link")
+        }
+
+
+def project_history(dsn: str) -> tuple[dict[str, str], str]:
+    """An owed fact delivered once, superseded later; a person with an
+    alias the facts are about; a link; and a task whose instruction is a
+    record; all in project a."""
+    task = started(dsn, "a")
+    run(dsn, lambda conn: _row(conn, task, "turn.started", {"turn_id": "t1", "state": "build"}))
+    run(dsn, memory.ingest)
+    n = write(
+        dsn, "a",
+        {"op": "entity", "name": "Jo Rivers", "kind": "person", "aliases": ["Jo"], "as": "jo"},
+        fact("the plan costs 10", "2025-01-01", about=["Jo"], **{"as": "p1"}),
+        {"op": "supersede", "old": "@p1", "claim": "the plan costs 20", "kind": "pricing", "since": "2025-03-01",
+         "source": "telegram:-200/7", "reason": "raised", "about": ["Jo"], "as": "p2"},
+        fact("owed: the platform comparison", "2025-04-01", kind="owed", about=["Jo"], **{"as": "owed"}),
+        {"op": "link", "a": "@jo", "b": "@p2", "kind": "set"},
+    )  # fmt: skip
+    return n, task
+
+
+def snapshot(dsn: str, repo_url: str, n: dict[str, str]) -> tuple:
+    return (
+        read_at(dsn, repo_url),
+        read_at(dsn, repo_url, history=n["p2"]),
+        read_at(dsn, repo_url, as_of="2025-03-01"),
+        read_at(dsn, repo_url, related="Jo", depth=2),
+        run(dsn, lambda conn: memory.people(conn, at(repo_url), "Jo")),
+        found(dsn, repo_url, "work"),
+    )
+
+
+def test_a_project_moved_by_sql_is_superseded_once_its_memory_is_moved(world):
+    """The 2026-12-04 case: a spec's repo moved, its memory's project
+    changed by SQL, and superseding the owed fact raised IndexError (an
+    HTTP 500) since the chain is looked up by a key no row has."""
+    dsn = world
+    n, _ = project_history(dsn)
+    before = snapshot(dsn, repo("a"), n)
+    with psycopg.connect(run(dsn, _mdsn), autocommit=True) as m:
+        for t in ("record", "fact", "entity", "alias", "link"):
+            m.execute(f"UPDATE memory.{t} SET project = %s WHERE project = %s", (MOVED_TO, repo("a")))
+    delivered = {"op": "supersede", "old": n["owed"], "kind": "delivered", "claim": "the platform comparison, PDF",
+                 "source": "telegram:-200/9", "since": "2025-04-02", "reason": "sent", "about": ["Jo"]}  # fmt: skip
+    with pytest.raises(IndexError):
+        moved_rows(dsn, delivered)
+    out = run(dsn, lambda conn: memory.move(conn, repo("a"), MOVED_TO))
+    assert out["rows"] == 1
+    assert sum(stale_keys(dsn).values()) == 0
+    assert snapshot(dsn, MOVED_TO, n) == before
+    new = moved_rows(dsn, delivered)["1"]
+    assert claims(read_at(dsn, MOVED_TO, history=new)) == [
+        "owed: the platform comparison",
+        "the platform comparison, PDF",
+    ]
+    (d,) = run(dsn, lambda conn: memory.people(conn, at(MOVED_TO), "Jo Rivers"))["people"]
+    assert ("delivered", "the platform comparison, PDF") in [(f["kind"], f["claim"]) for f in d["facts"]]
+    assert "owed" not in [f["kind"] for f in d["facts"]]
+
+
+def test_a_moved_project_keeps_its_chains_and_rows_taken_later_land_under_the_new_repo(world, tmp_path):
+    dsn = world
+    n, task = project_history(dsn)
+    other = write(dsn, "b", fact("b's own fact", "2025-01-01"))
+    before = snapshot(dsn, repo("a"), n)
+    run(dsn, lambda conn: memory.move(conn, repo("a"), MOVED_TO))
+    assert sum(stale_keys(dsn).values()) == 0
+    assert snapshot(dsn, MOVED_TO, n) == before
+    assert read_at(dsn, repo("a"))["facts"] == [] and claims(read(dsn, "b")) == ["b's own fact"]
+    # Moved again, nothing changes.
+    count = rows(dsn)
+    run(dsn, lambda conn: memory.move(conn, repo("a"), MOVED_TO))
+    assert rows(dsn) == count + 1 and snapshot(dsn, MOVED_TO, n) == before
+    # A task started before the move goes on writing under the old repo:
+    # what is taken after the move is kept under the new one.
+    run(dsn, lambda conn: _answer(conn, task, "the pre-move task's later words"))
+    run(dsn, memory.ingest)
+    assert "the pre-move task's later words" in found(dsn, MOVED_TO, "later words")
+    after = snapshot(dsn, MOVED_TO, n)
+    # A fact row another ledger writes for the old repo, taken later, too.
+    from memory import ingest as m
+
+    unit = {"id": 7, "task_id": "memory", "type": "fact.added", "project": repo("a"), "client": "acme",
+            "at": 0, "files": {}, "ledger": "Another Mac/valor",
+            "payload": {"kind": "stack", "claim": "another Mac's fact", "source": "commit:abc", "source_at": 1.0,
+                        "since": 1.0}}  # fmt: skip
+    m.save(run(dsn, _mdsn), unit)
+    assert "another Mac's fact" in claims(read_at(dsn, MOVED_TO))
+    assert sum(stale_keys(dsn).values()) == 0
+    # A rebuild from the ledger, the move row taken after the rows it moves
+    # and before the pre-move task's later ones, ends with none under the
+    # old repo and the same reads (the other ledger's row is not in this
+    # ledger).
+    with psycopg.connect(run(dsn, _mdsn), autocommit=True) as mm:
+        for (table,) in mm.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'memory'").fetchall():
+            mm.execute(f'DROP TABLE IF EXISTS memory."{table}" CASCADE')
+    memory.reset()
+    run(dsn, memory.ingest)
+    assert sum(stale_keys(dsn).values()) == 0
+    assert snapshot(dsn, MOVED_TO, n) == after
+    assert claims(read(dsn, "b")) == ["b's own fact"] and other
+
+
+async def _row(conn, task: str, type_: str, payload: dict) -> None:
+    from core import ledger
+
+    await ledger.append(conn, task, type_, payload)
+
+
+async def _answer(conn, task: str, text: str) -> None:
+    from core import ledger
+
+    await _row(
+        conn, task, "feedback.given", {"text": text, "provenance": ledger.provenance("tom", "chat", False)}
+    )

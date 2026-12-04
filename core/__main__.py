@@ -23,6 +23,10 @@ memory mark RECORD [--by] [--via]
                                mark a record (`<ledger>/<key>`, as its
                                Remembered label names it) a standard of
                                working, recalled for any client's task
+memory move FROM TO            move a project's memory from its old repo to its
+                               new one, after its spec's `repo` changed: every
+                               row kept under TO, and any taken later for FROM;
+                               never by SQL. Run in the kernel job's environment
 memory import FILE             append the old memory's lines this Mac serves,
                                and a row re-dating or moving one imported
                                here before (scripts/memory_import_prep.py)
@@ -1164,6 +1168,11 @@ async def _run(args) -> None:
             except ValueError as exc:
                 raise SystemExit(str(exc)) from None
             print(f"{args.record} marked a standard of working, ledger row {row}")
+        elif args.command == "memory" and args.memory_command == "move":
+            try:
+                print(json.dumps(await memory.move(conn, args.old, args.new)))
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from None
         elif args.command == "memory" and args.memory_command == "import":
             lines = Path(args.file).read_text().splitlines()
             print(json.dumps(await memory.import_old(conn, lines)))
@@ -1514,6 +1523,9 @@ def main() -> None:
     mark.add_argument("record")
     mark.add_argument("--by", default="valor")
     mark.add_argument("--via", default="the command line")
+    move = memory_cmd.add_parser("move")
+    move.add_argument("old", metavar="FROM")
+    move.add_argument("new", metavar="TO")
     memory_cmd.add_parser("import").add_argument("file")
     bench = memory_cmd.add_parser("bench")
     bench.add_argument("questions")

@@ -189,6 +189,20 @@ and its label; run it in the kernel job's environment (its
 `VALOR_MACHINE`), or the rows are taken under another ledger name and the
 kernel takes them again under its own. Nothing renders facts into a Brief.
 
+**A project's repo moves.** Every row in memory (record, fact, entity,
+alias, link, source) is keyed by its project, the spec's `repo`, so when a
+spec's `repo` changes its memory is moved with `python -m core memory move
+FROM TO`, in the kernel job's environment, never by SQL: a project column
+changed by SQL leaves each row's key naming the old repo, and a supersede
+of such a fact found no chain and failed (2026-12-04). The command writes a
+`memory.moved` row and ingests it: every row of `FROM`, and every row of
+`TO` whose key its fields no longer give, is made again under `TO` and the
+old row deleted, facts chain by chain at their own dates, so history,
+`--as-of` reads and heads are as they were. The move stands: a row taken
+later for `FROM` (a task started before the spec changed, another Mac's
+ledger on a shared store, a rebuild) is kept under `TO`, and recall for a
+task of `FROM` reads `TO`. Running it again changes nothing.
+
 Turn-written text reaches a later task's Brief only as a record labelled
 as that turn's, escaped, scoped to its project or judged a standard of
 working, and kept out of fresh sessions; the effect ceiling bounds it, as

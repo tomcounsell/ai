@@ -145,6 +145,29 @@ class Source(popoto.Model):
         backend = "postgres"
 
 
+# The models keyed by project, and the fields each derives from the others
+# or from its chain.
+KEYED = (Fact, Entity, Alias, Link, Source)
+DERIVED = ("validity", "words", "graph")
+
+
+def remake(rows: list[dict[str, Any]]) -> None:
+    """Save each fact's fields again (its old row deleted), oldest first,
+    each successor closing the fact it supersedes at its own `since`, so
+    every chain, interval and head is as it was."""
+    made: dict[str, Fact] = {}
+    for v in sorted(rows, key=lambda v: (v["since"], v["ledger"], int(v["key"]))):
+        new = Fact(**v, validity=v["since"])
+        old = made.get(v["supersedes"] or "") or (
+            fact(v["ledger"], v["project"], v["client"], v["supersedes"]) if v["supersedes"] else None
+        )
+        if old is None:
+            new.save()
+        else:
+            SupersessionProtocol.save_and_invalidate(new, closes=old, at=v["since"])
+        made[ref(v["ledger"], v["key"])] = new
+
+
 def fold(name: str) -> str:
     """An alias as stored: case and runs of space folded."""
     return " ".join(str(name).split()).casefold()
