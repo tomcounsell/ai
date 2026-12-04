@@ -100,6 +100,7 @@ td.t { white-space: nowrap; }
 tr[data-task] { cursor: pointer; }
 .what { color: var(--fg); }
 .where { color: var(--muted); font-size: 12px; }
+.project { color: #ff9a9a; } /* a light red, not --red: it names, it does not warn */
 
 .state {
   display: inline-block;

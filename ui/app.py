@@ -171,10 +171,15 @@ def kind(chat: dict[str, Any] | None, routine: str | None) -> str:
     return ""
 
 
+def project_tag(name: str | None) -> str:
+    """A project name, in the light red it wears wherever it is shown."""
+    return f"<span class=project>{esc(name)}</span>" if name else ""
+
+
 def where(t: dict[str, Any]) -> str:
-    """The muted line under a task: project · kind · harness and model."""
+    """The muted line under a task, as HTML: project (in its own colour) · kind · harness and model."""
     harness = f"{t['harness_name'] or ''} {t['model'] or ''}".strip()
-    return " · ".join(p for p in (t["project"], kind(t["chat"], t["routine"]), harness) if p)
+    return " · ".join(p for p in (project_tag(t["project"]), esc(kind(t["chat"], t["routine"])), esc(harness)) if p)
 
 
 def badge(state: str) -> str:
@@ -201,7 +206,7 @@ def task_tr(t: dict[str, Any], spent: int, *, lead: str = "", child: bool = Fals
         state += " <span class=running>● turn running</span>"
     return (
         f"<tr{task_attr(t['task_id'])}{' class=child' if child else ''}>"
-        f"<td>{lead}{task_link(t['task_id'], first_line(t['instruction']))}<div class=where>{esc(where(t))}</div></td>"
+        f"<td>{lead}{task_link(t['task_id'], first_line(t['instruction']))}<div class=where>{where(t)}</div></td>"
         f"<td>{state}</td>"
         f"<td class=t>{when(t['created_at'])}</td>"
         f"<td class=n>{esc(ago(t['last_at']))}</td>"
@@ -479,7 +484,7 @@ async def task_modal(conn, request: web.Request) -> web.Response:
     candidate = state["candidate"]
     chat = f"{b.chat.get('channel')} {b.chat.get('chat_id')}" if b.chat else ""
     details = facts([
-        ("project", esc((b.project or {}).get("name"))),
+        ("project", project_tag((b.project or {}).get("name"))),
         ("repository", esc(tasks.project_name(b)) if b.origin_url or b.workspace else ""),
         ("kind", esc(kind(b.chat, b.routine) or "task")),
         ("chat", esc(chat)),
