@@ -106,6 +106,19 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    `mail-keys` comes only this way: the mailbox's app password is in no
    vault a turn reads (2026-11-01), so `python -m bridges.email keys`
    reports it `kept` when `mail-keys` holds it.
+   **The routes to the other Macs** (a hand-on and the `watch` routine,
+   `core/remote.py`: `ssh -o BatchMode=yes valor-the-<name>`, the user's
+   `~/.ssh/known_hosts` and `id_ed25519`, no prompt). Every peer's host key
+   goes into this Mac's `known_hosts` under its Tailscale name
+   (`valor-the-pirate ssh-ed25519 <key>`): the peer's
+   `/etc/ssh/ssh_host_ed25519_key.pub`, read on the peer over a route that
+   already works and matching `ssh-keyscan -t ed25519 <peer>` from here.
+   This Mac's `~/.ssh/id_ed25519.pub`
+   goes into every peer's `~/.ssh/authorized_keys`, and every peer's into
+   this Mac's. Then from each of the four Macs to each other,
+   `ssh -o BatchMode=yes <peer> true` exits 0: all 12 pairs. A pair that
+   fails says "no route from <this Mac> to <that Mac>" on a hand-on
+   (2026-12-04: the Bald had none of its peers' host keys).
    Calibrate the judge from a copy of the Cowboy's whole `~/src/valor-demo/items/`
    (the judgement file names case files beside it):
    `$PY -m core calibrate <items>/judgement/intake.underspecified.json`

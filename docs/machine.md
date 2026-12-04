@@ -11,11 +11,10 @@ another Mac owns (`valor-record act steer --in`, Tom, 2026-11-24), recorded
 in that Mac's ledger over ssh by its `python -m core receive`
 (`core/remote.py`, the route the `watch` routine reads health by). There is
 no cross-machine ledger, no hub, and no replication. A hand-on uses the ssh
-routes the Macs already have and opens none (observed 2026-11-24 from each
-Mac's `gui/` launchd domain: the Cowboy reaches the other three, the
-Pirate the Cowboy and the Captain, the Captain the Cowboy; every other
-pair fails host key verification), and a pair with no route fails with
-"no route from <this Mac> to <that Mac>". The hard boundary between clients is the Mac and the accounts
+routes the Macs set up for each other ([rollout.md](rollout.md), step 5):
+every Mac reaches every other (all 12 pairs, checked 2026-12-05 with
+`ssh -o BatchMode=yes`), and a pair with no route fails with
+"no route from <this Mac> to <that Mac>" and ssh's reason. The hard boundary between clients is the Mac and the accounts
 on it (docs/business.md, constraint "Generic across businesses").
 Production runs on Valor's Macs, never on Tom's (Tom, 2026-10-01). The
 design target for one install is a MacBook Air M4 with 16 GB of RAM, Mac
