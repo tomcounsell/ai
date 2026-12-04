@@ -29,7 +29,8 @@ session's `converse.md`:
 - `customer-service`: a customer's room.
 - `ops`: everything but engineering in git repos (Tom, 2026-12-03), and
   the role of any DM or chat group a spec takes with no `chat_roles`
-  entry (`intake.DEFAULT_ROLE`; an empty entry is no role), but someone's
+  entry and of Tom's own chats (`intake.DEFAULT_ROLE`; every chat has a
+  role, Tom, 2026-12-04), but someone's
   Telegram DM, which is `teammate` (`intake.TELEGRAM_DM_ROLE`; Tom,
   2026-12-04):
   product, business paperwork, marketing and company sites, in one room

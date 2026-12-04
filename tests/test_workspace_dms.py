@@ -42,7 +42,7 @@ def specs(root: pathlib.Path) -> None:
     root.mkdir(exist_ok=True)
     (root / "valor.toml").write_text(
         f'name = "valor"\n{BASE}machine = "Cowboy"\nchats = ["slack:{TOM_A}", "slack:{TA}/C0GENERAL", '
-        f'"slack:{TA}/C0STATUS"]\nchat_roles."slack:{TOM_A}" = ""\nchat_roles."slack:{TA}/C0STATUS" = ""\n'
+        f'"slack:{TA}/C0STATUS"]\n'
     )
     (root / "yu.toml").write_text(
         f'name = "yu"\n{BASE}machine = "Pirate"\nchats = ["slack:{TA}/C0YUDEV", "slack:{TA.lower()}/*"]\n'
@@ -127,7 +127,8 @@ def test_a_dm_listed_only_in_a_spec_that_does_not_load_is_caught(root, tmp_path)
 
 def test_a_caught_dm_has_the_workspace_entrys_room_and_role_and_a_listed_one_keeps_its_own(root, tmp_path):
     """No `chat_roles` entry: ops (Tom, 2026-12-03, "the default for all DMs
-    and chat groups"); one naming a role keeps it; an empty one is none."""
+    and chat groups"), Tom's own chats included (Tom, 2026-12-04: "It should
+    be ops"); one naming a role keeps it; every chat has a role."""
     with on("Pirate", root, tmp_path):
         assert intake.role("slack", KIM_A) == "ops" and intake.room("slack", KIM_A) == YU_ROOM
         assert intake.role("slack", f"{TA}/C0YUDEV") == "ops"  # listed, no entry
@@ -141,10 +142,11 @@ def test_a_caught_dm_has_the_workspace_entrys_room_and_role_and_a_listed_one_kee
         assert intake.room("slack", f"{TB}/C0NEW", kind="channel") == NEW_ROOM
         assert intake.role("slack", f"{TB}/C0NEW", kind="group") == "teammate"
     with on("Cowboy", root, tmp_path):
-        assert intake.role("slack", TOM_A) is None and intake.room("slack", TOM_A) == intake.TOMS_OWN_ROOM
+        assert intake.role("slack", TOM_A) == "ops" and intake.room("slack", TOM_A) == intake.TOMS_OWN_ROOM
         assert intake.role("slack", f"{TA}/C0GENERAL") == "ops"
-        assert intake.role("slack", f"{TA}/C0STATUS") is None  # an empty entry: no role
-        assert intake.role("slack", f"{TA}/C0NOBODY") is None  # no spec takes it
+        assert intake.role("slack", f"{TA}/C0STATUS") == "ops"  # listed, no entry
+        assert intake.role("slack", f"{TA}/C0NOBODY") == "ops"  # no spec takes it
+        assert intake.role("telegram", "5550009") == "teammate"  # someone's Telegram DM, unlisted
 
 
 async def dm(dsn, chat, text, ts, *, sender=None, name="Kim", **kw) -> dict:

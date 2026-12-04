@@ -697,7 +697,8 @@ persona change reaches a running session at its next turn
 (`harnesses/claude_code.py`, `workspace_turn`; see `docs/harnesses.md`).
 A chat session's Brief also carries its chat's `Room:` description there
 (`intake.room`, docs/bridges/telegram.md), its role's guidance
-(`skills/sdlc/roles/<role>.md`, from the spec's `chat_roles`; `intake.role`)
+(`skills/sdlc/roles/<role>.md`, from the spec's `chat_roles` or the
+default, ops; every chat has one; `intake.role`)
 after `converse.md`, and a `Repos:` line naming each repository its spec
 lists in `projects` and, for any project but `valor`, Valor's own, with
 the rule that a change to Valor's code is a `--project valor` task and

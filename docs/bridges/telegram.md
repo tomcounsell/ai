@@ -425,15 +425,15 @@ DM a spec lists), an email thread's its project's `rooms.email`, and for
 Tom's own chat (his Telegram and Slack DMs, his iMessage 1:1, the local chat) and any other
 email thread, the text in `core/intake.py` (`TOMS_OWN_ROOM`, `EMAIL_ROOM`;
 Tom, 2026-10-17: "each 'room' should have a description that anchors the
-purpose"). Beside its room a chat may carry a role, the spec's
-`chat_roles` entry (`chat_roles.email` for its email threads; Tom's own
-chats have none), whose guidance (`skills/sdlc/roles/<role>.md`,
+purpose"). Beside its room every chat carries a role, the spec's
+`chat_roles` entry or the default (`chat_roles.email` for its email threads; Tom's own
+chats are ops), whose guidance (`skills/sdlc/roles/<role>.md`,
 `intake.role`) is rendered after `converse.md` on every dispatch; a room
 and its role together are what Tom calls a "hat" (ONTOLOGIES.md). A chat
 a spec takes with no `chat_roles` entry is an ops room (Tom, 2026-12-03:
 "This ops role should be considered the default for all DMs and chat
 groups"), but someone's Telegram DM, which is a teammate's
-(Tom, 2026-12-04: "Make all DMs on Telegram (except with me) a teammate role, not ops"); an empty entry is no role. Telegram and iMessage still receive
+(Tom, 2026-12-04: "Make all DMs on Telegram (except with me) a teammate role, not ops"). Every chat has a role (Tom, 2026-12-04, on "no role": "It should be ops"). Telegram and iMessage still receive
 only the chats a spec lists (Tom, 2026-12-03: "still require explicit
 whitelisting in order to even read"); only Slack catches unlisted
 channels (slack.md). The rare `teammate` role, which Tom names for a

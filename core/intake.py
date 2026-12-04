@@ -448,30 +448,30 @@ def room(channel: str, chat_id: str, project: str | None = None, kind: str | Non
     return workspace.Spec.load(project).rooms.get("email", EMAIL_ROOM) if project else EMAIL_ROOM
 
 
-# The role of a DM or chat group a spec takes with no `chat_roles` entry
+# The role of a chat with no `chat_roles` entry, Tom's own chats included
 # (Tom, 2026-12-03: "This ops role should be considered the default for all
-# DMs and chat groups. The teammate role is now very rare"), but for
-# someone's Telegram DM (Tom, 2026-12-04: "Make all DMs on Telegram (except
-# with me) a teammate role, not ops").
+# DMs and chat groups. The teammate role is now very rare"; 2026-12-04, on
+# "no role": "I don't think that should be possible. It should be ops"), but
+# for someone's Telegram DM (Tom, 2026-12-04: "Make all DMs on Telegram
+# (except with me) a teammate role, not ops").
 DEFAULT_ROLE = "ops"
 TELEGRAM_DM_ROLE = "teammate"
 
 
-def role(channel: str, chat_id: str, project: str | None = None, kind: str | None = None) -> str | None:
+def role(channel: str, chat_id: str, project: str | None = None, kind: str | None = None) -> str:
     """The role Valor plays in the chat (`skills/sdlc/roles/<role>.md`): its
-    `chat_roles` entry in a spec this machine owns (an empty one is none),
-    else none in Tom's own chats, else for an email thread its `project`'s
-    `chat_roles.email`, else `DEFAULT_ROLE` for any chat a spec here takes.
-    `kind` is the chat's as its Brief keeps it."""
+    `chat_roles` entry in a spec this machine owns, else `DEFAULT_ROLE` in
+    Tom's own chats, else for an email thread its `project`'s
+    `chat_roles.email` or `DEFAULT_ROLE`, else `TELEGRAM_DM_ROLE` for
+    someone's Telegram DM and `DEFAULT_ROLE` for any other chat. Every chat
+    has one. `kind` is the chat's as its Brief keeps it."""
     taken = _taking(channel, chat_id, kind=kind)
     if taken is not None and taken[0] in taken[1].chat_roles:
-        return taken[1].chat_roles[taken[0]] or None
+        return taken[1].chat_roles[taken[0]]
     if _toms_own({"channel": channel, "chat_id": chat_id}):
-        return None
+        return DEFAULT_ROLE
     if channel == "email":
-        return (workspace.Spec.load(project).chat_roles.get("email") or None) if project else None
-    if taken is None:
-        return None
+        return workspace.Spec.load(project).chat_roles.get("email", DEFAULT_ROLE) if project else DEFAULT_ROLE
     return (
         TELEGRAM_DM_ROLE if channel == "telegram" and not channels.group(channel, chat_id) else DEFAULT_ROLE
     )

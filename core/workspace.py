@@ -125,7 +125,7 @@ class Spec:
     chat is for, rendered into every turn of its chat session
     (`intake.room`), and `chat_roles` maps them to the role Valor plays
     there (`skills/sdlc/roles/<role>.md`, rendered after the room;
-    `intake.role`: ops for a chat with no entry, none for an empty one); `roles` is the Postgres roles. `board` names the one of its Slack channels whose
+    `intake.role`: ops for a chat with no entry; every chat has one); `roles` is the Postgres roles. `board` names the one of its Slack channels whose
     canvas is the project's decision board (`core/board.py`).
     `update_chat` names the one of its chats where exactly `/update`
     updates the Mac that receives it (`core/intake.py`).

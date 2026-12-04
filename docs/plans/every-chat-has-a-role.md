@@ -72,8 +72,9 @@ Order matters: with the new code a `""` entry raises in `role_text` and
 fails every turn in that chat, while the old code already gives ops to a
 listed chat with no entry. So the spec edit (step 5) lands first and is
 confirmed in all four Macs' iCloud copies (grep `= ""`) before any Mac
-updates. Then merge; on each of the four Macs run its own update job; then on each Mac
-resolve every listed chat's role, Tom's own chats and email
-(`intake.role` over every spec's chats) and diff against the Cowboy:
-expected all non-empty, Tom's chats `ops`, status group `ops`, nothing
-else moved. Post nothing. Report in one or two plain lines.
+updates. Before the spec edit, snapshot on each Mac `intake.role` over its own
+specs' chats, Tom's own chats and email (each Mac resolves only the specs
+whose machine it is, so the diff is before/after per Mac, not across
+Macs). Then merge; on each of the four Macs run its own update job; then
+snapshot again and diff: Tom's chats and the status group go from none to
+`ops`, nothing else moves, no chat is left without a role. Post nothing. Report in one or two plain lines.

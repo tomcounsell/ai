@@ -1936,6 +1936,7 @@ def test_team_chats_and_dms_are_ops_rooms_and_engineering_still_goes_to_the_eng_
         "so is a Slack channel someone adds you to",
         "starts as a task in the project's Eng group or dev channel (`valor-record act start --in` that chat)",
         "never in this one; tell the chat where it runs",
+        "In Tom's own chats engineering he asks for starts there",
         "otherwise ask in the room which project it is for",
     ):
         assert line in ops, line
@@ -1967,10 +1968,11 @@ def test_the_ops_agents_are_defined_for_their_one_job():
     assert "The one agent with web access" not in web["description"]
 
 
-def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, tmp_path):
-    """A listed group with no entry plays ops, the default (Tom, 2026-12-03); one with an
-    empty entry, and Tom's own chat, play none."""
-    group, quiet, bare = (f"-{uuid.uuid4().int % 10**12}" for _ in range(3))
+def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_ops(dsn, tmp_path):
+    """A listed group with no entry plays ops, the default (Tom, 2026-12-03), and so does
+    Tom's own chat, beside his room (Tom, 2026-12-04: "It should be ops"); email plays its
+    project's `chat_roles.email`, else ops."""
+    group, bare = (f"-{uuid.uuid4().int % 10**12}" for _ in range(2))
 
     async def text(task, **kw):
         async with await db.connect(dsn) as conn:
@@ -1985,12 +1987,13 @@ def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, t
     with bridges.operator(tmp_path):
         (pathlib.Path(settings.projects_dir) / "flowers.toml").write_text(
             f'name = "flowers"\nrepo = "r"\nkind = "plain"\nsuite = "true"\n'
-            f'chats = ["telegram:{group}", "telegram:{quiet}", "telegram:{bare}"]\n'
-            f'chat_roles."telegram:{group}" = "ops"\nchat_roles."telegram:{quiet}" = ""\n'
-            f'chat_roles.email = "teammate"\n'
+            f'chats = ["telegram:{group}", "telegram:{bare}"]\n'
+            f'chat_roles."telegram:{group}" = "ops"\nchat_roles.email = "teammate"\n'
+        )
+        (pathlib.Path(settings.projects_dir) / "plain.toml").write_text(
+            'name = "plain"\nrepo = "r"\nkind = "plain"\nsuite = "true"\n'
         )
         played = run(start({"channel": "telegram", "chat_id": group}, {"name": "flowers"}))
-        none = run(start({"channel": "telegram", "chat_id": quiet}, {"name": "flowers"}))
         default = run(start({"channel": "telegram", "chat_id": bare}, {"name": "flowers"}))
         mail = run(start({"channel": "email", "chat_id": "<root@example.com>"}, {"name": "flowers"}))
         own = run(start({"channel": "telegram", "chat_id": bridges.OPERATOR}, {"name": "flowers"}))
@@ -1998,12 +2001,14 @@ def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, t
         assert found.index("# A chat session") < found.index(tasks.role_text("ops"))
         assert tasks.role_text("teammate") in run(text(mail))
         assert tasks.role_text("ops") in run(text(default))
-        for task in (none, own):
-            assert "# Your role here: " not in run(text(task))
-        assert intake.role("telegram", bridges.OPERATOR, "flowers") is None
+        mine = run(text(own))
+        assert tasks.role_text("ops") in mine and f"Room: {intake.TOMS_OWN_ROOM}" in mine
+        assert intake.role("telegram", bridges.OPERATOR, "flowers") == "ops"
+        assert intake.role("email", "<root@example.com>", "plain") == "ops"
+        assert intake.role("email", "<root@example.com>") == "ops"
 
 
-def test_someones_telegram_dm_with_no_entry_plays_teammate_and_toms_none(tmp_path):
+def test_someones_telegram_dm_with_no_entry_plays_teammate_and_toms_ops(tmp_path):
     """Tom, 2026-12-04: "Make all DMs on Telegram (except with me) a teammate role, not
     ops". A Telegram group and a Slack DM with no entry stay ops; an entry still wins."""
     with bridges.operator(tmp_path):
@@ -2016,7 +2021,7 @@ def test_someones_telegram_dm_with_no_entry_plays_teammate_and_toms_none(tmp_pat
         assert intake.role("telegram", "5550002", "tg") == "ops"
         assert intake.role("telegram", "-5550003", "tg") == "ops"
         assert intake.role("slack", "T0TG/U0KIM", "tg") == "ops"
-        assert intake.role("telegram", bridges.OPERATOR, "tg") is None
+        assert intake.role("telegram", bridges.OPERATOR, "tg") == "ops"
 
 
 def test_task_start_s_context_is_in_every_turn_of_the_task_it_starts(dsn, tmp_path):
