@@ -498,7 +498,7 @@ def _related(ledger, project, client, query, successors, confirmed, names) -> di
 # -- people -------------------------------------------------------------------------
 
 # A dossier's fact kinds, in the order it shows them; any other kind follows.
-DOSSIER = ("team", "role", "organisation", "ask", "decision", "owed", "delivered")
+DOSSIER = ("team", "role", "organisation", "ask", "decision", "trust", "question", "owed", "delivered")
 # The kinds that say who a person is, so a description matches them.
 WHO = ("team", "role", "organisation")
 # Words a description drops before matching: filler, and the words of asking.

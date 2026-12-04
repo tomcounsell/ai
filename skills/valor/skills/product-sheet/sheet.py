@@ -7,6 +7,7 @@
     python3 sheet.py order SHEET_ID
     python3 sheet.py due SHEET_ID [--today YYYY-MM-DD]
     python3 sheet.py lookup SHEET_ID "<how someone described it, or P-004>"
+    python3 sheet.py notes PROJECT --share tom@yuda.me < notes.md
 
 `new` makes the Drive folder "<Product> product", copies the template into
 it as "<Product> product backlog", and does `doc`; `doc` renders `doc.md`
@@ -20,7 +21,11 @@ rows, moving each cell whole (formulas, notes and links go with their row),
 and prints each row that moved; `due` lists the blockers to chase and
 the shipped items to review today, and every open blocker with the days it
 has waited; `lookup` finds the items someone means, from an id or their
-own loose description, each with its Pitches and Blocked rows. It prints
+own loose description, each with its Pitches and Blocked rows; `notes`
+writes markdown from stdin as the project's private working notes (one
+Google Doc per project in Valor's "Valor working notes" folder, never the
+Sheet's shared folder), replacing it in place, and shares that Doc alone
+with each `--share` as a commenter (P-055). It prints
 JSON and changes nothing it does not name."""
 
 from __future__ import annotations
@@ -52,6 +57,8 @@ DOC = Path(__file__).with_name("doc.md")
 DOC_MARK = "appProperties has { key='valor' and value='product-doc' }"
 DOC_TYPE = "application/vnd.google-apps.document"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
+# The private working notes: a folder of Valor's own, apart from every shared Sheet folder.
+NOTES_FOLDER = "Valor working notes"
 ISSUE_URL = re.compile(r"https://github\.com/[^\s,;]+/issues/\d+")
 
 
@@ -160,6 +167,30 @@ def doc(sheet: str, share: list[str]) -> dict[str, str]:
         body={"values": [["Companion Doc", doc_url]]})  # fmt: skip
     gws("drive", "files", "update", params={"fileId": sheet}, body={"description": f"How to read and work it: {doc_url}"})  # fmt: skip
     return {"sheet": sheet_url, "doc": doc_url, "folder": folder_url, "shared": share}
+
+
+def notes(project: str, text: str, share: list[str]) -> dict[str, str]:
+    """Write the project's private working notes Doc, made on first use;
+    idempotent. Only the Doc is shared, and only with `share`."""
+    folder_mark = "appProperties has { key='valor' and value='notes-folder' }"
+    found = gws("drive", "files", "list", params={
+        "q": f"mimeType='{FOLDER_TYPE}' and {folder_mark} and trashed=false", "fields": "files(id)"})  # fmt: skip
+    folder = (found.get("files") or [{}])[0].get("id") or gws("drive", "files", "create", params={"fields": "id"},
+        body={"name": NOTES_FOLDER, "mimeType": FOLDER_TYPE, "appProperties": {"valor": "notes-folder"}})["id"]  # fmt: skip
+    mark = f"appProperties has {{ key='valor' and value='ops-notes' }} and appProperties has {{ key='project' and value='{project}' }}"  # fmt: skip
+    found = gws("drive", "files", "list", params={
+        "q": f"'{folder}' in parents and mimeType='{DOC_TYPE}' and {mark} and trashed=false", "fields": "files(id)"})  # fmt: skip
+    if found.get("files"):
+        doc_id = found["files"][0]["id"]
+        gws("drive", "files", "update", params={"fileId": doc_id}, body={}, upload=text)
+    else:
+        doc_id = gws("drive", "files", "create", params={"fields": "id"}, upload=text, body={
+            "name": f"{project}: Valor's working notes (private)", "mimeType": DOC_TYPE, "parents": [folder],
+            "appProperties": {"valor": "ops-notes", "project": project}})["id"]  # fmt: skip
+    for email in share:
+        gws("drive", "permissions", "create", params={"fileId": doc_id, "sendNotificationEmail": False},
+            body={"role": "commenter", "type": "user", "emailAddress": email})  # fmt: skip
+    return {"notes": f"https://docs.google.com/document/d/{doc_id}", "shared": share}
 
 
 def seeded(queue: list[list[str]], issues: list[dict]) -> list[list[str]]:
@@ -397,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("read", "order", "due", "lookup"):
         sub.add_parser(name).add_argument("sheet")
     sub.choices["lookup"].add_argument("query")
+    sub.add_parser("notes").add_argument("project")
+    sub.choices["notes"].add_argument("--share", action="append", default=[])
     sub.choices["due"].add_argument(
         "--today", type=date.fromisoformat, default=datetime.now().astimezone().date()
     )
@@ -410,6 +443,8 @@ def main(argv: list[str] | None = None) -> int:
         out = {"id": made["id"], **doc(made["id"], args.share)}
     elif args.command == "doc":
         out = doc(args.sheet, args.share)
+    elif args.command == "notes":
+        out = notes(args.project, sys.stdin.read(), args.share)
     elif args.command == "seed":
         got = subprocess.run(["gh", "issue", "list", "--repo", args.repo, "--state", "open", "--limit", "1000",
                               "--json", "number,title,url,labels"], capture_output=True, text=True, check=True)  # fmt: skip

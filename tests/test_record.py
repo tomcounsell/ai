@@ -326,10 +326,11 @@ async def _asks(conn, task: str, text: str, answer: bool = False) -> None:
         )
 
 
-async def _wakes(conn, session: str, post: str, note: str, verdict: str = "idle") -> None:
+async def _wakes(conn, session: str, post: str, note: str, verdict: str = "idle", name=None) -> None:
+    wake = {"after_s": 0, "post": post, "note": note, **({"name": name} if name else {})}
     await ledger.append(conn, session, "turn.collected", {
         "turn_id": ledger.new_id(), "state": "clarify", "verdict": verdict, "effects": [], "woke": [],
-        "wake": {"after_s": 0, "post": post, "note": note},
+        "wake": wake,
     })  # fmt: skip
 
 
@@ -357,6 +358,8 @@ def test_waits_lists_open_questions_and_awaited_posts_of_its_own_project_only(fr
                 # A wake whose turns keep failing is still owed: it shows, overdue.
                 await _wakes(conn, w.t["mail"], "1700.4", "on the client's invoice", verdict="failed")
                 await _wakes(conn, w.t["s3"], "1700.5", "b's wait")  # another project
+                # A room's rhythm waits on no one, but shows it is still set (P-055).
+                await _wakes(conn, w.t["s2"], None, "morning brief", name="rhythm")
                 stopped = await tasks.start(conn, session_brief("a", CHAT1, tmp_path / "s9"))
                 await _wakes(conn, stopped, "1700.6", "a stopped session never wakes")
                 await tasks.stop(conn, stopped, reason="test", by="tom", via="test")
@@ -365,9 +368,14 @@ def test_waits_lists_open_questions_and_awaited_posts_of_its_own_project_only(fr
         t = asyncio.run(go())
         ((status, found), _) = w.ask("s1", [("GET", "waits", {})])
     assert status == 200
-    by = {x.get("task_id") or x["post"]: x for x in found}
+    by = {x.get("task_id") or x.get("post") or x["name"]: x for x in found}
     # The seed's raw question.asked on t["t"] is not a task in `waiting`, so it is not a wait.
-    assert set(by) == {t["open"], t["relayed"], "1700.1", "1700.4"}
+    assert set(by) == {t["open"], t["relayed"], "1700.1", "1700.4", "rhythm"}
+    rhythm = by["rhythm"]
+    assert rhythm["kind"] == "named" and rhythm["chat"] == f"telegram:{CHAT2}" and rhythm["due"]
+    assert valor_record.wait_line(rhythm).startswith(f"`rhythm` wake in telegram:{CHAT2}")
+    assert "note: morning brief" in valor_record.wait_line(rhythm)
+    found = [x for x in found if x["kind"] != "named"]
     q = by[t["open"]]
     assert q["question"] == "which logo?" and q["blocks"] == "open work"
     assert q["asked_in"] == f"telegram:{CHAT2}" and q["room"] == "The team chat."

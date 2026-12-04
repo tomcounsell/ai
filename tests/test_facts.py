@@ -410,6 +410,10 @@ def test_a_dossier_by_name_or_alias_holds_the_persons_live_facts_dated_in_order(
           about("Rowan", "owed", "the first usage report", "2026-11-01", **{"as": "owed"}),
           about("Rowan", "role", "finance lead at the client", "2026-10-20"),
           about("Rowan", "organisation", "Fernhill Ltd", "2026-10-20"),
+          # What Rowan trusts Valor to decide alone, and a question held for them (P-055).
+          about("Rowan", "question", "which day the report goes out; default Monday", "2026-11-02"),
+          about("Rowan", "trust", "may pick the report's format alone", "2026-11-02"),
+          about("Rowan", "decision", "the report covers all sites", "2026-11-03"),
           {"op": "supersede", "old": "@owed", "kind": "delivered", "claim": "the first usage report, by DM",
            "source": "telegram:-200/41", "since": "2026-11-10", "reason": "sent", "about": ["Rowan"]})  # fmt: skip
     (d,) = people(dsn, "a", "rowan vale")
@@ -419,6 +423,9 @@ def test_a_dossier_by_name_or_alias_holds_the_persons_live_facts_dated_in_order(
         ("role", "finance lead at the client", "2026-10-20"),
         ("organisation", "Fernhill Ltd", "2026-10-20"),
         ("ask", "a weekly usage report", "2026-11-01"),
+        ("decision", "the report covers all sites", "2026-11-03"),
+        ("trust", "may pick the report's format alone", "2026-11-02"),
+        ("question", "which day the report goes out; default Monday", "2026-11-02"),
         ("delivered", "the first usage report, by DM", "2026-11-10"),
     ]
     assert d["entry"].startswith("## Rowan Vale (external; person ")

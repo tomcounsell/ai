@@ -41,7 +41,8 @@ time Valor worked on this project (Bangkok days, default this month), as
 the `hours` routine writes them to the project's calendar. `waits`
 prints what is waiting now, oldest first: each task's open question and
 each post a chat session awaits a reply to, with who or what it waits on,
-since when, how long, and how much of that was Tom's working hours.
+since when, how long, and how much of that was Tom's working hours; and
+each named wake (a room's `rhythm`) still set, with when it is due.
 `facts` prints what is true about the project now or at a date, a fact's
 history, or what a fact or entity links to; `fact`, `entity`, `link` and
 `source` write them (docs/memory.md, Facts), each printing the name of
@@ -136,6 +137,8 @@ def wait_line(w: dict) -> str:
             out += f"\n    relayed in post {r['post']} ({r['status']}), wake due {_due(r)}"
         return out
     where = w["chat"] + (f" ({w['room']})" if w.get("room") else "")
+    if w["kind"] == "named":
+        return f"`{w['name']}` wake in {where}, set {_when(w['since'])}, due {_due(w)}\n    note: {(w.get('note') or '')[:300]}"
     return (
         f"post {w['post']} in {where} ({w['status']}), set {_when(w['since'])}, waiting {_age(w)}, "
         f"wake due {_due(w)}\n    note: {(w.get('note') or '(none: who it waits on is unknown)')[:300]}"

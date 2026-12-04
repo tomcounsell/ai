@@ -149,3 +149,10 @@ it `reviewed`; an iterate becomes a new row.
 **Sharing.** When Tom asks to give someone the Sheet, share its folder
 (the Doc comes with it):
 `gws drive permissions create --params '{"fileId": "<folder id>", "sendNotificationEmail": false}' --json '{"role": "writer", "type": "user", "emailAddress": "<email>"}'`.
+
+**The private working notes.** The ops role's notes per project (its
+section "Your private notes") are written with
+`python3 sheet.py notes <project> --share tom@yuda.me < notes.md`: one
+Google Doc per project in Valor's own "Valor working notes" folder, never
+in the Sheet's folder, rewritten in place each time and shared with Tom
+alone. Never share it with anyone else or link it in a client's room.

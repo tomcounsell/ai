@@ -213,7 +213,9 @@ built on Facts with no model of its own:
 - **A person** is an entity of kind `person`, under every alias. Facts
   `--about` them carry free-text kinds a dossier shows first, in order:
   `team` (`internal` or `external`), `role`, `organisation`, `ask`,
-  `decision`, `owed`, `delivered`; any other kind follows. A send of
+  `decision`, `trust` (a kind of decision they let Valor make alone,
+  P-055), `question` (one held for them, asked only when it blocks work),
+  `owed`, `delivered`; any other kind follows. A send of
   something owed supersedes the `owed` fact with a `delivered` one, so
   the live dossier says what was sent and when.
 - **Internal** is a live `team` fact `internal`, or the operator by name

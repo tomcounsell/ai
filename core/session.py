@@ -56,8 +56,8 @@ own effects' outcomes unless it asked. A turn's `wake.md` asks to be
 woken after a delay, or once one of its sends has its outcome (`outcome
 post: <file>`, for a turn that owes something once the send lands),
 watching a post (`wakes`): a reply to the post, or a message in its
-thread, drops the wake; anything else leaves it pending, and the turn
-after it is due opens with `# Your wake-up` (`_wake_report`). Before each turn
+thread, drops the wake (never a named one, `name: <word>`); anything
+else leaves it pending, and the turn after it is due opens with `# Your wake-up` (`_wake_report`). Before each turn
 its checkout is brought up to the project's branch (`refresh`). It
 controls its own compaction: its prompt gives its context size as it
 passes each reminder (`context_report`), and a turn that leaves
@@ -161,7 +161,7 @@ async def run(
                 now_at = datetime.now(UTC)
                 prompt, resume, read_upto = await next_prompt(conn, task_id, now_at)
                 if b.chat:
-                    woke = [w["turn_id"] for w in owed(await ledger.read(conn, task_id), now_at)]
+                    woke = [spent_as(w) for w in owed(await ledger.read(conn, task_id), now_at)]
             rows = await ledger.read(conn, task_id) if state is State.PATCH and asked is None else []
         if asked is not None:
             advised = await advise(gateway, task_id, dsn, alive, asked)
@@ -446,36 +446,57 @@ def compact_prompt(text: str) -> str:
     return "/compact" if text == "(empty compact.md)" else f"/compact {text}"
 
 
-WAKE = re.compile(r"(?:(\d+)\s*([smh]?)|(outcome))(?:\s+post:\s*(\S+))?")
+WAKE = re.compile(r"(?:(\d+)\s*([smh]?)|(outcome))(?:\s+post:\s*(\S+)|\s+name:\s*([\w-]+))?")
 UNITS = {"s": 1, "": 60, "m": 60, "h": 3600}
 
 
-def _wake(text: str) -> tuple[dict[str, Any] | None, str | None]:
-    """A `wake.md`'s request, or why it is not one: a first line that is a
-    delay (`90s`, `20m`, `2h`, or minutes) and optionally `post: <the
-    turn's effect file, or an earlier post's message id>`, or `outcome
-    post: <the turn's effect file>` (`after_s` None: due when that effect
-    has its outcome), then a note."""
-    first, _, note = text.partition("\n")
+def _one_wake(text: str) -> tuple[dict[str, Any] | None, str | None]:
+    first, _, note = text.strip().partition("\n")
     m = WAKE.fullmatch(first.strip())
     if m is None or (m[3] and not (m[4] or "").endswith(".json")):
         return None, (
-            "wake.md's first line is not a delay such as `20m` (then `post: <file or id>`) "
-            "or `outcome post: <this turn's effect file>`; not set"
+            "wake.md's first line is not a delay such as `20m` (then `post: <file or id>` or "
+            "`name: <word>`) or `outcome post: <this turn's effect file>`; not set"
         )
     after = None if m[3] else int(m[1]) * UNITS[m[2]]
-    return {"after_s": after, "post": m[4], "note": note.strip() or None}, None
+    return {
+        "after_s": after,
+        "post": m[4],
+        "note": note.strip() or None,
+        **({"name": m[5]} if m[5] else {}),
+    }, None
+
+
+def _wake(text: str) -> tuple[dict[str, Any] | list[dict[str, Any]] | None, str | None]:
+    """A `wake.md`'s request, or why it is not one. Each section (sections
+    are split by a line `---`) is a first line that is a delay (`90s`,
+    `20m`, `2h`, or minutes) and optionally `post: <the turn's effect file,
+    or an earlier post's message id>` or `name: <word>` (a named wake), or
+    `outcome post: <the turn's effect file>` (`after_s` None: due when that
+    effect has its outcome), then a note. One section is a dict, several a
+    list; a bad section sets none."""
+    sections = re.split(r"^---[ \t]*$", text, flags=re.MULTILINE)
+    got = []
+    for i, section in enumerate(sections, 1):
+        wake, why = _one_wake(section)
+        if wake is None:
+            return None, why if len(sections) == 1 else f"section {i}: {why}; none of its wakes set"
+        got.append(wake)
+    return (got[0] if len(got) == 1 else got), None
 
 
 def wakes(rows: list[dict]) -> list[dict[str, Any]]:
     """A chat session's pending wakes, oldest first. Each finished turn's
-    `wake` adds one, replacing the wake on the same post (with no post, the
-    one with no post). Its post is the effect file of that turn it names,
+    `wake` adds one (or each of a list), replacing the wake on the same
+    post (with no post, the one with no post; a named wake, the one of that
+    name, which nothing else drops). Its post is the effect file of that
+    turn it names,
     by the `effect_id` its collected entry carries, whose `effect.outcome`
     lists the parts sent; or an earlier post's message id. A
     `message.steered` or `message.heard` replying to one of the post's
     parts or its thread drops it, and a finished turn whose prompt gave it
-    (`woke`) spends it. `status` is `sent`, `done` (an outcome that sent
+    (`woke`, each `spent_as`; a bare turn id spends all of that turn's)
+    spends it. `status` is `sent`, `done` (an outcome that sent
     no message), `held` (no outcome yet), or `gone`, with `why`; `due` is
     when it is owed. A wake on its post's outcome (`after_s` None) is due when that effect's first outcome or
     refusal row was written, wherever it sits in the ledger (an inline
@@ -505,37 +526,52 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
         if r["type"] != "turn.collected":
             continue
         if p.get("verdict") != "failed":
-            for key in [k for k, w in pending.items() if w["turn_id"] in (p.get("woke") or ())]:
+            took = set(p.get("woke") or ())
+            for key in [k for k, w in pending.items() if w["turn_id"] in took or spent_as(w) in took]:
                 del pending[key]
         asked = p.get("wake")
-        if not isinstance(asked, dict):
-            continue
-        after = asked.get("after_s")
-        w = {**asked, "turn_id": p.get("turn_id"), "set_at": r["at"], "ids": set(), "status": "sent",
-             "why": None, "due": None if after is None else r["at"] + timedelta(seconds=after)}  # fmt: skip
-        ref, key = asked.get("post"), None
-        entry = next((e for e in p.get("effects") or [] if ref and e.get("file") == ref), None)
-        if entry is not None:
-            got = sent.get(entry.get("effect_id"), [])
-            w["ids"] = {str(x) for s in got for x in (s.get("message_id"), s.get("thread_ts")) if x}
-            w["why"] = entry.get("error") or gone.get(entry.get("effect_id"))
-            done = entry.get("effect_id") in landed
-            w["status"] = "gone" if w["why"] else "sent" if w["ids"] else "done" if done else "held"
-            key = str(got[0].get("message_id")) if got else f"{w['turn_id']}/{ref}"
-            if after is None and (entry.get("error") or entry.get("effect_id") in landed):
-                w["due"] = max(r["at"], landed.get(entry.get("effect_id"), r["at"]))
-        elif ref and ref.endswith(".json"):
-            w["status"], w["why"], key = "gone", f"the turn requested no {ref}", f"{w['turn_id']}/{ref}"
-            if after is None:
-                w["due"] = r["at"]
-        elif ref:
-            same = [s for s in parts if str(s.get("message_id")) == ref]
-            w["ids"] = {ref, *(str(s["thread_ts"]) for s in same if s.get("thread_ts"))}
-            key = ref
-        w["key"] = key
-        pending.pop(key, None)
-        pending[key] = w
+        for one in asked if isinstance(asked, list) else [asked]:
+            if isinstance(one, dict):
+                _pend(pending, one, r, p, sent, gone, landed, parts)
     return list(pending.values())
+
+
+def spent_as(w: dict[str, Any]) -> str:
+    """How a turn's `woke` names a wake its prompt gave it: the turn that
+    set it and its name or post as asked (never its key, which moves once a
+    held post is sent), so a turn's other wakes, not yet due, stay."""
+    return f"{w['turn_id']}/{w.get('name') or w.get('post') or ''}"
+
+
+def _pend(pending, asked, r, p, sent, gone, landed, parts) -> None:
+    """Add one asked wake of the `turn.collected` row `r` to `pending`."""
+    after = asked.get("after_s")
+    w = {**asked, "turn_id": p.get("turn_id"), "set_at": r["at"], "ids": set(), "status": "sent",
+         "why": None, "due": None if after is None else r["at"] + timedelta(seconds=after)}  # fmt: skip
+    ref, key = asked.get("post"), None
+    entry = next((e for e in p.get("effects") or [] if ref and e.get("file") == ref), None)
+    if entry is not None:
+        got = sent.get(entry.get("effect_id"), [])
+        w["ids"] = {str(x) for s in got for x in (s.get("message_id"), s.get("thread_ts")) if x}
+        w["why"] = entry.get("error") or gone.get(entry.get("effect_id"))
+        done = entry.get("effect_id") in landed
+        w["status"] = "gone" if w["why"] else "sent" if w["ids"] else "done" if done else "held"
+        key = str(got[0].get("message_id")) if got else f"{w['turn_id']}/{ref}"
+        if after is None and (entry.get("error") or entry.get("effect_id") in landed):
+            w["due"] = max(r["at"], landed.get(entry.get("effect_id"), r["at"]))
+    elif ref and ref.endswith(".json"):
+        w["status"], w["why"], key = "gone", f"the turn requested no {ref}", f"{w['turn_id']}/{ref}"
+        if after is None:
+            w["due"] = r["at"]
+    elif ref:
+        same = [s for s in parts if str(s.get("message_id")) == ref]
+        w["ids"] = {ref, *(str(s["thread_ts"]) for s in same if s.get("thread_ts"))}
+        key = ref
+    elif asked.get("name"):
+        key = f"name:{asked['name']}"
+    w["key"] = key
+    pending.pop(key, None)
+    pending[key] = w
 
 
 def owed(rows: list[dict], now: datetime) -> list[dict[str, Any]]:
@@ -601,7 +637,9 @@ def _wake_report(owed_wakes: list[dict[str, Any]]) -> str:
             if w["after_s"] is None
             else f"- You asked to be woken {_delay(w['after_s'])} after your turn that ended at {_when(w['set_at'])}"
         )
-        if w.get("post"):
+        if w.get("name"):
+            line += f", your `{w['name']}` wake: do its beat as your note says, then set the next one."
+        elif w.get("post"):
             line += {
                 "sent": f", watching your post {w['key']}: nothing has replied to it or come in its thread since.",
                 "done": f", watching your post ({w['post']}): it is done.",
@@ -885,8 +923,8 @@ def _collected(
 ) -> dict[str, Any]:
     """The `turn.collected` payload. `advice` is the question for the
     advisor when it counted (`_verdict`), never `found.advice` as written;
-    `wake` the wake it asked for, read (`_wake`); `woke` the turns whose
-    wakes its prompt gave it (`owed`)."""
+    `wake` the wake or wakes it asked for, read (`_wake`); `woke` the
+    wakes its prompt gave it (`owed`, each `spent_as`)."""
     return {
         "turn_id": turn_id,
         "state": state.value,

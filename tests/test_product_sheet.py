@@ -3,6 +3,7 @@ the ranking rule, the chase and review list, and `order` writing the
 Queue back through a fake `gws`."""
 
 import importlib.util
+import io
 import json
 import subprocess
 from datetime import date
@@ -522,3 +523,33 @@ def test_drive_calls_reach_shared_drives_and_sheets_calls_are_left_as_asked(monk
     assert get == {"supportsAllDrives": True, "fileId": "S"}
     assert listed["supportsAllDrives"] is True and listed["includeItemsFromAllDrives"] is True
     assert sheets_call == {"spreadsheetId": "S"}
+
+
+def test_notes_makes_a_private_doc_in_valors_own_folder_and_shares_only_the_doc(monkeypatch, capsys):
+    """P-055: the project's working notes, readable by Tom, never in a Sheet's shared folder."""
+    drive = Drive(drive_files_list={"files": []}, drive_files_create={"id": "NEW"})
+    monkeypatch.setattr(sheet.sys, "stdin", io.StringIO("## Open loops\n- the quote, Kim, call Tue\n"))
+    run(monkeypatch, drive, ["notes", "acme", "--share", "tom@example.com"])
+    folder, doc = [b for _, b, _ in drive.made("drive", "files", "create")]
+    assert folder == {"name": "Valor working notes", "mimeType": "application/vnd.google-apps.folder",
+                      "appProperties": {"valor": "notes-folder"}}  # fmt: skip
+    assert doc["parents"] == ["NEW"] and doc["appProperties"] == {"valor": "ops-notes", "project": "acme"}
+    assert drive.uploads == ["## Open loops\n- the quote, Kim, call Tue\n"]
+    ((share, who, _),) = drive.made("drive", "permissions", "create")
+    assert share["fileId"] == "NEW" and who == {
+        "role": "commenter",
+        "type": "user",
+        "emailAddress": "tom@example.com",
+    }
+    looked = [p["q"] for p, _, _ in drive.made("drive", "files", "list")]
+    assert looked[1].startswith("'NEW' in parents") and "key='project' and value='acme'" in looked[1]
+    assert json.loads(capsys.readouterr().out)["notes"] == "https://docs.google.com/document/d/NEW"
+
+
+def test_notes_replaces_the_projects_doc_in_place(monkeypatch, capsys):
+    drive = Drive(drive_files_list={"files": [{"id": "DOC"}]})
+    monkeypatch.setattr(sheet.sys, "stdin", io.StringIO("rewritten"))
+    run(monkeypatch, drive, ["notes", "acme"])
+    assert not drive.made("drive", "files", "create") and not drive.made("drive", "permissions", "create")
+    assert [p["fileId"] for p, _, _ in drive.made("drive", "files", "update")] == ["DOC"]
+    assert drive.uploads == ["rewritten"]

@@ -549,7 +549,9 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
     ledger: each task's open question (`question`: the task, its request,
     the question, the chat session it reports to, asked-at) and each open
     chat session's pending wake on a post (`post`: the chat, the post, set
-    and due, the session's note naming who it waits on). A post whose note
+    and due, the session's note naming who it waits on), and each named
+    wake (`named`: the chat, its name, set and due, its note), which waits
+    on no one but shows a room's rhythm is still set. A post whose note
     names a waiting task's id is that question relayed, shown on it
     (`relayed`). Each carries the hours waited and the hours of Tom's
     working time among them (`session.working_hours`)."""
@@ -594,6 +596,12 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
         ).fetchall()
         chat = _key(tasks[task_id]["chat"])
         for w in session.wakes([{"id": i, "type": k, "payload": p, "at": at} for i, k, p, at in got]):
+            if w.get("name"):
+                found.append({
+                    "kind": "named", "chat": chat, "room": spec.rooms.get(chat), "name": w["name"],
+                    "note": w.get("note"), "since": w["set_at"], "due": w["due"], **_waited(w["set_at"], now),
+                })  # fmt: skip
+                continue
             if not w.get("post"):
                 continue
             post = {
