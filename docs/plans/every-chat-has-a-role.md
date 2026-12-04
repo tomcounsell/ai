@@ -16,9 +16,11 @@ was an option." / "I don't think that should be possible. It should be ops."
    meaning: like any role name with no file, `role_text` raises and the
    turn fails (the existing rule in projects/README.md). No validation of
    the value is added.
-2. `core/tasks.py`: `played` is always set for a chat; drop the
-   `if played` guard on rendering the role (keep the `fresh` condition).
-   `core/workspace.py` docstring (line ~128) drops "none for an empty one".
+2. `core/tasks.py` is unchanged: keep `if played and fresh in (None,
+   "call")` (tasks.py:596); `played` is None for a task with no chat, and
+   after this change is set exactly when the task has one.
+   `core/workspace.py` docstring (line ~128) and `core/intake.py:462`
+   docstring drop "none for an empty one" / "an empty one is none".
 3. Tom-specific text stays in the session text, not a second role.
    With no role, Tom's chats got `converse.md` plus `TOMS_OWN_ROOM`
    ("Running the business with Tom, Yudame first; engineering only when he
@@ -28,10 +30,9 @@ was an option." / "I don't think that should be possible. It should be ops."
    `converse.md`'s Tom's-own-chat line says engineering he asks for there
    is started from there. Read both texts end to end for any other clash
    (members, room-not-yet-a-project) and settle it the same way.
-4. Docs: projects/README.md, ONTOLOGIES.md, docs/bridges/telegram.md
-   (lines ~429–436, "Tom's own chats have none", "an empty entry is no
-   role"), docs/persona.md if it says the same; grep `no role`,
-   `have none`, `empty entry`.
+4. Docs: projects/README.md:82-83, ONTOLOGIES.md:32,
+   docs/bridges/telegram.md:430 and :436 ("Tom's own chats have none",
+   "an empty entry is no role"). Old plan files stay as written.
 5. Specs (private, `~/Desktop/Valor/projects`): back up the folder to
    `~/Desktop/Valor/projects-backup-2026-12-04/` first; drop
    `valor.toml`'s `chat_roles."telegram:-1003890616618" = ""` and its
@@ -52,7 +53,13 @@ was an option." / "I don't think that should be possible. It should be ops."
 - Dispatch of Tom's own chat session renders `roles/ops.md` and
   `TOMS_OWN_ROOM`.
 - Update the fixtures at test_workspace_dms.py:45,146 and
-  test_kernel.py:1989 that use `""`.
+  test_kernel.py:1989 that use `""`; drop the `""`-entry case rather than
+  test that its turn fails (no validation is added).
+- test_kernel.py:2003 and :2019 (`role(... OPERATOR ...) is None`) flip
+  to `ops`; the loop at :2001-2002 asserting no `# Your role here: ` for
+  Tom's own chat asserts the ops text and `TOMS_OWN_ROOM` are present.
+  Rename tests and docstrings that say Tom's chats have none
+  (`..._toms_own_chat_none`, `..._and_toms_none`, test_workspace_dms.py:130).
 
 ## Out of scope
 
@@ -61,7 +68,11 @@ or which chats are received.
 
 ## Rollout and check
 
-Merge; on each of the four Macs run its own update job; then on each Mac
+Order matters: with the new code a `""` entry raises in `role_text` and
+fails every turn in that chat, while the old code already gives ops to a
+listed chat with no entry. So the spec edit (step 5) lands first and is
+confirmed in all four Macs' iCloud copies (grep `= ""`) before any Mac
+updates. Then merge; on each of the four Macs run its own update job; then on each Mac
 resolve every listed chat's role, Tom's own chats and email
 (`intake.role` over every spec's chats) and diff against the Cowboy:
 expected all non-empty, Tom's chats `ops`, status group `ops`, nothing
