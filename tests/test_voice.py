@@ -576,7 +576,7 @@ def test_an_email_audio_attachment_is_transcribed(tmp_path, monkeypatch, heard):
         return set()
 
     for name, fn in {
-        "select_inbox": lambda conn: "1", "search": lambda conn, since: [b"7"],
+        "select_inbox": lambda conn: "1", "search": lambda conn, since, senders: [b"7"],
         "headers": lambda conn, uids: {b"7": {"sender": "tom@yuda.me", "message_id": "<voice-1@yuda.me>",
                                               "chat_id": "<voice-1@yuda.me>"}},
         "fetch": lambda conn, u: (mail.as_bytes(), None), "mark_seen": lambda conn, u: None,

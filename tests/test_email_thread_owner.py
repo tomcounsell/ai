@@ -6,6 +6,7 @@ reply to a new `valor` session the project never heard)."""
 import asyncio
 import email.message
 import pathlib
+import re
 import uuid
 from datetime import date
 from types import SimpleNamespace
@@ -25,14 +26,17 @@ OUTSIDE = f"<CAK+{uuid.uuid4().hex}@mail.gmail.com>"  # a root no Mac of ours se
 
 @pytest.fixture
 def macs(tmp_path):
-    """valor on the Cowboy (Tom's address is owned there only), and a
-    client project on the Pirate that lists its domain and a Slack room."""
+    """valor on the Cowboy (Tom's address is owned there only, and its spec
+    lists it, as the real one does), and a client project on the Pirate that
+    lists its domain and a Slack room."""
     with (
         bridges.operator(tmp_path, email_address="valor@yuda.test"),
         bridges.configure(default_machine=COWBOY),
     ):
         projects = pathlib.Path(settings.projects_dir)
-        (projects / "valor.toml").write_text(bridges.VALOR_SPEC + f'machine = "{COWBOY}"\n')
+        (projects / "valor.toml").write_text(
+            bridges.VALOR_SPEC + f'machine = "{COWBOY}"\nchats = ["email:{bridges.OPERATOR_EMAIL}"]\n'
+        )
         (projects / "client.toml").write_text(
             'name = "client"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\n'
             f'machine = "{PIRATE}"\nchats = ["email:@client.test", "{CLIENT_ROOM}"]\n'
@@ -109,7 +113,11 @@ def test_a_message_id_names_the_mac_that_sent_it():
     assert mail.machine_of("<CAKMa3GW+x@mail.gmail.com>") is None
 
 
-def test_a_reply_is_received_on_the_mac_that_started_the_thread_whoever_sends_it(macs):
+def test_a_listed_senders_reply_is_received_on_the_mac_that_started_the_thread(macs):
+    """A tagged thread is its Mac's for any listed sender, one another Mac's
+    spec lists included (Tom on the Pirate, the incident of 2026-11-21); an
+    unlisted sender's is received on no Mac (Tom, 2026-12-04, message
+    1796397849.410209: "Never read email from non-whitelist senders")."""
     with on(PIRATE):
         clients = mail.message_id("a", settings.email_address)
     with on(COWBOY):
@@ -123,14 +131,15 @@ def test_a_reply_is_received_on_the_mac_that_started_the_thread_whoever_sends_it
                 for who in (bridges.OPERATOR_EMAIL, "bryan@client.test", "x@nowhere.test", "valor@yuda.test")
                 for root in (clients, valors, other)
             }
-    for who in (bridges.OPERATOR_EMAIL, "bryan@client.test", "x@nowhere.test"):
+    for who in (bridges.OPERATOR_EMAIL, "bryan@client.test"):
         # The incident: Tom (owned on the Cowboy only) in the client's thread.
         assert took[PIRATE][(who, clients)] and not took[COWBOY][(who, clients)]
         assert took[COWBOY][(who, valors)] and not took[PIRATE][(who, valors)]
+    # An unlisted sender, in any thread on any Mac: never.
+    assert not any(took[m][("x@nowhere.test", root)] for m in took for root in (clients, valors, other))
     # A thread nobody here started: the sender's owner, as before.
     assert took[COWBOY][(bridges.OPERATOR_EMAIL, other)] and not took[PIRATE][(bridges.OPERATOR_EMAIL, other)]
     assert took[PIRATE][("bryan@client.test", other)] and not took[COWBOY][("bryan@client.test", other)]
-    assert not any(took[m][("x@nowhere.test", other)] for m in took)
     # Valor's own mail, never.
     assert not any(v for m in took for (who, _), v in took[m].items() if who == "valor@yuda.test")
 
@@ -220,61 +229,118 @@ def test_a_thread_valor_started_and_one_nobody_here_started(dsn, macs):
 
 
 class Box:
-    """An INBOX of unseen mail, as `poll` reads it."""
+    """An IMAP connection to an INBOX of unseen mail, as `poll` reads it:
+    `SEARCH` matches `FROM` as a substring, as RFC 3501 says, and every
+    command is kept in `commands`."""
 
     def __init__(self, mails: dict[bytes, email.message.EmailMessage]):
-        self.mails, self.seen = mails, []
+        self.mails, self.seen, self.commands, self.untagged_responses = mails, [], [], {}
+
+    def select(self, mailbox):
+        return "OK", [str(len(self.mails)).encode()]
+
+    def response(self, code):
+        return code, [b"7"]
+
+    def uid(self, command, *args):
+        self.commands.append((command, *args))
+        if command == "SEARCH":
+            terms = re.findall(r'FROM "([^"]*)"', args[0])
+            found = [u for u, m in self.mails.items() if any(t in m["From"].lower() for t in terms)]
+            return "OK", [b" ".join(sorted(found, key=int))]
+        if command == "STORE":
+            self.seen.append(args[0])
+            return "OK", [None]
+        uids = args[0].split(b",")
+        part = b"HEADER" if "HEADER.FIELDS" in args[1] else b""
+        return "OK", [
+            (b"%s (UID %s BODY[%s] {1}" % (u, u, part), bytes(self.mails[u])) for u in uids if u in self.mails
+        ]
+
+    def opened(self) -> list[bytes]:
+        """Each UID whose headers or body were fetched."""
+        return [u for c, *a in self.commands if c == "FETCH" for u in a[0].split(b",")]
 
 
-def test_poll_receives_its_threads_on_a_mac_that_owns_no_address(dsn, macs, tmp_path, monkeypatch):
-    """A Mac with no email chats and not Tom's addresses still receives a
-    reply to its own thread; another Mac's thread is left unseen for it."""
+def made(sender: str, root: str | None = None) -> email.message.EmailMessage:
+    m = email.message.EmailMessage()
+    m["From"], m["To"], m["Subject"] = sender, "valor@yuda.test", "Re: x" if root else "x"
+    m["Message-ID"] = f"<{uuid.uuid4().hex}@mail.test>"
+    if root:
+        m["References"], m["In-Reply-To"] = root, root
+    m.set_content("under 13 too")
+    return m
+
+
+async def polled(dsn, box: Box, mac: str, tmp_path, address="valor@yuda.me") -> tuple[int, list[str]]:
+    """`poll` over `box` as `mac`'s bridge: how many it received, and the
+    senders of every email recorded."""
+    with on(mac), bridges.configure(inbound_dir=str(tmp_path / "in")):
+        async with await db.connect(dsn) as conn:
+            n = await imap.poll(SimpleNamespace(since=date(2026, 11, 1), address=address), box, conn)
+            ids = [str(m["Message-ID"]) for m in box.mails.values()]
+            rows = await (
+                await conn.execute(
+                    "SELECT payload->>'sender_id' FROM events WHERE type = 'message.received' "
+                    "AND payload->>'message_id' = ANY(%s) ORDER BY id",
+                    (ids,),
+                )
+            ).fetchall()
+    return n, [r[0] for r in rows]
+
+
+def test_poll_receives_its_threads_on_a_mac_that_owns_no_address(dsn, macs, tmp_path):
+    """A Mac that owns no address of Tom's still receives his reply to its
+    own thread (the valor spec lists him); another Mac's thread is left
+    unseen for it."""
     with on(PIRATE):
         ours = mail.message_id("a", settings.email_address)
+        assert bridges.OPERATOR_EMAIL not in intake.owned("email")
     with on(COWBOY):
         theirs = mail.message_id("b", settings.email_address)
+    tom = f"Tom <{bridges.OPERATOR_EMAIL}>"
+    box = Box({b"1": made(tom, ours), b"2": made(tom, theirs)})
+    n, senders = run(polled(dsn, box, PIRATE, tmp_path))
+    assert n == 1 and senders == [bridges.OPERATOR_EMAIL] and box.seen == [b"1"]
 
-    def made(root):
-        m = email.message.EmailMessage()
-        m["From"], m["To"], m["Subject"] = f"Tom <{bridges.OPERATOR_EMAIL}>", "valor@yuda.test", "Re: x"
-        m["Message-ID"], m["References"], m["In-Reply-To"] = f"<{uuid.uuid4().hex}@mail.test>", root, root
-        m.set_content("under 13 too")
-        return m
 
-    box = Box({b"1": made(ours), b"2": made(theirs)})
+def test_an_unlisted_senders_mail_is_never_opened_or_recorded(dsn, macs, tmp_path):
+    """The server is asked only for listed senders' mail, so a stranger's is
+    never fetched, not even its headers, nor marked seen, saved or recorded,
+    even in a thread this Mac started (Tom, 2026-12-04, message
+    1796397849.410209). `FROM` is a substring match, so a sender the search
+    returns is still read against the list before its body is fetched."""
+    with on(PIRATE):
+        ours = mail.message_id("a", settings.email_address)
+    box = Box({
+        b"1": made("Kim <kim@client.test>"),
+        b"2": made("Stranger <x@nowhere.test>", ours),
+        b"3": made("Look-alike <kim@client.test.evil.test>"),
+        b"4": made("Ann <ann@client.test>", ours),
+    })  # fmt: skip
+    box.mails[b"2"].add_attachment(b"%PDF", maintype="application", subtype="pdf", filename="invoice.pdf")
+    n, senders = run(polled(dsn, box, PIRATE, tmp_path))
+    search = [c for c in box.commands if c[0] == "SEARCH"]
+    assert search == [
+        ("SEARCH", f'UNSEEN SINCE 1-Nov-2026 OR FROM "{bridges.OPERATOR_EMAIL}" FROM "@client.test"')
+    ]
+    assert n == 2 and sorted(senders) == ["ann@client.test", "kim@client.test"]
+    assert b"2" not in box.opened() and b"2" not in box.seen
+    # The look-alike: its headers read, its body never fetched or recorded.
+    assert box.opened().count(b"3") == 1 and b"3" not in box.seen
+    assert sorted(box.seen) == [b"1", b"4"]
+    assert not [p for p in (tmp_path / "in").rglob("*") if p.is_file()]  # its attachment never saved
 
-    def heads(conn, uids):
-        return {u: {"sender": bridges.OPERATOR_EMAIL, "message_id": box.mails[u]["Message-ID"],
-                    "chat_id": box.mails[u]["References"]} for u in uids}  # fmt: skip
 
-    monkeypatch.setattr(imap, "select_inbox", lambda conn: "7")
-    monkeypatch.setattr(imap, "search", lambda conn, since: sorted(box.mails))
-    monkeypatch.setattr(imap, "headers", heads)
-    monkeypatch.setattr(imap, "fetch", lambda conn, u: (bytes(box.mails[u]), None))
-    monkeypatch.setattr(imap, "mark_seen", lambda conn, u: box.seen.append(u))
-
-    async def go():
-        with (
-            on(PIRATE),
-            bridges.configure(projects_dir=str(tmp_path / "none"), inbound_dir=str(tmp_path / "in")),
-        ):
-            assert intake.owned("email") == []
-            async with await db.connect(dsn) as conn:
-                n = await imap.poll(
-                    SimpleNamespace(since=date(2026, 11, 1), address="valor@yuda.me"), None, conn
-                )
-                rows = await (
-                    await conn.execute(
-                        "SELECT payload->>'chat_id' FROM events WHERE type = 'message.received' "
-                        "AND payload->>'chat_id' = ANY(%s)",
-                        ([ours, theirs],),
-                    )
-                ).fetchall()
-        return n, [r[0] for r in rows]
-
-    (tmp_path / "none").mkdir()
-    n, received = run(go())
-    assert n == 1 and received == [ours] and box.seen == [b"1"]
+def test_the_search_names_each_listed_sender_once_and_none_searches_nothing():
+    box = Box({})
+    assert imap.search(box, date(2026, 11, 1), ["a@x.test"]) == []
+    assert imap.search(box, date(2026, 11, 1), ["a@x.test", "@y.test", "b@z.test"]) == []
+    assert imap.search(box, date(2026, 11, 1), []) == []
+    assert box.commands == [
+        ("SEARCH", 'UNSEEN SINCE 1-Nov-2026 FROM "a@x.test"'),
+        ("SEARCH", 'UNSEEN SINCE 1-Nov-2026 OR FROM "a@x.test" OR FROM "@y.test" FROM "b@z.test"'),
+    ]
 
 
 # -- copied on an email (Tom, 2026-12-03; skills/sdlc/converse.md) ----------

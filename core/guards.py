@@ -5,7 +5,8 @@ The four granted with the pipeline on 2026-10-01, and the web guard granted on
 2026-10-16 (docs/plans/orchestration.md), the update room granted on
 2026-10-20 (docs/plans/update.md), the session-only send granted on
 2026-11-01 (docs/plans/one-voice.md), and the read-only mail sign-in
-granted the same day (docs/plans/one-voice-mail.md), are seeded by `db.migrate` on the
+granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
+mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), are seeded by `db.migrate` on the
 `guards` stream, once each. This module records; the expiry routine (`core/routines.py`) reads the
 rows and proposes the deletion of what is due.
 """
@@ -204,6 +205,29 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "via": "docs/plans/a4601299-db-self-recovery.md, Governance",
         # Each hold the watch writes is a `watch.held` row on its objective,
         # not a pipeline verdict row.
+        "firing_record": False,
+    },
+    {
+        "guard_id": "mail.listed_senders",
+        "name": (
+            "the email bridge asks the server only for listed senders' mail, so an unlisted sender's is "
+            "never fetched, recorded or read (bridges/email/imap.py search, core/intake.py listed_senders)"
+        ),
+        "incident": (
+            "2026-11-26 to 2026-12-02: a project's own mailbox, taken from any sender since 2026-11-24, "
+            "recorded six emails from a vendor's product-update list that no project lists, each one a "
+            "steer on the project's email session"
+        ),
+        "mission_items": [6],
+        "source": "docs/plans/201adcb7-email-listed-senders.md, Grant",
+        "granted_at": "2026-12-04",
+        "expires": "2027-03-04",
+        "note": (
+            'Tom, 2026-12-04, message 1796397849.410209: "Email for whitelisted addresses per project are '
+            'all ops. Never read email from non-whitelist senders"'
+        ),
+        "via": "docs/plans/201adcb7-email-listed-senders.md, Grant",
+        # An unlisted sender's mail is never fetched, so there is nothing to record.
         "firing_record": False,
     },
 )

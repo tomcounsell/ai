@@ -23,13 +23,13 @@ and the frame it brings. Every room has one, named in the spec's
 session's `converse.md`:
 
 - `engineer`: an Eng group or dev channel; engineering work starts here.
-- `teammate`: rare, a room Tom names (a public or outside group, a
-  project's email), and someone's Telegram DM; a Q&A teammate who answers, researches and
+- `teammate`: rare, a room Tom names (a public or outside group), and
+  someone's Telegram DM; a Q&A teammate who answers, researches and
   recommends, and sends real work on to the ops or engineering room.
 - `customer-service`: a customer's room.
 - `ops`: everything but engineering in git repos (Tom, 2026-12-03), and
   the role of any DM or chat group a spec takes with no `chat_roles`
-  entry and of Tom's own chats (`intake.DEFAULT_ROLE`; every chat has a
+  entry, of every project's email (Tom, 2026-12-04), and of Tom's own chats (`intake.DEFAULT_ROLE`; every chat has a
   role, Tom, 2026-12-04), but someone's
   Telegram DM, which is `teammate` (`intake.TELEGRAM_DM_ROLE`; Tom,
   2026-12-04):

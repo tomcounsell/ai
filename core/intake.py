@@ -528,25 +528,44 @@ def owns(channel: str, id: str, kind: str | None = None) -> bool:
     return taken is not None and (kind is not None or not _catch(taken[0]))
 
 
-# Google's own notices of an invite or a share, mailed to a client's account:
-# the invites routine handles invites, and a share needs no reply.
-GOOGLE_NOTICES = ("calendar-notification@google.com", "drive-shares-dm-noreply@google.com")
+def _email_entries(specs) -> list[str]:
+    """The `email:` entries (an address or `@domain`) the specs list, lowercased."""
+    return [c.partition(":")[2].lower() for spec in specs for c in spec.chats if c.startswith("email:")]
+
+
+def listed_senders(mailbox: str | None = None) -> list[str]:
+    """The senders whose mail a mailbox is read for (Tom, 2026-12-04: "Never
+    read email from non-whitelist senders"): Tom's addresses (`operator_email`,
+    and the `valor` spec's `email:` entries, so every Mac knows them), and the
+    `email:` entries of every spec on any Mac, a thread's Mac taking a sender
+    another Mac's spec lists; for a project's own mailbox (`mailbox_project`),
+    that project's entries only. Each is an address or an `@domain`."""
+    spec = mailbox_project(mailbox)
+    try:
+        toms = _email_entries([workspace.Spec.load("valor")])
+    except workspace.Refused, FileNotFoundError:
+        toms = []
+    found = [*settings.operator_email, *toms, *_email_entries([spec] if spec else workspace.Spec.all())]
+    return list(dict.fromkeys(found))
 
 
 def takes_email(sender: str, root: str | None, mailbox: str | None = None) -> bool:
     """Whether this Mac's email bridge receives an email that came to
-    `mailbox` (own by default): one in a thread whose root a Mac sent
-    (`mail.machine_of`) is that Mac's whoever sent it; one to the mailbox
-    of a project's own Google account (`mailbox_project`) is received from
-    anyone but Google's notices; any other is its sender's owner's
+    `mailbox` (own by default). Only a listed sender's (`listed_senders`) is
+    ever received: one in a thread whose root a Mac sent (`mail.machine_of`)
+    is that Mac's; one to the mailbox of a project's own Google account
+    (`mailbox_project`) is that project's; any other is its sender's owner's
     (`owns`). Mail from any of Valor's addresses is never received."""
     if sender == settings.email_address or any(s.google == sender for s in workspace.Spec.here()):
+        return False
+    listed = listed_senders(mailbox)
+    if sender not in listed and _domain(sender) not in listed:
         return False
     tag = mail.machine_of(root or "")
     if tag is not None:
         return tag == mail.machine_tag()
     if mailbox_project(mailbox) is not None:
-        return sender not in GOOGLE_NOTICES
+        return True
     return owns("email", sender)
 
 

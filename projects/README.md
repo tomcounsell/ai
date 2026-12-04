@@ -61,10 +61,15 @@ it (they come from settings), and loading a spec names the folder.
   iMessage chats are read only when listed),
   `imessage:<handle or group chat guid>`, [imessage.md](../docs/bridges/imessage.md)), and `machine` the
   machine whose bridges receive them; none means the default machine, so
-  each chat has one owner. An email in a thread whose root Valor sent
+  each chat has one owner. Email is read only from a sender some spec's
+  `email:` entry lists, or Tom (Tom, 2026-12-04: "Never read email from
+  non-whitelist senders"); a project's own mailbox (`google`) only from
+  that project's entries and Tom. An unlisted sender's mail is left unread
+  in the mailbox, so a teammate who writes or is copied (`email_cc`) is
+  listed. An email in a thread whose root Valor sent
   (an id carrying the sending Mac's tag) is received by that Mac instead,
-  whoever sent the email ([email.md](../docs/bridges/email.md), Receiving). Tom's own DMs are owned this way too
-  (`valor.toml`), so only the Cowboy's bridges take them. In a group chat or someone else's DM listed
+  from any listed sender ([email.md](../docs/bridges/email.md), Receiving). Tom's own DMs are owned this way too
+  (`valor.toml`, which lists his address as `email:` so every Mac knows it), so only the Cowboy's bridges take them. In a group chat or someone else's DM listed
   here, anyone's message is heard, not only Tom's (a team chat,
   [telegram.md](../docs/bridges/telegram.md)).
 - `rooms` maps some of those chats to a description of what the chat is
@@ -77,7 +82,8 @@ it (they come from settings), and loading a spec names the folder.
   `engineer`, `teammate`, `customer-service` or `ops`, each a file in
   `skills/sdlc/roles/` rendered after the chat session's `converse.md`
   ([ONTOLOGIES.md](../ONTOLOGIES.md)). A chat with no entry is `ops`, the
-  default for DMs and chat groups (Tom, 2026-12-03), but someone's
+  default for DMs and chat groups (Tom, 2026-12-03) and for every
+  project's email (Tom, 2026-12-04: "all ops"), but someone's
   Telegram DM with no entry is `teammate` (Tom, 2026-12-04), and the rare
   `teammate` elsewhere is named. Every chat has a role: Tom's own chats
   are `ops` (Tom, 2026-12-04: "It should be ops"). A role

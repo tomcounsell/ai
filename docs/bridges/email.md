@@ -46,9 +46,9 @@ watch starts, so mail already there is never received
 watch, so one failing leaves the others running. The bridge reads its
 mailboxes at each use: one whose keys or spec arrive after it started is
 sent from at once and watched from its next tick. Mail to it is the
-project's, whoever sent it (`intake.mailbox_project`), but Google's notices
-of an invite or a share (`intake.GOOGLE_NOTICES`; the invites routine handles
-invites), and mail from any of Valor's own addresses is never received; a send under the project leaves from it
+project's (`intake.mailbox_project`), from the senders that project lists
+and Tom only (Listed senders, below); mail from any of Valor's own
+addresses is never received; a send under the project leaves from it
 (`payload.from`, set by the session from the spec whatever the turn gave),
 and a send whose mailbox is not on the Mac fails, never leaving from
 Valor's own instead.
@@ -83,9 +83,11 @@ searches again instead of waiting. After each wait, and once on
 connecting, the bridge:
 
 1. selects `INBOX` and reads its `UIDVALIDITY`;
-2. searches `UNSEEN SINCE <email_since>` (a project's own mailbox: its `EMAIL_SINCE`), fetches each match's `From`,
-   `Message-ID` and `References` headers, and keeps those this Mac takes
-   (`intake.takes_email`, below);
+2. searches `UNSEEN SINCE <email_since>` (a project's own mailbox: its
+   `EMAIL_SINCE`) `FROM` the mailbox's listed senders (`OR FROM "<entry>" ...`,
+   each quoted; none listed, no search), so the server returns no other
+   sender's mail; fetches each match's `From`, `Message-ID` and `References`
+   headers, and keeps those this Mac takes (`intake.takes_email`, below);
 3. asks `intake.recorded` which are
    already received; those are marked `\Seen` without a body fetch;
 4. for each other message, oldest first, fetches it with `BODY.PEEK[]` so
@@ -118,19 +120,33 @@ received until it is marked unread.
 | `attachments` | Each attachment part saved under `inbound_dir/email/`, named by the sha256 of its bytes, as `{name, mime, bytes, path}` with the filename sanitized; a part that does not decode is `{name, mime, bytes, skipped}`; an `audio/*` attachment also has `transcript` from the voice process, or `transcript_failed` with the reason ([telegram.md](telegram.md), Voice notes) |
 | `headers` | `subject`, `date`, `to`, `cc`, the raw `from` and `authentication_results` values as received (topmost first), `uid` and `uidvalidity`, and `mailbox`, the address of the mailbox it came to |
 
+**Listed senders.** Mail is read only from a listed sender (Tom,
+2026-12-04, message 1796397849.410209: "Never read email from non-whitelist
+senders"; guard `mail.listed_senders`). `intake.listed_senders` gives Tom's
+addresses (`operator_email`, and the `valor` spec's `email:` entries, so
+every Mac knows them) and the `email:<address>` and `email:@<domain>`
+entries of every spec, on any Mac; for a project's own mailbox, that
+project's entries only, beside Tom's. The search asks the server for those
+senders' mail alone, so an unlisted sender's is never fetched, not even its
+headers: it stays unread in the mailbox, and nothing of it is saved,
+recorded, or put before a session. `FROM` matches a substring, so each
+sender the search returns is read against the list exactly (an address, or
+exactly its domain) before its body is fetched; one that does not match
+stays unseen. Replies to Valor's mail from someone no spec lists are not
+read until a spec lists them. The sender's `From` is not verified, so an
+entry admits anyone who forges an address there.
+
 An email in a thread whose root is one of Valor's own Message-IDs belongs
-to the Mac that sent the root, whoever sends it: the id carries that Mac's
-tag (Idempotency, below), so that Mac's bridge receives it and every other
-Mac's leaves it unseen, even from an address it owns. A thread a project's
-session on one Mac started is answered there when Tom replies to all from
-an address only another Mac owns (the incident of 2026-11-21). Any other
-mail, and a thread rooted in an id sent before the tag, is received from
-owned senders only: Tom's addresses
+to the Mac that sent the root, for any listed sender: the id carries that
+Mac's tag (Idempotency, below), so that Mac's bridge receives it and every
+other Mac's leaves it unseen, even from an address it owns. A thread a
+project's session on one Mac started is answered there when Tom replies to
+all from an address only another Mac owns (the incident of 2026-11-21). Any
+other mail to Valor's own mailbox, and a thread rooted in an id sent before
+the tag, is received from owned senders only: Tom's addresses
 (`operator_email`) and the `email:<address>` chats a project spec on this
 machine lists, and every sender at an `email:@<domain>` it lists (exactly
-that domain; a listed address wins over it). The sender's `From` is not
-verified, so a domain entry admits anyone who forges an address there. Replies to Valor's mail from anyone else are not recorded
-as thread context. A message with an empty body, or with no `From` (whose
+that domain; a listed address wins over it). A message with an empty body, or with no `From` (whose
 sender is empty, so never owned), is not dropped by the parser. There is no
 inbound size or part cap.
 
@@ -157,6 +173,9 @@ session, naming its sender. The session reads, answers by replying to all
 its project's `rooms.email` (tailspin's says customer service), else
 `intake.EMAIL_ROOM`, Valor's own correspondence for the business
 ([telegram.md](telegram.md#chat-sessions-one-per-chat-every-message-a-steer)).
+Its role is ops (Tom, 2026-12-04: "Email for whitelisted addresses per
+project are all ops"): `intake.role` gives a project's `chat_roles.email`
+when a spec sets one, and no spec does.
 An email whose receiving mailbox (`headers.mailbox`, else Valor's own
 address) is in its `Cc` and not its `To` is marked `copied` on the row the
 session reads (`intake.copied`), and its line says `you are in Cc, not To`;

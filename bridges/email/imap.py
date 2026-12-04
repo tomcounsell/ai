@@ -1,5 +1,5 @@
-"""The watch: unseen mail in INBOX this Mac takes (a thread it started,
-else an owned sender's), received once each, on one IMAP connection that
+"""The watch: unseen mail in INBOX from a listed sender that this Mac takes
+(a thread it started, else an owned sender's), received once each, on one IMAP connection that
 waits in IDLE (RFC 2177) for new mail.
 
 Adapted from `_poll_imap` and `_build_imap_sender_query`
@@ -58,11 +58,21 @@ def select_inbox(conn: imaplib.IMAP4) -> str:
     return (data[0] or b"").decode() if data and data[0] else ""
 
 
-def search(conn: imaplib.IMAP4, since) -> list[bytes]:
-    """Every unseen message since `since`: which are this Mac's is read
-    from their headers (`intake.takes_email`), since a thread's root is in
-    `References`, which IMAP search cannot match on."""
-    typ, data = conn.uid("SEARCH", "UNSEEN", "SINCE", smtp.imap_date(since))
+def search(conn: imaplib.IMAP4, since, senders: list[str]) -> list[bytes]:
+    """Every unseen message since `since` from one of `senders` (each an
+    address or an `@domain`), chosen by the server, so no other sender's
+    mail is fetched at all (Tom, 2026-12-04, message 1796397849.410209:
+    "Never read email from non-whitelist senders"). `FROM` matches a
+    substring, so the exact sender is read from the headers
+    (`intake.takes_email`), as is which are this Mac's, since a thread's
+    root is in `References`, which IMAP search cannot match on."""
+    if not senders:
+        return []
+    terms = [f'FROM "{s}"' for s in senders]  # quoted: imaplib quotes nothing
+    criteria = terms[-1]
+    for term in reversed(terms[:-1]):
+        criteria = f"OR {term} {criteria}"
+    typ, data = conn.uid("SEARCH", f"UNSEEN SINCE {smtp.imap_date(since)} {criteria}")
     if typ != "OK":
         raise imaplib.IMAP4.error(f"SEARCH failed: {data}")
     return sorted((data[0] or b"").split(), key=int)
@@ -334,13 +344,14 @@ async def _thread(ends: Ends | None, fn, *args):
 
 
 async def poll(cfg: Config, conn: imaplib.IMAP4, db, ends: Ends | None = None) -> int:
-    """Receives INBOX's unseen mail this Mac takes (`intake.takes_email`:
-    a thread it started, else an owned sender's) over `conn`, into
+    """Receives INBOX's unseen mail from a listed sender
+    (`intake.listed_senders`) this Mac takes (`intake.takes_email`: a thread
+    it started, else an owned sender's) over `conn`, into
     the bridge's database connection `db`, and leaves INBOX selected.
     Returns how many messages were received. A failed connection raises;
     a message that fails is logged with its UID and left unseen."""
     uidvalidity = await _thread(ends, select_inbox, conn)
-    uids = await _thread(ends, search, conn, cfg.since)
+    uids = await _thread(ends, search, conn, cfg.since, intake.listed_senders(cfg.address))
     heads = await _thread(ends, headers, conn, uids)
     mine = [
         u

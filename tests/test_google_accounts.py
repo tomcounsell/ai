@@ -28,12 +28,14 @@ SPEC = 'name = "{name}"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\n'
 
 @pytest.fixture
 def projects(tmp_path):
-    """`client` and `client-be` name the client's account; `plain` none;
-    `broken` does not load."""
+    """`client` and `client-be` name the client's account, `client` listing
+    the client's own people (`@people.test`); `plain` none; `broken` does not
+    load."""
     with bridges.operator(tmp_path, email_address=OWN):
         root = Path(settings.projects_dir)
         (root / "client.toml").write_text(
-            SPEC.format(name="client") + f'google = "{CLIENT.upper()}"\nchats = ["slack:T0ABC/C0CLIENT"]\n'
+            SPEC.format(name="client")
+            + f'google = "{CLIENT.upper()}"\nchats = ["slack:T0ABC/C0CLIENT", "email:@people.test"]\n'
         )
         (root / "client-be.toml").write_text(SPEC.format(name="client-be") + f'google = "{CLIENT}"\n')
         (root / "plain.toml").write_text(SPEC.format(name="plain") + 'chats = ["email:@plain.test"]\n')
@@ -81,13 +83,19 @@ def test_the_login_is_read_from_the_accounts_own_item(monkeypatch):
 # -- mail ------------------------------------------------------------------------------
 
 
-def test_mail_to_the_clients_mailbox_is_taken_from_anyone_but_googles_notices_and_valor(projects):
+def test_mail_to_the_clients_mailbox_is_taken_only_from_its_projects_listed_senders_and_tom(projects):
+    """Tom, 2026-12-04, message 1796397849.410209: "Never read email from
+    non-whitelist senders", whitelisted "per project": the client's mailbox
+    takes its own project's senders and Tom's, never another project's,
+    Google's notices, a stranger's, or Valor's own."""
     root = f"<CAK+{uuid.uuid4().hex}@mail.gmail.com>"
     assert intake.mailbox_project(CLIENT).name == "client"  # of two sharing it, the one with chats
     assert intake.mailbox_project(OWN) is None and intake.mailbox_project(None) is None
-    for who in ("stranger@nowhere.test", bridges.OPERATOR_EMAIL, "jo@plain.test"):
+    assert intake.listed_senders(CLIENT) == [bridges.OPERATOR_EMAIL, "@people.test"]
+    for who in ("ann@people.test", bridges.OPERATOR_EMAIL):
         assert intake.takes_email(who, root, CLIENT)
-    for who in (*intake.GOOGLE_NOTICES, OWN, CLIENT):
+    notices = ("calendar-notification@google.com", "drive-shares-dm-noreply@google.com")
+    for who in ("stranger@nowhere.test", "jo@plain.test", *notices, OWN, CLIENT):
         assert not intake.takes_email(who, root, CLIENT)
     # Own's mailbox: the sender's owner, as before.
     assert intake.takes_email("jo@plain.test", root, OWN) and not intake.takes_email(
@@ -106,25 +114,30 @@ async def _received(dsn, conn, mailbox: str, sender: str) -> dict:
     return bound
 
 
-def test_mail_to_the_clients_mailbox_opens_the_clients_email_session(dsn, projects):
+def test_mail_to_the_clients_mailbox_opens_the_clients_email_session_as_ops(dsn, projects):
+    """A listed sender's mail reaches its project, played as ops (Tom,
+    2026-12-04: "Email for whitelisted addresses per project are all ops")."""
+
     async def go():
         async with await db.connect(dsn) as conn:
-            client = await _received(dsn, conn, CLIENT, "stranger@nowhere.test")
+            client = await _received(dsn, conn, CLIENT, "ann@people.test")
             plain = await _received(dsn, conn, OWN, "jo@plain.test")
             stray = await _received(dsn, conn, OWN, "stranger@nowhere.test")
-            return [(await tasks.brief(conn, b["task_id"])).project["name"] if b.get("task_id") else None
-                    for b in (client, plain, stray)]  # fmt: skip
+            briefs = [await tasks.brief(conn, b["task_id"]) if b.get("task_id") else None
+                      for b in (client, plain, stray)]  # fmt: skip
+        return [(b.project["name"], intake.role(b.chat["channel"], b.chat["chat_id"], b.project["name"]))
+                if b else None for b in briefs]  # fmt: skip
 
-    assert run(go()) == ["client", "plain", None]
+    assert run(go()) == [("client", "ops"), ("plain", "ops"), None]
 
 
 def test_poll_searches_each_mailbox_from_its_own_day(projects, monkeypatch):
     days = []
     monkeypatch.setattr(imap, "select_inbox", lambda conn: "7")
-    monkeypatch.setattr(imap, "search", lambda conn, since: days.append(since) or [])
+    monkeypatch.setattr(imap, "search", lambda conn, since, senders: days.append((since, senders)) or [])
     monkeypatch.setattr(imap, "headers", lambda conn, uids: {})
     run(imap.poll(SimpleNamespace(since=date(2026, 11, 24), address=CLIENT), None, None))
-    assert days == [date(2026, 11, 24)]
+    assert days == [(date(2026, 11, 24), [bridges.OPERATOR_EMAIL, "@people.test"])]
 
 
 def test_another_mailbox_is_read_from_its_own_keys_with_its_own_day(projects, tmp_path):

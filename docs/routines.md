@@ -133,6 +133,9 @@ The routines the kernel holds:
   before start to the end, writes one `call` report to the project's
   `call_chat` session per event and start (`calendar.woke`), naming the
   account to join as (the project's when invited), which preps and joins it. It starts no task and calls no model.
+  It reads calendar events, never mail: Google's invite emails are from no
+  listed sender, so the email bridge leaves them unread
+  ([email.md](bridges/email.md), Listed senders).
 - **hours** (02:00 daily, ceiling `act`, installed on every Mac): for each
   project placed on this Mac whose spec names a `calendar` (`{id, since}`,
   in the private spec only), writes Valor's working time from the record

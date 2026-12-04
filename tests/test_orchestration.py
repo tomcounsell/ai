@@ -67,6 +67,13 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
         "2026-10-30", "2027-01-28", [1]
     )  # fmt: skip
     assert "d0ec204a0" in restated["incident"] and restated["provenance"]["at"] == "2026-10-30"
+    listed = by_id["mail.listed_senders"]
+    assert (listed["granted_at"], listed["expires"], listed["mission_items"]) == (
+        "2026-12-04",
+        "2027-03-04",
+        [6],
+    )
+    assert "1796397849.410209" in listed["note"] and listed["firing_record"] is False
     sends = by_id["send.sessions_only"]
     assert (sends["granted_at"], sends["expires"], sends["mission_items"]) == (
         "2026-11-01",
@@ -87,7 +94,7 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
         hold["source"] == hold["provenance"]["via"] == "docs/plans/a4601299-db-self-recovery.md, Governance"
     )
     own = ("web.agent_only", "update.room", "build.restated", "send.sessions_only", "mail.sessions_only",
-           "nightly.hold")  # fmt: skip
+           "nightly.hold", "mail.listed_senders")  # fmt: skip
     assert all(by_id[g]["expires"] == guards.EXPIRES.isoformat() for g in by_id if g not in own)
 
 
