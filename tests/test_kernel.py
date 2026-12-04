@@ -2003,6 +2003,22 @@ def test_a_chat_sessions_turn_plays_its_chats_role_and_toms_own_chat_none(dsn, t
         assert intake.role("telegram", bridges.OPERATOR, "flowers") is None
 
 
+def test_someones_telegram_dm_with_no_entry_plays_teammate_and_toms_none(tmp_path):
+    """Tom, 2026-12-04: "Make all DMs on Telegram (except with me) a teammate role, not
+    ops". A Telegram group and a Slack DM with no entry stay ops; an entry still wins."""
+    with bridges.operator(tmp_path):
+        (pathlib.Path(settings.projects_dir) / "tg.toml").write_text(
+            'name = "tg"\nrepo = "r"\nkind = "plain"\nsuite = "true"\n'
+            f'chats = ["telegram:{bridges.OPERATOR}", "telegram:5550001", "telegram:5550002", '
+            '"telegram:-5550003", "slack:T0TG/U0KIM"]\nchat_roles."telegram:5550002" = "ops"\n'
+        )
+        assert intake.role("telegram", "5550001", "tg") == "teammate"
+        assert intake.role("telegram", "5550002", "tg") == "ops"
+        assert intake.role("telegram", "-5550003", "tg") == "ops"
+        assert intake.role("slack", "T0TG/U0KIM", "tg") == "ops"
+        assert intake.role("telegram", bridges.OPERATOR, "tg") is None
+
+
 def test_task_start_s_context_is_in_every_turn_of_the_task_it_starts(dsn, tmp_path):
     """The lines a chat session writes as `task.start`'s `context` are the
     child's `Context:`, under its instruction, in its working turns and a

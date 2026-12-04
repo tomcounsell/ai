@@ -450,8 +450,11 @@ def room(channel: str, chat_id: str, project: str | None = None, kind: str | Non
 
 # The role of a DM or chat group a spec takes with no `chat_roles` entry
 # (Tom, 2026-12-03: "This ops role should be considered the default for all
-# DMs and chat groups. The teammate role is now very rare").
+# DMs and chat groups. The teammate role is now very rare"), but for
+# someone's Telegram DM (Tom, 2026-12-04: "Make all DMs on Telegram (except
+# with me) a teammate role, not ops").
 DEFAULT_ROLE = "ops"
+TELEGRAM_DM_ROLE = "teammate"
 
 
 def role(channel: str, chat_id: str, project: str | None = None, kind: str | None = None) -> str | None:
@@ -467,7 +470,11 @@ def role(channel: str, chat_id: str, project: str | None = None, kind: str | Non
         return None
     if channel == "email":
         return (workspace.Spec.load(project).chat_roles.get("email") or None) if project else None
-    return DEFAULT_ROLE if taken is not None else None
+    if taken is None:
+        return None
+    return (
+        TELEGRAM_DM_ROLE if channel == "telegram" and not channels.group(channel, chat_id) else DEFAULT_ROLE
+    )
 
 
 def owned(channel: str) -> list[str]:

@@ -77,8 +77,9 @@ it (they come from settings), and loading a spec names the folder.
   `engineer`, `teammate`, `customer-service` or `ops`, each a file in
   `skills/sdlc/roles/` rendered after the chat session's `converse.md`
   ([ONTOLOGIES.md](../ONTOLOGIES.md)). A chat with no entry is `ops`, the
-  default for DMs and chat groups (Tom, 2026-12-03), and the rare
-  `teammate` is named; an empty entry (`""`) is no role. Tom's own chats
+  default for DMs and chat groups (Tom, 2026-12-03), but someone's
+  Telegram DM with no entry is `teammate` (Tom, 2026-12-04), and the rare
+  `teammate` elsewhere is named; an empty entry (`""`) is no role. Tom's own chats
   have none. A role
   named with no file fails that chat's turns, so after editing it render a
   dispatch for each listed chat.
