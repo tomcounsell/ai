@@ -509,6 +509,12 @@ Mac whose projects list no iMessage chat has no such bridge until the edit
 makes the update install it, and that bridge starts at the newest message,
 so a message in the chat before then is not received.
 
+A WhatsApp chat takes none of these bridge steps either: it has no cursor.
+But the device is linked to one Mac, so before editing the spec's
+`machine`, run `python -m bridges.whatsapp install` and `pair` on the new
+Mac ([bridges/whatsapp.md](bridges/whatsapp.md), The account and pairing).
+A message sent before the new device was linked is not received there.
+
 Slack's gap fill reads replies only in threads the Mac's own ledger knows,
 so after the move read, without posting, the threads that had replies
 during the pause. The board finds its canvas by its tab but rebuilds it
