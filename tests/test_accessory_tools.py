@@ -217,7 +217,7 @@ def test_plauds_two_step_login_leaves_its_mcp_server_able_to_read(tmp_path):
 @pytest.mark.skipif(not shutil.which("plaud-mcp"), reason="@plaud-ai/mcp@0.3.15 is not installed globally")
 def test_plauds_login_moves_a_legacy_accounts_portal_token_to_the_portal_chain(tmp_path, monkeypatch):
     # A pre-4.0 account's identity login returns an HS256 Portal token, which the
-    # identity endpoints refuse (Solace, 2026-12-05); the vendor's login adopts it.
+    # identity endpoints refuse (a client project, 2026-12-05); the vendor's login adopts it.
     monkeypatch.setattr(FakePlaud, "token", "eyJhbGciOiJIUzI1NiJ9.e30.sig")
     server = HTTPServer(("127.0.0.1", 0), FakePlaud)
     threading.Thread(target=server.serve_forever, daemon=True).start()
