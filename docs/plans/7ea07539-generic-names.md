@@ -63,7 +63,9 @@ builder takes the list from the Brief.
   that calls the service, kept under the confirmed default; its prose loses
   the project name. Moving it to the service's own repo is a later task if Tom
   wants it.
-- `Valor Engels`, Tom, Yudame, `yuda.me` addresses, `yudame:*` plugins, Yudame's
+- `Valor Engels`, Tom, Yudame, `yuda.me` addresses, `yudame:*` plugins, Yudame Tools
+  (Yudame's own Mac tooling, as its plugins are: the `CLAUDE.md` Slack block it writes, its models in
+  `docs/local-models.md`), Yudame's
   podcast slugs; the memory library where imported, pinned or described as the
   library, and memory-bench's "the library's harness"; `~/work-vault` as the
   knowledge-base folder (lifting it is a spec migration on every Mac: out of

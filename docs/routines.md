@@ -162,7 +162,7 @@ The routines the kernel holds:
   none of the last week's turns, and its run would delete their events.
 - **watch** (every 30 minutes, ceiling `act`; installed on every Mac, and
   `nothing_due` where `VALOR_WATCH` names no targets; it names on the main Mac
-  the other three Macs, on the Captain the main Mac; [the plan](plans/a4601299-db-self-recovery.md)):
+  the other three Macs, on one other Mac the main Mac; [the plan](plans/a4601299-db-self-recovery.md)):
   reads each target's `python -m core health` over ssh (`BatchMode`, a
   10 s connect timeout), with no turn and no model. Healthy, it deletes
   `~/.config/brew-nightly/hold-<host>` on both Macs; broken, it writes

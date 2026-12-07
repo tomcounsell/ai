@@ -242,7 +242,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    An installed job carries only the `PLIST_ENV` settings the kernel's own
    job sets, and the kernel's sets no `VALOR_WATCH`, so an installed `watch`
    watches nothing (`nothing_due`). On a Mac that watches others (the main Mac
-   the other three, the Captain the main Mac), print `watch`'s job by hand with
+   the other three, one other Mac the main Mac), print `watch`'s job by hand with
    `VALOR_WATCH` set (`VALOR_WATCH=<hosts> $PY -m core routine watch --plist >
    $LA/com.valor.routine.watch.plist`, keeping the job's other settings), then
    bootout and bootstrap; an update leaves a plist in place as written. On
