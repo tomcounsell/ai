@@ -67,7 +67,10 @@ as everything outside the kernel's paths is.
     and send it back, within minutes (the code's lifetime is PLAUD's, not
     stated).
   - `node tools/plaud/login.mjs finish '<address>'` exchanges the code
-    (the package writes `tokens-mcp-identity.json`, mode 600), clears any
+    (the package writes `tokens-mcp-identity.json`, mode 600; a legacy,
+    pre-4.0 account's Portal token is moved to `tokens-mcp.json`, as the
+    vendor's login does, and reads with the classic tools `list_files`,
+    `get_file`, `get_note`, `get_transcript`), clears any
     pending identity confirmation the vendor's own login left, and prints
     the account it signed in as. The vendor's "confirm this identity" step
     is skipped: the owner's own Authorize is that confirmation.

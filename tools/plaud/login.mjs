@@ -8,6 +8,10 @@
 //   node login.mjs finish ADDRESS  the address the browser landed on, after
 //                                  Authorize: exchanges the code, prints the account
 //
+// A legacy (pre-4.0) Plaud account gets a Portal token (HS256) from that
+// login; as the vendor's own login does, `adoptPortalLogin()` moves it to the
+// Portal chain's file, whose classic tools (list_files, get_transcript) read it.
+//
 // The package is the global install's (`npm root -g`, pinned 0.3.15), or
 // PLAUD_MCP_DIR; its chunk names are that version's.
 import { execFileSync } from "node:child_process";
@@ -19,7 +23,7 @@ import { pathToFileURL } from "node:url";
 const pkg =
   process.env.PLAUD_MCP_DIR ??
   join(execFileSync("npm", ["root", "-g"], { encoding: "utf-8" }).trim(), "@plaud-ai", "mcp");
-const { getClient, localDevkitsUrl } = await import(pathToFileURL(join(pkg, "dist", "chunk-PWBSVRYN.js")));
+const { adoptPortalLogin, getClient, localDevkitsUrl, resetClient } = await import(pathToFileURL(join(pkg, "dist", "chunk-PWBSVRYN.js")));
 const { writePrivateJson } = await import(pathToFileURL(join(pkg, "dist", "chunk-P6WM4S2C.js")));
 
 const dir = join(homedir(), ".plaud");
@@ -52,10 +56,16 @@ async function finish(address) {
   await auth.exchangeCode(params.get("code"), pending.codeVerifier, pending.state);
   rmSync(join(dir, PENDING));
   rmSync(join(dir, IDENTITY_RECORD), { force: true });
-  const res = await fetch(`${localDevkitsUrl()}/api/v2/account/current`, {
-    headers: { Authorization: `Bearer ${await auth.getAccessToken()}` },
-  });
-  const account = await res.json().catch(() => ({}));
+  let account = {};
+  if (await adoptPortalLogin()) {
+    resetClient();
+    account = await getClient().getCurrentUser().catch(() => ({}));
+  } else {
+    const res = await fetch(`${localDevkitsUrl()}/api/v2/account/current`, {
+      headers: { Authorization: `Bearer ${await auth.getAccessToken()}` },
+    });
+    account = await res.json().catch(() => ({}));
+  }
   console.log(`Signed in to Plaud as ${account.email ?? account.name ?? account.id ?? "(account not read)"}`);
   return 0;
 }

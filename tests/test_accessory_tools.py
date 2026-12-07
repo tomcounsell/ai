@@ -127,6 +127,7 @@ class FakePlaud(BaseHTTPRequestHandler):
     """PLAUD's identity server as the pinned package calls it."""
 
     seen: ClassVar[list] = []
+    token: ClassVar[str] = "eyJhbGciOiJSUzI1NiJ9.e30.sig"
 
     def do_GET(self):
         self.answer()
@@ -141,7 +142,7 @@ class FakePlaud(BaseHTTPRequestHandler):
         body, code = {
             "/register": ({"client_id": "fake-client"}, 201),
             "/token": (
-                {"access_token": "eyJhbGciOiJSUzI1NiJ9.e30.sig", "refresh_token": "r", "expires_in": 3600},
+                {"access_token": FakePlaud.token, "refresh_token": "r", "expires_in": 3600},
                 200,
             ),
             "/api/v2/account/current": ({"id": "u1", "email": "owner@example.com"}, 200),
@@ -149,6 +150,7 @@ class FakePlaud(BaseHTTPRequestHandler):
                 {"schema_version": "1", "recordings": [], "next_cursor": None},
                 200,
             ),
+            "/open/third-party/users/current": ({"id": "u1", "email": "legacy@example.com"}, 200),
         }.get(path, ({"error": {"code": "NOT_FOUND"}}, 404))
         data = json.dumps(body).encode()
         self.send_response(code)
@@ -210,3 +212,30 @@ def test_plauds_two_step_login_leaves_its_mcp_server_able_to_read(tmp_path):
     assert not result.get("isError") and "AUTH_REQUIRED" not in json.dumps(result)
     assert result["structuredContent"]["recordings"] == []
     assert ("/api/v2/read/list_recordings", "Bearer eyJhbGciOiJSUzI1NiJ9.e30.sig") in FakePlaud.seen
+
+
+@pytest.mark.skipif(not shutil.which("plaud-mcp"), reason="@plaud-ai/mcp@0.3.15 is not installed globally")
+def test_plauds_login_moves_a_legacy_accounts_portal_token_to_the_portal_chain(tmp_path, monkeypatch):
+    # A pre-4.0 account's identity login returns an HS256 Portal token, which the
+    # identity endpoints refuse (Solace, 2026-12-05); the vendor's login adopts it.
+    monkeypatch.setattr(FakePlaud, "token", "eyJhbGciOiJIUzI1NiJ9.e30.sig")
+    server = HTTPServer(("127.0.0.1", 0), FakePlaud)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    env = {**os.environ, "HOME": str(tmp_path), "PLAUD_TELEMETRY_DISABLED": "1",
+           "PLAUD_DEVKITS_URL": base, "PLAUD_API_BASE": base}  # fmt: skip
+
+    def login(*args):
+        return subprocess.run(["node", ROOT / "tools" / "plaud" / "login.mjs", *args], env=env,
+                              capture_output=True, text=True, timeout=60, check=False)  # fmt: skip
+
+    try:
+        url = login("start").stdout.strip()
+        state = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["state"][0]
+        got = login("finish", f"http://localhost:8199/auth/callback?code=c&state={state}")
+    finally:
+        server.shutdown()
+    plaud = tmp_path / ".plaud"
+    assert got.returncode == 0 and got.stdout.strip() == "Signed in to Plaud as legacy@example.com"
+    assert not (plaud / "tokens-mcp-identity.json").exists()
+    assert (plaud / "tokens-mcp.json").stat().st_mode & 0o777 == 0o600
