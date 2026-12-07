@@ -117,4 +117,4 @@ way; `launchctl kickstart -k` on the job reconnects without pairing. Done when T
 node), so it is reused, not added. `npm ci` runs from `permissions.whatsapp` (every update's setup check,
 already scoped to a Mac whose specs list `whatsapp:`) through `python -m bridges.whatsapp install`, not from
 `rollout.sync`: `core/` imports no bridge, and the job is reloaded when the packages change. The live
-resend check waits on pairing, so `RESEND_SHOWS_ONCE` is false.
+resend check waits on pairing, so `lookup` keeps a send with no ack in doubt.
