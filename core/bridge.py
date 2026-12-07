@@ -248,21 +248,13 @@ async def _refuse_slack(conn, action: broker.Action) -> str | None:
     return None
 
 
-async def _refuse_imessage(conn, action: broker.Action) -> str | None:
-    # Any chat Valor's account can reach is a target, as on Telegram.
+async def _refuse_text_or_files(conn, action: broker.Action) -> str | None:
+    # iMessage's and WhatsApp's sends: any chat Valor's account can reach
+    # is a target, as on Telegram.
     if not _strings(action.payload, ("text", "reply_to")):
         return "the text and reply_to must each be a string or null"
     if not (action.payload.get("text") or "").strip() and not action.payload.get("files"):
-        return "the text and the files are both empty: Messages would send nothing"
-    return None
-
-
-async def _refuse_whatsapp(conn, action: broker.Action) -> str | None:
-    # Any chat Valor's account can reach is a target, as on iMessage.
-    if not _strings(action.payload, ("text", "reply_to")):
-        return "the text and reply_to must each be a string or null"
-    if not (action.payload.get("text") or "").strip() and not action.payload.get("files"):
-        return "the text and the files are both empty: WhatsApp would send nothing"
+        return "the text and the files are both empty: nothing would be sent"
     return None
 
 
@@ -411,7 +403,7 @@ DECLARED: dict[str, Declared] = {
             "each path absolute and inside your workspace; it leaves when you request it."
         ),
         owner="imessage",
-        check=_refuse_imessage,
+        check=_refuse_text_or_files,
     ),
     "whatsapp.send_message": Declared(
         action_type="whatsapp.send_message",
@@ -424,7 +416,7 @@ DECLARED: dict[str, Declared] = {
             "documents; each path absolute and inside your workspace; it leaves when you request it."
         ),
         owner="whatsapp",
-        check=_refuse_whatsapp,
+        check=_refuse_text_or_files,
     ),
     "local.send_message": Declared(
         action_type="local.send_message",

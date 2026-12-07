@@ -24,7 +24,7 @@ import os
 import re
 import subprocess
 import tempfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,13 +35,6 @@ from core.settings import settings
 CHANNEL = "whatsapp"
 CHILD = Path(__file__).with_name("child")
 log = logging.getLogger(__name__)
-# How long a send's ack may take to be seen: one not seen well after is
-# not coming, once a resent id is known to show once (`RESEND_SHOWS_ONCE`).
-SETTLE = timedelta(minutes=10)
-# Whether WhatsApp shows a message resent with the same id once. Not yet
-# tried on the live account (docs/bridges/whatsapp.md, Sending): until it
-# is, a send in doubt with no ack seen stays in doubt.
-RESEND_SHOWS_ONCE = False
 IMAGE = (".jpg", ".jpeg", ".png", ".webp")
 VIDEO = (".mp4", ".mov", ".3gp")
 
@@ -264,17 +257,15 @@ class WhatsAppBridge:
 
     async def lookup(self, action: broker.Action, key: str, since: str) -> dict[str, Any] | None:
         """A send in doubt: present when WhatsApp acked its first part (the
-        child's memory, so not across a restart). Otherwise `Unknown`, and
-        absent after `SETTLE` only once a resent id is known to show once."""
+        child's memory, so not across a restart). Otherwise `Unknown`: whether
+        a resent id shows once is not yet tried (docs/bridges/whatsapp.md,
+        Sending), so a send with no ack seen is never called absent."""
         try:
             seen = (await self.child.call("sent.seen", {"id": part_id(key, 0)}))["seen"]
         except (Gone, RpcError) as e:
             raise broker.Unknown(str(e)) from None
         if seen:
             return {"sent": [{"channel": CHANNEL, "chat_id": action.target, "message_id": part_id(key, 0)}]}
-        after = datetime.fromisoformat(since) if since else None
-        if RESEND_SHOWS_ONCE and after is not None and datetime.now(after.tzinfo) - after >= SETTLE:
-            return None
         raise broker.Unknown("no ack seen for its first part")
 
 

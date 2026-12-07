@@ -323,8 +323,7 @@ def test_lookup_finds_an_acked_send_and_otherwise_stays_in_doubt(tmp_path):
         return run(go())
 
     assert look(seen=[part_id("k:e1", 0)])["sent"][0]["message_id"] == part_id("k:e1", 0)
-    # Long past SETTLE, but a resent id is not yet known to show once.
-    assert wa.RESEND_SHOWS_ONCE is False
+    # Long after the intent: with no ack seen it stays in doubt.
     with pytest.raises(broker.Unknown):
         look(seen=[])
 

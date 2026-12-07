@@ -186,8 +186,7 @@ when its sha256 differs from the request, and staged as a private copy. A
 Each part's id is `3EB0` and 18 upper hex digits, Baileys's own shape, the
 hex taken from sha256 of the intent's key and the part's number, so a
 resend carries the same id. Whether WhatsApp then shows it once has not
-been tried on the live account: `RESEND_SHOWS_ONCE` is false until it is.
-Trying it needs the linked device: one part sent twice with one id to a
+been tried on the live account. Trying it needs the linked device: one part sent twice with one id to a
 chat Valor can see, and the chat looked at.
 
 The child says whether a failed part may have gone (`retry_safe`). Not
@@ -196,8 +195,8 @@ if a later one did not, the send ends with the parts that went and
 `unsent`. A part that may have gone is `broker.Unknown`. `lookup` finds a
 send by its first part's id among the ones WhatsApp acknowledged (the
 child's memory, so not across a restart); otherwise the send stays in
-doubt, and is called absent after ten minutes only once
-`RESEND_SHOWS_ONCE` holds.
+doubt and is never resent. Calling it absent after a settling time waits
+on the resend check.
 
 ## Gaps
 
