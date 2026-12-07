@@ -102,7 +102,9 @@ carries the iMessage number. Never Tom's. Linking needs, once:
    `code: ABCD-EFGH` and waits up to five minutes.
 3. Whoever holds the iPhone: WhatsApp > Settings > Linked devices > Link a
    device > Link with phone number instead, and types the code. `pair`
-   prints `paired`; the job connects within a minute.
+   prints `paired`; the job connects within a minute. Scanning the QR
+   PNG instead links the same way: a link by code or by QR counts as
+   paired.
 
 The creds are Baileys's multi-file state in the kernel key directory,
 `whatsapp/` (0700). A restart reuses them: no pairing again. WhatsApp logs
@@ -212,6 +214,7 @@ on the resend check.
 
 `bridges/whatsapp/__init__.py` (the bridge: receive, perform, lookup,
 `install`), `child/wa.mjs` (the Baileys child, `run` and `pair`),
+`child/linked.mjs` (whether the creds hold a completed link),
 `child/package.json` and its lockfile, `__main__.py` (`run`, `pair`,
-`--plist`); `bridges/rpc.py`, shared with iMessage; `tests/test_whatsapp.py`
+`install`, `--plist`); `bridges/rpc.py`, shared with iMessage; `tests/test_whatsapp.py`
 over a stand-in for the child (`tests/fixtures/fake_wa.py`).
