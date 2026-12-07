@@ -211,7 +211,6 @@ const CALLS = {
   "media.download": download,
   send,
   "sent.seen": async ({ id }) => ({ seen: acked.has(id) }),
-  me: async () => ({ ...me, open }),
 };
 
 function serve() {

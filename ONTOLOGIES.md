@@ -6,13 +6,13 @@ agree. Each term says what it is, where it lives, and the names it is not.
 ## Room
 
 A chat Valor serves, and what it is for: a Telegram group, a Slack
-channel or DM, an iMessage conversation, an email thread, Tom's own chat. Its purpose is one line,
+channel or DM, an iMessage conversation, a WhatsApp chat, an email thread, Tom's own chat. Its purpose is one line,
 the spec's `rooms` entry (Tom's own chat's is `TOMS_OWN_ROOM` in
 `core/intake.py`), rendered as `Room:` on every turn of the chat's
 session. Tom sometimes says **hat** for the role a room asks of Valor, the
 role-in-room.
 
-Not: "channel" (Telegram, Slack, iMessage, email, local: the transport a room is
+Not: "channel" (Telegram, Slack, iMessage, WhatsApp, email, local: the transport a room is
 on), "chat session" (the task that serves a room, Tom's top agent).
 
 ## Role

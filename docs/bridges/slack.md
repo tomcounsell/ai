@@ -209,7 +209,7 @@ the send decides (below).
   a channel someone makes and adds Valor to is that project's at once; the
   shared Yudame workspace's is in a spec of its own, whose room line has
   the session find the channel's project from its name and purpose, or ask.
-  Slack only: Telegram and iMessage read only the chats a spec lists (Tom,
+  Slack only: Telegram, iMessage and WhatsApp read only the chats a spec lists (Tom,
   2026-12-03: "Telegram and iMessage are not so safe and still require
   explicit whitelisting in order to even read").
 

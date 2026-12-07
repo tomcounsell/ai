@@ -49,7 +49,7 @@ number); whatsmeow CLIs such as `wacli` (they store every chat's messages, which
    Notifications: `message` {id, upsert type, chat (phone form), lid, is_group, from_me, sender, push_name, ts, text,
    mentioned, quoted_id, quoted_text, media {kind, mime, name, bytes, ptt}} and `state` (open, reconnecting,
    logged_out, session_failing). Calls: `media.download {id, dir}` (from a 512-message memory map, like
-   Hermes's store), `send {to, text | file, ptt, quoted_id, message_id}`, `me` (Valor's phone jid *and* LID). It writes nothing but Baileys's
+   Hermes's store), `send {to, text | file, ptt, quoted_id, message_id}`; Valor's phone jid *and* LID come in the `open` state. It writes nothing but Baileys's
    creds; Baileys's pino logger is set to `level: "silent"` (Hermes uses pino too) and the child prints only
    states and counts, so no message text, jid or key reaches the job's log. No creds: it exits "not paired". `pair --phone` prints the
    code and writes a QR PNG fallback.

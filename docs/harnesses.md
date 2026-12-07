@@ -322,7 +322,7 @@ Valor's runs.
   (`skills/sdlc/converse.md`), quotes the human messages verbatim within
   24,000 characters, and ends with the recent tail, all within about
   12,000 tokens; an email thread's also carries its opening forward, while
-  Telegram, Slack, iMessage and the local chat keep theirs only as any message.
+  Telegram, Slack, iMessage, WhatsApp and the local chat keep theirs only as any message.
   Claude Code itself also keeps its last few messages verbatim after the
   summary. Old tool output needs no clearing: the whole middle is replaced.
   Measured on the same scratch session: two open asks and a task id from

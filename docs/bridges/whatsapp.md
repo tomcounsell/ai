@@ -44,8 +44,13 @@ API as a separate plugin. No code was copied; the practice was, and
   as the fallback.
 - Reconnects: 1 s after WhatsApp's restart (515), backing off to 5 minutes
   while it refuses the build (405, never a logout), 3 s otherwise. A
-  logout (401) ends the job; so does "replaced" (440, another client on
-  the same creds) and "forbidden" (403).
+  logout (401) moves the creds aside and exits; the job then says "not
+  paired" once a minute until the device is linked again. "Replaced"
+  (440, another client on the same creds) and "forbidden" (403) exit the
+  child with its creds kept, and launchd starts it again after 60 s
+  (`ThrottleInterval`): if another client really holds the creds, the two
+  replace each other once a minute until one stops. Each exit is logged
+  as an error (Sentry).
 - Decrypt failures counted: five with no success since is
   `session_failing`, logged as an error (Sentry).
 - A LID sender resolved to the phone number: the message's own alt jid,
@@ -55,8 +60,10 @@ API as a separate plugin. No code was copied; the practice was, and
   sends crossed chats).
 - Markdown's bold, strike, headings and links written as WhatsApp's marks,
   outside code.
-- Ban practice: Valor's own number only, never a message to someone who
-  has not written first (only listed chats are sent to), no bulk.
+- Ban practice: Valor's own number only, no bulk, and in practice a
+  reply in a chat that wrote first. The bridge does not enforce the last:
+  `whatsapp.send_message` takes any chat the account can reach, as
+  iMessage's does; sessions reply in their own chat.
 
 Where this differs, and why:
 
