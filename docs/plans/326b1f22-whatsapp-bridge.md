@@ -30,21 +30,28 @@ number); whatsmeow CLIs such as `wacli` (they store every chat's messages, which
 **Build.**
 1. **Channel row** `whatsapp` (`core/channels.py`): a 1:1 id is the person's phone in E.164 (`+<digits>`),
    a group's `<id>@g.us`; `group()` is true for `@g.us`. `verified=True` (Signal authenticates the sending
-   account), `replies=True`, `threaded=False`, `reacts=False`. An unresolved `@lid` chat matches no spec.
+   account), `replies=True`, `threaded=False`, `reacts=False`. An unresolved `@lid` 1:1 (no `remoteJidAlt`, no LID mapping on disk) matches no spec and is dropped; the
+   bridge logs a count-only line (`whatsapp: dropped N unresolved-LID rows`, no id) so a silent drop of Tom's
+   chat shows in the live acceptance.
 2. **Intake** (`core/intake.py`, `core/settings.py`): `operator_whatsapp` (`VALOR_OPERATOR_WHATSAPP`, in the
    vault env and `core serve`'s `PLIST_ENV`); `_toms_own`, `_from_operator` learn it. `owns`/`MENTION` unchanged.
 3. **Send type** `whatsapp.send_message` (`core/bridge.py`), `act`, target the chat id, payload `text`,
    `reply_to`, `files` [{path, sha256}]; a `_refuse_whatsapp` that is the port's payload contract word for word;
    `LIMITS` row like iMessage's; offered to chat sessions; `core/limit.py`, `core/reactions.py SENDS`.
-4. **The child** `bridges/whatsapp/child/` (`package.json` + lockfile, `wa.mjs`): thin. Installed by
-   `rollout.sync`, beside `uv sync --frozen`, on every update: `npm ci` in the child's dir when the lockfile's
-   sha256 differs from the one stamped in `node_modules/.valor-lock` (or it is missing), so a Baileys pin bump
-   reaches each Mac; `permissions.whatsapp` runs the same function before loading the job on a new Mac.
+4. **The child** `bridges/whatsapp/child/` (`package.json` + lockfile, `wa.mjs`): thin. Node is found by
+   `settings.node` (`VALOR_NODE`, default `binaries.which("node")`, as `VALOR_IMSG` and git); the job's argv
+   is that absolute path and `wa.mjs`, so launchd's bare PATH does not matter. Installed by `rollout.sync`,
+   after `uv sync --frozen`, only on a Mac where a spec placed there lists a `whatsapp:` chat (the condition
+   `permissions.whatsapp` uses), so no other Mac's update depends on Node or npm: `npm ci` in the child's dir,
+   with node's directory first on PATH, when the lockfile's sha256 differs from the one stamped in
+   `node_modules/.valor-lock` (or it is missing), so a Baileys pin bump reaches that Mac; `permissions.whatsapp`
+   runs the same function before loading the job on a new Mac. Node joins `docs/rollout.md`'s prerequisites.
    Notifications: `message` {id, upsert type, chat (phone form), lid, is_group, from_me, sender, push_name, ts, text,
    mentioned, quoted_id, quoted_text, media {kind, mime, name, bytes, ptt}} and `state` (open, reconnecting,
    logged_out, session_failing). Calls: `media.download {id, dir}` (from a 512-message memory map, like
    Hermes's store), `send {to, text | file, ptt, quoted_id, message_id}`, `me` (Valor's phone jid *and* LID). It writes nothing but Baileys's
-   creds and logs no message text or unlisted ids. No creds: it exits "not paired". `pair --phone` prints the
+   creds; Baileys's pino logger is set to `level: "silent"` (Hermes uses pino too) and the child prints only
+   states and counts, so no message text, jid or key reaches the job's log. No creds: it exits "not paired". `pair --phone` prints the
    code and writes a QR PNG fallback.
 5. **The bridge** `bridges/whatsapp/` under `bridge.serve`, on `bridges/imessage/rpc.py`'s class moved to
    `bridges/rpc.py` (one stdio child mechanism for both). Receiving: from-me, status and unowned rows dropped
@@ -85,7 +92,9 @@ or breaks Tom's read rule, and heavy-handed use can get Valor's number banned fr
 
 **Tests** (a Python fake child speaking the same lines, as `fake_imsg.py`; made-up numbers):
 - A 1:1 row becomes one `Inbound`: E.164 chat id, LID sender resolved to phone, quoted id as `reply_to`.
-- An unlisted 1:1 and an unlisted group: no row, no `media.download` call, no file, nothing logged with its id.
+- An unlisted 1:1 and an unlisted group: no row, no `media.download` call, no file, and its id absent from
+  both the bridge's logging and the job's log file (the fake child writes there as `wa.mjs` would).
+- A LID-only 1:1 row with no alt: dropped before any `media.download`, one count-only log line, no id in it.
 - From-me, status/broadcast, `append` and history-set rows dropped; a replayed `notify` row lands once; two
   messages in the same second land; an older-ts message in one chat after a newer one in another lands.
 - A `mentions` group: quiet without Valor; `@<Valor's number>`, `@<Valor's LID>` (with the LID in
@@ -95,7 +104,9 @@ or breaks Tom's read rule, and heavy-handed use can get Valor's number banned fr
 - Send: text then files; `.ogg` goes `ptt`; a sha mismatch sends nothing; ids are `3EB0`-shaped and stable
   across a resend; lookup with no ack seen stays `Unknown` unless the resend check passed;
   `Gone` is `Unknown`; a later part's failure is named in `unsent`; a 1:1 is sent to `<digits>@s.whatsapp.net`.
-- Rollout lists the job; `rollout.sync` runs `npm ci` when the lock hash changes and not otherwise;
+- Rollout lists the job; `rollout.sync` on a Mac with no `whatsapp:` spec never calls npm; with one, `npm ci`
+  runs with node's directory on PATH when the lock hash changes and not otherwise; the plist's argv starts
+  with an absolute node path;
   permissions installs it only where a spec lists `whatsapp:`; bloat passes.
 
 **Acceptance (live, Tom).** Tom messages Valor's WhatsApp from his phone and gets one reply from the main Mac; an
