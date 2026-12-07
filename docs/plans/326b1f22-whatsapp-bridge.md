@@ -36,23 +36,32 @@ number); whatsmeow CLIs such as `wacli` (they store every chat's messages, which
 3. **Send type** `whatsapp.send_message` (`core/bridge.py`), `act`, target the chat id, payload `text`,
    `reply_to`, `files` [{path, sha256}]; a `_refuse_whatsapp` that is the port's payload contract word for word;
    `LIMITS` row like iMessage's; offered to chat sessions; `core/limit.py`, `core/reactions.py SENDS`.
-4. **The child** `bridges/whatsapp/child/` (`package.json` + lockfile, `wa.mjs`, `npm ci` at install): thin.
-   Notifications: `message` {id, chat (phone form), lid, is_group, from_me, sender, push_name, ts, text,
+4. **The child** `bridges/whatsapp/child/` (`package.json` + lockfile, `wa.mjs`): thin. Installed by
+   `rollout.sync`, beside `uv sync --frozen`, on every update: `npm ci` in the child's dir when the lockfile's
+   sha256 differs from the one stamped in `node_modules/.valor-lock` (or it is missing), so a Baileys pin bump
+   reaches each Mac; `permissions.whatsapp` runs the same function before loading the job on a new Mac.
+   Notifications: `message` {id, upsert type, chat (phone form), lid, is_group, from_me, sender, push_name, ts, text,
    mentioned, quoted_id, quoted_text, media {kind, mime, name, bytes, ptt}} and `state` (open, reconnecting,
    logged_out, session_failing). Calls: `media.download {id, dir}` (from a 512-message memory map, like
-   Hermes's store), `send {to, text | file, ptt, quoted_id, message_id}`, `me`. It writes nothing but Baileys's
+   Hermes's store), `send {to, text | file, ptt, quoted_id, message_id}`, `me` (Valor's phone jid *and* LID). It writes nothing but Baileys's
    creds and logs no message text or unlisted ids. No creds: it exits "not paired". `pair --phone` prints the
    code and writes a QR PNG fallback.
 5. **The bridge** `bridges/whatsapp/` under `bridge.serve`, on `bridges/imessage/rpc.py`'s class moved to
    `bridges/rpc.py` (one stdio child mechanism for both). Receiving: from-me, status and unowned rows dropped
-   before anything else; an owned row becomes an `Inbound` (`message_id` id, `reply_to` quoted id, Valor's own
-   `@`-mention written `@Valor`), its media downloaded into `inbound_dir/whatsapp/<sha256>` and audio
-   transcribed (`bridge.transcribe`); after commit, the cursor (`whatsapp-cursor.json`, newest committed ts)
-   is saved; a row older than the cursor is dropped (a fresh link's history sync is not work); with no cursor
-   it starts now. Sending: text, then each file (a `.ogg` a voice note, as on Telegram; images and video as
-   media; the rest documents); each part's WhatsApp id derived from the intent key and part number, so a
-   resend shows once; `lookup` finds a part among ids the child saw sent, `Unknown` until ten minutes, then
-   absent. A `logged_out` state is logged to Sentry and ends the job.
+   before anything else, then every upsert but `notify` and all of `messaging-history.set` (a link's history
+   sync and self-device copies are not work; offline messages after a reconnect arrive as `notify`). No
+   timestamp cursor: WhatsApp's ts is the sender's, in seconds, and offline delivery is unordered across
+   chats, so a ts cut would drop real messages. The server's offline queue is the replay, and the ledger's
+   unique index on (channel, chat, message id) absorbs a replay. An owned row becomes an `Inbound`
+   (`message_id` id, `reply_to` quoted id; an `@<digits>` of Valor's phone *or* LID in the text, and either
+   jid in `mentioned`, written `@Valor` so `MENTION` matches), its media downloaded into
+   `inbound_dir/whatsapp/<sha256>` and audio transcribed (`bridge.transcribe`). Sending: text, then each file
+   (a `.ogg` a voice note, as on Telegram; images and video as media; the rest documents). Each part's id is
+   in Baileys's own shape (`generateMessageIDV2`: `3EB0` + upper hex), the hex taken from sha256(intent key,
+   part), so a resend carries the same id. Before merge, one live send of a repeated id to a test chat shows
+   whether WhatsApp shows it once; the result goes in the doc and the code. `lookup`: a part among ids the
+   child saw acked is present; otherwise `Unknown`, and absent after ten minutes only if that check passed.
+   A `logged_out` state is logged to Sentry and ends the job.
 6. **Job and docs.** `__main__.py` `run | pair | --plist`, label `com.valor.kernel.whatsapp`, `rollout.BRIDGES`,
    `permissions.whatsapp` (installed where a spec on this Mac lists a `whatsapp:` chat, as iMessage).
    `docs/bridges/whatsapp.md` (port table, account, pairing, Hermes taken/differs, gaps), one row each in
@@ -65,7 +74,8 @@ WhatsApp on that iPhone registered to the number (an SMS code), then whoever hol
 8-character code the main Mac prints (Linked devices > Link a device > Link with phone number instead). After
 that the iPhone can be off, but WhatsApp logs a linked device out if the phone goes ~14 days unopened.
 
-**Out of scope.** Typing, read receipts, reactions, edits, polls, Hermes's text batching, chats on other Macs,
+**Where this differs from the brief.** No saved cursor: WhatsApp's server is the queue, so "nothing lost or
+sent twice" is held by `notify`-only intake and the unique index. **Out of scope.** Typing, read receipts, reactions, edits, polls, Hermes's text batching, chats on other Macs,
 `whatsapp:*`. **Gaps named.** Baileys acks a message to WhatsApp as it decrypts it: a crash before the commit
 loses that one message from the bridge (the iPhone still holds it). In a listed group every member's message
 is recorded, as on iMessage. **Governance:** none added; the read rule is the existing `intake.owns`.
@@ -76,13 +86,17 @@ or breaks Tom's read rule, and heavy-handed use can get Valor's number banned fr
 **Tests** (a Python fake child speaking the same lines, as `fake_imsg.py`; made-up numbers):
 - A 1:1 row becomes one `Inbound`: E.164 chat id, LID sender resolved to phone, quoted id as `reply_to`.
 - An unlisted 1:1 and an unlisted group: no row, no `media.download` call, no file, nothing logged with its id.
-- From-me, status/broadcast, and pre-cursor rows dropped; a replayed row lands once; cursor saved only after commit.
-- A `mentions` group: quiet without Valor; `@<Valor's number>` and a reply to Valor's message each start work.
+- From-me, status/broadcast, `append` and history-set rows dropped; a replayed `notify` row lands once; two
+  messages in the same second land; an older-ts message in one chat after a newer one in another lands.
+- A `mentions` group: quiet without Valor; `@<Valor's number>`, `@<Valor's LID>` (with the LID in
+  `mentioned`), and a reply to Valor's message each start work.
 - Tom's number is `_toms_own` and `_from_operator`; someone else's is not.
 - Media: a photo saved by sha256; a ptt note transcribed; a failed download is `skipped` with why.
-- Send: text then files; `.ogg` goes `ptt`; a sha mismatch sends nothing; ids are stable across a resend;
+- Send: text then files; `.ogg` goes `ptt`; a sha mismatch sends nothing; ids are `3EB0`-shaped and stable
+  across a resend; lookup with no ack seen stays `Unknown` unless the resend check passed;
   `Gone` is `Unknown`; a later part's failure is named in `unsent`; a 1:1 is sent to `<digits>@s.whatsapp.net`.
-- Rollout lists the job; permissions installs it only where a spec lists `whatsapp:`; bloat passes.
+- Rollout lists the job; `rollout.sync` runs `npm ci` when the lock hash changes and not otherwise;
+  permissions installs it only where a spec lists `whatsapp:`; bloat passes.
 
 **Acceptance (live, Tom).** Tom messages Valor's WhatsApp from his phone and gets one reply from the main Mac; an
 unlisted number's message leaves nothing in the ledger, inbound dir or log; a photo and a voice note go each
