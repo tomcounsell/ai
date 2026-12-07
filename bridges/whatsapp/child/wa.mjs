@@ -24,6 +24,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import pino from "pino";
+import { linked } from "./linked.mjs";
 import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
@@ -235,7 +236,7 @@ function serve() {
 
 async function run() {
   const { state } = await useMultiFileAuthState(AUTH);
-  if (!state.creds.registered) {
+  if (!linked(state.creds)) {
     log("not paired: run `python -m bridges.whatsapp pair --phone <Valor's number>` on this Mac");
     process.exit(78);
   }
@@ -293,7 +294,7 @@ async function run() {
 async function pair() {
   if (existsSync(path.join(AUTH, "creds.json"))) {
     const { state } = await useMultiFileAuthState(AUTH);
-    if (state.creds.registered) {
+    if (linked(state.creds)) {
       log("already paired");
       process.exit(0);
     }

@@ -433,3 +433,24 @@ def test_the_update_installs_the_job_and_packages_only_where_a_spec_here_lists_w
     with config():
         permissions.whatsapp(agents, lambda *a: None, fixed, failed, run_)
     assert ran == [] and fixed == [] and not (agents / f"{permissions.WHATSAPP}.plist").exists()
+
+
+@pytest.mark.parametrize(
+    ("creds", "paired"),
+    [
+        ({"registered": True, "account": {"details": "x"}}, True),  # linked by pairing code
+        ({"registered": False, "account": {"details": "x"}}, True),  # linked by QR: never `registered`
+        ({"registered": False}, False),  # a pairing started and not finished
+        (None, False),  # no creds
+    ],
+)
+def test_a_link_by_code_or_by_qr_counts_as_paired_for_run_and_pair(creds, paired):
+    """`wa.mjs` asks `linked.mjs` in `run` (else "not paired", 78) and in
+    `pair` (else it links again)."""
+    from core.settings import settings
+
+    source = (wa.CHILD / "wa.mjs").read_text()
+    assert source.count("linked(state.creds)") == 2 and "creds.registered" not in source
+    got = subprocess.run([settings.node, str(wa.CHILD / "linked.mjs"), "--check"], input=json.dumps(creds),
+                         capture_output=True, text=True, check=False)  # fmt: skip
+    assert got.returncode == (0 if paired else 1), got.stderr
