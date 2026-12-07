@@ -7,7 +7,7 @@ before the first slot, Thu 3 Dec 07:00 UTC.
 rides along with it. As built, `local()` in `routines/weekly_restart/runner.py`
 ends the turn `failed` when the download fails, and also when
 `softwareupdate --install --restart` exits non-zero. Either way the Mac is not
-restarted that week. Observed 2026-12-03 00:16 UTC: the Cowboy has 8.5–8.9 GiB
+restarted that week. Observed 2026-12-03 00:16 UTC: the main Mac has 8.5–8.9 GiB
 free, and 26.7.3 needs 11.34 GB to install.
 
 ## Build
@@ -49,16 +49,16 @@ free, and 26.7.3 needs 11.34 GB to install.
    - `prune` keeps the newest N by name, verified or not, so a keep of N
      holds a verified dump only for N-1 more dumps. Counts below keep the
      newest verified dump through at least one unverified dump.
-   - **The Cowboy:** `VALOR_BACKUP_KEEP` 7 → 3 (dumps of 1.03 GB, about
+   - **The main Mac:** `VALOR_BACKUP_KEEP` 7 → 3 (dumps of 1.03 GB, about
      3.1 GB); the verified 2 Dec dump lasts until the third night after it.
-   - **The Captain:** 30 → 2 (2.2 GB each, about 4.4 GB); its 9 and 10 Nov
+   - **Mac A:** 30 → 2 (2.2 GB each, about 4.4 GB); its 9 and 10 Nov
      dumps go at the next prune.
-   - **The Pirate:** 30 → 6 (0.48 GB).
-   - **The Bald:** stays at 30 (0.08 GB).
+   - **Mac B:** 30 → 6 (0.48 GB).
+   - **Mac C:** stays at 30 (0.08 GB).
    - **Where:** set in `com.valor.backup.plist` (bootout and bootstrap that
      job) and in `com.valor.kernel.plist`. The kernel's copy takes effect at
      its next load, which is today's restart; do not reload the kernel now.
-   - **The Cowboy's 9 Nov dump:** delete it and its manifest. First confirm
+   - **The main Mac's 9 Nov dump:** delete it and its manifest. First confirm
      from the a176f452 record that the 2 Dec dump passed its restore.
    - **Docs:** update the Backups section of `docs/machine.md` with the
      per-Mac counts.

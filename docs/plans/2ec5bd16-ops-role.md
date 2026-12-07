@@ -71,8 +71,8 @@ company site sits in a team room no role can edit.
    (one edit reaches every Mac). Every `product` and `business` entry
    becomes `ops`, emails included, and the company-site team room goes
    from `teammate` to `ops`. Its line is changed to scope it to the
-   company site, naming the site and its 1Password item. This covers the
-   Cowboy, the Bald, the Captain and the Pirate. Order, with no window
+   company site, naming the site and its 1Password item. This covers
+   all four Macs. Order, with no window
    where a room has no role file: the merge carries `ops.md` beside the
    old two files; trigger each Mac's own update job and confirm it is at
    the merge; edit the specs; on each Mac run `intake.role` and

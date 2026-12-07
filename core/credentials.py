@@ -370,7 +370,7 @@ def op(args: list[str], vault_env: str | Path) -> str | None:
     if not env.get("OP_SERVICE_ACCOUNT_TOKEN"):
         try:
             token = _parse_env(Path(vault_env).read_text()).get("OP_SERVICE_ACCOUNT_TOKEN")
-        except OSError:  # missing, or the Desktop not readable over ssh (the Captain, 2026-11-05)
+        except OSError:  # missing, or the Desktop not readable over ssh (a Mac, 2026-11-05)
             token = None
         if token:
             env["OP_SERVICE_ACCOUNT_TOKEN"] = token

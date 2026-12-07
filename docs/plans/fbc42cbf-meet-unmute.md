@@ -1,13 +1,13 @@
 # Meet: Valor's microphone on in the call, and again when it speaks
 
-Incident, 2026-11-18 13:38 UTC, call ce0af923f58b on the Captain (7
+Incident, 2026-11-18 13:38 UTC, call ce0af923f58b on a Mac (7
 invited): Valor joined, heard the room and answered, but Meet had its
 microphone off (Meet mutes a joiner of a large call, or a profile last left
 muted), so nobody heard it. Nothing in the call code turns the microphone
 on. A bug fix (hard rule 9): one commit with its tests; this page is the
 stage's record, not a design. No client detail goes in the commit or docs.
 
-The Captain's live checkout carries an uncommitted hot patch (read over
+That Mac's live checkout carries an uncommitted hot patch (read over
 ssh, `git diff`): `Page.ready()` clicks a visible
 `button[aria-label="Turn on microphone"]` through a Playwright locator.
 It covers the join only, not a mute later in the call. meet.log shows
@@ -29,8 +29,8 @@ Reuse the vendored payload: `turnOnMic()` (google_meet_chromedriver_payload.js
    `out.ensureMicOn()` before queueing. Absent the button it does nothing.
    Chunks after the first do not click.
 
-No check, gate, guard, validator or new logging. No governance. The
-Captain's hot patch is replaced, not kept.
+No check, gate, guard, validator or new logging. No governance. That
+Mac's hot patch is replaced, not kept.
 
 ## Tests (real Chrome, as `tests/test_meet_sign_in.py`'s page-socket test)
 
@@ -49,8 +49,8 @@ Existing tests that drive `ready()`/`valorStream` on fakes keep passing.
 
 - Full suite (`uv run pytest -q -n auto -p no:cacheprovider`) and ruff.
 - After merge: `core update --wait` in each kernel job's launchctl
-  environment, detached; the Cowboy via `ssh localhost` with
-  PATH=/opt/homebrew/bin. The Captain: only once no call runs there,
+  environment, detached; the main Mac via `ssh localhost` with
+  PATH=/opt/homebrew/bin. The call's Mac: only once no call runs there,
   `git checkout bridges/meet/__init__.py`, then update. Each head = main.
 - Live Meet test (`VALOR_LIVE=1 VALOR_MEET_LIVE=1 tests/test_live_meet.py`)
   on one Mac with no real call: Valor's page clicks "Turn off microphone"
@@ -60,5 +60,5 @@ Existing tests that drive `ready()`/`valorStream` on fakes keep passing.
 
 ## Out of scope
 
-The Pirate's and the Bald's call-profile sign-ins; camera; any mute
+The other Macs' call-profile sign-ins; camera; any mute
 detection or retry loop beyond the two moments above.

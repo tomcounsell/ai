@@ -36,7 +36,7 @@ Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
      mark, so no backlog is ingested.
    - **Which project.** In a client's own workspace, a new channel belongs to
      that client's project (its spec carries the `/#*`). The shared Yudame
-     workspace's `/#*` goes in a private `new-channels.toml`, on the Cowboy,
+     workspace's `/#*` goes in a private `new-channels.toml`, on the main Mac,
      with no repo. That room's line and `ops.md` tell the session what to do:
      - when the channel's name or purpose names a project, start a task that
        adds the channel's id to that spec, then hand the message on;
@@ -70,7 +70,7 @@ Follows P-054 (`docs/plans/2ec5bd16-ops-role.md`).
    - **Stay teammate:** the agent-builders group, and three projects'
      `chat_roles.email` (email, not a chat; named in the report).
    - **Tom's own chats:** his Telegram DM, Slack DM and iMessage stay with no
-     role. The status group gets `""`, because it is not the Cowboy
+     role. The status group gets `""`, because it is not the main Mac
      kernel's operator chat.
    - **New entries:** both client workspaces and `new-channels` gain `/#*`,
      on ops and mentions-only.

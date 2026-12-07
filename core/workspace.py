@@ -2155,7 +2155,7 @@ def chrome_clones(root: Path | None = None) -> list[str]:
     """Remove the copies of Chrome.app that Chrome makes at each launch
     (`X/com.google.Chrome.code_sign_clone` beside the user's temp dir) and
     deletes only on a clean exit: every Chrome a signal stops, a reaped
-    turn's or a call's, leaves one of ~730 MB (16 GB on the Cowboy,
+    turn's or a call's, leaves one of ~730 MB (16 GB on the main Mac,
     2026-11-17). Removes each copy older than `CHROME_CLONE_AGE_S` that no
     process holds open, by what `lsof` prints (a live Chrome holds its copy
     as its executable). The root is resolved first: `/var` is a link and

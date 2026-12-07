@@ -48,10 +48,10 @@ addendum: unchanged. No persona/*.md file names the chat addendum.
 1. yudame/skills (public; nothing client-identifying): clone main (4607830), branch, edit
    the three files, update `tests/check_writing.py`, run `check_writing`, `check_email`,
    `check_skills`, `check_install`; PR from valorengels, squash-merge.
-2. Plugin on the four Macs as P-044 did: over ssh (`valor-the-{pirate,captain,bald}`,
-   and locally on the Cowboy) `claude plugin marketplace update yudame` then
+2. Plugin on the four Macs as P-044 did: over ssh (the other three Macs' hosts,
+   and locally on the main Mac) `claude plugin marketplace update yudame` then
    `claude plugin update yudame@yudame`; confirm each marketplace clone is at the merge
-   commit and its chat.md has "iMessage". The Bald may be unreachable: record which.
+   commit and its chat.md has "iMessage". One Mac may be unreachable: record which.
 3. This repo: edit converse.md and channel.md, update the test, run the full suite.
 4. The Doc: edit with `gws docs documents batchUpdate`. Comment 3 is anchored on "chat
    reply or a thread post", so the chat opening is changed by `insertText` around that

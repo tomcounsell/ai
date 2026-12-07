@@ -136,7 +136,7 @@ async def _post(url: str) -> tuple[int, bytes]:
 
 
 def test_a_worker_turns_end_leaves_the_call_front_models_token_working(dsn, tmp_path):
-    """The Captain, 2026-11-05: a call's worker turn ended at 06:03:28 and
+    """The Charlie, 2026-11-05: a call's worker turn ended at 06:03:28 and
     every front-model draft after it was refused 403, so Valor went silent.
     The turn's end retires its own token; the front's still answers."""
 
@@ -238,7 +238,7 @@ def test_a_turn_bills_its_clients_own_claude_token_and_every_other_turn_valors(d
     keys = tmp_path / "keys"
     keys.mkdir()
     (keys / "claude-token").write_text("valor-token\n")
-    (keys / "claude-token.mastery").write_text("mastery-token\n")
+    (keys / "claude-token.northwind").write_text("northwind-token\n")
 
     async def go():
         app = web.Application()
@@ -249,7 +249,7 @@ def test_a_turn_bills_its_clients_own_claude_token_and_every_other_turn_valors(d
         await site.start()
         url = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
         projects = Path(bridges.settings.projects_dir)
-        for name, client in (("m", "mastery"), ("y", "yudame")):
+        for name, client in (("m", "northwind"), ("y", "yudame")):
             (projects / f"{name}.toml").write_text(
                 f'name = "{name}"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\nclient = "{client}"\n'
             )
@@ -270,4 +270,4 @@ def test_a_turn_bills_its_clients_own_claude_token_and_every_other_turn_valors(d
 
     with bridges.operator(tmp_path):
         asyncio.run(go())
-    assert seen == ["Bearer mastery-token", "Bearer valor-token", "Bearer valor-token"]
+    assert seen == ["Bearer northwind-token", "Bearer valor-token", "Bearer valor-token"]

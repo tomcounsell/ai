@@ -8,12 +8,12 @@ client, person or chat id goes in a commit; ops scripts stay in the task's
 
 ## Found (observed 2026-11-24, UTC)
 
-- Fix `9a2a41096` (app-posted Slack messages) merged 06:59. The Cowboy
-  runs it. The Captain is at `336a5660b`, the Pirate and the Bald at
+- Fix `9a2a41096` (app-posted Slack messages) merged 06:59. The main Mac
+  runs it. Mac A is at `336a5660b`, Mac B and Mac C at
   `37d54a137`: none has it yet (merges roll only on the merging Mac; the
   rest wait for an update). Their last rollouts succeeded; "ahead N" in
   `git status` is a stale `origin/main`, not a local commit.
-- Who wrote to the Captain's `~/src/ai`: two tasks of a client project, both told
+- Who wrote to Mac A's `~/src/ai`: two tasks of a client project, both told
   to. Task 85346cd18c7a (2026-11-13 17:47) made branch
   `valor/85346cd1-sheet-order` and a worktree of `~/src/ai` in its own
   workspace and committed the `order` fix there. On 2026-11-21 the
@@ -56,7 +56,7 @@ client, person or chat id goes in a commit; ops scripts stay in the task's
    get no added line; a spec that does not load still gives None.
 3. **A failing update, repaired by the watch** (Brief item 4, revised by
    Tom, 2026-11-24 09:20 UTC: "don't report to me. self-heal"; the
-   incident: 2,775 failed rollouts on the Captain, 2026-11-21 to 11-24,
+   incident: 2,775 failed rollouts on Mac A, 2026-11-21 to 11-24,
    that no session heard). `health.report` gains `update` (the open
    `rollout.failed` rows, those with no `rollout.ended`: the oldest one's
    `since`, the newest one's step and reason) and `kept` (the
@@ -86,18 +86,18 @@ client, person or chat id goes in a commit; ops scripts stay in the task's
 
 ## Operations (through Valor.app's `valor-run`, a one-off gui job, as 20b3b69a569c did)
 
-4. **Every Mac current.** After merge: `python -m core update` on the
-   Captain, the Pirate and the Bald. Each one's `rollout.ended` must show
+4. **Every Mac current.** After merge: `python -m core update` on
+   Mac A, Mac B and Mac C. Each one's `rollout.ended` must show
    `done` at or past the merge, `kernel.kicked` or the row's bridges must
    show the Slack bridge restarted, and its connection stamp must be the
-   new head. On the Cowboy, check the Slack bridge's stamp too. A Mac that
+   new head. On the main Mac, check the Slack bridge's stamp too. A Mac that
    fails or has diverged: find why, keep any local commit on a
    `<mac>-local-<sha>` branch (and push it), then `reset --keep` onto
-   origin/main. Untracked files are left alone: the Captain has two stray
+   origin/main. Untracked files are left alone: Mac A has two stray
    files, `5433` and `Valor`, named in the report and not deleted.
 5. **Dropped messages.** For each Mac's Slack token, check whose user it
-   is. Then scan the chats each Mac's specs list (the Bald's, the
-   Pirate's, the Cowboy's), back to 2026-11-01, for a person's message
+   is. Then scan the chats each Mac's specs list (Mac C's,
+   Mac B's, the main Mac's), back to 2026-11-01, for a person's message
    that carries a `bot_id` and has no `message.received` row on the Mac
    that owns it. Reuse 20b3b69a569c's `scan.py`, extended with Slack's
    cursor paging. For each one nobody answered, run the bridge's own

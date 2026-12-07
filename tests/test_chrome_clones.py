@@ -1,6 +1,6 @@
 """The copies of Chrome.app a signal-stopped Chrome leaves are removed by the
 kernel's reclaim pass, never one a live process holds (task 7f96f2f1: 21
-leaked copies, 16 GB, on the Cowboy, 2026-11-17)."""
+leaked copies, 16 GB, on the Delta, 2026-11-17)."""
 
 import asyncio
 import os
@@ -86,7 +86,7 @@ def test_what_lsof_printed_is_held_whatever_its_exit(tmp_path, monkeypatch):
 
 def test_a_copy_chrome_took_after_the_listing_is_skipped_and_the_rest_go(tmp_path, monkeypatch):
     """A Chrome that exits cleanly deletes its own copy, which can fall
-    between the listing and the age test (VALOR-NZ, the Cowboy, 2026-12-02)."""
+    between the listing and the age test (VALOR-NZ, the Delta, 2026-12-02)."""
     a, b, c = copy(tmp_path, "a"), copy(tmp_path, "b"), copy(tmp_path, "c")
     real_iterdir = workspace.Path.iterdir
 

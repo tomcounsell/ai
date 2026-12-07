@@ -5,7 +5,7 @@ up a persisting sign in option so you always have access to your
 accounts". Done when Tom asks something that needs my email or calendar,
 I answer it, and it still works after the Mac restarts.
 
-**Premise, checked on Valor the Cowboy (2026-10-17).**
+**Premise, checked on the main Mac (2026-10-17).**
 - `gws` 0.22.5. `gws auth status`: oauth2 `authorized_user` in
   `~/.config/gws/credentials.enc` (Jun 15), `storage: encrypted`. Its
   AES key is in the login keychain (service `gws-cli`), and
@@ -49,7 +49,7 @@ I answer it, and it still works after the Mac restarts.
    but it is a disposable access-token cache: on a Mac with another key
    or none, gws skips it and writes a new one. No env var is needed.
 4. **Every Mac.** Rollout step 6 copies `credentials.json` and
-   `client_secret.json` from the Cowboy, the way step 5 copies keys, at
+   `client_secret.json` from the main Mac, the way step 5 copies keys, at
    mode 600. Then `gws gmail users getProfile --params '{"userId":"me"}'`
    must name valor@yuda.me.
 5. **Docs.** `docs/rollout.md` step 6 gets the copy, the check, and why

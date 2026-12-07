@@ -2,7 +2,7 @@
 tracking: none
 slug: orchestration
 type: build
-status: waves 0, 1 and 2 built and live on the Cowboy (2026-10-17); done bar 3 met, bar 1 shown and waiting on Tom's use, bar 2 waiting on a team-chat session
+status: waves 0, 1 and 2 built and live on the main Mac (2026-10-17); done bar 3 met, bar 1 shown and waiting on Tom's use, bar 2 waiting on a team-chat session
 critique_rounds: 0
 review_rounds: 0
 ---
@@ -215,7 +215,7 @@ with no project, the message starts a task.
 3. The `web.agent_only` row is in the ledger with its expiry, and no other new
    governance is in the diff.
 
-**Where the bar stands (2026-10-17, on the Cowboy at 2e4527f15).**
+**Where the bar stands (2026-10-17, on the main Mac at 2e4527f15).**
 
 - **Bar 1: the mechanism is shown; Tom's use is open.** Tom's Claude, acting
   under Tom's grant, recorded one message in Tom's Slack DM: "What is the

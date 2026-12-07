@@ -9,12 +9,12 @@ made it worse.
 | Case | Request shape | Label | Evidence |
 |---|---|---|---|
 | fabrikam #894 | Example standing for the requirement; names an existing chip | `example_as_spec` | Three answers each changed the outcome (rebuild-demonstration.md, "Attention log") |
-| popoto #191 | One line | `one_line_ask` | Fidelity 1 to 3, hidden tests 3/11 to 7/11 (rebuild-baseline.md, pop-b) |
-| popoto #188 | One line | `one_line_ask` | PM round avoided, fidelity 4 to 5, half the spend (rebuild-baseline.md, pop-c) |
+| library project #191 | One line | `one_line_ask` | Fidelity 1 to 3, hidden tests 3/11 to 7/11 (rebuild-baseline.md, pop-b) |
+| library project #188 | One line | `one_line_ask` | PM round avoided, fidelity 4 to 5, half the spend (rebuild-baseline.md, pop-c) |
 | fabrikam #872 | Bulleted, names the flag and the reason | `precise` | Clarify changed nothing (rebuild-baseline.md, pso-a) |
 | tailspin #646 | Bug report with failure scenario and desired behavior | `precise` | Clarify changed nothing (rebuild-baseline.md, cut-a) |
 | fabrikam #893 | Names existing UI, lists three candidate fixes | `precise` | Clarify tied on every score (rebuild-baseline.md, pso-b) |
-| popoto #633 | Bug report with measurements and source pointers | `precise` | Clarify hurt: fidelity 5 to 3, correctness 5 to 2 (rebuild-baseline.md, pop-a) |
+| library project #633 | Bug report with measurements and source pointers | `precise` | Clarify hurt: fidelity 5 to 3, correctness 5 to 2 (rebuild-baseline.md, pop-a) |
 
 #893 is the case that keeps the classifier honest. It names existing UI and
 says "improve", which on surface features reads as `existing_ui_unscoped`,
@@ -44,7 +44,7 @@ API (`gemini-decision-1`) as the fallback, on run 5's seven cases, the
 original cases file recovered verbatim: both legs right on 7 of 7 at their
 own floors, Brier 0.0109 (Jev) and 0.0935 (Gemini), n = 7 each, about 33
 and 55 micro-dollars per call. Gemini abstained on one one-line ask
-(popoto #191) at p_proceed 0.74: right at its 0.75 floor, where an abstain
+(a library project's #191) at p_proceed 0.74: right at its 0.75 floor, where an abstain
 goes to clarify, and wrong at Jev's 0.70. Nothing was reworded for Gemini.
 
 Run 5 of 2026-10-02 was the record before it, with the open-weight

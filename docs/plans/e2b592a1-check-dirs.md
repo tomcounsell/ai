@@ -1,11 +1,11 @@
 # A check's directory goes when the check ends
 
-**Why.** On 2026-11-10 the Captain's disk filled three times between 08:20
+**Why.** On 2026-11-10 a Mac's disk filled three times between 08:20
 and 11:30 UTC (kernel log: `DiskFull` in the kernel's own database, and
 `Errno 28` in a dozen tasks' steps at once). Free space went from 12 GB to
 5.9 GiB in that window.
 
-**Measured on the Captain, 2026-11-10 11:40 UTC.** The kernel's 24 h
+**Measured on that Mac, 2026-11-10 11:40 UTC.** The kernel's 24 h
 reclaim is running and keeping up: no merged, stopped or ended task older
 than 24 h still had a workspace. What grew was the folders under `checks/`.
 Each test (base and head), review, docs, critique and advice run makes
@@ -76,8 +76,8 @@ workspace. The report names each of these.
 ## Rollout and measure
 
 Merge, then run `core update --wait` on each of the four Macs, over ssh in
-each kernel job's launchctl environment; on the Cowboy, through ssh
-localhost with `PATH=/opt/homebrew/bin`. On the Captain, after a task's
+each kernel job's launchctl environment; on the main Mac, through ssh
+localhost with `PATH=/opt/homebrew/bin`. On the Mac whose disk filled, after a task's
 checks have run, confirm its `checks/` holds only `.out` files, and record
 `df` for `/System/Volumes/Data`.
 
@@ -88,6 +88,6 @@ The report covers:
   space;
 - which large items are not Valor's: Claude desktop's `vm_bundles`
   (11 GB), `~/.colima` (9.5 GB) and `~/.ollama` (11 GB). For each, it says
-  what the item is and whether anything on the Captain uses it, and asks
+  what the item is and whether anything on that Mac uses it, and asks
   before deleting any of them;
-- whether the Captain needs more disk, with a rough size and price.
+- whether that Mac needs more disk, with a rough size and price.

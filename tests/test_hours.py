@@ -378,7 +378,7 @@ def test_the_routine_writes_each_block_once_and_keeps_hand_made_events(fresh, tm
 @pytest.mark.parametrize("fails", ["sync", "drain"])
 def test_a_run_that_fails_leaves_no_directory(fresh, tmp_path, monkeypatch, fails):
     """A run whose calendar sync or gateway drain raises still removes its
-    directory: 23 runs' folders were left on the Captain by 2026-11-24."""
+    directory: 23 runs' folders were left on the Charlie by 2026-11-24."""
 
     class Drains(_Gateway):
         async def drain(self, run_id):

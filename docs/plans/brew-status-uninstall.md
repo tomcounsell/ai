@@ -15,9 +15,9 @@ It goes back to the vault job until yudame/studio-tools#2 deploys.
   the Brewfile floor, the frozen list, the Python restart and the yudame
   plugins.
 - The old job is preserved in `~/valor-retired/brew-nightly-2026-10-28/` on
-  all four Macs. On the Cowboy, `vault/` holds the vault copies of
+  all four Macs. On the main Mac, `vault/` holds the vault copies of
   `brew-nightly-update.sh`, `com.valor.brew-nightly.plist` and `SETUP.md`,
-  and `brew-nightly/skip-casks.txt` holds the Cowboy's skip list (`claude`).
+  and `brew-nightly/skip-casks.txt` holds the main Mac's skip list (`claude`).
   That script has both fixes from task 2bb12eb511b2:
   - **The hang fix.** The plist runs the script through Valor.app's
     `valor-run`, which holds App Management and Desktop access, so no
@@ -25,13 +25,13 @@ It goes back to the vault job until yudame/studio-tools#2 deploys.
     current with the vault.
   - **The Ollama fix.** Ollama is quit with SIGTERM (`TERM_QUIT_APPS`).
 - Live state: each Mac runs `BrewStatus.app` and has `~/.local/bin/brew-status`,
-  `me.yuda.brew-status.plist` and `~/.config/brew-status/`. On the Cowboy,
+  `me.yuda.brew-status.plist` and `~/.config/brew-status/`. On the main Mac,
   `local.sh` is a link and `frozen.txt` holds `claude`; on the other three,
-  `local.sh` is a plain copy. Only the Cowboy and the Captain have
+  `local.sh` is a plain copy. Only the main Mac and Mac A have
   `~/src/brew-status`. The login item is `SMAppService.mainApp` (App.swift).
 - Over ssh, `~/Desktop/Valor` is not readable (TCC, "operation not
   permitted"). The remote Macs therefore get the script and the plist by
-  scp from the Cowboy, not through `--setup` from the vault. From then on,
+  scp from the main Mac, not through `--setup` from the vault. From then on,
   the 04:00 job (through Valor.app) syncs itself from the vault.
 
 ## Build
@@ -55,12 +55,12 @@ It goes back to the vault job until yudame/studio-tools#2 deploys.
    - `docs/machine.md` (~l.251) and `core/README.md` (permissions entry):
      drop the Brew Status sentence and say Studio Tools will replace it per
      #2.
-3. **Vault** (Cowboy, `~/Desktop/Valor/brew`): restore
+3. **Vault** (the main Mac, `~/Desktop/Valor/brew`): restore
    `brew-nightly-update.sh` and `com.valor.brew-nightly.plist` from the
    retired `vault/` copy. Restore `SETUP.md` from that copy, plus one
    paragraph: Brew Status was removed 2026-10-28, and this job runs until
    Studio Tools deploys (yudame/studio-tools#2).
-4. **Each Mac** (the Cowboy locally; the Pirate, the Captain and the Bald
+4. **Each Mac** (the main Mac locally; Mac B, Mac A and Mac C
    over `ssh -o BatchMode=yes`). First look at what each Mac has, then:
    - Remove Brew Status:
      - quit BrewStatus (`osascript quit`, then `pkill`);
@@ -80,8 +80,8 @@ It goes back to the vault job until yudame/studio-tools#2 deploys.
        substituted, and with `valor-run` first (Valor.app exists on all
        four);
      - `launchctl bootstrap`.
-   - Start one run with `launchctl kickstart` (the Pirate, the Captain and
-     the Bald first; the Cowboy last, after the commit and the #2 comment,
+   - Start one run with `launchctl kickstart` (Mac B, Mac A and
+     Mac C first; the main Mac last, after the commit and the #2 comment,
      since a Python upgrade in the run restarts every running `com.valor.*`
      job, this build's kernel among them) and watch
      `~/Library/Logs/brew-nightly.log`. It must reach `=== brew nightly
@@ -93,9 +93,9 @@ It goes back to the vault job until yudame/studio-tools#2 deploys.
    over (`gh issue comment`, as Valor).
 
 **Found in the build.** A turn's sandbox cannot bootstrap a launchd job
-(`Bootstrap failed: 5`, even `/usr/bin/true`), so the Cowboy's job is put
+(`Bootstrap failed: 5`, even `/usr/bin/true`), so the main Mac's job is put
 in place but loaded by Valor's kernel: `permissions.ensure` now loads any
-`com.valor.*` plist that is not loaded (only the Cowboy's
+`com.valor.*` plist that is not loaded (only the main Mac's
 `com.valor.brew-nightly` on the three Macs checked), at this merge's
 rollout or the 03:00 update, before 04:00. Tested.
 
@@ -109,7 +109,7 @@ archived as it is. The shared `~/Library/Logs/brew-nightly.log` is kept.
 `permissions.ensure` runs at the end of every rollout and on every
 up-to-date update check (`core/serve.py` `_setup`), so another task's
 merge or the 03:00 update before this one lands reinstalls the app,
-re-clones `~/src/brew-status` (Cowboy, Captain) and relinks `local.sh`.
+re-clones `~/src/brew-status` (the main Mac, Mac A) and relinks `local.sh`.
 So the build removes Brew Status now, and once this merge's
 `rollout.ended` row is on each Mac, the post-merge check (step 6) runs
 again and removes anything that came back.

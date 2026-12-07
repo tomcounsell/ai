@@ -259,7 +259,7 @@ def test_a_join_with_the_profile_signed_out_names_the_sign_in(dsn, team):
 
 
 def test_a_join_with_the_profile_signed_out_goes_ahead_when_valors_login_is_held(dsn, team, monkeypatch):
-    """The Pirate and the Bald, never signed in: the call signs in itself
+    """The Alpha and the Bravo, never signed in: the call signs in itself
     (`Call.joined`) with the login in 1Password."""
 
     (team.profile / "Default" / "Preferences").write_text(json.dumps({"account_info": []}))
@@ -838,7 +838,7 @@ def test_tom_settles_whatever_name_he_joined_under(dsn, team, tmp_path):
     assert got["settles"] == [{"task_id": task, "question_id": q, "text": "Ship Friday."}]
 
 
-# -- the profile's lock (the Captain, 2026-11-03) ------------------------------
+# -- the profile's lock (the Charlie, 2026-11-03) ------------------------------
 
 
 def _holder(profile):

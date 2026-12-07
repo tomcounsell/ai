@@ -1,4 +1,4 @@
-# Yudame code signing on the Cowboy
+# Yudame code signing on the main Mac
 
 Task e2992a130418. Tom, valor team chat, 2026-10-28 02:44 UTC (message
 1793155479.373219): Valor's own Apple Account can't be set up, so the invite
@@ -16,7 +16,7 @@ Application: Yudame, Inc." (rule 5).
 1. **Dedicated keychain** `~/Library/Keychains/yudame-signing.keychain-db`,
    not the login keychain Tom named: headless codesign needs
    `set-key-partition-list` with the keychain's password, and Valor does not
-   hold the Cowboy's login password. Password generated, stored in m-valor as
+   hold the main Mac's login password. Password generated, stored in m-valor as
    "Yudame signing keychain", fed twice on stdin to `create-keychain` (once
    leaves it empty). No timeout. Search list set explicitly, login first.
    .p12 imported with `-T /usr/bin/codesign`, partition list

@@ -379,7 +379,9 @@ def test_a_watch_repair_ends_quietly_and_only_its_question_for_tom_reaches_the_o
             ctx = SimpleNamespace(conn=conn, objective=objective, now=datetime(2026, 11, 22, tzinfo=UTC),
                                   start_project=start_project,
                                   routine=SimpleNamespace(name="watch", ceiling="act", model="frontier"))  # fmt: skip
-            await watch.runner(remote=health, holds=tmp_path, targets=("captain", "bald"), own=_no_needs)(ctx)
+            await watch.runner(remote=health, holds=tmp_path, targets=("charlie", "bravo"), own=_no_needs)(
+                ctx
+            )
             found = await (
                 await conn.execute(
                     "SELECT task_id, payload->>'repair' FROM events WHERE type = 'task.started' "
@@ -387,14 +389,14 @@ def test_a_watch_repair_ends_quietly_and_only_its_question_for_tom_reaches_the_o
                 )
             ).fetchall()
         mended = {key.split(":", 1)[0]: task for task, key in found}
-        await end(dsn, mended["captain"], "Done: the Captain takes updates again.")
-        await ask(dsn, mended["bald"], "The Bald's GitHub key is revoked; can you issue a new one?")
+        await end(dsn, mended["charlie"], "Done: the Charlie takes updates again.")
+        await ask(dsn, mended["bravo"], "The Bravo's GitHub key is revoked; can you issue a new one?")
         async with await db.connect(dsn) as conn:
-            await notices.owe(conn, mended["bald"])
+            await notices.owe(conn, mended["bravo"])
         return mended, await bridges.rows(dsn, await operator(dsn))
 
     mended, heard = run(go())
     by = {p["from"]: p for p in bridges.typed(heard, "child.reported")}
-    assert (by[mended["captain"]]["kind"], by[mended["captain"]].get("quiet")) == ("ended", True)
-    assert by[mended["bald"]]["kind"] == "question" and not by[mended["bald"]].get("quiet")
+    assert (by[mended["charlie"]]["kind"], by[mended["charlie"]].get("quiet")) == ("ended", True)
+    assert by[mended["bravo"]]["kind"] == "question" and not by[mended["bravo"]].get("quiet")
     assert not [p for p in by.values() if p["about_key"].startswith("update:")]

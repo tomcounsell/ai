@@ -4,7 +4,7 @@ Task 808204576aca. The script is outside this repo:
 `~/Desktop/Valor/brew/brew-nightly-update.sh` (vault, iCloud) and its tests
 `~/Desktop/Valor/yudame-tools/test-step.sh`. This file is the record.
 
-## What happened (observed, 2026-11-25, the Cowboy's brew-nightly.log)
+## What happened (observed, 2026-11-25, the main Mac's brew-nightly.log)
 
 - 05:03:50 `UPGRADE: ollama-app`, after `QUIT: Ollama.app`. Homebrew printed
   `Removing launchctl service com.ollama.ollama` and then nothing until the
@@ -15,12 +15,12 @@ Task 808204576aca. The script is outside this repo:
 - Why it waits: Homebrew 7.0.16 calls sudo without `-n`, and its own
   `utils/sudo.sh` keeps sudo on when the check only says "a password is
   required" (`HOMEBREW_NO_SUDO`: "A password requirement ... preserves normal
-  sudo behaviour"). The Cowboy's `/etc/pam.d/sudo_local` has
+  sudo behaviour"). The main Mac's `/etc/pam.d/sudo_local` has
   `auth sufficient pam_tid.so`, so sudo puts up a Touch ID sheet in the GUI
   session and blocks on it with no timeout. Ollama stayed quit the whole time.
-- Exposure on the others (checked over ssh today): the Bald has the same
+- Exposure on the others (checked over ssh today): Mac C has the same
   `pam_tid.so` line, so it hangs the same way on any cask step that asks for
-  sudo. The Pirate and the Captain have no `sudo_local`: there, sudo with no
+  sudo. Mac B and Mac A have no `sudo_local`: there, sudo with no
   terminal fails at once, the sudo probe returns "not found", and their
   `ollama-app` upgrades finished in seconds on 11-25.
 
@@ -66,7 +66,7 @@ The vault script takes the same wording and patterns.
 5. Sync: the vault copy is the source; each Mac's `~/.local/bin` copy follows at
    its next run (setup step 1). The build copies it now through the same
    `valor-run` one-shot route task ecde7682ce91 used, after waiting for iCloud to
-   deliver the vault file (that task's Captain slip), and checks sha256 on all
+   deliver the vault file (that task's Mac A slip), and checks sha256 on all
    four.
 6. `SETUP.md`: one line saying unattended runs never use sudo, and what a
    `needs a person` status line means.
@@ -75,7 +75,7 @@ The vault script takes the same wording and patterns.
 
 - `/etc/pam.d/sudo_local`: it stays. It is for a person at the Mac, and
   removing it would need root.
-- The orphaned root `sudo` from 11-25 (pid 62719 on the Cowboy) cannot be
+- The orphaned root `sudo` from 11-25 (pid 62719 on the main Mac) cannot be
   signalled from this user. It is harmless and goes at the next reboot.
 - 1Password and iTerm refusing to quit; Yudame Tools' own `nightly.sh` (its
   Homebrew Updates is off on all four Macs).
@@ -99,10 +99,10 @@ The vault script takes the same wording and patterns.
   test fails under a deferred trap.
 - A frozen cask is still skipped before any quit.
 - The existing 66 cases still pass; `bash -n`.
-- Live, on the Cowboy, through a `valor-run` one-shot job and not the turn's
+- Live, on the main Mac, through a `valor-run` one-shot job and not the turn's
   sandbox (which refuses sudo itself): the new script's upgrade path for
   `ollama-app`. It upgrades 0.40.17 → 0.40.18 with no Touch ID sheet and no
-  wait, and Ollama is running afterwards. On the Bald, `brew` with the new
+  wait, and Ollama is running afterwards. On Mac C, `brew` with the new
   environment reports sudo unavailable in seconds.
 
 ## Tonight (2026-11-26 04:00 +07 = 2026-11-25 21:00 UTC)

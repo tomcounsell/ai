@@ -12,7 +12,7 @@ tracking: docs/plans/meet.md
 for another 20 minutes. Valor should stay for as long as the call goes on, and leave early if someone asks it to
 or everyone wraps up.
 
-**What the record shows** (the Captain, `meet.log` and the ledger). The scheduled end was not the cause. One
+**What the record shows** (the call's Mac, `meet.log` and the ledger). The scheduled end was not the cause. One
 Live session ran from the join. Live said it was going away about three minutes before the hour, and the resume
 worked. About three minutes later the resumed session dropped with `1008 Requested entity already exists`. Two
 reopens with the stored handle were then refused (`1008 session not found or expired`). After `RECONNECTS = 2`,
@@ -64,7 +64,7 @@ No new check, gate or timer. Docs: `docs/bridges/meet.md`'s Live paragraph and l
 - The existing regex tests stay as they are: from anyone else, "Valor, leave" in the transcript alone does not
   leave.
 
-**Live** (`tests/test_live_meet.py` on the Captain, through `_call`): runs `LONG_S`, 12 minutes unless
+**Live** (`tests/test_live_meet.py` on that Mac, through `_call`): runs `LONG_S`, 12 minutes unless
 `VALOR_LIVE_LONG_S` stretches it past Live's own go-away, with the asking device checking in every four minutes.
 It gains two things. First, a forced refusal: the test's Gemini wrapper drops the session once a handle exists
 and refuses the first resume's handle, and the call must open one fresh session and still answer afterwards. Second, at the end, the asking device says a
@@ -78,4 +78,4 @@ call must end with exactly "Valor was asked to leave", the model's `leave`.
 No more plan revisions after this one; the fix lands as commits with their tests.
 
 **Done** when the full suite passes, the change is merged and rolled out to the four Macs, the live test passes
-on the Captain as above, and Tom's next call that runs over keeps Valor in it.
+on that Mac as above, and Tom's next call that runs over keeps Valor in it.

@@ -54,7 +54,7 @@ def test_a_library_that_will_not_load_or_a_lost_connection_is_curable_and_starti
     assert not health.curable(psycopg.errors.CannotConnectNow("the database system is starting up"))
     assert not health.curable(psycopg.OperationalError("FATAL:  the database system is starting up"))
     # A server that answered: `health --fix` run with another cluster's settings restarted
-    # the Cowboy's machine database on 2026-11-15.
+    # the Delta's machine database on 2026-11-15.
     assert not health.curable(psycopg.OperationalError('connection failed: connection to server at "127.0.0.1", '
                                                        'port 5444 failed: FATAL:  database "valor" does not exist'))  # fmt: skip
     assert not health.curable(
@@ -568,7 +568,7 @@ def watch_once(dsn, peers, holds, objective, now=None):
             ctx = SimpleNamespace(
                 conn=conn, objective=objective, now=now or datetime.now(UTC), start_project=None
             )
-            return await watch.runner(remote=peers, holds=holds, targets=("pirate",), own=no_needs)(ctx)
+            return await watch.runner(remote=peers, holds=holds, targets=("alpha",), own=no_needs)(ctx)
 
     return run(go())
 
@@ -589,27 +589,27 @@ def test_the_watch_holds_a_broken_mac_fixes_it_a_watch_later_and_reports_only_wh
     def states():
         return [r["type"] for r in run(rows(fresh, objective)) if r["type"].startswith("watch.")]
 
-    peers = Peers(pirate=GOOD)
-    assert watch_once(fresh, peers, holds, objective).summary == "pirate: healthy"
-    assert states() == [] and not (holds / "hold-pirate").exists()
-    peers.states["pirate"] = {**BAD, "after_fix": {**GOOD, "free_gb": 9.2}}
+    peers = Peers(alpha=GOOD)
+    assert watch_once(fresh, peers, holds, objective).summary == "alpha: healthy"
+    assert states() == [] and not (holds / "hold-alpha").exists()
+    peers.states["alpha"] = {**BAD, "after_fix": {**GOOD, "free_gb": 9.2}}
     watch_once(fresh, peers, holds, objective)  # broken once: held, not fixed
-    assert states()[-1] == "watch.held" and (holds / "hold-pirate").exists()
+    assert states()[-1] == "watch.held" and (holds / "hold-alpha").exists()
     assert (
-        "pirate",
-        "mkdir -p ~/.config/brew-nightly && touch ~/.config/brew-nightly/hold-pirate",
+        "alpha",
+        "mkdir -p ~/.config/brew-nightly && touch ~/.config/brew-nightly/hold-alpha",
     ) in peers.commands
     assert not any("--fix" in c for _, c in peers.commands)
     watch_once(fresh, peers, holds, objective)  # broken again: fixed, recorded, not told
-    assert states()[-1] == "watch.fixed" and not (holds / "hold-pirate").exists() and told == []
+    assert states()[-1] == "watch.fixed" and not (holds / "hold-alpha").exists() and told == []
     watch_once(fresh, peers, holds, objective)
     assert states()[-1] == "watch.healthy"
-    peers.states["pirate"] = BAD
+    peers.states["alpha"] = BAD
     watch_once(fresh, peers, holds, objective)
     watch_once(fresh, peers, holds, objective)
     watch_once(fresh, peers, holds, objective)  # still broken: no second row, no second report
     assert states()[-2:] == ["watch.held", "watch.failed"] and len(told) == 1
-    assert (holds / "hold-pirate").exists()
+    assert (holds / "hold-alpha").exists()
 
 
 def test_an_unreachable_mac_holds_nothing_and_is_reported_once_after_a_day(fresh, tmp_path, monkeypatch):
@@ -622,7 +622,7 @@ def test_an_unreachable_mac_holds_nothing_and_is_reported_once_after_a_day(fresh
     monkeypatch.setattr(watch, "_tell", tell)
     objective = run(new_task(fresh))
     holds = tmp_path / "holds"
-    peers = Peers(pirate=None)
+    peers = Peers(alpha=None)
     watch_once(fresh, peers, holds, objective)
     watch_once(fresh, peers, holds, objective)
     assert [r["type"] for r in run(rows(fresh, objective)) if r["type"].startswith("watch.")] == [
@@ -648,8 +648,8 @@ def test_a_watch_report_with_no_session_to_hear_it_is_a_sentry_event_once(fresh,
 
     async def go():
         async with await db.connect(fresh) as conn:
-            await watch._tell(conn, "watch:cowboy:failed:1", "the Cowboy is broken")
-            await watch._tell(conn, "watch:cowboy:failed:1", "the Cowboy is broken")
+            await watch._tell(conn, "watch:delta:failed:1", "the Delta is broken")
+            await watch._tell(conn, "watch:delta:failed:1", "the Delta is broken")
 
     run(go())
     assert events == ["fatal"]
@@ -660,9 +660,9 @@ def test_the_watch_routine_loads_and_its_job_carries_the_watched_macs(monkeypatc
 
     r = routines.load("watch")
     assert r.runner == "watch" and r.interval == 1800
-    monkeypatch.setenv("VALOR_WATCH", "valor-the-pirate,valor-the-bald")
+    monkeypatch.setenv("VALOR_WATCH", "valor-the-alpha,valor-the-bravo")
     job = plistlib.loads(routines.plist(r))
-    assert job["EnvironmentVariables"]["VALOR_WATCH"] == "valor-the-pirate,valor-the-bald"
+    assert job["EnvironmentVariables"]["VALOR_WATCH"] == "valor-the-alpha,valor-the-bravo"
     assert job["StartInterval"] == 1800
     assert Path(job["ProgramArguments"][-1]) == Path("watch")
 
@@ -670,7 +670,7 @@ def test_the_watch_routine_loads_and_its_job_carries_the_watched_macs(monkeypatc
 def test_a_running_turn_survives_the_database_dropping_every_session_and_a_stop_after_still_stops_it(
     fresh, tmp_path
 ):
-    """2026-11-13, the Cowboy's controlled restart: the turn's stop listener
+    """2026-11-13, the Delta's controlled restart: the turn's stop listener
     raised on the dropped session and its turn was killed."""
     from tests import bridges
 
@@ -862,9 +862,9 @@ def disk_reports(dsn) -> list[dict]:
 
 
 def test_the_watch_reports_each_mac_low_on_disk_once_a_day(fresh, tmp_path, monkeypatch):
-    """The Captain's update wrote its low-disk notice six times with no
+    """The Charlie's update wrote its low-disk notice six times with no
     session to hear it, and its disk filled (2026-11-19): the watch, whose
-    reports reach Tom from the Cowboy, reports each Mac it reads and itself
+    reports reach Tom from the Delta, reports each Mac it reads and itself
     under `DISK_LOW_GB`, once a day each, and sends no Sentry event."""
     import shutil
 
@@ -875,14 +875,14 @@ def test_the_watch_reports_each_mac_low_on_disk_once_a_day(fresh, tmp_path, monk
     monkeypatch.setattr(shutil, "disk_usage", lambda _: shutil._ntuple_diskusage(228e9, 220e9, 8e9))
     objective = run(new_task(fresh))
     holds = tmp_path / "holds"
-    peers = Peers(pirate={**GOOD, "free_gb": 4.6}, bald={**BAD, "free_gb": 9.2, "after_fix": {**GOOD, "free_gb": 9.2}}, old=GOOD | {"free_gb": None},
+    peers = Peers(alpha={**GOOD, "free_gb": 4.6}, bravo={**BAD, "free_gb": 9.2, "after_fix": {**GOOD, "free_gb": 9.2}}, old=GOOD | {"free_gb": None},
                   roomy={**GOOD, "free_gb": 15.0}, asleep=None)  # fmt: skip
 
     async def go(now):
         async with await db.connect(fresh) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=now, start_project=None)
             await watch.runner(
-                remote=peers, holds=holds, targets=("pirate", "bald", "old", "roomy", "asleep"), own=no_needs
+                remote=peers, holds=holds, targets=("alpha", "bravo", "old", "roomy", "asleep"), own=no_needs
             )(ctx)
 
     today = datetime(2026, 11, 19, 12, tzinfo=UTC)
@@ -890,10 +890,10 @@ def test_the_watch_reports_each_mac_low_on_disk_once_a_day(fresh, tmp_path, monk
     run(go(today + timedelta(hours=1)))
     told = disk_reports(fresh)
     assert sorted(r["about_key"] for r in told) == [
-        f"disk:{settings.machine}:2026-11-19", "disk:bald:2026-11-19", "disk:pirate:2026-11-19"]  # fmt: skip
+        f"disk:{settings.machine}:2026-11-19", "disk:alpha:2026-11-19", "disk:bravo:2026-11-19"]  # fmt: skip
     text = {r["about_key"].split(":")[1]: r["text"] for r in told}
-    assert text["pirate"].startswith("pirate has 5 GB of disk left") and "9 GB" in text["bald"]
-    assert "tonight" not in text["pirate"] and events == []
+    assert text["alpha"].startswith("alpha has 5 GB of disk left") and "9 GB" in text["bravo"]
+    assert "tonight" not in text["alpha"] and events == []
     run(go(today + timedelta(days=1)))
     assert len(disk_reports(fresh)) == 6
 
@@ -920,7 +920,7 @@ def _failing(dsn):
 def test_health_reports_an_update_failing_now_and_nothing_once_each_failure_ended(
     fresh, monkeypatch, tmp_path
 ):
-    """The Captain's update failed 2,775 times (2026-11-21 to 11-24) and
+    """The Charlie's update failed 2,775 times (2026-11-21 to 11-24) and
     only its own log said so: `health` gives the open failures' oldest time
     and the newest step and reason; a failure later ended, however it
     ended, is not one; a fetch failure with no sha is; and a database that
@@ -1001,7 +1001,7 @@ def test_a_failing_update_starts_a_repair_and_no_report(fresh, tmp_path):
     holds, starts = tmp_path / "holds", Starts()
     failing = {"since": "2026-11-21T16:37:18+00:00", "step": "fast-forward",
                "reason": "the checkout at 7fb4 has diverged from 37d5"}  # fmt: skip
-    peers = Peers(captain={**GOOD, "update": failing}, bald=GOOD)
+    peers = Peers(charlie={**GOOD, "update": failing}, bravo=GOOD)
     _rollout(
         fresh, ledger.new_id(), "rollout.failed", sha="3" * 40, step="dependencies", reason="uv sync exited 2"
     )
@@ -1009,7 +1009,7 @@ def test_a_failing_update_starts_a_repair_and_no_report(fresh, tmp_path):
 
     async def go(now):
         async with await db.connect(fresh) as conn:
-            await watch.runner(remote=peers, holds=holds, targets=("captain", "bald"), own=no_needs)(
+            await watch.runner(remote=peers, holds=holds, targets=("charlie", "bravo"), own=no_needs)(
                 watch_ctx(conn, objective, now, starts)
             )
 
@@ -1017,12 +1017,12 @@ def test_a_failing_update_starts_a_repair_and_no_report(fresh, tmp_path):
     run(go(today))
     run(go(today + timedelta(hours=3)))
     run(go(today + timedelta(days=1)))
-    (captain,) = starts.started
-    assert (captain["project"], captain["routine"], captain["parent"]) == ("valor", "watch", objective)
-    assert captain["marker"] == {"sdlc": 1, "repair": "captain:2026-11-21T16:37:18+00:00:2026-11-22"}
-    text = captain["instruction"]
-    assert text.startswith("captain's update has failed since 2026-11-21T16:37:18+00:00 UTC, at fast-forward")
-    assert "`ssh captain`" in text and "python -m core realign" in text and "update --wait" in text
+    (charlie,) = starts.started
+    assert (charlie["project"], charlie["routine"], charlie["parent"]) == ("valor", "watch", objective)
+    assert charlie["marker"] == {"sdlc": 1, "repair": "charlie:2026-11-21T16:37:18+00:00:2026-11-22"}
+    text = charlie["instruction"]
+    assert text.startswith("charlie's update has failed since 2026-11-21T16:37:18+00:00 UTC, at fast-forward")
+    assert "`ssh charlie`" in text and "python -m core realign" in text and "update --wait" in text
     assert "question.md only for what only Tom holds" in text
     assert not reports(fresh, "update:") and not list(holds.glob("hold-*"))
 
@@ -1037,27 +1037,27 @@ def test_a_repair_that_ended_with_the_update_still_failing_is_tried_again_at_mos
     objective = run(new_task(fresh))
     starts = Starts()
     failing = {"since": "2026-11-21T16:37:18+00:00", "step": "fast-forward", "reason": "diverged"}
-    peers = Peers(captain={**GOOD, "update": failing})
+    peers = Peers(charlie={**GOOD, "update": failing})
 
     async def go(now):
         async with await db.connect(fresh) as conn:
-            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",), own=no_needs)(
+            await watch.runner(remote=peers, holds=tmp_path, targets=("charlie",), own=no_needs)(
                 watch_ctx(conn, objective, now, starts)
             )
 
     day = datetime(2026, 11, 22, 1, tzinfo=UTC)
     run(go(day))
-    first = run(_open_repair(fresh, "captain"))
+    first = run(_open_repair(fresh, "charlie"))
     _ended(fresh, first)
     run(go(day + timedelta(hours=1)))  # ended, still failing, but the day's repair was made
     assert len(starts.started) == 1
     run(go(day + timedelta(days=1)))
     assert [s["marker"]["repair"] for s in starts.started] == [
-        "captain:2026-11-21T16:37:18+00:00:2026-11-22", "captain:2026-11-21T16:37:18+00:00:2026-11-23"]  # fmt: skip
+        "charlie:2026-11-21T16:37:18+00:00:2026-11-22", "charlie:2026-11-21T16:37:18+00:00:2026-11-23"]  # fmt: skip
     run(go(day + timedelta(days=2)))  # the second is still open: none on the third day
     assert len(starts.started) == 2
-    _ended(fresh, run(_open_repair(fresh, "captain")))
-    peers.states["captain"] = GOOD
+    _ended(fresh, run(_open_repair(fresh, "charlie")))
+    peers.states["charlie"] = GOOD
     run(go(day + timedelta(days=3)))  # cleared: none
     assert len(starts.started) == 2 and not reports(fresh, "update:")
 
@@ -1080,24 +1080,24 @@ def test_each_branch_a_realign_kept_gets_one_task_to_land_or_drop_it(fresh, tmp_
 
     objective = run(new_task(fresh))
     starts = Starts()
-    kept = [{"branch": "valor-the-captain-local-7fb45956e", "sha": "7fb45956e" + "0" * 31}]
-    peers = Peers(captain={**GOOD, "kept": kept})
+    kept = [{"branch": "valor-the-charlie-local-7fb45956e", "sha": "7fb45956e" + "0" * 31}]
+    peers = Peers(charlie={**GOOD, "kept": kept})
 
     async def go():
         async with await db.connect(fresh) as conn:
             ctx = watch_ctx(conn, objective, datetime(2026, 11, 22, tzinfo=UTC), starts)
-            await watch.runner(remote=peers, holds=tmp_path, targets=("captain",), own=no_needs)(ctx)
+            await watch.runner(remote=peers, holds=tmp_path, targets=("charlie",), own=no_needs)(ctx)
 
     run(go())
     run(go())
     (land,) = starts.started
-    assert land["marker"] == {"sdlc": 1, "kept": f"captain:{kept[0]['sha']}"} and land["project"] == "valor"
-    assert "branch valor-the-captain-local-7fb45956e" in land["instruction"]
+    assert land["marker"] == {"sdlc": 1, "kept": f"charlie:{kept[0]['sha']}"} and land["project"] == "valor"
+    assert "branch valor-the-charlie-local-7fb45956e" in land["instruction"]
     assert "land it on main here with a test" in land["instruction"] and "dropped" in land["instruction"]
 
 
 def test_realign_keeps_a_diverged_checkouts_commit_on_a_pushed_branch_and_ends_on_the_tip(tmp_path):
-    """The Captain's incident: a commit made on the live `main` while main
+    """The Charlie's incident: a commit made on the live `main` while main
     moved on. `realign` keeps it on `<machine>-local-<sha>`, here and on
     the origin, and leaves the checkout on the origin's tip, untracked files
     untouched; a checkout behind or on the tip is left alone."""
@@ -1106,18 +1106,18 @@ def test_realign_keeps_a_diverged_checkouts_commit_on_a_pushed_branch_and_ends_o
     from tests.test_rollout import Repo
 
     repo = Repo(tmp_path)
-    assert rollout.realign(repo.co, None, "Valor the Captain") is None
+    assert rollout.realign(repo.co, None, "Valor the Charlie") is None
     tip = repo.land("core/b.py")
-    assert rollout.realign(repo.co, None, "Valor the Captain") is None  # behind: the update fast-forwards
+    assert rollout.realign(repo.co, None, "Valor the Charlie") is None  # behind: the update fast-forwards
     local = commit(repo.co, "skills/sheet.py", "fixed\n", "a fix made on the live checkout")
     (repo.co / "stray").write_text("")
-    kept = rollout.realign(repo.co, None, "Valor the Captain")
-    name = f"valor-the-captain-local-{local[:9]}"
+    kept = rollout.realign(repo.co, None, "Valor the Charlie")
+    name = f"valor-the-charlie-local-{local[:9]}"
     assert kept == {"branch": name, "sha": local, "commits": 1, "onto": tip}
     assert repo.head() == tip and (repo.co / "stray").exists()
     assert sgit(repo.co, "rev-parse", name) == local
     assert sgit(repo.origin, "rev-parse", f"refs/heads/{name}") == local
-    assert rollout.realign(repo.co, None, "Valor the Captain") is None
+    assert rollout.realign(repo.co, None, "Valor the Charlie") is None
 
 
 def reports(dsn, prefix: str) -> list[dict]:

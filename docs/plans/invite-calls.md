@@ -118,12 +118,12 @@ Critique may return the plan once; review may return the work once.
   **Turn:** the repository has no turn-eval harness, so the invited-call
   turns (prep, post, `wake.md`, `meet.join` with `reply_to` and `starts`)
   are first shown by the live check below.
-- **Live**, on the Cowboy before rollout: an event Valor makes on its own
+- **Live**, on the main Mac before rollout: an event Valor makes on its own
   calendar with a Meet link and no other attendee is woken and joined. No
   real invite is answered until the routine is live. Named unverified in
   the delivery until Tom's first real invite: the RSVP against Google,
   joining another organization's Meet as a guest (lobby, admit), and
-  `ALONE_S` from `starts` in a live call. Live on the Captain by 10:00 UTC
+  `ALONE_S` from `starts` in a live call. Live on the client project's Mac by 10:00 UTC
   2026-11-12.
 
 **Done** when Tom invites Valor to a Meet and Valor accepts, joins on time,

@@ -21,7 +21,7 @@ PASSWORD_NAMES = ["IMAP_PASSWORD", "SMTP_PASSWORD"]
 SINCE_NAME = "EMAIL_SINCE"
 KEYS_COMMAND = "python -m bridges.email keys"
 # The app password is in no vault a turn reads (docs/plans/one-voice-mail.md):
-# a Mac gets it only by copying the Cowboy's `mail-keys` (docs/rollout.md, step 5).
+# a Mac gets it only by copying the main Mac's `mail-keys` (docs/rollout.md, step 5).
 PASSWORD_COMMAND = (
     "ssh valorengels@valor-the-cowboy cat .config/valor-kernel/mail-keys > ~/.config/valor-kernel/mail-keys; "
     "chmod 600 ~/.config/valor-kernel/mail-keys"

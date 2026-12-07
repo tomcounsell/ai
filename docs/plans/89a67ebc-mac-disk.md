@@ -1,6 +1,6 @@
-# The Captain's disk, 2026-11-24: free it, explain it, fix the one leak
+# Mac A's disk, 2026-11-24: free it, explain it, fix the one leak
 
-Task 89a67ebcf09b. Mostly operations on Valor the Captain over ssh, plus one
+Task 89a67ebcf09b. Mostly operations on Mac A over ssh, plus one
 bug fix (a commit with a test).
 
 ## What the plan stage found (observed, 2026-11-24 ~12:35 UTC, over ssh)
@@ -33,10 +33,10 @@ bug fix (a commit with a test).
 - **Voice:** transcribes now (`say` sample -> `POST 127.0.0.1:8714/transcribe`
   returned the sentence exactly).
 - **Playwright:** `VALOR_BROWSER` is `chromium_headless_shell-1208`, not
-  installed on the Captain (already missing on 11-21). Installed: chromium
+  installed on Mac A (already missing on 11-21). Installed: chromium
   1248/1254, headless_shell 1248/1254/1255, webkit 2388, ffmpeg 1011/1013.
 
-## Build: operations on the Captain
+## Build: operations on Mac A
 
 1. Record `df` before. Confirm no turn is mid-install: no `uv`, `pip`,
    `npm`, `npx`, `playwright`, `brew` or `docker` process (`ps -axo
@@ -55,7 +55,7 @@ bug fix (a commit with a test).
    `~/Library/Caches/colima` (0.3 GB, its image cache).
 4. Finished workspaces: list tasks merged/ended/stopped more than 24 h ago
    that still have a folder; remove each with `python -m core workspace
-   remove <id>` (on the Captain, its own checkout and database). Today the
+   remove <id>` (on Mac A, its own checkout and database). Today the
    list is expected to be empty, since the kernel already did it; say so.
 5. The 23 `hours` leftovers: confirm each holds only `titles/` and its run
    has ended (no process under it), then remove them by path. They are not

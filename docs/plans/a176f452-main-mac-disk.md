@@ -1,4 +1,4 @@
-# The Cowboy's disk at 11 GB free, and the nightly backup that has not run since 2026-11-09
+# The main Mac's disk at 11 GB free, and the nightly backup that has not run since 2026-11-09
 
 Task a176f4526df2, from the kernel's low-disk notice (2026-12-02 21:15 UTC).
 
@@ -22,16 +22,16 @@ Task a176f4526df2, from the kernel's low-disk notice (2026-12-02 21:15 UTC).
 ## Build
 
 1. **Backup fix (bug: commit and test).** `digests()` streams each table's rows in order through a named (server-side) cursor, in the caller's transaction and snapshot. It builds the same per-row text in SQL and hashes it in Python, joined with `\n`. The digest is byte-identical to the current SQL formula, so existing manifests still verify at restore. One query string per table stays in `DIGESTS`. The test goes in `tests/test_backup.py` on a scratch cluster (its `pg_scratch` a short `/tmp` dir, `pg_data_dir` its data, `LC_ALL=C`), read in batches of `DIGEST_BATCH` rows, with made-up rows, including multi-byte text and an empty table. It asserts that `digests()` equals the old `string_agg` formula's result, and that `dump` then `restore` on a scratch cluster matches. A turn cannot reach the kernel's database or `~/valor-backups`, so the fix is verified by the 03:00 launchd run's line in `~/Library/Logs/valor/backup.log` after the merge. Every dump before the failures went to an external disk (`/Volumes/PINK`), which is no longer set, so dumps now land on the boot disk: about 0.6 GB each at the last success, ×7 kept, roughly 4-5 GB, growing.
-2. **Cleanup on the Cowboy, before the suite runs** (with `df` read around the suite) (operational, recorded in the delivery with before and after sizes):
-   - **Checks first:** no `brew`, `uv sync`, `pip`, `npm`, `pnpm` or `playwright install` process is running (`/bin/ps`), and it is outside the Cowboy's 05:00 Homebrew upgrade window.
+2. **Cleanup on the main Mac, before the suite runs** (with `df` read around the suite) (operational, recorded in the delivery with before and after sizes):
+   - **Checks first:** no `brew`, `uv sync`, `pip`, `npm`, `pnpm` or `playwright install` process is running (`/bin/ps`), and it is outside the main Mac's 05:00 Homebrew upgrade window.
    - **Clear:** Homebrew's download cache only, never kegs (a running node runs from an old keg), and not during the 05:00 nightly; `uv cache clean`, `pip cache purge`, `npm cache clean --force` and `pnpm store prune`.
    - **Playwright:** remove `chromium-1254` and `chromium_headless_shell-1254`, which no installed package names. Keep `VALOR_BROWSER` (`headless_shell-1208`) and every build a package's `browsers.json` names.
    - **Task folders:** remove the record-less folders with `python -m core workspace remove ID`. Finished folders are left to the kernel's 24 h reclaim.
-3. **`docs/local-models.md`:** add `qwen3.5:9b` as Yudame Tools' model on the Cowboy (build 202612022334, auto-pulled 2026-12-03 04:00) and say whether `granite4.1:3b` is still its default, from the yudame-tools source. Remove no model; `tev1:0.8b` stays.
+3. **`docs/local-models.md`:** add `qwen3.5:9b` as Yudame Tools' model on the main Mac (build 202612022334, auto-pulled 2026-12-03 04:00) and say whether `granite4.1:3b` is still its default, from the yudame-tools source. Remove no model; `tev1:0.8b` stays.
 4. **Voice check:** one transcription and one spoken reply through the voice service after the cleanup.
 5. **Report:**
    - free space before and after, and what was removed with sizes;
-   - the unreadable ~50 GiB with its candidates, and the two `du` commands an unsandboxed shell at the Cowboy needs (`/opt/homebrew/var/postgresql@18`, `~/valor-backups`);
+   - the unreadable ~50 GiB with its candidates, and the two `du` commands an unsandboxed shell at the main Mac needs (`/opt/homebrew/var/postgresql@18`, `~/valor-backups`);
    - whether 26.7.3 fits. Apple's catalog for 25G83 → 26.7.3 gives a 3.18 GB download and an `InstallationSize` of 11.34 GB, the threshold the report uses.
 
 ## Out of scope

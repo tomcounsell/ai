@@ -1,6 +1,6 @@
 """A task workspace holds only the task's own: its packages come from the
 Mac's caches, and its clone, bare origin and kernel mirror borrow their git
-history from the kernel's cache (the Captain fell to 416 MB free on
+history from the kernel's cache (the Charlie fell to 416 MB free on
 2026-11-06 with every task holding its own copy of both)."""
 
 import subprocess

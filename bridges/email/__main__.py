@@ -77,12 +77,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.verb == "keys":
         status = credentials.copy_keys(settings.vault_env, settings.mail_keyfile, USER_NAMES)
-        for name in PASSWORD_NAMES:  # held only in mail-keys, copied from the Cowboy's
+        for name in PASSWORD_NAMES:  # held only in mail-keys, copied from the main Mac's
             try:
                 credentials.read_key(settings.mail_keyfile, name, PASSWORD_COMMAND)
                 status[name] = "kept"
             except credentials.MissingKey:
-                status[name] = f"missing; copy the Cowboy's mail-keys: {PASSWORD_COMMAND}"
+                status[name] = f"missing; copy the main Mac's mail-keys: {PASSWORD_COMMAND}"
         for name in [*USER_NAMES, *PASSWORD_NAMES]:
             print(f"{name}: {status[name]}")
         from bridges.meet.google import Account

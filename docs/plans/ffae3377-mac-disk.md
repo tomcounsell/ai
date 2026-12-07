@@ -1,14 +1,14 @@
-# The Captain's disk, 2026-12-03: clear caches, account for the task folders
+# A Mac's disk, 2026-12-03: clear caches, account for the task folders
 
-Task ffae3377404d. Operations on Valor the Captain over ssh, the same steps as
+Task ffae3377404d. Operations on that Mac over ssh, the same steps as
 89a67ebcf09b (2026-11-24). No code change: the plan stage found no new defect.
-The backup keep is left to task 6a2072e8cdde, which sets the Captain's to 2.
+The backup keep is left to task 6a2072e8cdde, which sets that Mac's to 2.
 
 ## What the plan stage found (observed, 2026-12-03 02:43 UTC, over ssh)
 
 - **Free:** 11 GiB of 228 GiB (`df -h /System/Volumes/Data`).
 - **Task folders:** 76 task folders plus `bin`, `cache`, `specialists`. Each
-  one's state comes from its ledger fold in the Captain's own database (port 5433):
+  one's state comes from its ledger fold in that Mac's own database (port 5433):
 
   | Folders | Size | State |
   |---|---|---|
@@ -21,7 +21,7 @@ The backup keep is left to task 6a2072e8cdde, which sets the Captain's to 2.
 
 - **The 24-hour cleanup is working.** No task that finished more than 24 h ago
   still has a folder. The kernel log has 376 removals. The hours and summary leaks are
-  fixed (93c12aa0f, 58eaef657, both on the Captain's checkout). Every
+  fixed (93c12aa0f, 58eaef657, both on that Mac's checkout). Every
   leftover predates its fix, and 12-03's summary run left no folder. So there is
   no defect to fix. The ~27 GB of finished folders frees itself from 11:24 UTC
   today through about 02:45 UTC on 12-04.
@@ -35,12 +35,12 @@ The backup keep is left to task 6a2072e8cdde, which sets the Captain's to 2.
   2388, ffmpeg 1011/1013; `VALOR_BROWSER` is headless_shell-1208, now
   installed), npm 26 MB, Homebrew 43 MB.
 
-## Build: operations on the Captain
+## Build: operations on that Mac
 
 1. Record `df` before. Confirm no turn is mid-install: no `uv`, `pip`,
    `npm`, `npx`, `pnpm`, `playwright` or `brew` process (`ps -axo
    pid,etime,command`). If one is running, wait for it to end. Stay clear of the 07:00 UTC restart
-   slot: finish before 06:45 UTC or wait until the Captain's turn has passed.
+   slot: finish before 06:45 UTC or wait until that Mac's turn has passed.
 2. Caches, with `df` after each:
    - `uv cache clean`. Task venvs may share blocks with the cache, so `df`
      shows the real gain.
@@ -54,7 +54,7 @@ The backup keep is left to task 6a2072e8cdde, which sets the Captain's to 2.
      remove one a process holds (`lsof +D`), and never 1208.
 3. Finished task folders: list tasks merged, ended or stopped more than 24 h ago
    that still have a folder. Remove each with `python -m core workspace
-   remove <id>`, run on the Captain against its own database. Expected: none, as above. Say so.
+   remove <id>`, run on that Mac against its own database. Expected: none, as above. Say so.
 4. The 4 routine leftovers: confirm no process is under each, then remove
    them by path. They are not workspaces, so `workspace remove` refuses them.
 5. Voice: a `say` sample posted to `127.0.0.1:8714/transcribe` must come

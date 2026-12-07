@@ -5,7 +5,7 @@ tests, no new check, gate or guard.
 
 ## 1. The drop at 10:40
 
-**Cause, from the logs.** At 10:38:14 UTC the Cowboy's Postgres took a fast
+**Cause, from the logs.** At 10:38:14 UTC the main Mac's Postgres took a fast
 shutdown (the controlled restart onto 18.7 for the plpgsql load failure) and
 was back at 10:39:15. `~/Library/Logs/Valor/meet.log`: the call's `orders`
 lane raised `psycopg.OperationalError: server closed the connection

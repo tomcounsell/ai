@@ -50,7 +50,7 @@ on a `Merge` and does not change. The dashboard (`python -m ui`, port 8790) has 
    so after 900 s `--wait` exits 1 ("still open: held, or no kernel"), writing nothing.
 4. **`/update` in Valor's engineering room.** In `_bind` (`core/intake.py:599-603`), in `if team is
    not None:` before `_chat`, a message in Valor's engineering room (since
-   2026-10-29 the private valor spec's `update_chat`, else `intake.UPDATE_CHAT` until stage 2b, docs/plans/private-projects.md) fully matching `/update(@\w+)?` is `_bound(p, None, "update")` and a
+   2026-10-29 the private valor spec's `update_chat`, docs/plans/private-projects.md) fully matching `/update(@\w+)?` is `_bound(p, None, "update")` and a
    `request_update` with `via` and `reply` `{channel, chat_id, message_id}`; one sent while a request
    is open joins it, unreplied (accepted). Any verified member may (Tom, 2026-10-20): `team_spec`
    (`:409-418`) checks verified, chat kind, not Tom's own chat. Hard-coded until 2026-10-29, when
@@ -104,5 +104,5 @@ Tom has used an update (any trigger) on a real Mac, recorded here with the date 
 
 ## Open
 
-- The Cowboy's checkout holds another session's uncommitted edits: do its interactive sessions move
+- The main Mac's checkout holds another session's uncommitted edits: do its interactive sessions move
   to a worktree before its routine starts? Does not block the build.

@@ -1,6 +1,6 @@
-# The Pirate's disk, 2026-12-02: account for it, free what is safe, say what took it
+# A Mac's disk, 2026-12-02: account for it, free what is safe, say what took it
 
-Task 04e12032bb3c. Operations on Valor the Pirate over ssh, one bug fix
+Task 04e12032bb3c. Operations on one Mac over ssh, one bug fix
 (below), and an update to `docs/local-models.md`.
 
 ## Found at plan time (observed 2026-12-01 ~17:40 UTC, over ssh)
@@ -23,7 +23,7 @@ Task 04e12032bb3c. Operations on Valor the Pirate over ssh, one bug fix
   1 `judge`, 7f86cc51cdb0 in `build`), `bin`, `cache`, `specialists`, and
   two `summaries`-only folders (16b556c777bb, 193192f87265): the defect.
 - **Handy.app** is still installed (cask `handy` in `brew list --cask`,
-  app dated 11-14), so the 11-22 uninstall never ran on the Pirate.
+  app dated 11-14), so the 11-22 uninstall never ran on that Mac.
 - **Unread:** `~/.Trash` and protected containers refuse reads over ssh,
   and through Valor.app (no Full Disk Access) too; no sudo.
 
@@ -36,7 +36,7 @@ removing the run directory in an outer `finally`. Do the same. Test in
 `tests/test_summary.py`: after a run, including one whose gateway call
 raises, no `<run_id>` folder is left. Adds no check or gate.
 
-## Build: operations on the Pirate
+## Build: operations on that Mac
 
 1. `df` before. No install running: no `uv`, `pip`, `npm`, `npx`, `bun`,
    `pnpm`, `brew`, `ollama pull` or `playwright` process. List processes

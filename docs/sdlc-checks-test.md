@@ -39,7 +39,7 @@ both is not counted against the candidate and is listed under
 suite collected nothing, pytest exits 5, or collection errored, exit 2) is
 `red` too, never `pass`.
 
-**Why.** Mission item 1 ("testing actual use"). On popoto #633 the clarify
+**Why.** Mission item 1 ("testing actual use"). On a library project's #633 the clarify
 arm broke a bound in an existing test and was accepted anyway
 (rebuild-baseline.md, Test breadth).
 

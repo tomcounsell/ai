@@ -118,7 +118,7 @@ records its price on its task in the ledger. Metered spending is shown in
 status, delivery, and reports. Nothing refuses, pauses, stops, or asks Tom because
 of money: there is no cap, no committed amount, no remaining amount, and no
 raise. Tom decided this on 2026-10-03: spending is metered, never a gate. The
-popoto #191 trial had stalled three times on an invented cap and a per-call
+library project #191 trial had stalled three times on an invented cap and a per-call
 refusal, waiting on Tom each time, which is the old system's failure of
 guardrails grinding it to a halt. Stop (`python -m core stop`) is
 unchanged and still refuses every new call on a stopped task.
@@ -365,9 +365,9 @@ simplicity from 0 to 5.
 
 Read per item, not in aggregate (rebuild-baseline.md, "Clarify"):
 
-- **One-line asks.** popoto #191: bare scored fidelity 1 and passed 3 of 11
+- **One-line asks.** A library project's #191: bare scored fidelity 1 and passed 3 of 11
   hidden tests; clarify asked where `push()` lives and reached fidelity 3 and
-  7 of 11. popoto #188: bare built the feature and needed a PM round to pivot
+  7 of 11. Its #188: bare built the feature and needed a PM round to pivot
   to docs; clarify was told before building and finished at fidelity 5 for
   half the spend.
 - **Precise requests** (#872, #646, #893). Clarify asked sensible questions

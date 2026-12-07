@@ -331,7 +331,7 @@ What the stack fixes:
   build. This is a guard Tom granted, ledgered with its incidents and a
   ninety-day expiry. Incidents: the demonstration (fabrikam #894, two PM
   rounds for three decisions; rebuild-demonstration.md, Attention log) and
-  the replay baseline (popoto #191 and #188, where clarifying raised fidelity
+  the replay baseline (a library project's #191 and #188, where clarifying raised fidelity
   and bare building needed a PM round; rebuild-baseline.md, What this says
   about the old SDLC stages). Serves Mission items 3 and 6. The
   demonstration estimated the judge's cost at well under $0.05 a request
@@ -494,7 +494,7 @@ token sits there as `github-keys`, from `python -m core github-key`; it
 belongs to Valor's own account, `valorengels`, a collaborator only on the
 repositories Valor builds, and that reach is the bound on where a merge
 can land ([machine.md](machine.md), Where a merge lands). Status: **in use**. Telegram's keys and
-session sit there too (**in use**), as do Slack's `slack-keys`, written by `python -m bridges.slack keys` ([slack.md](bridges/slack.md)), email's `mail-keys`, copied from the Cowboy's (its users also by
+session sit there too (**in use**), as do Slack's `slack-keys`, written by `python -m bridges.slack keys` ([slack.md](bridges/slack.md)), email's `mail-keys`, copied from the main Mac's (its users also by
 `python -m bridges.email keys`, [email.md](bridges/email.md)), and the local chat's `local-token`, made by `python -m bridges.local run` ([local.md](bridges/local.md)). Nothing secret is
 in the repository; the frontier credential is Claude Code's, and the
 workspace database password is a fixed test value.

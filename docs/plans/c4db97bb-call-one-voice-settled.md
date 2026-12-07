@@ -1,6 +1,6 @@
 # Calls: one voice at a time, and what was settled stays settled
 
-Tom's two 1:1 calls on the Captain, 2026-11-19 (call A 10:03–10:19 UTC, call B
+Tom's two 1:1 calls on a Mac, 2026-11-19 (call A 10:03–10:19 UTC, call B
 10:30–10:37 UTC; the only calls on any Mac that day). Evidence was read from
 each call's ledger rows, meet.log and its two-channel recording, and kept
 outside the repo. Cases are given by time and kind only.
@@ -102,7 +102,7 @@ clearing `self.reply` on it: with `NO_INTERRUPTION` kept, Live sends none
 words lost while Valor was cut off, and the two "say that again" turns.
 
 **Out of scope.** The raised hand. The 1:1 nudge and `UNPOSTED` turns: no
-recorded overlap. The 40-line window prep reads (it held both settlings). The Captain also plays the
+recorded overlap. The 40-line window prep reads (it held both settlings). That Mac also plays the
 call through its own speaker (volume 56): unverified as a factor, with no case.
 Others' talk during Valor's turn in a group is not heard by Live, as before.
 

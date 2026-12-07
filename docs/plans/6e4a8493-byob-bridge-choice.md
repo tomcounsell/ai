@@ -2,7 +2,7 @@
 
 Bug fix (hard rule 9): a fix and a test, no critique or review rounds.
 
-## The defect (observed 2026-11-30 05:21 UTC onward, on the Captain)
+## The defect (observed 2026-11-30 05:21 UTC onward, on Mac A)
 
 byob's extension gives each Chrome profile it runs in its own device id
 (`chrome.storage.local.deviceId`) and starts one bridge per profile.
@@ -12,7 +12,7 @@ every turn fails with `bridge_not_running: Multiple live bridges found`.
 Valor's turns load the byob server from `~/.claude.json` and never set
 `BYOB_DEVICE_ID`.
 
-On the Captain (`~/.byob/bridge.log`, Chrome's `Local State`, each profile's
+On Mac A (`~/.byob/bridge.log`, Chrome's `Local State`, each profile's
 `Local Extension Settings/<ext>/000003.log`):
 
 | device id | Chrome profile | signed in as |
@@ -77,5 +77,5 @@ whose live entries use `os.getpid()` and dead ones an unused pid:
 - a profile with no byob storage, and a live id in no profile, are ignored;
 - `_turn_for` puts `BYOB_DEVICE_ID` in the turn's env.
 
-Full suite under 5 minutes. After merge and update on the Captain, a task's
+Full suite under 5 minutes. After merge and update on Mac A, a task's
 `browser_list_tabs` answers (reported in the delivery, or named as open).

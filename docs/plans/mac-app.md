@@ -6,7 +6,7 @@ for native macOS apps in Swift/SwiftUI without the Xcode GUI), kept out of
 normal work's context. Done when Tom asks for the first app (window tiler,
 or a UI for `com.valor.brew-nightly`) and the agent builds it (rule 5).
 
-## Measured before planning (2026-10-27, the Cowboy, Claude Code 2.1.309)
+## Measured before planning (2026-10-27, the main Mac, Claude Code 2.1.309)
 
 - A probe plugin: a SKILL.md outside the plugin's `skills/` directory is
   listed to no session. The agent `skills:` preload does not load a skill

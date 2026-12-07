@@ -4,9 +4,9 @@
 1795175659.482299): "OK, well put this in documentation that we plan to use
 it so we don't forget when the time comes". "This" is
 https://github.com/phone-harness/phone-harness, which he posted 2026-11-20
-("The pirate machine has an iPhone attached and the Cowboy an Android";
+("The [Mac B] machine has an iPhone attached and the [main Mac] an Android";
 "We expect to do more mobile dev in a couple months"). Task eef246d0c4f2
-read the tool's repository and checked the Cowboy on 2026-11-21.
+read the tool's repository and checked the main Mac on 2026-11-21.
 
 ## Where it goes
 
@@ -26,18 +26,18 @@ devices. No new file.
 2. **What it is.** A Python tool (installed with `uv`, Python 3.12) that
    lets an agent open apps, tap, type, scroll and read a real phone's
    screen, used from Claude Code as a CLI and skill.
-3. **How it reaches each phone.** iPhone on the Pirate through the Mac's
+3. **How it reaches each phone.** iPhone on Mac B through the Mac's
    iPhone Mirroring window: macOS 15+, iOS 18+, the phone paired for
    Mirroring, and Screen Recording and Accessibility permission, which
-   someone at the Mac must click. Android on the Cowboy through adb, USB
+   someone at the Mac must click. Android on the main Mac through adb, USB
    (or Wi-Fi) with USB debugging on.
-4. **State found 2026-11-21.** Cowboy: no Android reachable (nothing
+4. **State found 2026-11-21.** Main Mac: no Android reachable (nothing
    phone-like on USB, only a USB-C hub; adb not installed; no wireless
-   debugging advertised). Pirate: not checked.
+   debugging advertised). Mac B: not checked.
 5. **Setup steps.** Install with uv; `phone-harness skill`; follow its
    `onboarding.md`; connect the phone (someone at the Mac); `brew install
-   android-platform-tools` on the Cowboy for adb; Mirroring pairing and the
-   two permission clicks on the Pirate; `phone-harness doctor` to confirm;
+   android-platform-tools` on the main Mac for adb; Mirroring pairing and the
+   two permission clicks on Mac B; `phone-harness doctor` to confirm;
    `phone-harness config set platform ios|android`.
 6. **Known limits.** Reads text by OCR, not icons; no multi-touch, camera
    or Face ID; unlocking the iPhone pauses Mirroring; a PIN-locked Android
@@ -52,7 +52,7 @@ the date stays 2026-11-21.
 
 ## Out of scope
 
-Installing phone-harness or adb, checking the Pirate, changing any Mac.
+Installing phone-harness or adb, checking Mac B, changing any Mac.
 No code, no checks or gates (no governance added).
 
 **Stakes.** Low: a docs paragraph, reversible by one commit.

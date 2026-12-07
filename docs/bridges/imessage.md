@@ -38,8 +38,8 @@ framework, so nothing needs SIP turned off. `VALOR_IMSG` names the binary,
 notarized, Developer ID Peter Steinberger, Y5PE65HELJ), its sha256 checked
 against the release's `SHA256SUMS` and unzipped there whole, since the
 binary reads the bundles beside it. Homebrew's `steipete/tap/imsg` builds
-from source and needs Command Line Tools for macOS 26, which the Cowboy did
-not have on 2026-12-03, so the bridge does not use it. The Cowboy has 0.21.1.
+from source and needs Command Line Tools for macOS 26, which the main Mac did
+not have on 2026-12-03, so the bridge does not use it. The main Mac has 0.21.1.
 
 **What the iPhone is for.** It is needed only for the phone number. An
 iMessage to Valor's email address reaches the Macs with the iPhone off. One
@@ -51,7 +51,7 @@ talks to the iPhone.
 **Permissions.** The job runs through Valor.app (`core/permissions.py`). Its
 Full Disk Access covers reading `chat.db`, and its Automation of Messages
 covers sending. `python -m core permissions` asks for both at the Mac, and
-every Mac has them since that setup. The Cowboy's privacy database showed
+every Mac has them since that setup. The main Mac's privacy database showed
 both allowed on 2026-12-02. A process outside Valor.app, such as a turn's
 sandbox, is refused (`osascript` there gets -10004).
 
@@ -62,7 +62,7 @@ Each bridge watches everything and records only the chats its Mac owns
 (`intake.owns`). A chat is owned by the Mac its project's spec is placed on,
 the spec's `machine` ([projects/README.md](../../projects/README.md)), as on
 Slack. So exactly one Mac receives and answers a chat. Tom's 1:1 is listed in
-the private `valor.toml`, placed on the Cowboy. Every update installs and
+the private `valor.toml`, placed on the main Mac. Every update installs and
 loads the job on a Mac where a spec placed there lists an `imessage:` chat
 (`permissions.imessage`), and on no other Mac. A rollout restarts the bridge
 when its code changes (`rollout.BRIDGES`).

@@ -16,7 +16,7 @@ NO_ROUTE = 255
 
 def host(machine: str) -> str:
     """The ssh host of a Mac by its name (`settings.machine`, a spec's
-    `machine`): its Tailscale name, `Valor the Pirate` -> `valor-the-pirate`,
+    `machine`): its Tailscale name, `Valor the Alpha` -> `valor-the-alpha`,
     as `VALOR_WATCH` names the Macs."""
     return "-".join(machine.lower().split())
 

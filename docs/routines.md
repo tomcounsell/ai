@@ -161,8 +161,8 @@ The routines the kernel holds:
   old one, with `since` set to the move date: the new Mac's record holds
   none of the last week's turns, and its run would delete their events.
 - **watch** (every 30 minutes, ceiling `act`; installed on every Mac, and
-  `nothing_due` where `VALOR_WATCH` names no targets; it names on the Cowboy
-  the other three Macs, on the Captain the Cowboy; [the plan](plans/a4601299-db-self-recovery.md)):
+  `nothing_due` where `VALOR_WATCH` names no targets; it names on the main Mac
+  the other three Macs, on the Captain the main Mac; [the plan](plans/a4601299-db-self-recovery.md)):
   reads each target's `python -m core health` over ssh (`BatchMode`, a
   10 s connect timeout), with no turn and no model. Healthy, it deletes
   `~/.config/brew-nightly/hold-<host>` on both Macs; broken, it writes
@@ -178,7 +178,7 @@ The routines the kernel holds:
   or as a fatal Sentry event on a Mac with no such session.
   Each run also reports, once a day each, every target it read and its own
   Mac with under 15 GB free; with no session to hear it the report stays a
-  quiet row, since the Cowboy's watch reports every Mac (the Captain's own
+  quiet row, since the main Mac's watch reports every Mac (one Mac's own
   disk notices went unheard six times before its disk filled, 2026-11-19).
   A read target whose update is failing (`health`'s `update`: a
   `rollout.failed` with no `rollout.ended`) is not reported but repaired
@@ -192,7 +192,7 @@ The routines the kernel holds:
   repair's end is a quiet result; only its question, for what only Tom
   holds, wakes the operator chat's session. The update's own notice to the
   failing Mac's session, after three tries, stays as it is.
-  Where the operator chat's session hears it (the Cowboy), each new item of
+  Where the operator chat's session hears it (the main Mac), each new item of
   a read health's `needs`, its own Mac's and each target's, is reported once
   with the Mac and what to click (`watch.needs`) ([machine.md](machine.md#launchd),
   The permissions check after a start).
@@ -218,7 +218,9 @@ The routines the kernel holds:
 - **weekly_restart** (every 5 minutes, ceiling `act`, installed on every
   Mac; [the plan](plans/e1a05a13-weekly-restart.md)): in the slot of the
   weekly restart event on Valor's calendar, in a week Tom accepted it, the
-  Cowboy gives each Mac its turn, one at a time with itself last; a Mac on
+  main Mac gives each Mac its turn, one at a time with itself last, in the
+  order its job's `VALOR_RESTART_ORDER` names (config, not code; unset, it
+  walks nothing); a Mac on
   its turn holds new work, lets running work end, and restarts with
   FileVault's one-time unlock, installing a pending update of its macOS
   release when the slot leaves time. It skips while a call is live or the
@@ -230,7 +232,7 @@ The routines the kernel holds:
   on the Mac's uv cache and leaves it running, since the prune waits while
   any task's uv uses the cache, and tells Tom once a
   week while its call profile is not signed in. Where `VALOR_SNAPSHOT_DIR`
-  is set (the Cowboy) it also commits the night's copy of the Valor folder
+  is set (the main Mac) it also commits the night's copy of the Valor folder
   into the work vault ([machine.md](machine.md), The Valor folder's
   history). Having no run task, the
   expiry sweep lists it for Tom every ninety days.

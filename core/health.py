@@ -33,7 +33,7 @@ over ssh.
 does not answer). Its binary is its CLI only with `TERM` set; without one,
 as under launchd, it tries to start a second app and fails, so its calls get
 `TERM`. Tailscale is Valor's only route to the other Macs; on
-2026-10-28 the Captain fell off the tailnet and nobody was at it.
+2026-10-28 a Mac fell off the tailnet and nobody was at it.
 `reopen_tailscale` opens the app, or runs its `up` when it is `Stopped`;
 it leaves `NeedsLogin` and `NeedsMachineAuth` to a person. Each action is
 spaced `SPACING_S` by its own stamp in `settings.log_dir`, so an app that
@@ -422,10 +422,10 @@ def _reads(db: Path) -> bool:
 def grants() -> dict[str, dict[str, bool | str | None]]:
     """Each of `GRANT_APPS`' grants (`permissions.granted`): True, False
     (a row that refuses it), None (no row), or `unknown` (no row while a
-    database will not open: the Captain has no per-user one, 2026-12-01).
+    database will not open: a Mac has no per-user one, 2026-12-01).
     Needs Full Disk Access, which the kernel has through Valor.app and ssh
     does not; a system database that will not open is Valor.app's Full Disk
-    Access missing (the Pirate, 2026-12-01)."""
+    Access missing (a Mac, 2026-12-01)."""
     every = all(_reads(db) for db in permissions.DATABASES)
     found = {
         app: {

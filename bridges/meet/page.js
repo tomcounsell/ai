@@ -15,7 +15,7 @@
     else document.addEventListener("DOMContentLoaded", hello, { once: true });
 
     // Each media connection's state, for the call's log: a call that joined
-    // and saw who was in it but never heard anyone (the Cowboy, 2026-11-05)
+    // and saw who was in it but never heard anyone (the main Mac, 2026-11-05)
     // got none of what Meet sends over these.
     const Made = window.RTCPeerConnection;
     const connections = [];
@@ -32,7 +32,7 @@
     // Everyone's audio, each person's apart. Meet's page takes each audio
     // frame it receives before the browser decodes it (createEncodedStreams)
     // and plays it itself, so the tracks the payload reads stay silent and
-    // name no one: 3 live tracks, no one heard (the Captain, 2026-12-02).
+    // name no one: 3 live tracks, no one heard (a Mac, 2026-12-02).
     // Each frame is Opus and names the stream it came from, which Meet maps
     // to a person (`userManager`): a copy of each is decoded here, one
     // decoder per stream, and sent as that person's audio. `heard` counts,
@@ -111,7 +111,7 @@
     // loud ones no one is known for, the audio streams Meet mapped to people,
     // and the samples sent for each person. A call that saw everyone and
     // heard no one for 52 minutes logged nothing of which of these was
-    // missing (the Cowboy, 2026-11-30).
+    // missing (the main Mac, 2026-11-30).
     if (window.top === window) {
         const samples = {};
         const send = window.ws.sendPerParticipantAudio.bind(window.ws);

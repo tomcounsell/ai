@@ -22,10 +22,10 @@ private spec and the people records, not here.
    facts (external), and the marketing engineer's role if missing.
 3. **No code change.** Basic groups, the teammate role and `mentions` are live
    on that Mac today.
-4. **Taking effect.** On the Captain: confirm iCloud synced the file and the
+4. **Taking effect.** On that Mac: confirm iCloud synced the file and the
    Telegram bridge's `owns` says yes for the chat (it starts tracking it);
    restart the bridge, then the kernel, only if it does not.
-5. **Confirmation and backlog.** From the Captain's ledger, the chat is owned
+5. **Confirmation and backlog.** From that Mac's ledger, the chat is owned
    by the client's project with the teammate role. Read the group's history
    (`valor-telegram read`) for any message naming Valor before it was
    connected; report each one as unanswered, not answered after the fact.
@@ -40,4 +40,4 @@ chats' roles or rooms; no client name, id or person in this repository.
 None added unless a defect is found; then a fix with a test on a made-up id.
 Boundary checks: `Spec.load` shows the id in `chats` and `mentions` with role
 `teammate`; the diff of the spec shows only additions; no other spec claims
-the id; ownership confirmed on the Captain, not on this Mac.
+the id; ownership confirmed on the Mac running the client, not on this Mac.

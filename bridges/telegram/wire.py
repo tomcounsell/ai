@@ -177,14 +177,14 @@ class TelethonWire:
         # client: a connect after a drop otherwise leaves the dropped
         # connection's update and keepalive loops running beside the new
         # ones, and they drop each new connection and fight over its update
-        # state (the Captain, 2026-11-08). A message the old loop was still
+        # state (a Mac, 2026-11-08). A message the old loop was still
         # handling is cancelled with it; the gap fill after connect retakes it.
         await self.client.disconnect()
         # Telethon (1.45.0, mtprotosender.py:758) clears the last keepalive
         # ping's id only when its pong arrives, and drops the connection on
         # the next tick while it is set. A ping lost with the dropped
         # connection would otherwise drop every later one after 60 s, until
-        # a restart (the Cowboy, 2026-11-14).
+        # a restart (the main Mac, 2026-11-14).
         self.client._sender._ping = None
         try:
             await self.client.connect()

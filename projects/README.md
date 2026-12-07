@@ -69,7 +69,7 @@ it (they come from settings), and loading a spec names the folder.
   listed. An email in a thread whose root Valor sent
   (an id carrying the sending Mac's tag) is received by that Mac instead,
   from any listed sender ([email.md](../docs/bridges/email.md), Receiving). Tom's own DMs are owned this way too
-  (`valor.toml`, which lists his address as `email:` so every Mac knows it), so only the Cowboy's bridges take them. In a group chat or someone else's DM listed
+  (`valor.toml`, which lists his address as `email:` so every Mac knows it), so only the main Mac's bridges take them. In a group chat or someone else's DM listed
   here, anyone's message is heard, not only Tom's (a team chat,
   [telegram.md](../docs/bridges/telegram.md)).
 - `rooms` maps some of those chats to a description of what the chat is

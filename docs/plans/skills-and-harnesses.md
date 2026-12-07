@@ -41,7 +41,7 @@ improves them with ordinary tasks.
    labelled `compatibility`; the do-sdlc `tom:` bug; `install.sh` linking
    into `~/.agents/skills`.
 3. **Pi** loads skills and context files (6ab8fb774) and, on Pi 1.0.0,
-   the operator's MCP servers (3bb5327d6; installed on the Cowboy).
+   the operator's MCP servers (3bb5327d6; installed on the main Mac).
 4. **Codex** wrapper (8c25acf06), ported from the old adapter
    (`agent/session_runner/harness/codex.py`, rule 10): `codex exec --json`
    on the gateway's Responses route, its own `CODEX_HOME`, `CLAUDE.md` as
@@ -66,15 +66,15 @@ through Pi, each using a yudame skill, recorded with the date (rule 5).
 
 - 2026-10-16: tasks 488fa856bef9 ($14.21, portability, `install.sh`) and
   698091d21d7e ($3.28, officecli and calendar) merged on `skills`.
-- 2026-10-16, live on the Cowboy, read-only: a Codex turn (dc3557a93e02,
+- 2026-10-16, live on the main Mac, read-only: a Codex turn (dc3557a93e02,
   $0.18) listed the yudame skills, used one, ran `gh`; a Pi turn
   (dcf7a2466cf6, $0.35) did the same and counted 16 tabs through byob.
-- The Cowboy's `~/.claude.json` still names the old system's `memory` MCP
+- The main Mac's `~/.claude.json` still names the old system's `memory` MCP
   server, which no longer starts; Tom sees it before it goes (rule 2).
 - **Done 2026-10-16.** Under Tom's grant ("you do the whole thing"), two
   real tasks on `skills`, their working turns on the new harnesses and
   their checks on Claude Code: effde9a89930 through Codex (house-style
   says it covers visuals, $0.78) and c077ae6e3914 through Pi (the checker
   holds manual-only skills to `agents/openai.yaml`, $1.02). Both merged and
-  are in the Cowboy's plugins, which every turn loads; uses recorded.
+  are in the main Mac's plugins, which every turn loads; uses recorded.
 

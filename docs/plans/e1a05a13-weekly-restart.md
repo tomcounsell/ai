@@ -12,8 +12,8 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    represent my agreement to be present": the restart runs only in the slot
    of event `g2ed21mular7bef4ld9qr6qmo4` (Thu 14:00-14:45 Bangkok) in a
    week Tom accepted it. The 05:15 nights and `VALOR_RESTART` are gone; the
-   rename takes the 05:15 job off each Mac at its update. The Cowboy (last,
-   it reads the calendar and hears Tom) walks Pirate, Bald, Captain, itself:
+   rename takes the 05:15 job off each Mac at its update. The main Mac (last,
+   it reads the calendar and hears Tom) walks the other three, then itself:
    it gives a Mac its turn over ssh (`~/.config/valor/restart-go`, then
    kickstart), waits for it to be back (health: boot inside the slot,
    `restart.back`) or to end its turn otherwise, or reports it not back
@@ -24,7 +24,7 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    whose turn command fails is reported once with its error and skipped
    that week; a turn counts only once its ssh succeeded. The turn goes to
    the first due Mac the time left fits. A Mac starts with 15 min left (the last, 7) and may update
-   with 40 left: in a 45-min slot only the first; the Cowboy's update and
+   with 40 left: in a 45-min slot only the first; the main Mac's update and
    the first session with its setup need about 90. On its turn: skip on a live call; `not set up`
    when `sudo -n -l` refuses or no 1Password item (tried again once every Mac due has had a turn, at least 5 min after its own);
    download same-major updates; `restart.requested`; wait up to 5 min for
@@ -51,18 +51,18 @@ refuses. Claude Code's update is the vault nightly's (task 7ea4d88e3894).
    `healthy`: they hold nothing and fix nothing. The screen-recording
    re-ask is not in TCC.db, and docs say so.
 4. **Watch:** each new `needs` item is reported once, only where the
-   operator session hears it: the Cowboy, for itself (read in-process) and
-   the three it reads; the Captain reports none. Not back is the restart
+   operator session hears it: the main Mac, for itself (read in-process) and
+   the three it reads; a Mac it does not read reports none. Not back is the restart
    routine's report (item 1).
 5. **Chrome at login:** `permissions.ensure` installs `com.valor.chrome`
    (RunAtLoad, `open -g -a "Google Chrome"`) when it is missing.
-6. **Cowboy, by hand:** confirm which Ollama serves :11434, then `brew
+6. **The main Mac, by hand:** confirm which Ollama serves :11434, then `brew
    services stop ollama tailscale`, both failing since boot. The
    Tailscale system daemon needs sudo, so it is Tom's step.
 7. **Missed jobs:** none; the slot is in the afternoon.
 8. **Docs:** `docs/machine.md`; `docs/rollout.md` and the event's
    description hold Tom's setup steps per Mac (1Password item, sudoers
-   line, the Pirate's Full Disk Access, the Cowboy's old Tailscale job).
+   line, one Mac's Full Disk Access, the main Mac's old Tailscale job).
 
 **Out of scope:** restarting a Mac by hand, FileVault, sudoers, the login
 password, and installing a macOS update outside the routine.
@@ -76,8 +76,8 @@ password, and installing a macOS update outside the routine.
   up`; download before the request; no update without time for one; the
   password on stdin only; failures lift the hold; argv equals the docs'
   sudoers line.
-- **The Cowboy's walk:** unaccepted, declined, tentative or no slot: no
-  turn given; accepted: one Mac at a time, the Cowboy last; not back
+- **The main Mac's walk:** unaccepted, declined, tentative or no slot: no
+  turn given; accepted: one Mac at a time, the main Mac last; not back
   reported once and the next goes on; a failed turn command reported
   once, the next fitting Mac takes the firing; not set up retried; no time left:
   waits.

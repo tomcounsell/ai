@@ -16,7 +16,7 @@ dedup them"; show him before/after counts and a sample of merges before
 anything is written. Prior art: cutover-data.md G8 (commit 4158b7719)
 deferred this to after milestone 6; nothing was built.
 
-**Premise, checked** (main 3bb8e730e). The export is the Pirate's old Redis
+**Premise, checked** (main 3bb8e730e). The export is Mac B's old Redis
 (`~/valor-retired/cutover-2026-10-19/memory.jsonl`, 5,049 lines; rollout.md
 step 7). Of the 2,597 records Tom chose, 188 are session summaries
 (`^In an? \d+-event session`, `agent_id` `tui-*`): dropped. `project_key` is
@@ -78,15 +78,15 @@ records, make them (rule 4).
    rows have none (`core/memory.py:238-239`). Its record is recalled by that
    project's later tasks like any other.
 
-**Order.** Prep runs on the Pirate; Valor reviews `report.md` itself; only
+**Order.** Prep runs on Mac B; Valor reviews `report.md` itself; only
 then does `memory import` run, on that same `import.jsonl` (prep is not run
 again after the review: the model pass need not repeat its groups). Rows
 on the ledger are permanent; the export stays in `~/valor-retired`, so
-`merged_from` ids still resolve. Each Mac imports its own projects: the
-Pirate now (yudame, wingtip); the Cowboy (valor) by copying
-`import.jsonl` there; the Bald (northwind) and the Captain (tailspin) at
+`merged_from` ids still resolve. Each Mac imports its own projects: Mac
+B now (yudame, wingtip); the main Mac (valor) by copying
+`import.jsonl` there; Mac C (northwind) and Mac A (tailspin) at
 their installs, where step 7 exports that Mac's own old memory and prep
-runs over it and the Pirate's export together, so duplicates across the
+runs over it and Mac B's export together, so duplicates across the
 two collapse, and Valor reviews that report first (rollout.md step 7 gains
 the line). Once `memory_dsn` names the shared store, each Mac's next ingest
 takes every row that store has not taken (`core/memory.py:183-207`,
@@ -104,8 +104,8 @@ adds none: Valor's review of `report.md` is done by hand, not a gate in
 code.
 
 - The 2,413 knowledge records (Tom: skip).
-- [ORDERED] northwind (1,609) and tailspin (4) wait for the Bald's and the
-  Captain's installs.
+- [ORDERED] northwind (1,609) and tailspin (4) wait for Mac C's and
+  Mac A's installs.
 - No marks: whether an imported record is a standard of working is Valor's
   judgement later (`python -m core memory mark`).
 
@@ -125,21 +125,21 @@ code.
 
 ## Done
 
-Valor has reviewed the report, the Pirate's and the Cowboy's rows are imported,
-and the Brief of a later valor task on the Cowboy, whose instruction
+Valor has reviewed the report, Mac B's and the main Mac's rows are imported,
+and the Brief of a later valor task on the main Mac, whose instruction
 shares words with a named imported record, shows it under Remembered;
 recorded here with the date, the task id and the record's ref (rule 5).
-Northwind's 1,609 are used only once the Bald runs.
+Northwind's 1,609 are used only once Mac C runs.
 
 ## Decided
 
 - Placement (Tom, 2026-10-21: "Each project on its Mac"): each project's
-  records are imported on the Mac that serves it. The Pirate takes yudame
-  and wingtip now, the Cowboy takes valor, and northwind and tailspin
-  wait for the Bald and the Captain.
-- The Bald's and the Captain's own old memory (Tom, 2026-10-21: "Yes, same
+  records are imported on the Mac that serves it. Mac B takes yudame
+  and wingtip now, the main Mac takes valor, and northwind and tailspin
+  wait for Mac C and Mac A.
+- Mac C's and Mac A's own old memory (Tom, 2026-10-21: "Yes, same
   rules"): each Mac's own export comes across at its install, through the
-  same filters, deduplicated together with the Pirate's export, and is
+  same filters, deduplicated together with Mac B's export, and is
   imported only after that report is reviewed.
 - Review (Tom, 2026-10-21: "i will not do a review. you'll have to self
   review. so yes drop first to save yourself the hassle."): Tom does not

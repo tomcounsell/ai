@@ -20,10 +20,10 @@ and ids stay in the private spec, not here.
 2. **No code change.** Nothing new is exercised: a basic group, a teammate
    role and `mentions` are all live on the same Mac today.
 3. **Taking effect.** `Spec.all()` is reread on each call. The build checks
-   on the Captain that iCloud has synced the file, that the bridge's `owns`
+   on the Mac running the client project that iCloud has synced the file, that the bridge's `owns`
    answers yes for the chat, and restarts the Telegram bridge (then the
    kernel) only if it does not, as the update skill does.
-4. **Live confirmation.** From the Captain's ledger: the chat is owned by the
+4. **Live confirmation.** From that Mac's ledger: the chat is owned by the
    client's project with the teammate role, and a message there mentioning
    Valor is recorded as received. Valor does not post in the group to test
    it; it waits for a real mention, or reports that none has come yet.

@@ -31,7 +31,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "name": "the request judge: a request judged thin goes to clarify",
         "incident": (
             "fabrikam #894 (task 32f800bce8a2: two feedback rounds for three decisions one message "
-            "would have settled); popoto #191 bare (fidelity 1, 3 of 11 hidden tests); popoto #188 bare "
+            "would have settled); library project #191 bare (fidelity 1, 3 of 11 hidden tests); #188 bare "
             "(built a feature Tom did not want)"
         ),
         "mission_items": [3, 6],
@@ -43,7 +43,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "incident": (
             "every replay wrote fewer tests than its reference: #872 missed the archived-team guards, "
             "#191 the list key name and hash exclusion, the demonstration 10 tests against the "
-            "reference's 35; on popoto #633 the clarify arm broke a bound in an existing test and was "
+            "reference's 35; on library project #633 the clarify arm broke a bound in an existing test and was "
             "accepted"
         ),
         "mission_items": [1],
@@ -53,7 +53,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "guard_id": machine.GUARD_CRITIQUE,
         "name": "the critique loop: a revise sends the plan back to plan",
         "incident": (
-            "popoto #633: the clarify arm built on a wrong premise nothing read before code existed, "
+            "library project #633: the clarify arm built on a wrong premise nothing read before code existed, "
             "and correctness fell from 5 to 2"
         ),
         "mission_items": [1],
@@ -66,7 +66,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
             "docs changes, within the plan's rounds; the round count is Tom's 2026-10-01 pipeline decision"
         ),
         "incident": (
-            "popoto #633: the stale-cache bug was moved, not removed, and a lenient Sonnet stand-in "
+            "library project #633: the stale-cache bug was moved, not removed, and a lenient Sonnet stand-in "
             "accepted it (rebuild-baseline.md, Review rounds). Review sends work back at most once"
         ),
         "mission_items": [1],
@@ -187,7 +187,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "name": (
             "a Mac the watch finds broken, and the Mac watching it, skip the nightly Homebrew upgrade "
             "while the hold file stands (routines/watch, ~/.config/brew-nightly/hold-<host>); the "
-            "Cowboy upgrades an hour after the others"
+            "main Mac upgrades an hour after the others"
         ),
         "incident": (
             "2026-11-13: the 04:00 nightly upgraded postgresql@18 under the running server on all four "
@@ -198,9 +198,8 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "granted_at": "2026-11-13",
         "expires": "2027-02-11",
         "note": (
-            'Tom, 2026-11-13, #see-issue-63: "what if the cowboy machine updated last? ... The cowboy is '
-            'the one that has tailscale access to help the others"; "i\'m also trying to prevent getting '
-            'me involved at all."'
+            "Tom, 2026-11-13, #see-issue-63: the main Mac should update last, since it is the one with "
+            'tailscale access to help the others; "i\'m also trying to prevent getting me involved at all."'
         ),
         "via": "docs/plans/a4601299-db-self-recovery.md, Governance",
         # Each hold the watch writes is a `watch.held` row on its objective,

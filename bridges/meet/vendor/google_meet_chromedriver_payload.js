@@ -123,7 +123,7 @@ const handleVideoTrackForRealTimePerParticipantVideo = async ({ track, streams }
 
 // Valor's edit (2026-11-18): Meet adds the chat box to the page only once
 // its panel has opened, and the join-time openChatPanel can lose that race
-// (every post of a call on the Captain, 2026-11-18, failed). With no box,
+// (every post of a call on a Mac, 2026-11-18, failed). With no box,
 // the post opens the panel: it clicks "Chat with everyone" while that shows
 // the panel shut (aria-expanded "false"), at most once a second since a
 // Meet pop-up can eat a click, never while it shows it open or opening,
@@ -1234,7 +1234,7 @@ class WebSocketClient {
   constructor() {
       // Valor's edit (2026-11-17): the socket opens once the document has
       // loaded. Opened while Meet's page was still loading, it aborted that
-      // load (net::ERR_ABORTED, a blank page: the Captain's calls of
+      // load (net::ERR_ABORTED, a blank page: a Mac's calls of
       // 2026-11-17 timed out there); opened after DOMContentLoaded it
       // connects. Until then `ws` is null and every send says not connected.
       this.ws = null;

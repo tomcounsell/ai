@@ -482,11 +482,11 @@ def test_a_turn_keeps_the_operators_path_and_knows_its_github_repo(tmp_path, mon
     env = workspace.environment({"PATH": "/task/bin:/usr/bin", "REDIS_PORT": "6400"})
     assert env["PATH"] == "/task/bin:/usr/bin:/opt/homebrew/bin" and env["REDIS_PORT"] == "6400"
     spec = workspace.Spec(
-        name="p", repo="https://github.com/tomcounsell/popoto.git", kind="python-uv", suite="true"
+        name="p", repo="https://github.com/acme/widgets.git", kind="python-uv", suite="true"
     )
     lay = workspace.Layout(tmp_path)
     found = workspace.harness_env(lay, spec, {}, {}, bin_dir=tmp_path / "bin", passfile=tmp_path / "pass")
-    assert found["GH_REPO"] == "tomcounsell/popoto"
+    assert found["GH_REPO"] == "acme/widgets"
 
 
 def test_a_step_gets_the_repos_env_and_the_agent_gets_it_less_the_kernels_names(tmp_path, monkeypatch):
@@ -2341,16 +2341,16 @@ TOM_SLACK = f"{YUDAME_SLACK}/U0B9THUG5DN"
 
 
 def placed_specs(root: pathlib.Path) -> dict[str, workspace.Spec]:
-    """Made-up specs on two Macs: valor on the Cowboy with Tom's Slack DM
-    and its dev channel, a client's on the Pirate with its own."""
+    """Made-up specs on two Macs: valor on the Delta with Tom's Slack DM
+    and its dev channel, a client's on the Alpha with its own."""
     root.mkdir(exist_ok=True)
     base = 'repo = "r"\nkind = "plain"\nsuite = "true"\n'
     (root / "valor.toml").write_text(
-        f'name = "valor"\n{base}machine = "Valor the Cowboy"\n'
+        f'name = "valor"\n{base}machine = "Valor the Delta"\n'
         f'chats = ["slack:{TOM_SLACK}", "slack:{YUDAME_SLACK}/C0VALORDEV", "telegram:-1009000000002"]\n'
     )
     (root / "client.toml").write_text(
-        f'name = "client"\n{base}machine = "Valor the Pirate"\nchats = ["slack:{YUDAME_SLACK}/C0CLIENTDEV"]\n'
+        f'name = "client"\n{base}machine = "Valor the Alpha"\nchats = ["slack:{YUDAME_SLACK}/C0CLIENTDEV"]\n'
     )
     with bridges.configure(projects_dir=str(root)):
         return {s.name: s for s in workspace.Spec.all()}
@@ -2362,11 +2362,11 @@ def test_toms_slack_dm_is_owned_only_on_the_mac_valor_is_placed_on(tmp_path):
     root = tmp_path / "projects"
     specs = placed_specs(root)
     owned = {}
-    for mac in ("Valor the Cowboy", "Valor the Pirate"):
+    for mac in ("Valor the Delta", "Valor the Alpha"):
         with bridges.configure(projects_dir=str(root), machine=mac, default_machine=mac,
                                operator_slack_ids=(TOM_SLACK,), operator_channel="telegram"):  # fmt: skip
             owned[mac] = set(intake.owned("slack"))
-    assert TOM_SLACK in owned["Valor the Cowboy"] and TOM_SLACK not in owned["Valor the Pirate"]
+    assert TOM_SLACK in owned["Valor the Delta"] and TOM_SLACK not in owned["Valor the Alpha"]
     for name, spec in specs.items():
         slack = {c.removeprefix("slack:") for c in spec.chats if c.startswith("slack:")}
         mine = spec.machine if spec.machine in owned else None
@@ -2376,8 +2376,8 @@ def test_toms_slack_dm_is_owned_only_on_the_mac_valor_is_placed_on(tmp_path):
 
 def test_toms_dm_as_operator_chat_has_a_session_only_on_the_mac_its_spec_is_placed_on(dsn, tmp_path):
     """Every Mac's kernel names Tom's Slack DM as its operator chat. Only
-    the Cowboy, where `valor.toml` lists the DM, opens a session there; on
-    the Pirate a root task's report has no session to hear it and stays in
+    the Delta, where `valor.toml` lists the DM, opens a session there; on
+    the Alpha a root task's report has no session to hear it and stays in
     the task's own record, quiet: the kernel never posts to the DM itself.
     A group operator chat no spec lists keeps its session."""
     root = tmp_path / "projects"
@@ -2393,19 +2393,19 @@ def test_toms_dm_as_operator_chat_has_a_session_only_on_the_mac_its_spec_is_plac
     async def go():
         task = await new_task(dsn)
         async with await db.connect(dsn) as conn:
-            with mac("Valor the Pirate"):
+            with mac("Valor the Alpha"):
                 assert TOM_SLACK in intake.owned("slack")  # the kernel's own view, which owns nothing by it
-                pirate = await intake.operator_session(conn)
+                alpha = await intake.operator_session(conn)
                 await notices.request(conn, task, kind="ended", about_key="ended:1", text="Stopped.")
-            with mac("Valor the Pirate", operator_channel="telegram", operator_chat="-1009999"):
+            with mac("Valor the Alpha", operator_channel="telegram", operator_chat="-1009999"):
                 group = await intake.operator_session(conn)
-            with mac("Valor the Cowboy"):
-                cowboy = await intake.operator_session(conn)
-                b = await tasks.brief(conn, cowboy)
-        return pirate, group, cowboy, b, task, await bridges.rows(dsn, task)
+            with mac("Valor the Delta"):
+                delta = await intake.operator_session(conn)
+                b = await tasks.brief(conn, delta)
+        return alpha, group, delta, b, task, await bridges.rows(dsn, task)
 
-    pirate, group, cowboy, b, task, rows = run(go())
-    assert pirate is None and group is not None and cowboy is not None
+    alpha, group, delta, b, task, rows = run(go())
+    assert alpha is None and group is not None and delta is not None
     assert b.chat == {"channel": "slack", "chat_id": TOM_SLACK}
     (held,) = bridges.typed(rows, "child.reported")
     assert (held["from"], held["kind"], held["quiet"]) == (task, "ended", True)

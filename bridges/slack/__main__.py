@@ -98,8 +98,8 @@ def credentials() -> dict[str, tuple[str, str]]:
 def vault_names(machine: str, label: str = "") -> dict[str, str]:
     """Each key's name in the vault for `machine`: each Mac has its own app
     in each workspace, so one Socket Mode token never runs on two bridges
-    (`SLACK_APP_TOKEN_VALOR_THE_PIRATE`; a further workspace's pair
-    `SLACK_APP_TOKEN_VALOR_THE_PIRATE__<LABEL>`)."""
+    (`SLACK_APP_TOKEN_VALOR_THE_ALPHA`; a further workspace's pair
+    `SLACK_APP_TOKEN_VALOR_THE_ALPHA__<LABEL>`)."""
     suffix = re.sub(r"[^A-Z0-9]+", "_", machine.upper()).strip("_")
     return {k: f"{k}_{suffix}" + (f"__{label}" if label else "") for k in KEYS}
 

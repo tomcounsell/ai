@@ -73,7 +73,7 @@ stakeholder email goes out as a DM and the lead hears about it second-hand.
 ## Then
 
 Full suite, merge, `core update --wait` on the four Macs (each kernel job's launchctl
-environment over ssh; the Cowboy via `ssh localhost`, `PATH=/opt/homebrew/bin`, detached), and
+environment over ssh; the main Mac via `ssh localhost`, `PATH=/opt/homebrew/bin`, detached), and
 confirm each kernel runs the merged head. Only then steps 5 and 6, and a check from a turn
 on the serving Mac that the edited spec loads and every chat it lists still binds there. Done when Tom sees a real stakeholder email of that
 project go out with the lead copied without anyone asking.

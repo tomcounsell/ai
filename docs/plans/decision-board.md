@@ -33,7 +33,7 @@ Not checked live: that the Yudame plan allows `conversations.canvases.create`.
 ## What is built
 
 **First, live, before the rest:** add `reactions:read`, `canvases:write` and
-`reaction_added` to the manifest, update and reinstall the Cowboy's app from
+`reaction_added` to the manifest, update and reinstall the main Mac's app from
 Valor's account, then (a) a real 👍 from Tom on a post of Valor's in
 `#valor-dev` reaches the bridge (log line, recorded row), and (b)
 `conversations.canvases.create` makes a canvas in `#valor-dev` (a private

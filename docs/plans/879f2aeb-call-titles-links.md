@@ -76,7 +76,7 @@ any new check.
 ## Then
 
 Full suite, merge, `core update --wait` on the four Macs (each kernel job's launchctl
-environment; the Cowboy via `ssh localhost`, `PATH=/opt/homebrew/bin`, detached), each kernel
+environment; the main Mac via `ssh localhost`, `PATH=/opt/homebrew/bin`, detached), each kernel
 confirmed on the merged head. Only then add `links` for the client project with Linear ids to
 its private spec (an unknown key would drop the spec on a Mac still on old code), and check it
 loads from a turn on its Mac. Done when Tom sees a real call's notes saved under its topic and

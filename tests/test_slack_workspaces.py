@@ -142,15 +142,15 @@ def test_keys_copies_each_pair_of_this_mac_under_its_own_team_and_no_other_macs(
 
     vault = tmp_path / ".env"
     vault.write_text(
-        "SLACK_APP_TOKEN_VALOR_THE_CAPTAIN=xapp-y\nSLACK_USER_TOKEN_VALOR_THE_CAPTAIN=xoxp-y\n"
-        "SLACK_APP_TOKEN_VALOR_THE_CAPTAIN__CLIENT=xapp-c\nSLACK_USER_TOKEN_VALOR_THE_CAPTAIN__CLIENT=xoxp-c\n"
-        "SLACK_APP_TOKEN_VALOR_THE_CAPTAIN_2=xapp-x\nSLACK_USER_TOKEN_VALOR_THE_CAPTAIN_2=xoxp-x\n"
+        "SLACK_APP_TOKEN_VALOR_THE_CHARLIE=xapp-y\nSLACK_USER_TOKEN_VALOR_THE_CHARLIE=xoxp-y\n"
+        "SLACK_APP_TOKEN_VALOR_THE_CHARLIE__CLIENT=xapp-c\nSLACK_USER_TOKEN_VALOR_THE_CHARLIE__CLIENT=xoxp-c\n"
+        "SLACK_APP_TOKEN_VALOR_THE_CHARLIE_2=xapp-x\nSLACK_USER_TOKEN_VALOR_THE_CHARLIE_2=xoxp-x\n"
     )
     teams = {"xoxp-y": "T0AAA", "xoxp-c": "T0BBB", "xoxp-x": "T0XXX"}
     asked = []
     monkeypatch.setattr(slack_wire, "team_of", lambda token: asked.append(token) or teams[token])
     keyfile = tmp_path / "slack-keys"
-    assert set(slack_main.copy(vault, keyfile, "Valor the Captain").values()) == {"written"}
+    assert set(slack_main.copy(vault, keyfile, "Valor the Charlie").values()) == {"written"}
     assert _parse_env(keyfile.read_text()) == {
         "T0AAA_SLACK_APP_TOKEN": "xapp-y", "T0AAA_SLACK_USER_TOKEN": "xoxp-y",
         "T0BBB_SLACK_APP_TOKEN": "xapp-c", "T0BBB_SLACK_USER_TOKEN": "xoxp-c",
@@ -300,7 +300,7 @@ def test_one_workspace_failing_to_connect_lets_the_other_receive_and_send(tmp_pa
 
 
 def test_the_outbox_first_sees_every_workspace_after_its_first_try(tmp_path):
-    """The Captain's first update after the second workspace came in named
+    """The Charlie's first update after the second workspace came in named
     it not connected for a whole tick (2026-11-03): consuming began once the
     first workspace was up, before the second's connect returned. Now the
     first round waits for each workspace's first try; a refused one does

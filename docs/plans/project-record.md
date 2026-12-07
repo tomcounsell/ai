@@ -26,7 +26,7 @@ Valor about Agent Builders) and Valor answers from the record.
    of (a). A message in a project chat bound to another project's task
    (the operator chat) is listed with that task's id; the task is not. A
    session whose chat left the spec (the DMs below) is outside (a) and its
-   messages outside (b); it stays open on the Cowboy and nothing binds to
+   messages outside (b); it stays open on the main Mac and nothing binds to
    it again. A task with no project gets 404. This is Tom's reach over
    what no turn can read today; it adds no governance.
 

@@ -1,6 +1,6 @@
 """Valor's Google accounts, and their sign-in, passed by the call's Chrome
-with the login Valor holds in 1Password, so a lapsed session (the Cowboy's
-and the Captain's, 2026-11-13) renews itself without Tom at the Mac.
+with the login Valor holds in 1Password, so a lapsed session (two Macs',
+2026-11-13) renews itself without Tom at the Mac.
 
 An `Account` is Valor's own (`persona/identity.toml`'s email) or one a
 client gave it, which that client's project specs name in `google`
@@ -146,7 +146,7 @@ async def renew(page, start: str, timeout_s: float = 120, account: Account | Non
     until the page leaves Google's accounts for the page it continues to;
     None once it has, else why not: the login not read from 1Password (the
     page untouched; over plain ssh the vault's token on the Desktop cannot
-    be read, the Captain, 2026-12-02), or the Google page it stopped on."""
+    be read, a Mac, 2026-12-02), or the Google page it stopped on."""
     from playwright.async_api import Error
 
     account = account or Account.own()

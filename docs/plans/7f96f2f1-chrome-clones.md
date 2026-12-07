@@ -1,6 +1,6 @@
 # Chrome's leaked launch copies fill the Macs' disks (task 7f96f2f1)
 
-## What fills it (observed 2026-11-17 on the Cowboy, 12 GiB free of 228 at plan time)
+## What fills it (observed 2026-11-17 on the main Mac, 12 GiB free of 228 at plan time)
 
 | Where | Size (du) | What it is |
 |---|---|---|
@@ -17,8 +17,8 @@ No local snapshots on the data volume (`diskutil apfs listSnapshots disk3s5`). C
 one Chrome version are APFS clones and share blocks, so the leaked copies' real cost
 is nearer one copy per old Chrome version (6 versions, ~4-5 G); deleting them measures it.
 
-The other Macs (df, same time): Pirate 34 GiB free (23 copies, 17 G du), Captain
-**9.3 GiB** (10 copies, 7.2 G), Bald 54 GiB (2 copies, 2.2 G).
+The other Macs (df, same time): Mac B 34 GiB free (23 copies, 17 G du), Mac A
+**9.3 GiB** (10 copies, 7.2 G), Mac C 54 GiB (2 copies, 2.2 G).
 
 ## Cause, reproduced
 
@@ -52,7 +52,7 @@ reclaims. Bug fix under hard rule 9.
 
 ## Free now (build stage, by hand, measuring `df` before and after each)
 
-Cowboy, then the Captain (under 10 GB) by the same rules:
+the main Mac, then Mac A (under 10 GB) by the same rules:
 1. The leaked Chrome copies (the new function, run once by hand).
 2. `brew cleanup -s --prune=all`, `uv cache prune`, `npm cache clean --force`, pip
    cache, `~/Library/Caches/Google`, Xcode DerivedData if any, logs older than 30 days.

@@ -143,7 +143,7 @@ def _real(tmp_path) -> TelethonWire:
 
 
 def test_a_reconnect_stops_the_dropped_connections_update_and_keepalive_loops(tmp_path):
-    """The Captain, 2026-11-08: each reconnect left the dropped connection's
+    """The Charlie, 2026-11-08: each reconnect left the dropped connection's
     loops running, so the stale keepalives dropped every new connection
     within a minute and the stale update loops broke each other's update
     state (VALOR-MJ, MK), then disconnected under the sender (MN, MP)."""
@@ -278,7 +278,7 @@ def test_a_message_whose_handling_the_reconnect_cancelled_is_retaken_by_the_gap_
 
 @pytest.mark.parametrize("stale", [123, None], ids=["after-a-lost-ping", "fresh"])
 def test_a_reconnect_clears_a_ping_lost_with_the_dropped_connection(tmp_path, stale):
-    """The Cowboy, 2026-11-14: a ping unanswered when the connection dropped
+    """The Delta, 2026-11-14: a ping unanswered when the connection dropped
     stayed pending, so each later connection was dropped at its first
     keepalive tick, 60 s in, until the bridge restarted."""
 

@@ -98,7 +98,7 @@ def test_ensure_puts_every_python_job_on_the_launcher_and_reloads_its_own_last(e
 
 
 def test_ensure_loads_a_job_whose_plist_is_in_place_but_not_loaded(exe, tmp_path, monkeypatch):
-    """The Cowboy's com.valor.brew-nightly, put back from a turn's sandbox,
+    """The Delta's com.valor.brew-nightly, put back from a turn's sandbox,
     which cannot bootstrap (2026-10-28): loaded as written, not wrapped."""
     monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(tmp_path / "absent")))
     argv = [str(exe), "/bin/bash", "brew-nightly-update.sh"]
@@ -306,7 +306,7 @@ def test_the_update_installs_the_slack_job_with_the_telegram_jobs_settings(tmp_p
 
 
 def test_the_update_enables_and_loads_a_slack_job_that_is_written_but_not_loaded(tmp_path):
-    """The Pirate's job was disabled from 2026-10-16, so its bootstrap
+    """The Alpha's job was disabled from 2026-10-16, so its bootstrap
     failed, and every later update saw the plist and did nothing."""
     config, agents, _ = slack_mac(tmp_path)
     (agents / f"{permissions.SLACK}.plist").write_bytes(plistlib.dumps({"Label": permissions.SLACK}))
@@ -359,29 +359,29 @@ def test_keys_copies_this_machines_own_pair_and_never_anothers(tmp_path, monkeyp
     vault = tmp_path / ".env"
     vault.write_text(
         "SLACK_APP_TOKEN=xapp-old\nSLACK_USER_TOKEN=xoxp-old\n"
-        "SLACK_APP_TOKEN_VALOR_THE_COWBOY=xapp-cowboy\nSLACK_USER_TOKEN_VALOR_THE_COWBOY=xoxp-cowboy\n"
-        "SLACK_APP_TOKEN_VALOR_THE_PIRATE=xapp-pirate\nSLACK_USER_TOKEN_VALOR_THE_PIRATE=xoxp-pirate\n"
+        "SLACK_APP_TOKEN_VALOR_THE_DELTA=xapp-delta\nSLACK_USER_TOKEN_VALOR_THE_DELTA=xoxp-delta\n"
+        "SLACK_APP_TOKEN_VALOR_THE_ALPHA=xapp-alpha\nSLACK_USER_TOKEN_VALOR_THE_ALPHA=xoxp-alpha\n"
     )
     asked = []
     monkeypatch.setattr(wire, "team_of", lambda token: asked.append(token) or "T0ABC")
     keyfile = tmp_path / "slack-keys"
-    assert slack_main.copy(vault, keyfile, "Valor the Pirate") == {
+    assert slack_main.copy(vault, keyfile, "Valor the Alpha") == {
         "T0ABC_SLACK_APP_TOKEN": "written", "T0ABC_SLACK_USER_TOKEN": "written",
     }  # fmt: skip
     assert _parse_env(keyfile.read_text()) == {
-        "T0ABC_SLACK_APP_TOKEN": "xapp-pirate",
-        "T0ABC_SLACK_USER_TOKEN": "xoxp-pirate",
+        "T0ABC_SLACK_APP_TOKEN": "xapp-alpha",
+        "T0ABC_SLACK_USER_TOKEN": "xoxp-alpha",
     }
-    assert asked == ["xoxp-pirate"]
-    with pytest.raises(SystemExit, match="SLACK_USER_TOKEN_VALOR_THE_BALD is missing"):
-        slack_main.copy(vault, keyfile, "Valor the Bald")
+    assert asked == ["xoxp-alpha"]
+    with pytest.raises(SystemExit, match="SLACK_USER_TOKEN_VALOR_THE_BRAVO is missing"):
+        slack_main.copy(vault, keyfile, "Valor the Bravo")
     assert (
         "groups:write" in slack_main.manifest()["oauth_config"]["scopes"]["user"]
     )  # creating the dev channels
 
 
 def test_granted_reads_the_databases_there_are_and_skips_one_that_is_absent(tmp_path, monkeypatch):
-    """A Mac without a user TCC database (the Bald, 2026-10-22) still reports
+    """A Mac without a user TCC database (the Bravo, 2026-10-22) still reports
     the grants the system database holds."""
     import sqlite3
 

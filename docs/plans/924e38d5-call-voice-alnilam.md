@@ -24,7 +24,7 @@ No check, gate, guard or validator is added. No governance.
   Mac: none in the `.env`, none in `launchctl print`).
 - Full suite (`uv run pytest -q -n auto -p no:cacheprovider`) and ruff.
 - After merge: `core update --wait` in each kernel job's launchctl
-  environment, detached (the Cowboy via `ssh localhost` with
+  environment, detached (the main Mac via `ssh localhost` with
   PATH=/opt/homebrew/bin); each Mac's head matches main.
 - A short Live connect with the key from `settings.google_key_ref` and
   `call.live_config(...)`: the session opens and returns audio, and the

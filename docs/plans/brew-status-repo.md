@@ -20,8 +20,8 @@ he walks over to still shows its last run.
 job is not in this repo: `~/Desktop/Valor/brew/brew-nightly-update.sh` in
 the vault, `com.valor.brew-nightly`, run through Valor.app's `valor-run`,
 with Valor-only parts (vault Brewfile floor, vault frozen list, Python
-restart of `com.valor.*`). Xcode 26 on the Cowboy and the Captain only.
-No signing identity on the Cowboy: builds are ad hoc.
+restart of `com.valor.*`). Xcode 26 on the main Mac and Mac A only.
+No signing identity on the main Mac: builds are ad hoc.
 
 ## Build
 1. **Repo.** `git subtree split -P apps/BrewStatus` (history kept) pushed
@@ -74,8 +74,8 @@ No signing identity on the Cowboy: builds are ad hoc.
    then Develop (CLI, build without Xcode GUI, how runs are read) and
    Valor's Macs (`--launcher` Valor.app, `local.sh`, `tools/ship.sh`).
    BRIEF, GLOSSARY, STORIES, CLAUDE.md brought up to date.
-7. **Updates.** Valor's Macs: on the Cowboy `git pull && ./build.sh --open
-   && tools/ship.sh valor-the-pirate valor-the-captain valor-the-bald`
+7. **Updates.** Valor's Macs: on the main Mac `git pull && ./build.sh --open
+   && tools/ship.sh <host> <host> <host>`
    (ditto over ssh, relink CLI, reopen). Teammates: a new release zip,
    forwarded by Tom. No self-update.
    Built instead (Tom, 2026-10-28): every Valor update installs or
@@ -90,7 +90,7 @@ No signing identity on the Cowboy: builds are ad hoc.
    `docs/rollout.md` steps 8 to 10 name the repo, the new label, setup
    with `--launcher ~/Applications/Valor.app/Contents/MacOS/valor-run`.
 9. **Four Macs.** Install, `setup --launcher`, link `local.sh`, carry over
-   `~/.config/brew-nightly/skip-casks.txt` (the Cowboy's only) into `frozen.txt`, boot out and delete
+   `~/.config/brew-nightly/skip-casks.txt` (the main Mac's only) into `frozen.txt`, boot out and delete
    `com.valor.brew-nightly` and `~/.local/bin/brew-nightly-update.sh`; then
    the vault's script and plist go, `SETUP.md` points at the repo.
 
@@ -114,11 +114,11 @@ Signing, self-update, other Macs' runs, installing Homebrew, org invites.
 - Valor suite passes; `grep -rn apps/BrewStatus` finds only plans/records.
 - Live, Valor's route: on each Mac the job is `me.yuda.brew-status` with
   `valor-run`, the old one gone, `brew-status` prints its own last run and
-  the next run; one kickstarted run on the Cowboy ends and shows.
-- Live, the teammates' route, on the Cowboy before its launcher is set:
+  the next run; one kickstarted run on the main Mac ends and shows.
+- Live, the teammates' route, on the main Mac before its launcher is set:
   the release zip downloaded fresh (quarantined), opened as the note says,
   moved, set up without `--launcher`, one run kickstarted; TCC's log names
-  Brew Status as the app asking App Management. No one is at the Cowboy to
+  Brew Status as the app asking App Management. No one is at the main Mac to
   click Allow, so a cask upgrading through that grant is first seen on
   Tom's Mac and named open in the delivery. First-run screens (no
   Homebrew, set up, translocated, done) and popover amber/red/waiting

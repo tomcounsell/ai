@@ -182,7 +182,7 @@ def test_a_session_cookie_chrome_has_not_merged_into_its_cookies_yet_counts(tmp_
 
 
 def test_sign_in_waits_for_tom_to_quit_chrome_even_once_googles_cookies_are_in(tmp_path, meet_at):
-    """The Captain, 2026-11-13: a sign-in ended at the first session cookie
+    """The Charlie, 2026-11-13: a sign-in ended at the first session cookie
     stopped at Google's passkey step."""
     profile = tmp_path / "meet-chrome"
     code, said = sign_in(profile, chrome(tmp_path, "signs"))
@@ -194,7 +194,7 @@ def test_sign_in_waits_for_tom_to_quit_chrome_even_once_googles_cookies_are_in(t
 
 
 def test_a_sign_in_valor_cannot_pass_says_why_and_where_to_run_it_before_chrome_opens(tmp_path, meet_at):
-    """The Captain over ssh, 2026-12-02: 1Password unread there, a Chrome
+    """The Charlie over ssh, 2026-12-02: 1Password unread there, a Chrome
     no one could see, and nothing printed for 6 minutes."""
     code, said = sign_in(tmp_path / "p", chrome(tmp_path, "quits"))
     assert code == 1 and said[0].startswith(f"Valor could not sign itself in: {meet_at.why}.")
@@ -231,7 +231,7 @@ def test_a_profile_already_signed_in_starts_no_chrome(tmp_path):
 
 
 def test_a_sign_in_google_wants_verified_waits_for_tom_to_quit_and_checks_meet_again(tmp_path, meet_at):
-    """The Cowboy, 2026-11-13: account and cookies in place, Meet at "Verify it's you"."""
+    """The Delta, 2026-11-13: account and cookies in place, Meet at "Verify it's you"."""
     signed_in(tmp_path / "p")
     meet_at[:] = [VERIFY, meet.MEET_HOME]
     code, said = sign_in(tmp_path / "p", chrome(tmp_path, "quits"))  # Tom verifies and quits
@@ -328,7 +328,7 @@ URL = "https://meet.google.com/abc-defg-hij"
 
 
 def test_a_calls_chrome_seals_cookies_with_chromes_own_key_not_the_login_keychain(tmp_path, launch):
-    """The Captain, 2026-11-03 and 2026-12-02: a call's Chrome started over
+    """The Charlie, 2026-11-03 and 2026-12-02: a call's Chrome started over
     plain ssh could not open the locked login keychain and dropped every
     cookie. Playwright's `--use-mock-keychain` is kept, so no keychain is read."""
     with pytest.raises(LookupError, match="launched"):
@@ -396,7 +396,7 @@ try { window.ws.sendJson({ type: "Early" }); } catch (e) { window.early.threw = 
 
 def test_the_pages_socket_opens_after_the_document_loads_in_every_frame_and_the_top_one_says_hello():
     """Opened while Meet's page was loading, the socket aborted the load
-    (the Captain's calls, 2026-11-17). The whole `script(port)` in a real
+    (the Charlie's calls, 2026-11-17). The whole `script(port)` in a real
     Chrome: no socket while loading, a send then is only "not connected",
     the payloads after it still run, the top frame's hello makes `Socket.up`,
     and a frame made after load connects too."""
@@ -450,7 +450,7 @@ def test_the_pages_socket_opens_after_the_document_loads_in_every_frame_and_the_
     assert up
 
 
-# -- the microphone on in the call and when Valor speaks (the Captain, 2026-11-18) ---
+# -- the microphone on in the call and when Valor speaks (the Charlie, 2026-11-18) ---
 
 # Meet's microphone button, labelled as Meet labels it, counting its clicks.
 MUTED = """<!doctype html><html><body><button aria-label="{label}"
@@ -508,7 +508,7 @@ def test_valors_microphone_is_turned_on_once_in_the_call_and_at_each_new_turn(la
     assert all(q > 0 for q in queued)
 
 
-# -- the call's chat box, which Meet adds once its panel opens (the Captain, 2026-11-18) ---
+# -- the call's chat box, which Meet adds once its panel opens (the Charlie, 2026-11-18) ---
 
 # Meet's chat button as observed: it toggles `aria-expanded`, and the box
 # comes a second after the panel first opens and stays, hidden, once it
@@ -646,7 +646,7 @@ def test_a_page_that_keeps_navigating_or_fails_otherwise_still_fails():
     assert page.page.loads == 0
 
 
-# -- Google's sign-in in place of Meet's join screen (the Cowboy, 2026-11-13) ----------
+# -- Google's sign-in in place of Meet's join screen (the Delta, 2026-11-13) ----------
 
 
 class Landing:
@@ -729,7 +729,7 @@ def test_where_meet_settles_for_a_calls_chrome(monkeypatch, quick, urls, at):
     assert pages[0].gotos == [meet.MEET_HOME] and pages[-1] == "closed"
 
 
-# -- Meet's "You can't join this video call" (the Captain, 2026-11-13) -----------------
+# -- Meet's "You can't join this video call" (the Charlie, 2026-11-13) -----------------
 
 SERVICE_LOGIN = "https://accounts.google.com/ServiceLogin?continue="
 

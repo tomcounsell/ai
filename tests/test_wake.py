@@ -281,8 +281,8 @@ def test_a_send_with_no_wake_adds_no_turn_when_it_lands():
     assert session.wakes(rows) == [] and not session.wake_due(rows, T0 + timedelta(days=1))
 
 
-def test_the_24_nov_mastery_case_the_note_back_follows_the_test_mail(dsn, tmp_path):
-    """2026-11-24, the Captain's #mastery-dev session: handed a message from
+def test_the_24_nov_client_room_case_the_note_back_follows_the_test_mail(dsn, tmp_path):
+    """2026-11-24, the Charlie's client dev-room session: handed a message from
     the #valor-dev session asking for a test mail and a note back, its turn
     requested the mail and ended owing the note. Its outcome now steps it,
     with nothing else arriving, and the prompt says the mail went out."""

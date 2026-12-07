@@ -712,7 +712,7 @@ class Device:
         self.others: set[str] = set()  # the other devices', not Valor's
 
     async def join(self, url: str) -> None:
-        # Links as links: Chrome 156 leaves `RunningChromeVersion` dangling (the Captain, 2026-11-03).
+        # Links as links: Chrome 156 leaves `RunningChromeVersion` dangling (the Charlie, 2026-11-03).
         shutil.copytree(
             settings.meet_profile, self.home, symlinks=True, ignore=shutil.ignore_patterns("Singleton*")
         )
@@ -962,7 +962,7 @@ def test_the_asking_chat_sends_geminis_summary_unchanged_as_one_file_with_at_mos
          "--permission-mode", "bypassPermissions", "--setting-sources", "", "--strict-mcp-config", "--", report],
         cwd=work, capture_output=True, text=True, timeout=600, check=False,
         # A chat's turn signs in with the kernel's token, not the Mac's own
-        # Claude Code login, which had expired on the Captain (2026-11-17).
+        # Claude Code login, which had expired on the Charlie (2026-11-17).
         env={**os.environ, "CLAUDE_CODE_OAUTH_TOKEN": Path(settings.claude_token_file).read_text().strip()},
     )  # fmt: skip
     assert done.returncode == 0, (done.stderr or done.stdout)[-2000:]

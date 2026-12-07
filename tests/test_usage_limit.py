@@ -285,7 +285,7 @@ async def handed(dsn, task, mid="handon:ec55b864020e7501:02c685233ae4"):
 
 
 def test_the_24_nov_case_a_handed_on_message_gets_no_notice_in_the_room(dsn, tmp_path):
-    """The Captain, 2026-11-24: the Mastery room's session held only a
+    """The Charlie, 2026-11-24: a client room's session held only a
     hand-on when its turn hit the limit, and the notice was requested into
     that room as a reply to the `handon:` id."""
     with bridges.operator(tmp_path):

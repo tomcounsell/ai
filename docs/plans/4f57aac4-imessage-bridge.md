@@ -2,7 +2,7 @@
 
 **Why.** Tom, #valor-product, 2026-12-02 15:29 UTC: "we need imessage support as an additional comms
 channel alongside telegram and slack ... using Valor's icloud and imessage account on the Mac's and
-iphone." No iMessage code exists on main or at `old-system`. Observed on the Cowboy, 2026-12-02: Messages
+iphone." No iMessage code exists on main or at `old-system`. Observed on the main Mac, 2026-12-02: Messages
 is signed in to Valor's Apple ID, and `~/Library/Messages/chat.db` is readable (818 messages). Tom's 1:1
 reaches the account's email address, and his last message there is from 15:33 UTC today ("ping me here when
 you're active"). The account's phone number comes through the iPhone. Lane bet, value high, appetite medium.
@@ -52,10 +52,10 @@ attachment joins would duplicate it.
    get one row each. `projects/README.md` gets the `imessage:<handle or group guid>` entry. `docs/rollout.md`
    gets the install step.
 6. **Private config** (not committed): `valor.toml` lists Tom's handle and one test group (in `mentions`,
-   role `teammate`). The vault env gets `VALOR_OPERATOR_IMESSAGE`. Installed on the Cowboy only: it receives
+   role `teammate`). The vault env gets `VALOR_OPERATOR_IMESSAGE`. Installed on the main Mac only: it receives
    Tom's chats. Another Mac gets the job when one of its projects lists an iMessage chat.
 
-**Which Mac, permissions, iPhone.** The Cowboy. Someone must be at the Cowboy once: to grant Full Disk Access
+**Which Mac, permissions, iPhone.** The main Mac. Someone must be at the main Mac once: to grant Full Disk Access
 to the job's executables (`imsg`, and the bridge's Python if TCC attributes it there), and to click Allow on
 "… wants to control Messages" at the first send. A turn's sandbox cannot do it (`osascript` here got
 -10004). The builder confirms which binary TCC names, from the launchd job, and puts it in the doc. The
@@ -84,5 +84,5 @@ twice, under his own name. It is reversible: stop the job.
 - Rollout lists the job. The bloat test passes.
 
 **Acceptance (live, Tom).** From his phone, Tom messages valor.engels@pm.me and gets one reply from the
-Cowboy. He sends a photo and gets a file back. In the test group, a message without "Valor" gets nothing,
+main Mac. He sends a photo and gets a file back. In the test group, a message without "Valor" gets nothing,
 and one with it gets a reply.

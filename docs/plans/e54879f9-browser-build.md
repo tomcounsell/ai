@@ -2,29 +2,29 @@
 
 **Problem.** `settings.browser` (`VALOR_BROWSER`, `core/settings.py:419`)
 names `chromium_headless_shell-1208` in `~/Library/Caches/ms-playwright`.
-Observed 2026-11-21 over ssh from the Cowboy:
+Observed 2026-11-21 over ssh from the main Mac:
 
 | Mac | 1208 present | Other headless shells |
 |---|---|---|
-| Cowboy | yes | 1169 |
-| Pirate | yes | none |
-| Captain | **no** | 1248, 1254, 1255 |
-| Bald | **no** | 1255 |
+| main Mac | yes | 1169 |
+| Mac B | yes | none |
+| Mac A | **no** | 1248, 1254, 1255 |
+| Mac C | **no** | 1255 |
 
-No Mac's launchd overrides `VALOR_BROWSER`. Project venvs on the Captain and
-the Bald run Playwright 1.58.0, which also expects 1208.
+No Mac's launchd overrides `VALOR_BROWSER`. Project venvs on Mac A and
+Mac C run Playwright 1.58.0, which also expects 1208.
 
 **Why it was missing (from the record).** Build 1208 was pinned on
-2026-10-03 (2f7e42679), the build already in the Cowboy's cache. No setup
+2026-10-03 (2f7e42679), the build already in the main Mac's cache. No setup
 step ever installed it: `docs/rollout.md` step 2 lists no browser, and
 Valor's own Playwright (1.64.1 in `uv.lock`) installs build 1248, so even a
-`playwright install` from `~/src/ai` would not supply it. The Captain's
+`playwright install` from `~/src/ai` would not supply it. Mac A's
 listing before the 2026-11-21 cleanup (task 0b976535bda8) already lacked
 1208, so the cleanup did not remove it.
 
 ## What will be done
 
-1. **Install** on the Captain and the Bald, over ssh, with the same command
+1. **Install** on Mac A and Mac C, over ssh, with the same command
    the doc will carry (so the install also tests the doc):
    `PLAYWRIGHT_SKIP_BROWSER_GC=1 /opt/homebrew/bin/uv tool run --from playwright==1.58.0 playwright install chromium-headless-shell`
    (Playwright 1.58.0 pins headless shell 1208; the variable stops the
@@ -49,5 +49,5 @@ listing before the 2026-11-21 cleanup (task 0b976535bda8) already lacked
 
 No code changes, so no new test. Evidence is the live checks in step 2 on
 each Mac: the path, a headless launch, and a `look` screenshot, including
-the Pirate and the Cowboy where it was already present. The doc
-command is the one run on the Captain and the Bald.
+Mac B and the main Mac where it was already present. The doc
+command is the one run on Mac A and Mac C.

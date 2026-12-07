@@ -113,7 +113,7 @@ def platform(url: str) -> str:
 def account(profile: str | None = None) -> str | None:
     """The Google account this Mac's call profile is signed in as: the one
     its preferences name, with Google's session cookie (`SID`) in its
-    cookies. Preferences alone outlive a lost sign-in (the Captain,
+    cookies. Preferences alone outlive a lost sign-in (a Mac,
     2026-11-03). The cookies are read from a copy, with their side files,
     since a running Chrome locks them and holds writes there."""
     default = Path(profile or settings.meet_profile, "Default")
@@ -165,10 +165,10 @@ def sign_in(
     call's Chrome (`bridges.meet.settled`), signed in first by Valor itself
     when its login is in 1Password (`bridges/meet/google.py`); when Meet
     still does not open signed in, plain Chrome on the call profile at Meet
-    for Tom to sign in or clear "Verify it's you" (the Cowboy, 2026-11-13),
+    for Tom to sign in or clear "Verify it's you" (the main Mac, 2026-11-13),
     and the answer from where Meet settles once he quits it. Chrome is never
     ended at the first sign of a sign-in: Google writes its cookies before
-    its passkey step is done (the Captain, 2026-11-13). A Chrome already
+    its passkey step is done (a Mac, 2026-11-13). A Chrome already
     holding the profile is left alone: a call's is named, any other is the
     window to sign in from, which may be left open, since the next call
     quits it. 0 when Meet opens signed in as that account."""
@@ -2246,8 +2246,8 @@ class Call:
         self.leave(reason)
 
     async def _say_unposted(self) -> None:
-        """What the chat failed to post (every post of a call on the
-        Captain, 2026-11-18, the recording notice among them), as one turn
+        """What the chat failed to post (every post of a call on a
+        Mac, 2026-11-18, the recording notice among them), as one turn
         said aloud, once Valor is quiet, so it cuts no answer off."""
         if not self.unposted or self.out is not None or (self.turn is not None and not self.turn.done()):
             return
@@ -2866,7 +2866,7 @@ class Call:
         call's chat and kept for the mind's turns. A listening session the database dropped (a restart of
         the server, `core/health.py`) is listened again on a new one, the
         call's locks taken again (`db.Held`), and a stop or steer written
-        meanwhile caught up: the call stays (2026-11-13, the Cowboy's
+        meanwhile caught up: the call stays (2026-11-13, the main Mac's
         restart ended a call through this lane, and the kernel's sweep,
         finding its lock free, ended it with no reason)."""
         channels = ["valor_events", tasks.STOP_CHANNEL]
@@ -2974,8 +2974,8 @@ class Call:
 
         def cannot(why: str) -> str:
             # Why Valor could not sign itself in, said in the thread (not
-            # "Google wants it verified again" when 1Password was unread: the
-            # Captain, 2026-12-02), with what clears it.
+            # "Google wants it verified again" when 1Password was unread: a
+            # Mac, 2026-12-02), with what clears it.
             return f"Valor could not sign in to Google as {who.email} on {settings.machine}: {why}; at that Mac run: {who.sign_in}"
 
         if self.kind == "Zoom":

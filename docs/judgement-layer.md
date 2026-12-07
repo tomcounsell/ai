@@ -485,11 +485,11 @@ cost more attention than one message of questions).
   requirement, and needed two PM rounds for three decisions one message
   would have settled. Delivery 1 covered one of seven items. Rounds 2 and 3
   cost $1.74.
-- **popoto #191** (rebuild-baseline.md, pop-b). A one-line ask. Bare put
+- **A library project's #191** (rebuild-baseline.md, pop-b). A one-line ask. Bare put
   `push()` on the field class: fidelity 1, hidden tests 3/11. Clarify asked
   where `push()` lives: fidelity 3, hidden tests 7/11. The lenient reviewer
   accepted the bare delivery, so nothing downstream caught it.
-- **popoto #188** (rebuild-baseline.md, pop-c). A one-line ask. Bare built
+- **A library project's #188** (rebuild-baseline.md, pop-c). A one-line ask. Bare built
   the feature and needed a PM round to pivot to docs ($2.13, fidelity 4).
   Clarify was told before building ($1.00, fidelity 5).
 
@@ -577,7 +577,7 @@ on, so it is a gate, and it is ledgered as a guard:
 |---|---|
 | Guard | `intake.underspecified`: routes a request labelled thin, abstained, or unanswered to a clarify turn |
 | Granted | Tom, 2026-10-01 |
-| Incident | The demonstration (task `32f800bce8a2`, two PM rounds for three decisions); popoto #191 bare (fidelity 1); popoto #188 bare (one PM round, twice the spend) |
+| Incident | The demonstration (task `32f800bce8a2`, two PM rounds for three decisions); a library project's #191 bare (fidelity 1); its #188 bare (one PM round, twice the spend) |
 | Mission items | 3 and 6 |
 | Fires when | A request is routed to clarify |
 | Expiry | 2026-12-30, ninety days from the grant. Not fired by then: listed for Tom, deleted unless he keeps it |

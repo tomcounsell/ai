@@ -1165,7 +1165,7 @@ def test_a_typed_answer_the_mind_posted_itself_is_not_posted_again(dsn, team, qu
 
 def test_a_failed_post_gets_no_copy_and_is_said_aloud_once_valor_is_quiet(dsn, team, quick):
     """Every post of a call failed and Live was told each went, so it said
-    nothing (the Captain, 2026-11-18): the join line among them."""
+    nothing (the Charlie, 2026-11-18): the join line among them."""
 
     async def go():
         page = Page()
@@ -2827,7 +2827,7 @@ class AtSignIn(Page):
 
 
 def test_a_call_meet_keeps_on_googles_sign_in_ends_naming_the_mac_and_the_command(dsn, team, quick, capsys):
-    """The Cowboy, 2026-11-13: "Verify it's you" where Meet's join screen
+    """The Delta, 2026-11-13: "Verify it's you" where Meet's join screen
     was, and no login of Valor's in 1Password to pass it with."""
     page = AtSignIn()
     reason, rows, got = run(ended_alone(dsn, team, page))
@@ -2854,7 +2854,7 @@ class Renewing(AtSignIn):
 def test_a_call_on_a_profile_chrome_signed_out_with_1password_unread_says_so_not_verify(
     dsn, team, quick, tmp_path
 ):
-    """The Captain, 2026-12-02 (call after fac6be4f62db): a Chrome started
+    """The Charlie, 2026-12-02 (call after fac6be4f62db): a Chrome started
     over plain ssh dropped the profile's cookies, and there the vault's
     token cannot be read; the join said Google wanted the sign-in
     verified again, which it never asked."""
@@ -2899,7 +2899,7 @@ def test_a_call_valor_signs_itself_in_to_joins_and_reports_its_link(dsn, team, q
 
 
 def test_a_profile_google_signed_out_is_signed_in_before_the_join(dsn, team, quick, tmp_path):
-    """The Pirate and the Bald: a profile with no account, which Meet
+    """The Alpha and the Bravo: a profile with no account, which Meet
     shows its guest screen, never Google's sign-in."""
     page = AtSignIn(renews=True)
     page.profile = str(tmp_path / "never-signed-in")
@@ -3350,7 +3350,7 @@ def test_a_lane_that_fails_ends_the_call_saying_why(dsn, team, quick, monkeypatc
 
 def test_google_key_over_ssh_without_the_vault_says_missing_rather_than_failing(tmp_path, monkeypatch):
     """Over ssh the Desktop's vault `.env` is not readable, and `google-key`
-    failed with PermissionError (the Captain, Pirate and Bald, 2026-11-05)."""
+    failed with PermissionError (the Charlie, Alpha and Bravo, 2026-11-05)."""
     from core import credentials
 
     monkeypatch.delenv("OP_SERVICE_ACCOUNT_TOKEN", raising=False)
@@ -3457,7 +3457,7 @@ async def held_call(dsn, team, restart):
 def test_a_call_stays_through_its_database_restarting_holds_its_locks_again_and_hears_a_stop_after(
     dsn, team, quick, restart
 ):
-    """2026-11-13, the Cowboy's restart at 10:38: the call's listener raised
+    """2026-11-13, the Delta's restart at 10:38: the call's listener raised
     on the dropped session, its end could not be written, and the sweep,
     finding its lock free, ended it as "Valor's call process stopped"."""
 
@@ -4335,7 +4335,7 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
             "Bal Harbour",
             "balance",
             "a ballot",
-            "bald",
+            "bravo",
             "Balloon",
             "Baller",
             "Balla",

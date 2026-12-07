@@ -16,6 +16,13 @@ every Mac reaches every other (all 12 pairs, checked 2026-12-05 with
 `ssh -o BatchMode=yes`), and a pair with no route fails with
 "no route from <this Mac> to <that Mac>" and ssh's reason. The hard boundary between clients is the Mac and the accounts
 on it (docs/business.md, constraint "Generic across businesses").
+The main Mac is the one whose kernel hears Tom's operator session: its
+`watch` job's `VALOR_WATCH` lists the other Macs, it is last in
+`VALOR_RESTART_ORDER` and walks the weekly restart, its update job has
+`VALOR_SNAPSHOT_DIR`, and it holds the `mail-keys` the others copy. Each
+Mac's real name, tailnet host and the projects it runs are in the private
+spec folder (`~/Desktop/Valor/projects`, each spec's `machine`), and its
+name is its launchd jobs' `VALOR_MACHINE`; the repository names a Mac only where a step must target it.
 Production runs on Valor's Macs, never on Tom's (Tom, 2026-10-01). The
 design target for one install is a MacBook Air M4 with 16 GB of RAM, Mac
 native. This doc says what runs on it all the time, what runs only while work is in flight,
@@ -282,7 +289,7 @@ scheduler, supervisor, or watchdog on the machine.
   `python -m core realign` on a diverged checkout, and each branch realign
   kept (`health`'s `kept`) gets a task to land or drop it.
 - **Tailscale, reopened** (`core/health.py`, `Tailnet`): it is Valor's
-  only route to the other Macs, and on 2026-10-28 the Captain fell off the
+  only route to the other Macs, and on 2026-10-28 a Mac fell off the
   tailnet with nobody at it. At most every 30 s on its wake, the kernel reads
   Tailscale.app's state (`pgrep`, then the app's own CLI's
   `status --json`); quit, unreadable or not connected for 60 s, it is
@@ -298,8 +305,8 @@ scheduler, supervisor, or watchdog on the machine.
   room)" on Valor's calendar (Thursdays 14:00-14:45 Bangkok), only in a
   week whose occurrence Tom has accepted (Tom, 2026-12-01). No answer,
   declined or tentative: nothing restarts. The routine fires every five
-  minutes on every Mac. The Cowboy reads the occurrence with `gws` and
-  walks the Macs one at a time, Pirate, Bald, Captain, then itself last,
+  minutes on every Mac. The main Mac reads the occurrence with `gws` and
+  walks the Macs one at a time in `VALOR_RESTART_ORDER`, itself last,
   since it reads the calendar and hears Tom. It gives the next Mac its turn
   over ssh (`~/.config/valor/restart-go`, holding the slot's end and
   whether it may install an update, then `launchctl kickstart` of its
@@ -310,7 +317,7 @@ scheduler, supervisor, or watchdog on the machine.
   unreachable or reachable and stuck, is reported as not back, once, and
   the next goes on. The occurrence is still read for 50 minutes after the
   slot ends, so a Mac given its turn near the end is still found back or
-  reported; no new turn is given then. The Cowboy's own restart, last, is
+  reported; no new turn is given then. The main Mac's own restart, last, is
   reported by nothing: its routine is what would report it, and Tom is in
   the room. A Mac it cannot reach before its turn
   is reported once as unreachable and skipped (tried again while the slot
@@ -318,13 +325,13 @@ scheduler, supervisor, or watchdog on the machine.
   reported once with the command's error and skipped for that week, and the
   next Mac that fits takes the firing. A turn counts as given only once its
   ssh succeeded. A Mac starts only with 15 minutes of the slot
-  left (the Cowboy, last, with 7: it needs only its drain and the command
+  left (the main Mac, last, with 7: it needs only its drain and the command
   inside the slot), and may install an update only with 40 left; the rest
   waits for the next accepted week. The next turn goes to the first due Mac
-  the time left fits, so with under 15 minutes left the Cowboy still takes
+  the time left fits, so with under 15 minutes left the main Mac still takes
   its turn while an earlier Mac waits. A Mac not yet given a turn in the
   slot goes before any retry, and retries go oldest turn first, so every
-  Mac has one turn before any has a second: the Cowboy is last of the
+  Mac has one turn before any has a second: the main Mac is last of the
   first round, and a retry may follow its restart. A Mac not set up is
   due again 5 minutes after the firing that gave it its turn. A turn
   command whose kickstart fails takes back `restart-go`, so that Mac does
@@ -332,9 +339,9 @@ scheduler, supervisor, or watchdog on the machine.
 
   **Does 45 minutes fit?** Four Macs without updates, yes, just: each
   takes about 10 minutes (up to 5 to drain, the restart, and the next
-  firing seeing it back), so the Cowboy's turn comes around 14:30-14:35
+  firing seeing it back), so the main Mac's turn comes around 14:30-14:35
   with 10-15 minutes left, over its 7. An install takes 30-40 minutes, so
-  in a 45-minute slot only the first Mac can take one; the Cowboy, last,
+  in a 45-minute slot only the first Mac can take one; the main Mac, last,
   installs its pending update only in a slot of about 90 minutes. The
   first session, which includes the setup at each Mac, needs about 90.
 
@@ -377,7 +384,7 @@ scheduler, supervisor, or watchdog on the machine.
   that reads allowed can still be waiting on it. A grant is a need only
   when refused: a row that says no, or Valor.app's Full Disk Access when
   the system database will not open. A grant with no row is shown, not
-  reported, and reads `unknown` while a database will not open (the Captain
+  reported, and reads `unknown` while a database will not open (one Mac
   has no per-user one). A last turn that failed or was `not set up`
   (`restart.last`, with its reason) is a need too, and so is one `done`
   without its macOS update (the labels and the step that did not happen,
@@ -387,13 +394,13 @@ scheduler, supervisor, or watchdog on the machine.
   that needs a person is a `needs` item with what to click. None is part of `healthy`:
   none holds an upgrade, and `--fix` does nothing about them. The watch
   reports each new item once, only where the operator session hears it:
-  the Cowboy, for itself and the three it reads.
+  the main Mac, for itself and the three it reads.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
   when it is missing (`permissions.ensure`). It is `open -g -a
   "/Applications/Google Chrome.app"`, run at load, so browser automation
   returns after a restart. It runs no Python, so it is not on the launcher.
 - **The Valor folder's history** (`core/snapshot.py`): the `update`
-  routine on the Mac whose job sets `VALOR_SNAPSHOT_DIR` (the Cowboy:
+  routine on the Mac whose job sets `VALOR_SNAPSHOT_DIR` (the main Mac:
   `~/work-vault/_valor-desktop_`) copies `~/Desktop/Valor` into that
   folder of Tom's work vault each night, leaving out what
   `~/Desktop/Valor/snapshot-exclude.txt` names (secrets, dumps and
@@ -495,7 +502,7 @@ session cannot ([projects/README.md](../projects/README.md)).
 | The OpenAI key, `OPENAI_API_KEY` | The gateway, which sets it on every call of the OpenAI route and drops any key, organization, project, or `proxy-authorization` the turn sent; a gateway with no key forwards the turn's own `authorization`, and a 401 is answered with a body naming which key was refused | `openai-key` in the kernel key directory (mode 600), written only by `python -m core openai-key [--name NAME]`, which copies the vault's key (default `OPENAI_API_KEY`) over the one held and prints `written`, `kept`, or `missing`, never a value |
 | Telegram API id, hash, and session | The Telegram bridge, at start | `telegram-keys` (`TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, mode 600) in the kernel key directory, written only by `python -m bridges.telegram keys`, which copies them from the vault `.env` and prints each name with `written`, `kept`, or `missing`; the session is `telegram.session` beside it, mode 600, written by `python -m bridges.telegram login`, which Tom runs and types the code and password into. No output holds any part of the hash |
 | Slack app and user tokens | The Slack bridge, at start | `slack-keys` (`<team>_SLACK_APP_TOKEN`, `<team>_SLACK_USER_TOKEN`, mode 600) in the kernel key directory, written only by `python -m bridges.slack keys`, which copies this Mac's own pair in each workspace from the vault `.env` (`SLACK_APP_TOKEN_<MACHINE>`, `SLACK_USER_TOKEN_<MACHINE>`, and `..._<MACHINE>__<LABEL>` for a further workspace; each Mac has its own Slack app in each) under the team id `auth.test` names and prints each name with `written`, `kept`, or `missing`. No output holds any part of a token |
-| Mail credentials, `IMAP_USER`, `IMAP_PASSWORD`, `SMTP_USER`, `SMTP_PASSWORD` (a Gmail app password) | The email bridge, at start | `mail-keys` in the kernel key directory (mode 600), copied from the Cowboy's (rollout step 5). `python -m bridges.email keys` copies the users from the vault `.env` and prints each name with `written`, `kept`, or `missing`, never a value; the two passwords are in no vault `.env` or 1Password vault a turn reads (2026-11-01, [plans/one-voice-mail.md](plans/one-voice-mail.md)), so it reports them `kept` when `mail-keys` holds them, and otherwise `missing` with the copy from the Cowboy to run; the bridge's start names the same copy. Held in the bridge's `Config` only, never in `os.environ`, a ledger row, or a log line |
+| Mail credentials, `IMAP_USER`, `IMAP_PASSWORD`, `SMTP_USER`, `SMTP_PASSWORD` (a Gmail app password) | The email bridge, at start | `mail-keys` in the kernel key directory (mode 600), copied from the main Mac's (rollout step 5). `python -m bridges.email keys` copies the users from the vault `.env` and prints each name with `written`, `kept`, or `missing`, never a value; the two passwords are in no vault `.env` or 1Password vault a turn reads (2026-11-01, [plans/one-voice-mail.md](plans/one-voice-mail.md)), so it reports them `kept` when `mail-keys` holds them, and otherwise `missing` with the copy from the main Mac to run; the bridge's start names the same copy. Held in the bridge's `Config` only, never in `os.environ`, a ledger row, or a log line |
 | The GitHub push token, `GITHUB_PUSH_TOKEN` | The merge performer of a task the kernel provisioned, for a merge to a remote, and the `conditions` routine, for fetching a business repository; never the turn and never `push_branch` | `github-keys` in the kernel key directory (mode 600), written only by `python -m core github-key`, which copies it from the vault `.env` and prints `written`, `kept`, or `missing`. For each git call against the remote the kernel writes a config file of its own, mode 600, in the same directory, holding one header (`Authorization: Basic`, user `x-access-token`) scoped to that exact URL, with `http.followRedirects=false` so the header never follows a redirect, gives git its path as `GIT_CONFIG_GLOBAL`, and removes it when git exits; the call also pins no redirect and no proxy on its command line, which outranks the repository's config; the file is named by the PID of the process writing it, and a file a crash left is removed by the next merge once that process no longer exists. GitHub's refusal of the token fails the merge saying to rotate it |
 
 **Where a merge lands.** A merge lands on the URL and target branch the
@@ -682,7 +689,7 @@ refused.
 
 ## The shared memory store
 
-popoto's store ([memory.md](memory.md)) goes on one Postgres that all four
+The memory library's store ([memory.md](memory.md)) goes on one Postgres that all four
 Macs reach, so a standard of working Valor learned for one client is
 recalled on another client's Mac (docs/business.md, constraint "Generic
 across businesses"). Every record carries its client, its project, and its
@@ -696,12 +703,12 @@ store, apart from the kernel's DSN. Until the host is chosen it is unset,
 and each Mac's memory is the schema `memory` in its own machine cluster.
 
 **Chosen when a second Mac is installed.** At cutover the store stays
-where the Cowboy's kernel has it: `memory_dsn` unset, the schema `memory`
-in the Cowboy's own machine cluster. Where the shared Postgres runs, how
+where the main Mac's kernel has it: `memory_dsn` unset, the schema `memory`
+in the main Mac's own machine cluster. Where the shared Postgres runs, how
 each Mac reaches it (address, transport, and the role each Mac's kernel
 logs in as, which `memory_dsn` then names), and, if it runs on one of the
 four Macs, its line in that Mac's RAM plan are Valor's operational call,
-made with the Captain's install, the first second Mac, and recorded here
+made with the first second Mac's install, and recorded here
 then. Until then the RAM plan above has no line for it.
 
 **When a Mac cannot reach the store.** Its server not accepting a
@@ -719,9 +726,9 @@ bad migration or a damaged database but not the disk itself.
 `VALOR_BACKUP_DIR` moves it, carried in the backup job and in the kernel's
 job, whose rollout backs up before a schema change. Every Mac keeps its
 dumps on its own disk, so `VALOR_BACKUP_KEEP`, in both jobs, holds them
-near 3 GB (set 2026-12-03, from each Mac's dump size then): the Cowboy 3
-(about 1 GB a dump), the Captain 2 (about 2.2 GB), the Pirate 6 (about
-0.5 GB), the Bald the default 30 (about 80 MB). The prune keeps the newest
+near 3 GB (set 2026-12-03, from each Mac's dump size then): 3 on a Mac
+with about 1 GB a dump, 2 with about 2.2 GB, 6 with about 0.5 GB, and
+the default 30 with about 80 MB. The prune keeps the newest
 dumps by name, verified or not: with a keep of N, a dump that passed its
 restore is kept for N-1 later dumps. Each dump is a
 `pg_dump` custom-format file with a manifest beside it (counts and SHA-256

@@ -1,10 +1,10 @@
 # Telegram bridge: a reconnect leaves the dropped connection's loops running
 
 Tom's ask (valor team chat, 2026-11-09): he is still getting Sentry email for Valor. The four new issues
-are VALOR-MJ, MK, MN and MP. All come from the Captain's Telegram bridge, release 52a101ca2, between
+are VALOR-MJ, MK, MN and MP. All come from Mac A's Telegram bridge, release 52a101ca2, between
 2026-11-08 14:17 and 22:30 UTC.
 
-## What happened (the Captain's `telegram.log`; times UTC)
+## What happened (Mac A's `telegram.log`; times UTC)
 
 - 14:14: a real network fault (`InvalidBufferError`, then timeouts). The sender dropped on its own, and the bridge reconnected through `TelethonWire.connect()`.
 - `TelegramClient.connect()` (Telethon 1.45.0, the latest release) starts a new `_update_loop` and a new `_keepalive_loop` and overwrites their handles. Only `client.disconnect()` cancels them, and after a drop the wire never calls it. So every reconnect left the old pair running.
@@ -12,7 +12,7 @@ are VALOR-MJ, MK, MN and MP. All come from the Captain's Telegram bridge, releas
 - The stale update loops share one `MessageBox`. One loop ends a difference that another is applying, which raises MJ (`apply_difference`) and MK (`end_get_diff`). Telethon logs these as "Fatal error handling updates" at ERROR. The failing loop then calls `client.disconnect()` while the bridge is reconnecting, which sets the sender's connection to `None` under its own send and receive loops: MN and MP.
 - 22:30: that race left the bridge waiting on a connection that never came back. Nothing more was logged until the 04:21 rollout restarted it. That is why nothing has recurred since. The rollout did not fix anything.
 
-**Messages.** None were missed. The Captain's ledger has no inbound Telegram message between 06:26 UTC on Nov 8 and 06:30 UTC on Nov 9, in any chat it owns. The gap fill after the 04:21 restart completed and found nothing to take. The Captain was deaf for six hours, though, and a message sent in that window would have waited for the restart.
+**Messages.** None were missed. Mac A's ledger has no inbound Telegram message between 06:26 UTC on Nov 8 and 06:30 UTC on Nov 9, in any chat it owns. The gap fill after the 04:21 restart completed and found nothing to take. Mac A was deaf for six hours, though, and a message sent in that window would have waited for the restart.
 
 ## Fix (one commit with its test, hard rule 9)
 
@@ -29,8 +29,8 @@ There is no Sentry filter. These errors came from the bug, not from Telethon log
 
 ## Then
 
-- Run the full suite and merge. Then run `core update --wait` on the Cowboy, the Captain, the Bald and the Pirate, over ssh in each kernel job's launchctl environment. On the Cowboy use `ssh localhost` with `PATH=/opt/homebrew/bin`, detached.
-- Check that each Telegram bridge runs the merged head. Check the Captain's log for no `Fatal error handling updates` and no once-a-minute reconnects. Check Sentry for no new MJ, MK, MN or MP events.
+- Run the full suite and merge. Then run `core update --wait` on the main Mac, Mac A, Mac C and Mac B, over ssh in each kernel job's launchctl environment. On the main Mac use `ssh localhost` with `PATH=/opt/homebrew/bin`, detached.
+- Check that each Telegram bridge runs the merged head. Check Mac A's log for no `Fatal error handling updates` and no once-a-minute reconnects. Check Sentry for no new MJ, MK, MN or MP events.
 - Resolve the four issues in Sentry with a note naming the commit.
 
 ## Out of scope

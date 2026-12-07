@@ -5,10 +5,10 @@ Task a46012997a42.
 **Incident, 2026-11-13.** The 04:00 nightly upgraded postgresql@18 while it was running and deleted the old keg.
 
 - **What failed.** Every new connection that loaded the plpgsql trigger failed (`UndefinedFile`, "could not load library"). From then on, no ledger write succeeded on any of the four Macs.
-- **How long.** From 21:00 UTC on 12 Nov until 02:13 on the Captain, 09:08 on the Cowboy, and 09:21 on the Pirate and the Bald (the last two restarted by this task).
+- **How long.** From 21:00 UTC on 12 Nov until 02:13 on Mac A, 09:08 on the main Mac, and 09:21 on Mac B and Mac C (the last two restarted by this task).
 - **Why nothing recovered.** Every failure site retries forever, and Postgres's LaunchAgent restarts it only on a crash.
 - **The restart cancelled turns.** When Postgres was restarted, the kernel's reconnect (`serve.py:1348/1357`, outside any `try`) crashed on "starting up", and that cancelled the running turns.
-- **No message was lost.** The bridges exited on their dead lock connection, launchd restarted them, and gap fill retook every message. `telegram.log` on the Pirate and the Bald shows the fresh starts at 16:22 and 16:23 local.
+- **No message was lost.** The bridges exited on their dead lock connection, launchd restarted them, and gap fill retook every message. `telegram.log` on Mac B and Mac C shows the fresh starts at 16:22 and 16:23 local.
 
 **Stakes.** This changes the resident kernel and the nightly update on four Macs that are unattended for weeks.
 
@@ -43,18 +43,18 @@ Task a46012997a42.
    - free disk.
 
    `--fix` calls `restart_postgres()` when the probe fails curably. It kickstarts only jobs that have no pid.
-5. **The `watch` routine**, a new runner `watch` registered in `_routine_runners` (`routines/watch/runner.py`, deterministic, no agent turn and no task), runs every 30 minutes; its plist is placed by hand on the Cowboy and the Captain. `VALOR_WATCH` sets the targets: the Cowboy watches the Captain, the Pirate and the Bald; the Captain watches the Cowboy.
+5. **The `watch` routine**, a new runner `watch` registered in `_routine_runners` (`routines/watch/runner.py`, deterministic, no agent turn and no task), runs every 30 minutes; its plist is placed by hand on the main Mac and Mac A. `VALOR_WATCH` sets the targets: the main Mac watches Mac A, Mac B and Mac C; Mac A watches the main Mac.
    - **Probe.** Each target is read with `ssh -o BatchMode=yes -o ConnectTimeout=10 <host> …python -m core health`.
    - **Healthy.** `~/.config/brew-nightly/hold-<host>` is deleted on both Macs.
    - **Broken.** The hold is written on both Macs. If the target was also broken at the previous watch, `health --fix` runs.
    - **Unreachable.** No hold is set.
    - **What it writes.** One `routine.ran` per run (as every routine does), plus a `watch.*` row only when a target's state changes: `held`, `fixed`, `failed` or `unreachable`.
 6. **Telling Tom.** A fix that worked is only recorded. A target still broken after its fix, or unreachable for 24 h, reaches Tom once:
-   - the Cowboy sends a `notices.request` on stream `watch` to the operator chat's session;
-   - when the Captain is reporting on the Cowboy, it uses `sentry_sdk.capture_message(level="fatal")`.
+   - the main Mac sends a `notices.request` on stream `watch` to the operator chat's session;
+   - when Mac A is reporting on the main Mac, it uses `sentry_sdk.capture_message(level="fatal")`.
 7. **Vault script.** This sits outside the repo. Valor edits it by 2026-11-14, on top of whatever bdfbd371345e has landed. The edit:
    - skips upgrade and cleanup while any `hold-*` file exists;
-   - holds the Cowboy's upgrade until 05:00;
+   - holds the main Mac's upgrade until 05:00;
    - runs `brew upgrade` with `HOMEBREW_NO_INSTALL_CLEANUP=1` (the upgrade's own cleanup deletes the old keg, 2026-10-23) and skips `brew cleanup` on a night Python moved, so a draining kernel and the services it restarts next never lose their interpreter; the next night's cleanup removes the old keg;
    - deletes the `kickstart -k` block after the rollout of this merge is confirmed on all four Macs.
 
@@ -62,16 +62,16 @@ Task a46012997a42.
 - **Probes, not Sentry errors.** The watch decides from probes; an arbitrary Sentry error has no automatic fix.
 - **One watcher per Mac,** and a remote fix waits one watch and shares the spacing, so it never races self-heal.
 - **Rejected:** Sentry heartbeats (they notice but fix nothing), an agent deciding fixes, and holds in iCloud.
-- **Residual cases.** A full disk, a server that won't start, a crash loop, and a Python minor move (3.14 to 3.15: the venv breaks and needs `uv sync`) each get one fix attempt and are then reported. If the Cowboy and the Captain are both down, Sentry is the only report.
+- **Residual cases.** A full disk, a server that won't start, a crash loop, and a Python minor move (3.14 to 3.15: the venv breaks and needs `uv sync`) each get one fix attempt and are then reported. If the main Mac and Mac A are both down, Sentry is the only report.
 
 ## Governance
 
 The two holds are governance:
-- the Cowboy skipping its update while a peer is broken;
+- the main Mac skipping its update while a peer is broken;
 - a broken Mac skipping its own update.
 
 **Grant.** Tom, valor team chat, #see-issue-63, 2026-11-13, items 4 and 5 of his design:
-- "what if the cowboy machine updated last? … The cowboy is the one that has tailscale access to help the others";
+- "what if the main Mac updated last? … The main Mac is the one that has tailscale access to help the others";
 - "i'm also trying to prevent getting me involved at all."
 
 **Incident.** On 2026-11-13 the upgrade broke every Mac's database for 5 to 12 hours.
@@ -93,4 +93,4 @@ All in `tests/test_health.py`; the existing serve, reap, rollout and orchestrati
 - **Bridges:** a bridge whose database sessions were ended leaves `bridge.serve` for launchd.
 - **Python move:** the kernel holds new jobs while one runs, then restarts; the next start restarts every other service once.
 - **Watch:** healthy, held, fixed a watch later, failed and reported once, unreachable holds nothing and is reported once after a day, rows only on a change, a report with no session to hear it is one fatal Sentry event.
-- **Live proof** (after rollout), on the Cowboy with no other turn running: restart with live clients, timed; stop Postgres, send a Slack DM, show `db.restarted` and the reply; run `watch` once. It proves the refused-connection path; the plpgsql path is the unit test's.
+- **Live proof** (after rollout), on the main Mac with no other turn running: restart with live clients, timed; stop Postgres, send a Slack DM, show `db.restarted` and the reply; run `watch` once. It proves the refused-connection path; the plpgsql path is the unit test's.

@@ -5,7 +5,7 @@
 every routine job `PATH=/usr/bin:/bin:/usr/sbin:/sbin`; the routine's
 check environment inherits it (`workspace.harness_env`), so the project's
 `setup = ["uv sync --frozen"]` cannot find `/opt/homebrew/bin/uv`. The
-plist on disk on the Cowboy was hand-edited to add `/opt/homebrew/bin`
+plist on disk on the main Mac was hand-edited to add `/opt/homebrew/bin`
 (rollout.md step 9 asks for that by hand) but the loaded job still has the
 bare PATH (`launchctl print gui/$UID/com.valor.routine.verify`). The
 kernel's own job only works for the same hand-edit: `serve.plist` adds the

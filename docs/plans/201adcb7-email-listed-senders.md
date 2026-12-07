@@ -47,7 +47,7 @@ Tom's written rule above is the grant for this instance. Ledgered as
 - **Expires:** 2027-03-04.
 - **Incident:** from 2026-11-26 to 2026-12-02, a project's own mailbox
   recorded six emails from a vendor's update list that no spec lists. Each was
-  a steer on that project's email session (the Captain's ledger).
+  a steer on that project's email session (a Mac's ledger).
 
 ## Tests (made-up names)
 
@@ -57,7 +57,7 @@ Tom's written rule above is the grant for this instance. Ledgered as
 - A look-alike that the search returns has its headers read, but its body is
   never fetched.
 - The exact `SEARCH` command for one entry, several entries, and none.
-- A tagged thread from a sender another Mac lists (Tom on the Pirate).
+- A tagged thread from a sender another Mac lists (Tom on Mac B).
 - A project mailbox refuses another project's senders, Google's notices, and
   Valor's own addresses.
 
@@ -69,7 +69,7 @@ Then confirm on each Mac:
 - the email bridge restarted on the new code;
 - the search returns listed senders' mail, with Gmail matching `@domain` terms
   (checked before the merge: `FROM "@<client domain>"` returned 36 on the
-  Captain);
+  Mac running that client);
 - every project's email role is ops.
 
 The report names what the rule stops: outside senders to a project's own

@@ -26,10 +26,10 @@ this task writes. The report says so.
   `DictationTool.swift`) under `~/Library/Application Support/YudameTools`,
   and an Ollama list in `DiskCleanup/Chosen.swift` / `Snapshot.swift:681`.
 - On the Macs: Ollama holds tev1:0.8b, granite4.1:3b, nomic-embed-text,
-  gemma4:e2b and granite3.2-vision (Captain only), plus `:cloud` entries
+  gemma4:e2b and granite3.2-vision (Mac A only), plus `:cloud` entries
   that take no disk. The HF caches hold parakeet, silero-vad,
-  all-MiniLM-L6-v2, smart-turn-v3 (Cowboy), and faster-whisper-small.en and
-  mlx whisper base/small/large-v3-turbo (Cowboy, Bald). **The Captain's HF
+  all-MiniLM-L6-v2, smart-turn-v3 (the main Mac), and faster-whisper-small.en and
+  mlx whisper base/small/large-v3-turbo (the main Mac, Mac C). **Mac A's HF
   cache is gone**, so cleanup task 0b976535bda8 removed Parakeet and Silero VAD.
 
 ## Build
@@ -54,12 +54,12 @@ this task writes. The report says so.
    and how to tell required from unused during a cleanup (`ollama list`,
    `du` paths). Link it from `docs/rollout.md` step 9 (replacing its loose
    "about 1 GB" note) and `docs/machine.md`.
-3. **Restore on the Captain**: `$PY -m tools.voice fetch`. Check that the
+3. **Restore on Mac A**: `$PY -m tools.voice fetch`. Check that the
    Parakeet and Silero VAD folders are back in `~/.cache/huggingface/hub`,
    run `launchctl kickstart -k gui/$(id -u)/com.valor.voice` (the service
    holds the loaded model in memory, so only a restart proves the files
    load), then check that `com.valor.voice` on port 8714 returns a transcript for a short
-   clip. Check where the Captain's Yudame Tools dictation keeps its chosen
+   clip. Check where Mac A's Yudame Tools dictation keeps its chosen
    speech model; if it was in the emptied Hugging Face cache, download it
    again and confirm the app finds it. Re-pull any other required model a
    Mac lacks, for example the Ollama editor model.
@@ -67,7 +67,7 @@ this task writes. The report says so.
    repo (its README or `docs/`), on a branch, PR opened and not merged.
 5. **Report** in `.valor/done.md`: the required table, where the doc lives,
    the unused list per Mac with sizes as a recommendation, what could not
-   be ruled out and why, the Captain restore, and that deleting waits for a
+   be ruled out and why, the restore on Mac A, and that deleting waits for a
    follow-up task carrying Tom's 14:54 correction.
 
 ## Out of scope
@@ -81,7 +81,7 @@ The work is docs plus machine operations, with no production code, so there
 are no unit tests. Run `tests/test_bloat.py`. The evidence the build records:
 - Each Mac's `ollama list` and HF listing, matched against the doc's
   required and unused lists.
-- On the Captain, the Parakeet and Silero VAD folders present and a
+- On Mac A, the Parakeet and Silero VAD folders present and a
   `/transcribe` round trip on port 8714 returning text, plus Yudame Tools'
   chosen speech model found where the app looks for it.
 - On each Mac, the Yudame Tools editor model still listed, and dictation's

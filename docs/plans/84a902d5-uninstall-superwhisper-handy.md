@@ -7,25 +7,25 @@ all macs". His message is the yes for both apps on all four Macs.
 
 | Mac | superwhisper | Handy (`com.pais.handy`) | Free |
 |---|---|---|---|
-| Cowboy | app, cask, `Application Support/superwhisper` 978M, `~/Documents/superwhisper`, caches, prefs, HTTPStorages, WebKit | app, cask, `Application Support/com.pais.handy` 620K, caches, WebKit | 31Gi |
-| Captain | cask entry (no app), leftover caches 5.5M, prefs, HTTPStorages, WebKit, `com.superduper.superwhisper` | app, cask, Application Support 248K, caches, WebKit | 31Gi |
-| Bald | app, cask, `Application Support/superwhisper` 727M, caches, prefs, HTTPStorages, WebKit | app, cask, no data folders | 47Gi |
-| Pirate | no app, no cask; leftover caches, prefs, HTTPStorages, WebKit | app, cask, Application Support 532K, caches, WebKit | 27Gi |
+| Main Mac | app, cask, `Application Support/superwhisper` 978M, `~/Documents/superwhisper`, caches, prefs, HTTPStorages, WebKit | app, cask, `Application Support/com.pais.handy` 620K, caches, WebKit | 31Gi |
+| Mac A | cask entry (no app), leftover caches 5.5M, prefs, HTTPStorages, WebKit, `com.superduper.superwhisper` | app, cask, Application Support 248K, caches, WebKit | 31Gi |
+| Mac C | app, cask, `Application Support/superwhisper` 727M, caches, prefs, HTTPStorages, WebKit | app, cask, no data folders | 47Gi |
+| Mac B | no app, no cask; leftover caches, prefs, HTTPStorages, WebKit | app, cask, Application Support 532K, caches, WebKit | 27Gi |
 
 Handy's Application Support folders are under 1 MB, so it holds no
 downloaded model on any Mac; the builder confirms by listing them.
 
 ## Build
 
-Other Macs are reached over ssh from the Cowboy
-(`valorengels@valor-the-captain`, `-bald`, `-pirate`). On each Mac:
+Other Macs are reached over ssh from the main Mac
+(`valorengels@<host>` for each). On each Mac:
 
 1. Record `df -h /` and `du -sh` of every path above.
 2. Quit both apps (`osascript -e 'quit app "…"'`, then `pkill -x` if still
    running).
 3. `launchctl bootout gui/$(id -u)/<label>` for `~/Library/LaunchAgents/Handy.plist`
    if loaded, then plain `brew uninstall --cask superwhisper handy` where the
-   cask is registered (`--force` where the app is gone: Captain's
+   cask is registered (`--force` where the app is gone: Mac A's
    superwhisper). Not `--zap`: both casks' zap stanzas are `trash:`, which
    moves the models to `~/.Trash` and frees nothing.
 4. `rm -rf` each exact path, taken from the casks' zap lists plus what the
@@ -63,7 +63,7 @@ naming Handy's models only if step 1 found any.
 ## Out of scope
 
 Any other app or model: Yudame Tools and its models, Valor's voice models,
-Ollama's models (tev1:0.8b on the Cowboy stays), u2net and anything in the
+Ollama's models (tev1:0.8b on the main Mac stays), u2net and anything in the
 doc's Required or Kept lists. No sudo; a path that needs it is reported.
 
 ## Tests
@@ -71,8 +71,8 @@ doc's Required or Kept lists. No sudo; a path that needs it is reported.
 No production code changes. Run `tests/test_bloat.py` and the tests that
 read docs (`tests/test_kernel.py`, `tests/test_specialist_memory.py`). The
 real check is step 5 on each Mac, including the cases beyond the obvious
-one: the Captain's orphan cask with no app, the Pirate's leftovers with no
-app and no cask, and the Bald's Handy with no data folders.
+one: Mac A's orphan cask with no app, Mac B's leftovers with no
+app and no cask, and Mac C's Handy with no data folders.
 
 ## Stakes and loops
 

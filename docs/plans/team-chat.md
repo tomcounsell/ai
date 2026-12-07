@@ -4,8 +4,8 @@ Tom, 2026-10-16: "a successful teamwork session in a group telegram chat,
 where Valor acts properly according to his persona and accomplishes tasks
 with Tom and the team. The Eng: Fabrikam group is a great example of how
 well Valor has been working with the team for several months. The rebuild
-has to be as good if not better than that." Until it is, the Captain and
-the Bald stay on the old system ([rollout.md](../rollout.md)).
+has to be as good if not better than that." Until it is, Mac B and
+Mac C stay on the old system ([rollout.md](../rollout.md)).
 
 **Where the kernel is.** It hears only Tom: any other sender binds to
 nothing (`core/intake.py`, `_bind`). Each message of Tom's that is not a
@@ -48,19 +48,19 @@ behaviour, not the classifiers.
    `persona/conduct.md` and `voice.md`.
 5. **Media.** Voice notes transcribed and images passed to the turn, as
    `bridge/media.py` did.
-6. **The reference.** The Eng: Fabrikam history from the Captain's old
+6. **The reference.** The Eng: Fabrikam history from Mac B's old
    store, read-only, as the standard a session is compared with.
 
 ## Done
 
-The proving ground is Eng: Wingtip Flowers with Robin, on the Pirate (Tom,
-2026-10-16), so the Pirate rolls out once steps 1 to 4 are in. Tom has a
+The proving ground is Eng: Wingtip Flowers with Robin, on Mac A (Tom,
+2026-10-16), so Mac A rolls out once steps 1 to 4 are in. Tom has a
 teamwork session there on the new kernel; he judges it as good as Eng: Fabrikam or better, recorded with
-the date (rule 5). Then the Captain and the Bald roll out.
+the date (rule 5). Then Mac B and Mac C roll out.
 
 **Met** (Tom, 2026-10-22): "the bar was met with wingtip group chat
 working great yesterday", the session of 2026-10-21 in Eng: Wingtip Flowers
-on the Pirate. The Captain and the Bald roll out from 2026-10-22.
+on Mac A. Mac B and Mac C roll out from 2026-10-22.
 
 **Next: the Agent Builders Chat**, the real test (Tom, 2026-10-16): many
 people chatting freely with Valor about his own codebase, in the old

@@ -16,7 +16,7 @@ set and to importing the old May-Oct memories.
 **Premise, checked.** The import path exists (docs/plans/memory-import.md):
 prep, then `python -m core memory import` (one `memory.imported` row per old
 `memory_id`), made a record by ingest, keyed `<ledger id>.<n>`. The other
-three Macs have an `import.jsonl` (`~/valor-retired/cutover-*`); the Cowboy
+three Macs have an `import.jsonl` (`~/valor-retired/cutover-*`); the main Mac
 has none and holds no record of origin `imported`. Imported rows carry no
 date. Tom's 2026-10-21 rules stand for what is imported.
 
@@ -86,13 +86,13 @@ date. Tom's 2026-10-21 rules stand for what is imported.
    Brief, per type, each scored with and without undated records, with the
    undated count per type: an undated record written after an event would
    otherwise answer a "before" question.
-7. **popoto adapter** (popoto PR): dataset `dated`
+7. **popoto adapter** (a PR to the memory library's repo): dataset `dated`
    (`tests/benchmarks/datasets/dated.py`) reading `--fixture`, history the
    project's records dated before `asked_on`, `question_type` the type;
    lexical and hybrid, `--output` the private folder. A second run adds the
    superseded records as distractors, labelled so. Committed fixture made up.
 8. **Monthly.** `routines/memory-bench/routine.toml`, runner `task`, the
-   Cowboy, the 1st: fresh dumps (one, from the shared store, once
+   main Mac, the 1st: fresh dumps (one, from the shared store, once
    `memory_dsn` is set), items 6 and 7 on `questions-v1` (fixed,
    compared with last month) and new calendar questions as the next set,
    scored apart. Each result file names its question set and its sha256.
@@ -106,7 +106,7 @@ added, the change names the mission item it serves and the incident that
 already happened without it; missing either, it is not added. This plan
 adds none: Valor's reading of `report.md` is by hand.
 
-- Any client name, question, answer or result in this repo or popoto.
+- Any client name, question, answer or result in this repo or the memory library's repo.
 - Yearly questions: not enough history until autumn 2027.
 - Changing recall itself: the baseline judges a later change.
 
@@ -127,7 +127,7 @@ adds none: Valor's reading of `report.md` is by hand.
   one is only in the with-undated score; client B's record never in client A's Brief, a standard
   is; gold in and out of the Brief counted; after a run the backend is
   reset and the installed `memory_dsn` store is unchanged.
-- popoto: `dated` fixture, history bounded by `asked_on`.
+- The memory library: `dated` fixture, history bounded by `asked_on`.
 - Full suite under 5 minutes; `tests/test_bloat.py` passes.
 
 ## Done

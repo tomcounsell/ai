@@ -1,7 +1,7 @@
 # A client monorepo's spec runs its real tests
 
 **Ask.** Task 81ad1d4fd950 (2026-11-21) found that a client monorepo's spec
-(served by the Captain) has `suite = "true"`, though the repo now has over
+(served by one Mac) has `suite = "true"`, though the repo now has over
 1,000 tests, so every test stage on it passes having run nothing. Set the
 suite to the repo's own test command, run natively with no Docker (Tom,
 2026-11-21), and report the command, its duration and the result.
@@ -13,7 +13,7 @@ commit here is this plan. No kernel code changes.
 ## What the repo runs (observed, 2026-11-21)
 
 The repo's README and CI workflows name four parts, each with its own
-lockfile. Run natively on the Captain at the repo's main (9e8d839), fresh
+lockfile. Run natively on that Mac at the repo's main (9e8d839), fresh
 clone, a throwaway Postgres 18 cluster set up as the kernel sets one up
 (role `app` with CREATEDB, password file, `PGHOST=127.0.0.1`, `PGPORT`,
 `PGPASSFILE`, `TEST_PGHOST=127.0.0.1`):
@@ -80,7 +80,7 @@ In the spec:
 
 The e2e stack binds fixed ports (8100, 8101, 8109) with
 `reuseExistingServer: false`. If two of this project's test stages overlap on
-the Captain, the second one fails loudly with "port in use"; it never tests
+that Mac, the second one fails loudly with "port in use"; it never tests
 the other run's server. Nothing is added for this until it happens.
 
 ## Tests (verification of the change)
@@ -88,7 +88,7 @@ the other run's server. Nothing is added for this until it happens.
 The change is config, so its proof is runs:
 
 - Run the new `setup` and `suite` strings verbatim, under the kernel's turn
-  sandbox profile (`sandbox-exec -f` the task's `turn.sb`), on the Captain
+  sandbox profile (`sandbox-exec -f` the task's `turn.sb`), on that Mac
   against a kernel-style cluster at the repo's main. Expect 812 + 59 + 238 +
   29 passing tests in the merged JUnit, and exit 0. Record the wall time.
 - Break one test in a scratch copy (e.g. an assertion in a backend test) and

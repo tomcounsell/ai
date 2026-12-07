@@ -33,9 +33,9 @@ received and sent as the new account, and the client's Sheets owned by valor@yud
 6. **`meet-sign-in --account`**, and the weekly notice keyed `meet-profile:<machine>[:<email>]:<week>`
    (own's key unchanged). **`sheet.py`** passes `supportsAllDrives=true`. **Docs** name no client.
 
-**Rollout (the Captain), in order.** Steps 1–4 change no spec.
+**Rollout (Mac A), in order.** Steps 1–4 change no spec.
 1. Rename the item, then run `meet-sign-in --account`.
-2. The Captain already has the client's OAuth client (made by hand 2026-11-24 in a hand-named gws folder),
+2. Mac A already has the client's OAuth client (made by hand 2026-11-24 in a hand-named gws folder),
    kept: its folder becomes `~/.config/gws-<email>` (the old name a link to it). With the file keyring
    backend, log in again through that client with only `calendar`, `spreadsheets`, `drive`, `documents`,
    `gmail.readonly`, `meetings.space.*`, `openid` and `userinfo.email` (the hand login has `gmail.modify`,
@@ -76,7 +76,7 @@ two calls at once. No check or gate is added: `ready()`, `calendar.unlisted`, pe
   - one watch failing leaves the other running.
 - **Notice and `sheet.py`:** notice keys per account; `supportsAllDrives`. Then the full suite.
 
-**Live proof, the Captain.**
+**Live proof, Mac A.**
 - A plain gws calendar read as each account.
 - Two test Meets asked for by Valor's own engineering room (Tom and his team only): `new` with `account`
   set to the new address, and own, joined on the same Mac.

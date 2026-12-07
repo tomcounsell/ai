@@ -2,7 +2,7 @@
 tracking: none
 slug: strip
 type: build
-status: waves 0-3 merged; wave 4 steps 1, 2 and 4 done on the Cowboy (2026-10-16); steps 3 and 6 wait on Tom
+status: waves 0-3 merged; wave 4 steps 1, 2 and 4 done on the main Mac (2026-10-16); steps 3 and 6 wait on Tom
 critique_rounds: 0
 review_rounds: 0
 ---
@@ -25,7 +25,7 @@ replaces per-task critique and review rounds.
 
 A Valor turn can do what a developer running Claude Code in the same
 repository can do. The suite proves the kernel is solid and that Telegram
-carries messages both ways, and nothing else. A real task on popoto goes
+carries messages both ways, and nothing else. A real task on a library project goes
 from Tom's Telegram message to a merge Tom uses.
 
 ## The rules this work runs under
@@ -143,7 +143,7 @@ mechanical.
 
 ### Phase 0: freeze and baseline (lead, 30 minutes)
 
-- On the Cowboy, stop new kernel tasks on the `valor` project and stop the two open
+- On the main Mac, stop new kernel tasks on the `valor` project and stop the two open
   tasks building the same feature; record their ids and plan files here.
   Tasks on other projects keep running on the old commit.
 - Mark C18 absorbed by this plan; C19 (Sentry) waits until the strip
@@ -204,13 +204,13 @@ Exit: `rg -i "safe-mode|sandbox_profile|container\.verify|governance\.adds|audit
 
 ### Wave 4: live (lead and Tom, about 1 hour)
 
-1. Roll the Cowboy's kernel to the stripped `main` (`python -m core`
+1. Roll the main Mac's kernel to the stripped `main` (`python -m core`
    rollout, or a restart where the rollout refuses).
 2. A Telegram round trip on Valor's account: Tom sends, Valor answers.
-3. A turn on popoto: its transcript shows popoto's `CLAUDE.md` read, a
+3. A turn on a library project: its transcript shows the project's `CLAUDE.md` read, a
    `/yudame:` skill available, a `WebSearch` call, and `gh issue view`
    succeeding.
-4. A real task: Tom names one popoto issue on Telegram; Valor carries it
+4. A real task: Tom names one library-project issue on Telegram; Valor carries it
    to a merge; Tom uses the result and says so; the lead records the date
    and the merge here.
 
@@ -262,9 +262,9 @@ Each has the default the plan proceeds on if Tom says nothing.
   tests (2,206 passed, 47 skipped, 4 failed on the paragraph Phase 0
   rewrote) in 11 min 22 s at `-n auto`, run beside three wave 1 agents.
 - **Phase 0.** Rules and the widened paragraph committed (55d21d8f6); C18
-  superseded, C19 waiting. The Cowboy freeze was not done: this Mac's SSH
-  key is not authorized on `valor@valor-the-cowboy`, so the freeze and
-  wave 4 hold for the Cowboy.
+  superseded, C19 waiting. The main-Mac freeze was not done: this Mac's SSH
+  key is not authorized on `valor@<main Mac>`, so the freeze and
+  wave 4 hold for the main Mac.
 - **Wave 1** (5ef42e1c9). 15 test files, 4,249 lines; 83 passed, 1
   skipped, in 7 s at `-n auto`.
 - **Wave 2.** All eight agents merged (E, H, G, F, D, C, B, A, then D's
@@ -284,8 +284,8 @@ Each has the default the plan proceeds on if Tom says nothing.
   Telegram test double), plus Tom's historical rulings.
 - **Live check on this Mac** (no spend: a dead gateway, the init event
   read). The real `workspace_turn` command under the cut `turn.sb`, on
-  popoto: WebSearch and WebFetch offered; plugins `yudame` and
-  `yudame-dev` loaded with 51 skills; popoto's own `.claude/skills`
+  a library project: WebSearch and WebFetch offered; plugins `yudame` and
+  `yudame-dev` loaded with 51 skills; the project's own `.claude/skills`
   (`do-deploy`, `release`, ...) loaded. Under the same profile `gh` is
   logged in, `gh issue list` and `git ls-remote origin` work, and `~/src`
   reads. Agent A's local check: with the turn's own `CLAUDE_CONFIG_DIR`,
@@ -303,9 +303,9 @@ Each has the default the plan proceeds on if Tom says nothing.
   sandbox in a mirror a turn can write; a planted `core.fsmonitor` or
   filter driver there would run with the kernel's reach. This is the
   trade the Goes column made.
-- **Still to do, on the Cowboy:** Phase 0's freeze, and all of wave 4.
+- **Still to do, on the main Mac:** Phase 0's freeze, and all of wave 4.
 
-### Wave 4 (2026-10-16, the Cowboy and the Pirate, by the lead over SSH as `valorengels`)
+### Wave 4 (2026-10-16, the main Mac and Mac A, by the lead over SSH as `valorengels`)
 
 - **Freeze.** Stopped 12 open `valor` tasks: 11 held in `merge` by the
   deleted `governance_refused` verdict (e0063d753740, 9e5a7a138db2,
@@ -324,16 +324,16 @@ Each has the default the plan proceeds on if Tom says nothing.
 - **Roll.** Backup by the `com.valor.backup` job (SSH cannot write the
   PINK disk); checkout on main; `/opt/homebrew/bin` added to every
   `com.valor.*` job's PATH; the emulator routine's job retired to
-  `~/valor-retired/`; kernel and bridges reloaded. Suite on the Cowboy:
-  88 passed, 1 skipped, 11 s. On the Pirate (Postgres 18 on 5433): the same.
+  `~/valor-retired/`; kernel and bridges reloaded. Suite on the main Mac:
+  88 passed, 1 skipped, 11 s. On Mac A (Postgres 18 on 5433): the same.
 - **Accounts.** `gh` was logged out on both Macs (invalid token); it now
   uses the kernel's `valorengels` token (step 9 of rebuild-handoff.md).
   `sentry-cli` installed and logged in on both (C19 done). yudame and
-  yudame-dev plugins installed on both. The Pirate's Slack bridge (a
+  yudame-dev plugins installed on both. Mac A's Slack bridge (a
   second Socket Mode consumer feeding a ledger no kernel reads) is
   unloaded and disabled.
-- **Parity turn (step 4), task 40045a9e90da on popoto, ceiling `read`.**
-  The plan turn read popoto's `CLAUDE.md`, ran `gh issue view 829`, ran
+- **Parity turn (step 4), task 40045a9e90da on a library project, ceiling `read`.**
+  The plan turn read the project's `CLAUDE.md`, ran `gh issue view 829`, ran
   `WebSearch`, and listed `yudame:de-slop`, `yudame:email`,
   `yudame:house-style`. Test passed, review passed in its own worktree, docs
   `no_change`, join passed, merge refused by the `read` ceiling as meant.
@@ -341,7 +341,7 @@ Each has the default the plan proceeds on if Tom says nothing.
   gaps, fixed in 78471ea5b: a PATH frozen at provisioning (no `gh`, no `uv`)
   and `gh` not knowing the repository behind the local origin (`GH_REPO`).
   Started by the lead with `--by tom`; it was the lead's, on Tom's word.
-- **The restarted seven.** Three merged and the Cowboy rolled itself out
+- **The restarted seven.** Three merged and the main Mac rolled itself out
   each time: 32e9c97a0869 (Slack DM context, $3.21), 872196c785ab (idle turn
   yields the slot, $4.66), 0b11dfcde385 (ask reconciliation, $12.18). Four
   passed but ended: three at the two-rebase cap as main moved under them,
@@ -352,28 +352,28 @@ Each has the default the plan proceeds on if Tom says nothing.
 - **The four, again.** All four merged on their own, on main moved
   under them: b656459b8ffe (bridges restart on rollout, carried, $4.94),
   7554a93be094 (plain notices, 1 rebase, $7.32), df8e5c6bb79b (turn TMPDIR,
-  2 rebases, $11.65), 66c140971bfa (exemplars, 1 rebase, $5.58). The Cowboy
+  2 rebases, $11.65), 66c140971bfa (exemplars, 1 rebase, $5.58). The main Mac
   rolled itself out and restarted its bridges each time. The email bridge's
   IMAP socket now keeps TCP keepalive (ddd48c68d): every 29-minute IDLE had
   ended in a TimeoutError. Suite 125 passed, 1 skipped, under 9 s on the
-  Cowboy and the Pirate.
+  main Mac and Mac A.
 - **Step 3, 2026-10-16.** Tom sent "Hi Valor" on Telegram; Valor reacted 👀
   then 👌 and asked what to take on, but on Slack, the operator channel.
   Fixed (70207329e): a task Tom starts in his own chat is answered there.
-- **Step 6, merged 2026-10-16.** Tom named popoto PR 842 (huggingface-hub
-  1.32.0 to 2.1.1). Task f67b25bd6ed5 ran popoto's suite on the PR's lock
+- **Step 6, merged 2026-10-16.** Tom named the library project's PR 842 (huggingface-hub
+  1.32.0 to 2.1.1). Task f67b25bd6ed5 ran the project's suite on the PR's lock
   (5,134 passed, the 117 model tests run for real), changed no code, and
-  merged it ($3.89). On the way the Cowboy's disk filled with 26 finished
+  merged it ($3.89). On the way the main Mac's disk filled with 26 finished
   workspaces (67 GB); the kernel now removes one a day after its task
   finishes (186656705). It found popoto's LoCoMo dataset gone from Hugging
   Face.
-- **Step 6 not met by PR 842.** It changed only popoto's dev `uv.lock`;
+- **Step 6 not met by PR 842.** It changed only the library's dev `uv.lock`;
   Valor pins the released popoto, so nothing Valor runs used it.
 - **Step 6 done 2026-10-16.** Tom granted his Claude his authority ("you do
   the whole thing"; a trivial docs change is fine). Task eb49f1bbe848 noted
   LoCoMo's removal from Hugging Face and bumped popoto to 1.10.1 ($2.51);
   the lead tagged v1.10.1 (on PyPI), pinned Valor to it (d436e5637) and
-  rolled the Cowboy. Memory ingested 2,385 records through 1.10.1 and task
+  rolled the main Mac. Memory ingested 2,385 records through 1.10.1 and task
   48b43a24a0bf's Brief recalled 6. Use recorded (ledger e497a43cab67).
   Ingest had a 1,800-row backlog: the after-turn ingest is cut short by
   each restart and runs inside the turn's task.

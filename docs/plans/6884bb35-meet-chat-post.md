@@ -1,13 +1,13 @@
 # Meet: Valor's chat posts reach the call again, and a failed one is said aloud
 
-Incident, 2026-11-18, a group call on the Captain (sessions ce0af923f58b,
+Incident, 2026-11-18, a group call on Mac A (sessions ce0af923f58b,
 a759b668adc9): every `meet.send_message` failed, 18 of 18, "the call's chat
 box was not there": the join line (the recording notice), the worker's
 answers, a typed line's answer, and so their thread copies. Live was still
 told "posted", so it stayed quiet. A bug fix (hard rule 9): commits with
 tests; this page is the stage's record. No client detail in commits or docs.
 
-## What Meet does now (observed, the Cowboy, its own session, 2026-11-18)
+## What Meet does now (observed, the main Mac, its own session, 2026-11-18)
 
 Three fresh Meets, joined from copies of the call profile:
 - The box is still `textarea[aria-label="Send a message"]`, opened by
@@ -76,9 +76,9 @@ No check, gate, guard, validator or new logging. No governance.
 ## Rollout and proof
 
 Full suite and ruff; merge; `core update --wait` in each kernel job's
-launchctl environment, detached (the Cowboy via `ssh localhost`,
+launchctl environment, detached (the main Mac via `ssh localhost`,
 PATH=/opt/homebrew/bin), never while a call runs on a Mac; each head =
-main. Then the live Meet test on the Cowboy: the second device sees the
+main. Then the live Meet test on the main Mac: the second device sees the
 join line, the lookup and the typed answer in the chat.
 
 ## Out of scope

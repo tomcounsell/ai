@@ -1,35 +1,35 @@
 # One nightly Homebrew job per Mac
 
 Operations task 93fc2118c8cd, the follow-up to 434db948662c (gh unlinked on
-the Captain by two runs at once, 2026-11-18 21:00 UTC).
+Mac A by two runs at once, 2026-11-18 21:00 UTC).
 
 ## Known (observed 2026-11-23 ~00:20 UTC, over ssh and locally, read only)
 
 - **Every Mac still runs twice, every night, since 2026-11-03.** All four
   `~/Library/Logs/brew-nightly.log` show two `=== brew nightly update
   start ===` lines at the same second each night and
-  `Error: Another 'brew update' process is already running`. The Captain:
+  `Error: Another 'brew update' process is already running`. Mac A:
   `[2026-11-21 04:00:05] start` x2, `[2026-11-21 04:08:14] done` x2;
   `[2026-11-22 04:00:04] start` x2, `done` at 04:06:55 and 04:08:13. The
-  Pirate, the Bald and the Cowboy show the same on 11-20 to 11-23. Single
-  runs on the Captain end 2026-11-02; the double starts 11-03.
-- **gh survived these two nights** by luck: no gh error in the Captain's
+  Mac B, Mac C and the main Mac show the same on 11-20 to 11-23. Single
+  runs on Mac A end 2026-11-02; the double starts 11-03.
+- **gh survived these two nights** by luck: no gh error in Mac A's
   11-21/11-22 runs, and `/opt/homebrew/bin/gh -> ../Cellar/gh/2.105.0`
-  on all four. The Pirate and the Bald logged `gh: Bottle destination
-  already exists` earlier (the same race as the Captain's 11-18).
+  on all four. Mac B and Mac C logged `gh: Bottle destination
+  already exists` earlier (the same race as Mac A's 11-18).
 - **Two launchd jobs, both 04:00, one log.** Each Mac has the vault job
   `com.valor.brew-nightly` (through Valor.app's `valor-run`) and Yudame
   Tools' `me.yuda.brew-status` (`YudameTools.app/.../brew-status run`,
-  bare, its own `nightly.sh`). On the Captain `launchctl print` gives runs
+  bare, its own `nightly.sh`). On Mac A `launchctl print` gives runs
   11 and 12, last exit 0, for the two. The Yudame plists date from
-  2026-11-02 (Pirate) to 11-04 (Cowboy): set up from the app's own
+  2026-11-02 (Mac B) to 11-04 (the main Mac): set up from the app's own
   Homebrew setup ("Set Up Nightly Updates…"), not by any recorded task.
 - **The second job is not the one the Macs should run yet.** yudame-tools
   #8 (open) says the vault job runs Homebrew until the switch, and the
   switch sets Yudame's job up through `valor-run` with `local.sh`. Today it
   runs bare and without the vault's frozen list: on 11-23 it tried to
-  upgrade `tailscale-app` (frozen because quitting Tailscale took the
-  Captain off the tailnet, 2026-10-28) and failed only on
+  upgrade `tailscale-app` (frozen because quitting Tailscale took
+  Mac A off the tailnet, 2026-10-28) and failed only on
   `HOMEBREW_NO_SUDO`.
 - **Why it stayed.** The vault script removes a leftover
   `me.yuda.brew-status` only before Yudame Tools' first open (`yt_install`,
@@ -67,7 +67,7 @@ the Captain by two runs at once, 2026-11-18 21:00 UTC).
    `~/.local/bin` (remote Macs cannot read the vault over ssh,
    docs/rollout.md step 9) and run `brew-nightly-update.sh --yudame-tools`,
    which does setup plus the Yudame step and logs to
-   `yudame-tools-install.log`. The Cowboy locally, the same way.
+   `yudame-tools-install.log`. The main Mac locally, the same way.
 3. **docs/rollout.md step 9**: one clause, that the vault job removes Yudame
    Tools' own job until yudame-tools#8.
 
@@ -79,8 +79,8 @@ at #8 until someone ran `launchctl enable`.
 
 ## Out of scope (named in the delivery)
 
-The switch itself (#8); Yudame Tools' settings (`disabledTools`, the
-Pirate's keep-settings) untouched; the Captain's 11-21 "Not enough disk
+The switch itself (#8); Yudame Tools' settings (`disabledTools`,
+Mac B's keep-settings) untouched; Mac A's 11-21 "Not enough disk
 space to extract"; iTerm's refused quit; `brew-status` panel showing "Set
 Up Nightly Updates…" again.
 
@@ -99,7 +99,7 @@ run, which the build checks with `bash -n` and a live `--yudame-tools` run.
   `yudame-tools-install.log` has `removed me.yuda.brew-status`;
   `~/Desktop/Valor/yudame-tools/status/<mac>.txt` says `homebrew jobs:
   vault` (written after the removal).
-- **Running** (the Cowboy, before step 2 there): `launchctl kickstart
+- **Running** (the main Mac, before step 2 there): `launchctl kickstart
   gui/501/me.yuda.brew-status`, then while it runs
   `brew-nightly-update.sh --yudame-tools`. By the vault run's end: plist
   gone, the note says removed once its run ends, the
@@ -107,7 +107,7 @@ run, which the build checks with `bash -n` and a live `--yudame-tools` run.
   `me.yuda.brew-status`, no helper, and the Yudame run's log ends `done`
   (it was not killed).
 - Yudame Tools' install result unchanged (`current`) and its settings
-  unchanged on each Mac (the Pirate's unset `disabledTools` stays unset).
+  unchanged on each Mac (Mac B's unset `disabledTools` stays unset).
 - Tonight (2026-11-23 21:00 UTC): each log has exactly one `start` and one
   `done` for 2026-11-24 and no `Another 'brew update'`; checked if the
   build turn runs past it, else named open.

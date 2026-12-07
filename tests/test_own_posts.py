@@ -94,7 +94,7 @@ def test_a_dm_session_reads_a_post_another_session_sent_and_not_its_own_reply_ag
     # Kim's DM of this test's own: a chat's session and its messages outlive
     # the test that received them, and `test_workspace_dms` uses `kim`.
     kim = f"{TA}/U{uuid.uuid4().hex[:8].upper()}"
-    with on("Pirate", root, tmp_path):
+    with on("Alpha", root, tmp_path):
 
         async def go():
             first = await dm(dsn, kim, "hi there", "1793700000.000100")

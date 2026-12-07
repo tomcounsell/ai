@@ -393,7 +393,7 @@ The SDLC uses two:
    ask, one leaning on an example, one naming existing UI without scope)
    goes to `clarify`: one inspecting turn, one message with the material
    questions, the assumed answers, and the approach. A guard Tom granted on
-   2026-10-01 (incidents fabrikam #894, popoto #191 and #188; mission
+   2026-10-01 (incidents fabrikam #894, a library project's #191 and #188; mission
    items 3 and 6; ninety-day expiry). Clarify raised fidelity on one-line
    requests and changed nothing on precise ones; asked unconditionally it
    hurt once (#633), so it is never the default (rebuild-baseline.md,
@@ -422,7 +422,7 @@ verifier:
 - **Is Opus-class, never cheaper** (Tom, 2026-10-01): the reviewer
   seat's Opus 5.5 (Tom, 2026-12-03) in a fresh session, or an Opus-class model from another
   vendor through another harness. A weaker judge underestimates a stronger
-  executor [18]; the baseline's Sonnet stand-in accepted popoto #191 bare at
+  executor [18]; the baseline's Sonnet stand-in accepted a library project's #191 bare at
   fidelity 1 and #633 clarify with the stale-cache bug moved, not removed
   (rebuild-baseline.md, Review rounds). A model grading its own output
   prefers it [16]; no narration, a session that did not build, and checks it

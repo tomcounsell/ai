@@ -12,7 +12,7 @@ Split out of `docs/plans/update.md` (the user, 2026-10-20); not built in that ru
 empty `seen`, `_ready`). `_holding` and `restart_due` go. Tom, 2026-10-20: "a stuck process that
 needs the update gets fixed" and "we gain telemetry on how good our durability is".
 
-**Measured.** The hold on the Cowboy, merge outcome to `rollout.restarting`, 21 rollouts: median
+**Measured.** The hold on the main Mac, merge outcome to `rollout.restarting`, 21 rollouts: median
 0.1 min, longest 8.7.
 
 **Round-2 critique findings about the window** (between fast-forward and the cancel):

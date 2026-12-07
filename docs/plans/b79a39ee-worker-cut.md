@@ -92,6 +92,6 @@ prompt), and codex/pi. No new check, gate or limit, and no ledger field.
 ## Rollout
 
 After the kernel merges: `core update --wait` on each of the four Macs in
-its kernel job's launchctl environment, detached (the Cowboy via
+its kernel job's launchctl environment, detached (the main Mac via
 `ssh localhost` with `PATH=/opt/homebrew/bin`). Confirm each head equals
 main.

@@ -4,7 +4,7 @@ Task 25c8663ad281, 2026-12-02. A bug fix (defects with a case), planned because 
 
 ## The case (observed)
 
-- 11:29 UTC call fac6be4f62db joined on the Captain signed in (the 2026-11-18 13:40 renewal held 13 d 22 h).
+- 11:29 UTC call fac6be4f62db joined on a Mac signed in (the 2026-11-18 13:40 renewal held 13 d 22 h).
 - 11:35 task 62a8c47662a8 started a rejoin from plain ssh. There the login keychain is locked, so
   Chrome (launched with the real keychain: `Page.launch` ignores Playwright's `--use-mock-keychain`) could
   not decrypt the profile's cookies and dropped them: the profile was left with no Google `SID`.
@@ -14,12 +14,12 @@ Task 25c8663ad281, 2026-12-02. A bug fix (defects with a case), planned because 
   not true: Google asked nothing.
 - `meet-sign-in` over ssh hit the same 1Password miss, then opened a plain Chrome for a person and waited.
   Its `print`s go to a pipe and are block-buffered, so it showed nothing.
-- The same ssh cookie drop signed the Captain out on 2026-11-03 (task 4f9ad4f69979). A warning in
+- The same ssh cookie drop signed the same Mac out on 2026-11-03 (task 4f9ad4f69979). A warning in
   `docs/rollout.md` did not prevent today's.
-- Today 11:52 UTC, as a launchd job in the Captain's own session (Valor.app's `valor-run`, the
+- Today 11:52 UTC, as a launchd job in that Mac's own session (Valor.app's `valor-run`, the
   kernel's environment), the existing renewal walked identifier → pwd → pk/presend → selection → totp
-  and reached Meet home. The test join of Valor's own Meet at 11:59 entered with "Join now". The Pirate, the
-  Bald and the Cowboy reached Meet home signed in, with no renewal needed.
+  and reached Meet home. The test join of Valor's own Meet at 11:59 entered with "Join now". The other three
+  Macs reached Meet home signed in, with no renewal needed.
 
 ## What will be built
 
@@ -59,8 +59,8 @@ Task 25c8663ad281, 2026-12-02. A bug fix (defects with a case), planned because 
 - Live, at rollout, per Mac and never during a call: renew in the Mac's own session (the one-off
   launchd job used today) under the new key. Then **over plain ssh** start the call profile headless and
   confirm Meet home is still signed in with the `SID` kept. That is the incident replayed for real. Then one
-  test join of Valor's own Meet on the Captain.
-- After 14:30 UTC today, check over ssh (now safe) whether the Pirate and the Bald, signed in on 18 Nov
+  test join of Valor's own Meet on that Mac.
+- After 14:30 UTC today, check over ssh (now safe) whether the two Macs signed in on 18 Nov
   at about 14:00 and 14:21 UTC, still reach Meet home. That settles whether yuda.me has a 14-day session
   limit; renewal clears one either way.
 

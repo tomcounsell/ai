@@ -381,7 +381,7 @@ def prepare(checkout: Path, started: str, due: list[Merge], credential: str | Pa
 
 def realign(checkout: Path, credential: str | Path | None, machine: str) -> dict[str, Any] | None:
     """A checkout diverged from its branch's tip (a commit made on the live
-    checkout stops every update, the Captain's 2026-11-21 to 11-24) put back
+    checkout stops every update, a Mac's 2026-11-21 to 11-24) put back
     on that tip, its own commits kept: the branch `<machine>-local-<sha>` at
     the head, pushed to the checkout's push URL, then `reset --keep` onto
     the fetched tip, leaving untracked files alone. None when the head is

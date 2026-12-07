@@ -12,17 +12,17 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
 ## Found (2026-11-02)
 
 - Production podcasts: `yudame-research` (Yudame Research, public) and
-  `yudame-staff` (Yudame Staff Podcast, unlisted). Both pass Cuttlefish's publish
+  `yudame-staff` (Yudame Staff Podcast, unlisted). Both pass the research service's publish
   payment check (`payment_gate.publish_block_reason`).
-- Cuttlefish's pipeline: `episode create --defer-setup` → `attach --require` →
+- The research service's pipeline: `episode create --defer-setup` → `attach --require` →
   `setup` writes the brief. Its research phases run only through its own Claude Code
   skill `/research-workflow <slug> --auto-advance`. Audio comes from its
   `notebooklm-audio` skill (NotebookLM through the BYOB Chrome's Google session).
   After that, the Render worker transcribes, makes assets and publishes with no
   approval step. No HTTP API covers create/produce/publish.
 - A turn reaches production with Valor's `RENDER_API_KEY` (1Password `Valor env`):
-  the Render API returns the `cuttlefish` env group (`DATABASE_URL`, Supabase,
-  keys). Nothing in Cuttlefish needs a `.env.local`.
+  the Render API returns the research service's env group (`DATABASE_URL`, Supabase,
+  keys). Nothing in the research service needs a `.env.local`.
 - Research reaches Tom through a task: the chat starts it, it runs
   `valor:researcher`, and its delivery carries the PDF (`converse.md`).
 
@@ -36,18 +36,18 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
      research; then goes on if `<dir>/report.md` exists (a report combined from
      narrower runs can sit in a run whose own status failed), and otherwise records
      the research's error and stops;
-   - takes the production env from the Render API's `cuttlefish` env group, looked up
+   - takes the production env from the Render API's env group for the research service (`VALOR_RESEARCH_SERVICE`), looked up
      by name, into the subprocess env only (never written to disk);
-   - uses the managed checkout (`find_cuttlefish`), so `CUTTLEFISH_DIR` is no longer
+   - uses the managed checkout (`find_service`), so `VALOR_RESEARCH_DIR` is no longer
      needed;
-   - runs Cuttlefish's verbs in this order: `create --defer-setup` (title from the
+   - runs the research service's verbs in this order: `create --defer-setup` (title from the
      question, description from the report's Summary), `attach report.md` (into the
      research corpus, not `--require`), then `setup`. Built 2026-11-02: a required
-     input turns on Cuttlefish's tables-only analyst mode, and with `web_scope:
+     input turns on the research service's tables-only analyst mode, and with `web_scope:
      "none"` the live run failed at Targeted Research (1 of 3 sources). So
-     Cuttlefish runs its own research again, with the report as one more source;
+     the research service runs its own research again, with the report as one more source;
    - runs `claude -p "/research-workflow <slug> --auto-advance"` in the checkout;
-   - for audio, uses Cuttlefish's primary path, `manage.py local_audio_worker
+   - for audio, uses the research service's primary path, `manage.py local_audio_worker
      --base-url https://yudame.ai --max-concurrent 1`. It has no single-episode
      option, so it's started only when `GET /api/podcast/pending-audio/` lists this
      episode alone, and stopped once the episode leaves that list. If any other
@@ -70,7 +70,7 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
      with the step;
    - `url` is the episode's public page.
 
-   Reuse: every step is Cuttlefish's own command, skill or worker. The only new code
+   Reuse: every step is the research service's own command, skill or worker. The only new code
    is the sequencing and env loading.
 2. **Wording.**
    - `SKILL.md` "A podcast episode" and `agents/researcher.md`: the line that says a
@@ -96,7 +96,7 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
      calls `episode`. The run reaches `done` with no podcast argument anywhere.
    - *episode verb:* waits for research `done` and stops on `failed`. Runs
      create→attach→setup→research workflow→audio step→audio worker→publish, with the
-     given slug on every Cuttlefish call. The report is attached without `--require`,
+     given slug on every research service call. The report is attached without `--require`,
      so it is in the research corpus and not a required input. Records `published`
      and `url` from `published_at`.
    - *pauses and failures:* the `audio_generation` pause leads to audio. Another
@@ -112,7 +112,7 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
      - the ask carries a recommendation.
    - Replace `test_episode_drafts_and_never_publishes`. Update the
      `test_orchestration` researcher assertions if the agent text moves.
-4. **Live run, on the Cowboy, pre-merge.** One small real topic on how Valor works
+4. **Live run, on the main Mac, pre-merge.** One small real topic on how Valor works
    internally, as a private test. Research → PDF → `run.py episode --podcast
    yudame-staff`.
    - Before running it, read who `send_new_episode_emails` would mail for
@@ -127,19 +127,19 @@ Done when Tom has had a report PDF and an episode he asked for from one topic (r
 
 - Render: the web service's own `LOCAL_WORKER_API_KEY` overrides the env group's,
   so `production_env` reads both, service last.
-- Nothing in Cuttlefish queues `step_audio_generation` after `/research-workflow`, so
+- Nothing in the research service queues `step_audio_generation` after `/research-workflow`, so
   the episode sat at Audio Generation, running. `run.py` queues it once.
-- The audio worker needs Cuttlefish's `podcast` extra (pydub).
+- The audio worker needs the research service's `podcast` extra (pydub).
 - NotebookLM moved to `notebook.google.com` and its login lapses within about 30
   minutes. A retry makes a new notebook, so the publish task refreshes the login
   while the audio is being made.
 
 ## Not in scope
 
-- Cuttlefish code changes. A Cuttlefish defect found on the way is named in the
+- Research service code changes. A research service defect found on the way is named in the
   delivery and goes to its repo as an issue, not patched here.
 - A Staff/Research picker in code. The choice is the session's, in wording.
-- Skipping Cuttlefish's phases 2–8 by writing our run's artifacts into its tables
+- Skipping the research service's phases 2–8 by writing our run's artifacts into its tables
   would be a second pipeline.
 
 ## Governance

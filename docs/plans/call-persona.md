@@ -9,7 +9,7 @@ items were not Tom's (Valor's own product-management work, and a status
 item blocked on someone else); a switch to another language after one
 unclear phrase; answers cut off mid-sentence.
 
-**Premise, checked** (the Captain's ledger and meet.log, read there):
+**Premise, checked** (a Mac's ledger and meet.log, read there):
 - `core/call.py` `INSTRUCTIONS` is the Live model's whole brief, written
   apart from `persona/`; it has none of "Ask well".
 - The two items that were not Tom's came from the call's `prep`, which the
@@ -48,8 +48,8 @@ unclear phrase; answers cut off mid-sentence.
 3. **English:** the persona line is the lever: a native-audio Live model
    hears raw audio and picks its reply language itself, and
    `speech_config.language_code` would forbid the "unless". Heard speech
-   is transcribed with `language_codes=["en-US"]` (Live accepted it, the
-   Captain, 2026-11-06), a transcript-quality hint only.
+   is transcribed with `language_codes=["en-US"]` (Live accepted it, a
+   Mac, 2026-11-06), a transcript-quality hint only.
 4. **At the source of the list:** `converse.md` **Calls** and the board's
    step 1: `prep`'s questions and the canvas's Open are decisions only Tom
    (or the person in the room) holds, each with what, why now, what it
@@ -96,7 +96,7 @@ wrong-premise question (the call checks it instead).
   `section` of a missing title raises `PersonaUnreadable`.
 - If `BARGE_S` moves: a back-channel shorter than it does not cut Valor;
   speech longer than it does.
-- Full suite under 5 min. Rollout to the four Macs; on the Captain the live
+- Full suite under 5 min. Rollout to the four Macs; on that Mac the live
   Meet test through the kernel's call path, with the hint accepted, the
   call answered and no resume. Done when Tom's next call goes context
   first, in English, with only his decisions.

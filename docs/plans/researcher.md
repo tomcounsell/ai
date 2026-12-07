@@ -12,7 +12,7 @@ Task d72d19658361. Tom, valor team chat on Slack, thread
   for general availability." (Delivered to this task as steering.)
 
 Done when `valor:researcher` has run for real from a turn on every Mac it is
-rolled out to, at least the Cowboy (rule 5, 6).
+rolled out to, at least the main Mac (rule 5, 6).
 
 ## Found (2026-11-01)
 
@@ -30,7 +30,7 @@ rolled out to, at least the Cowboy (rule 5, 6).
 
 ## Build
 
-1. **Pull now.** On the Cowboy, Pirate, Captain and Bald (ssh), run the
+1. **Pull now.** On every Mac (ssh), run the
    vault script's plugin lines: `claude plugin marketplace update yudame`,
    then `claude plugin update yudame@yudame` and `yudame-dev@yudame`.
    Confirm each clone is at or past c906f00 with
@@ -57,7 +57,7 @@ rolled out to, at least the Cowboy (rule 5, 6).
    are the comparative evidence rsi.md requires (same question, prior
    runner vs changed: cost, time, claims with sources). No check, gate or
    score is added.
-5. **Live trial, the Cowboy, pre-merge, in a turn's environment.** From
+5. **Live trial, the main Mac, pre-merge, in a turn's environment.** From
    this task's turn (its config dir, sandbox and `OP_SERVICE_ACCOUNT_TOKEN`,
    not the operator's shell), a fresh `claude -p` with the kernel's plugin
    dirs lists `yudame:researcher`; one with `--plugin-dir skills/valor`
@@ -67,8 +67,8 @@ rolled out to, at least the Cowboy (rule 5, 6).
    which of the six keys resolve (names only), summary, cost, time, tools
    skipped, anything broken.
 6. **After merge.** The normal update rolls it to every Mac; on each, a
-   fresh turn lists `valor:researcher`. A full run on the Pirate, Captain
-   and Bald is a few dollars and 25-45 minutes each; any not run is named
+   fresh turn lists `valor:researcher`. A full run on Mac A, Mac B
+   and Mac C is a few dollars and 25-45 minutes each; any not run is named
    open in the delivery.
 
 ## Out of scope
@@ -82,7 +82,7 @@ its own cost).
 ## Tests
 
 - `tests/test_research.py`: the ported stand-in checks (call order and
-  arguments into Cuttlefish, report layout, a missing key skips its tool and
+  arguments into the research service, report layout, a missing key skips its tool and
   is named, each key from Valor's vault over the
   environment, the environment's only when `op read` fails).
 - `tests/test_orchestration.py`: `valor:researcher`'s prompt names its

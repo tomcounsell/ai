@@ -22,7 +22,7 @@ resolved by `intake._toms_own`.
    chat (keyed as in `chats`, normalised the same way) to its description,
    beside `chats` in each `projects/*.toml`. Parsed in `Spec.from_dict`
    like `mentions`, with no new refusal. The inventory's descriptions go in
-   verbatim: operator group and Eng: Valor in `valor.toml`; popoto,
+   verbatim: operator group and Eng: Valor in `valor.toml`; the memory library,
    tailspin, fabrikam, wingtip, orbit-os, home-lab, yudame in
    their own files.
 2. **Tom's own chats and email.** Two constants in `core/intake.py`, where

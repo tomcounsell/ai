@@ -53,5 +53,5 @@ under `tmp_path` and a spec loaded from a temporary projects dir:
 3. The client's project with no `op-token.<client>` file gets none.
 4. The Brief names the variable for a client's project, never the token.
 
-Full suite, merge, roll out to the four Macs, then on the Captain the client's
+Full suite, merge, roll out to the four Macs, then on the Mac running the client the client's
 turn's `op vault list` shows the client's two vaults (names not committed).

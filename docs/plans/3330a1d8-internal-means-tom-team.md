@@ -17,15 +17,15 @@ because `valor-record` answers only for its turn's own project and client data
 stays on its own Mac. This does the same.
 
 1. **Which projects.** Exactly the rows of the fill delivery's per-Mac table
-   (task 32168c317ab5, turn 542be1c83259): Cowboy: valor, and "Yudame
+   (task 32168c317ab5, turn 542be1c83259): the main Mac: valor, and "Yudame
    project 6" (fill task 3eaef1e2cf96) only if that task's ledger shows it
-   finished, else reported as not filled; Pirate: valor, Yudame projects 1-4,
-   client project A; Captain: valor, client B projects 1 and 2, client C,
+   finished, else reported as not filled; Mac B: valor, Yudame projects 1-4,
+   client project A; Mac C: valor, client B projects 1 and 2, client C,
    Yudame project 5. For each, count people whose roster entry reads internal
    (`valor-record person everyone`, or `python -m core facts --project <spec>
    read --kind team --json` folded per person by newest live fact) over ssh,
    printing counts only. A project whose only internal person is Tom needs
-   nothing and is reported as 0/1/0. Valor's own project on the Cowboy is this
+   nothing and is reported as 0/1/0. Valor's own project on the main Mac is this
    task's project: done here directly.
 2. **One task per remaining project, on its Mac**, `--by valor --ceiling act`,
    instruction: this rule; list internal people with
@@ -73,7 +73,7 @@ unfilled projects; copying any record between Macs.
   old `internal` fact superseded, not removed, citing this task and evidence.
 - Tom is internal in every project afterwards (`valor-record person "Tom
   Counsell"` in each task).
-- Captain "client B, project 1": the 22 internal are each changed, kept with a
+- Mac C "client B, project 1": the 22 internal are each changed, kept with a
   reason (works for Yudame), or unresolved; changed + kept + unresolved = 22.
 - Grep of the commit and `.valor/` report for any name other than Tom, Valor,
   Yudame: none.

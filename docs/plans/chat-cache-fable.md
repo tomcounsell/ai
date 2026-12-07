@@ -67,7 +67,7 @@ from the spec. Those are the likely 13 unattributed turns.
      see current states. `turn.started` records it as `brief_news`.
    Task turns and fresh turns (critique, review, docs, advice, call) are
    unchanged: fresh each turn, no news.
-4. **Build time, measured.** Time `dispatch` on the Cowboy for the #valor-dev
+4. **Build time, measured.** Time `dispatch` on the main Mac for the #valor-dev
    session (a read). `child_report` reads each child's whole ledger and
    subtree spending, one child at a time; if dispatch takes over a second,
    fetch the children's facts in one query. Report the before and after.
@@ -113,7 +113,7 @@ not a check on anything.
 
 ## After merge
 
-On the Cowboy, from the ledger: a day of chat turns before and after, cache
+On the main Mac, from the ledger: a day of chat turns before and after, cache
 written per turn, the turns that still rewrote and why (the stored `brief`
 texts now show which section moved), and the weekly cost at Fable prices.
 Short chat text. Done when Tom's chats run on Fable and a turn after a child's

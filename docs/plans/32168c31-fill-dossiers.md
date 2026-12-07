@@ -51,7 +51,7 @@ tasks." Observed 14:50: `valor-record person "Tom Counsell"` is "nobody fits".
   read the transcript for tasks given in it. No new tool, ledger row or
   check.
 - **The fill (data, not code).** This task fills the `valor` project from
-  its own record on the Cowboy. For every other project placed on a Mac
+  its own record on the main Mac. For every other project placed on a Mac
   with a chat, message or task since 2026-10-14, one task is started on
   that Mac (ssh, `python -m core start --project NAME` in the kernel job's
   environment), so client data never leaves its Mac. Each fill: read the

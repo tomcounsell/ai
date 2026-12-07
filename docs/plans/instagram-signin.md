@@ -8,7 +8,7 @@ verification can be pulled from iMessage". Done when the reel shows as
 liked, reposted, shared to Valor's story, amrtawfikai is followed, and Tom
 sees it. Repost and share to story are two separate bars.
 
-**Premise, checked on the Cowboy (2026-10-25).** `op item get "Common
+**Premise, checked on the main Mac (2026-10-25).** `op item get "Common
 Login" --vault m-valor` answers, with fields `username`, `password` and
 `notesPlain`. `~/Library/Messages/chat.db` can be read from a turn. It
 holds 583 SMS rows, the newest at 2026-10-24 18:05 UTC, so SMS has

@@ -1,6 +1,6 @@
 """The backup's digests: streamed, and the same bytes the manifests written
 before 2026-12-03 hashed with `string_agg`, which passed Postgres's 1 GB
-string limit on the Cowboy and failed every nightly backup from 2026-11-09."""
+string limit on the Delta and failed every nightly backup from 2026-11-09."""
 
 import dataclasses
 import shutil

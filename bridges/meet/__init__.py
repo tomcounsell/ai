@@ -191,7 +191,7 @@ class Socket:
 class SignInNeeded(RuntimeError):
     """Meet sent the call's Chrome to Google's sign-in and it stayed there:
     "Verify it's you" for an account whose cookies are all still in the
-    profile (the Cowboy, 2026-11-13). Only someone at the Mac clears it."""
+    profile (the main Mac, 2026-11-13). Only someone at the Mac clears it."""
 
 
 class Refused(RuntimeError):
@@ -283,7 +283,7 @@ class Page:
                 # Playwright's `--use-mock-keychain` kept: the profile's cookies are
                 # sealed with Chrome's fixed key, not the login keychain, which a
                 # Chrome started over plain ssh cannot open, so it dropped them
-                # all (the Captain, 2026-11-03 and 2026-12-02).
+                # all (a Mac, 2026-11-03 and 2026-12-02).
                 ignore_default_args=["--enable-automation"],
                 args=list(self.ARGS),
                 permissions=["microphone", "camera"],
@@ -324,7 +324,7 @@ class Page:
         for _ in range(int(timeout_s * 2)):
             clicked = await self.evaluate(CLICK_JOIN, list(JOIN))
             if clicked == CANT_JOIN:
-                # A profile Google signed out (the Captain, 2026-11-13): its
+                # A profile Google signed out (a Mac, 2026-11-13): its
                 # sign-in for this meeting says which.
                 await self.page.goto(
                     SIGN_IN_AT + quote(self.page.url, safe=""), wait_until="domcontentloaded"
@@ -365,7 +365,7 @@ class Page:
     async def ready(self) -> None:
         """Once in the call: the payloads start reading it and open the chat,
         and the microphone is on (Meet joins a large call, or a profile last
-        left muted, with it off: the Captain, 2026-11-18)."""
+        left muted, with it off: a Mac, 2026-11-18)."""
         await self.evaluate(
             "window.ws.enableMediaSending().then(() => window.botOutputManager.ensureMicOn())"
         )

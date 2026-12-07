@@ -28,10 +28,10 @@ every message. The group is a **basic group**: its marked id is `-<id>`, not
    fix is a commit with a test using a made-up basic-group id, no plan change.
 3. **Taking effect.** `Spec.all()` is read on each call, so the kernel and
    bridge should see the new chat without a restart. The build still checks on
-   the Captain that iCloud has synced the file and, if the bridge does not
+   Mac B that iCloud has synced the file and, if the bridge does not
    receive, restarts the Telegram bridge (then the kernel) the way the update
    skill does.
-4. **Live confirmation.** From the Captain's ledger: a message in the group is
+4. **Live confirmation.** From Mac B's ledger: a message in the group is
    recorded as received and Valor's reply in the group is recorded as sent.
    Valor does not post in the group to test it; it waits for a real message
    (Tom's, or one already there that gap fill takes) and reports what the

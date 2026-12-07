@@ -1,6 +1,6 @@
 """The `watch` routine (docs/plans/a4601299-db-self-recovery.md): a Mac
-watches the Macs in `VALOR_WATCH` (the Cowboy the Captain, the Pirate and
-the Bald; the Captain the Cowboy) and fixes what the watched Mac could not.
+watches the Macs in `VALOR_WATCH` (the main Mac the other three; one
+other Mac the main Mac) and fixes what the watched Mac could not.
 Deterministic: no turn decides anything.
 
 Each run reads each target's `python -m core health` over ssh
@@ -22,8 +22,8 @@ Each run also reports, once a day, each read target and this Mac whose
 free disk is under `DISK_LOW_GB` (`_disk`), and repairs each read target
 whose update is failing (`_repair`): a failing update is not reported
 (Tom, 2026-11-24: "don't report to me. self-heal"). Only a peer repairs:
-every Mac is another's target (the Cowboy reads the other three, the
-Captain the Cowboy), so each failure is seen once, and a repair turn on the
+every Mac is another's target (the main Mac reads the other three, one
+other Mac the main Mac), so each failure is seen once, and a repair turn on the
 failing Mac would itself hold the update it waits for. It starts a task under the `valor`
 project while it still fails, one task at a time, at most one a day per Mac (a repair that ended with the failure still open is tried again the next day), the routine's own work, so its
 end is a quiet result and only its question, for what only Tom holds,
@@ -35,13 +35,13 @@ to land or drop it.
 Each item of a health's `needs` (what needs a person: logged out, an app
 not open, a privacy grant lost, Claude Code behind) is reported once when
 it first appears (`watch.needs`), for this Mac's own health and each
-target's, only where the operator session hears it: the Cowboy, which reads
+target's, only where the operator session hears it: the main Mac, which reads
 the other three. A Mac not back from its weekly restart is the restart
 routine's to report (`core/restart.py`), in the slot Tom is present for.
 
 A row is written only when a target's state changes. A report goes to the
 operator chat's session (`notices.request`), Valor's own voice in Tom's DM;
-on a Mac with no session to hear it (the Captain, watching the Cowboy whose
+on a Mac with no session to hear it (the Mac watching the main Mac, whose
 session may be what is down), it is a fatal Sentry event instead.
 """
 
@@ -132,7 +132,7 @@ async def _tell(conn, key: str, text: str) -> None:
 async def _disk(ctx, host: str, free: float | None) -> None:
     """Once a day per Mac, a report when its free disk is under `DISK_LOW_GB`.
     No Sentry event where no session hears it: each Mac's watch reports its
-    own disk, and the Cowboy's reaches Tom (the Captain's own notices went
+    own disk, and the main Mac's reaches Tom (another Mac's own notices went
     unheard six times before its disk filled, 2026-11-19)."""
     if free is not None and free < DISK_LOW_GB:
         await notices.request(ctx.conn, STREAM, kind="rollout", about_key=f"disk:{host}:{ctx.now:%Y-%m-%d}",
@@ -156,8 +156,8 @@ def _heard(ctx) -> Callable[[], Awaitable[bool]]:
 async def _needs(ctx, heard, host: str, items: list[str] | None, was: dict[str, Any] | None) -> None:
     """Each item newly in `host`'s health `needs`, reported once, naming the
     Mac and what to do there; a `watch.needs` row when the list changed. Only
-    on a Mac whose operator session hears it (the Cowboy), so the Captain,
-    watching the Cowboy, leaves the Cowboy's to the Cowboy itself."""
+    on a Mac whose operator session hears it (the main Mac), so the Mac
+    watching the main Mac leaves the main Mac's to the main Mac itself."""
     before, now = set((was or {}).get("items") or ()), set(items or ())
     if now == before or not await heard():
         return

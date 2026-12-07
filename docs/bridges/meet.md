@@ -12,7 +12,7 @@ A Zoom meeting is the same call on Zoom's page: [zoom.md](zoom.md).
 
 **Status.** Built: `meet.join` (`tools/meet.py`), the call session and its
 end (`core/call.py`), the call's process (`python -m core call SESSION`),
-and the page (`bridges/meet/`). Live-checked on the Cowboy on 2026-10-31
+and the page (`bridges/meet/`). Live-checked on the main Mac on 2026-10-31
 against a new Meet with a second device of Valor's account
 (`tests/test_live_meet.py`).
 
@@ -238,7 +238,7 @@ against a new Meet with a second device of Valor's account
   (the chat session's hand-off, on its stated default after five minutes with no
   objection from Tom, 2026-11-18). A post the chat fails (its
   `meet.send_message` `failed`; the thread copy still goes, whole) is one turn said aloud
-  once Valor is quiet (every post of a call on the Captain failed,
+  once Valor is quiet (every post of a call on a Mac failed,
   2026-11-18). Each model call is charged by modality (`spending.gemini_cost`).
   The step-1 test of hearing is the task's own (P-042); the time from a
   turn's end to Valor's first sound is in `tests/test_live_call_voice.py`
@@ -253,7 +253,7 @@ against a new Meet with a second device of Valor's account
   asked to leave" or "everyone wrapped up and said goodbye"). A call that
   fails, or any of its lanes (the mixer, the transcriber, the posts), ends
   and writes its traceback to `meet.log`. A restart of the database is not
-  a failure (the Cowboy, 2026-11-13): the call's connections wait up to
+  a failure (the main Mac, 2026-11-13): the call's connections wait up to
   `DB_WAIT_S` (180 s) for it, its stop listener listens again, its two
   locks are taken again (`db.Held`), and a stop or steer written meanwhile
   is caught up; if another process took the locks, or the kernel's sweep
@@ -265,7 +265,7 @@ against a new Meet with a second device of Valor's account
   runs with its local network checks off, since the payloads' socket to
   `127.0.0.1` is refused from Meet's page otherwise. The socket opens
   once the page's document has loaded: opened while Meet was still
-  loading, it aborted the load and left the page blank (the Captain's
+  loading, it aborted the load and left the page blank (a Mac's
   calls, 2026-11-17), so the payload connects on `DOMContentLoaded` (a
   local edit to the vendored payload) and `page.js` says hello then. Each of Meet's media
   connections writes its state to `meet.log` ("media connection 2:
@@ -273,8 +273,8 @@ against a new Meet with a second device of Valor's account
   over them; who is in the call does not. Each person's audio is
   `page.js`'s own: Meet's page takes every audio frame it receives before
   the browser decodes it (`createEncodedStreams`) and plays it itself, so
-  the tracks the payload reads stay silent and name no one (the Captain's
-  call fac6be4f62db and the Cowboy's test calls, 2026-12-02). `page.js`
+  the tracks the payload reads stay silent and name no one (a Mac's
+  call fac6be4f62db and the main Mac's test calls, 2026-12-02). `page.js`
   decodes a copy of each frame (Opus, WebCodecs, one decoder per stream)
   and sends it as the audio of the person Meet maps its stream to; the
   payload's own per-person audio is off. Once a minute the page writes
@@ -298,12 +298,12 @@ against a new Meet with a second device of Valor's account
   the virtual microphone a chunk at a time (`valorStream`) and stopped at
   once (`valorStop`, which says how much played). Meet may have Valor's
   microphone off (it mutes a joiner of a large call, and a profile last
-  left muted joins muted: the Captain, 2026-11-18), so the payload's
+  left muted joins muted: a Mac, 2026-11-18), so the payload's
   `ensureMicOn()` clicks "Turn on microphone" once in the call
   (`Page.ready()`) and again at the first chunk of each turn Valor speaks;
   with the microphone on, nothing is clicked. Meet adds the chat box to the page
   only once its panel has opened, and the payload's open of it at join can
-  lose that race (the Captain, 2026-11-18), so a post with no box clicks
+  lose that race (a Mac, 2026-11-18), so a post with no box clicks
   "Chat with everyone" while it shows the panel shut (`aria-expanded`
   "false"), again if a pop-up ate the click, never while it shows it open,
   and waits up to 10 s for the box (a local edit to the vendored payload);
@@ -349,7 +349,7 @@ profile with no account (a signed-out Chrome gets Meet's guest screen,
 never Google's sign-in), and once more when its join meets Google's
 sign-in: a join page that stays on Google's sign-in for three seconds, or
 Meet's "You can't join this video call" whose Google sign-in for the
-meeting stays put (a signed-out profile, the Captain, 2026-11-13). The
+meeting stays put (a signed-out profile, a Mac, 2026-11-13). The
 join is then tried once more; without the login, or when Google keeps it
 out, the call ends at once saying why, naming the Mac and `meet-sign-in`. Meet's "You
 can't join" for a profile Google lets through ends the call as "Meet would
@@ -361,10 +361,10 @@ Meet settles for a call's own headless Chrome (`meet.settled`, which signs
 in from 1Password itself when it can): on Meet, it says "signed in" and
 opens nothing. Otherwise it opens Chrome on the profile at Meet, where Tom
 signs in, or clicks Next and verifies when Google wants the sign-in
-verified again ("Verify it's you", the Cowboy, 2026-11-13), then quits that
+verified again ("Verify it's you", the main Mac, 2026-11-13), then quits that
 Chrome with ⌘Q once Meet shows (Ctrl-C gives up). It never ends Chrome
-itself: Google writes its cookies before its passkey step is done (the
-Captain, 2026-11-13). A sign-in window may be left open, however it was opened: a call
+itself: Google writes its cookies before its passkey step is done (a
+Mac, 2026-11-13). A sign-in window may be left open, however it was opened: a call
 quits a plain Chrome holding the profile before starting its own ([rollout.md](../rollout.md), step 9; the nightly update tells Tom
 once a week while it is not signed in and the item is not in 1Password, per
 account: `meet-profile:<machine>[:<address>]:<week>`, own's key without the address).
@@ -384,7 +384,7 @@ as that address, not just any
 Chrome on a call profile seals its cookies with Chrome's own fixed key
 (`--use-mock-keychain`, Playwright's default, kept; and on `meet-sign-in`'s
 window), not the login keychain: over plain ssh that keychain is locked,
-and a Chrome that used it dropped the profile's sign-in (the Captain,
+and a Chrome that used it dropped the profile's sign-in (a Mac,
 2026-11-03 and 2026-12-02). Anyone who can read the profile folder can read
 its cookies, as they can the 1Password token in the vault `.env`.
 Over plain ssh the vault `.env` on the Desktop cannot be read, so neither

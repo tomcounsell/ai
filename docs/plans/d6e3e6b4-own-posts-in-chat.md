@@ -6,18 +6,18 @@ session said it had never sent it.
 
 ## What happened (from the ledgers; no client content here)
 
-- **The send.** The Captain, task a19e56bd743d (a project channel's chat
-  session, Slack workspace T0B6E8JPE3C), event 57837 at 07:50:15 UTC:
+- **The send.** Mac B, task a19e56bd743d (a project channel's chat
+  session, Slack workspace <team-b>), event 57837 at 07:50:15 UTC:
   `slack.send_message` to a person's user id, three posts (outcome 57841).
-- **The reply.** The Pirate, which owns that workspace's DMs, received the
+- **The reply.** Mac A, which owns that workspace's DMs, received the
   teammate's DM at 07:54:05 (event 34737) and steered it to its open DM
   session 972b30c11cd7. That session told him it had not sent the file and
   wrote to Tom that something it did not run had posted from its account.
 - **Why it saw nothing.** A session reads only what reaches its chat as a
   received message (`intake._chat_start`, `session.chat_prompt`,
   `mid_turn`); the Slack bridge drops Valor's own posts (`inbound.wanted`),
-  and the send's record (`effect.outcome` `sent`) is in the Captain's
-  ledger, which the Pirate never sees. The thread context the bridge
+  and the send's record (`effect.outcome` `sent`) is in Mac B's
+  ledger, which Mac A never sees. The thread context the bridge
   fetches (`inbound.thread`) is used only for the thread's tag, and a
   top-level DM message gets none. Only Slack holds every post, so only the
   bridge can say what Valor posted there.

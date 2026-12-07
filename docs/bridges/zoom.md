@@ -7,7 +7,7 @@ with Zoom's page in place of Meet's: the same `meet.join`, call session and
 process, ears, one mind, voice, state, decisions, recording and summary.
 Only what differs is here.
 
-**Status.** Built and live-checked on the Cowboy on 2026-12-02 against a
+**Status.** Built and live-checked on the main Mac on 2026-12-02 against a
 meeting Valor's own Zoom account hosted, with two guest devices
 (`tests/test_live_zoom.py`). Not yet used by Tom on a real call.
 
@@ -81,7 +81,7 @@ meeting Valor's own Zoom account hosted, with two guest devices
   and the summary's heading say "Zoom", and the call's report gives
   settled answers `--via "zoom call"` (`call.app`, from `Call.kind`).
 
-## Measured (2026-12-02, Cowboy, Zoom web client 7.2.10)
+## Measured (2026-12-02, the main Mac, Zoom web client 7.2.10)
 
 - Waiting room (live, 2026-12-02, through `zoom.Page`): with the host's
   waiting room on, Valor's join finished in 4.8 s on `lobby` (Zoom's store:
@@ -120,7 +120,7 @@ meeting Valor's own Zoom account hosted, with two guest devices
   Valor is silent is dropped; whether Zoom ever shows no speaker while
   someone talks to Valor in a group is not seen.
 - **The call profile's Google sign-in.** After the first live run on the
-  Cowboy (2026-12-02) the profile had no Google cookies left, only Zoom's.
+  main Mac (2026-12-02) the profile had no Google cookies left, only Zoom's.
   The cause is not known: a one-minute Zoom join on a copy of the profile
   kept all 40 of Google's, and the second live run kept the sign-in (the
   live test now checks it). Google has signed this account out on other

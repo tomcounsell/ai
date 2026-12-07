@@ -1,11 +1,11 @@
 # Small task workspaces: one package cache per Mac, git history borrowed from the cache
 
-**Why.** On 2026-11-06 the Captain fell to 416 MB free with 80+ GB in
+**Why.** On 2026-11-06 a Mac fell to 416 MB free with 80+ GB in
 `~/valor-tasks`, and a client build stopped. Tom (2026-11-09): make working
 copies small enough that several stay active; deploy the quick wins, then
 measure how many active tasks the Mac holds before and after.
 
-**Measured on the Captain, 2026-11-09** (`du`, which counts an APFS clone
+**Measured on that Mac, 2026-11-09** (`du`, which counts an APFS clone
 in full, so venvs overstate):
 
 | Part | Django client task | Client monorepo task | What it is |
@@ -36,7 +36,7 @@ nothing but the downloads it repeats, so it goes too.
    uv's python dir, `~/.npm`), as a developer does. uv's and npm's caches
    are safe for concurrent use; venvs are APFS clones (uv's macOS default),
    so pruning the cache never breaks one. The cache is not capped (it was
-   19.5 GiB on the Captain on 2026-10-22); the report counts its size as a
+   19.5 GiB on that Mac on 2026-10-22); the report counts its size as a
    fixed cost per Mac. No cap is added.
 2. **The check seed goes.** With no per-check cache there is nothing to
    seed: `checks.SEED`, the setup-only base run that made it
@@ -85,10 +85,10 @@ reclaim window. No check, gate, quota or limit.
 - Existing tests on `harness_env`, the seed and the setup-only run updated
   or removed.
 
-Then the full suite, merge, rollout to the four Macs, and on the Captain a
+Then the full suite, merge, rollout to the four Macs, and on that Mac a
 throwaway workspace (own work dir, removed after) of the Django client
 project and of the monorepo at the old and the new main, with setup and one
 base suite run: free-disk delta (`df`) and `du` per part, the shared
 caches' size as a fixed per-Mac cost, and the base check's time. From
-those, how many active tasks fit in the Captain's free space, and whether
+those, how many active tasks fit in that Mac's free space, and whether
 an attached SSD is still worth buying.

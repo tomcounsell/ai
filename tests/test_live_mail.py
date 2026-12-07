@@ -65,12 +65,12 @@ def test_no_mail_password_is_where_a_turn_reads():
         assert not [i["title"] for i in items if i["title"].upper() in MAIL_PASSWORDS], v["name"]
 
 
-def test_keys_copies_the_mail_users_and_keeps_passwords_only_the_cowboys_copy_supplies(
+def test_keys_copies_the_mail_users_and_keeps_passwords_only_the_deltas_copy_supplies(
     tmp_path, monkeypatch, capsys
 ):
     """`python -m bridges.email keys` copies the mailbox users from the vault;
     the passwords are not there, so it keeps those `mail-keys` holds and,
-    when it holds none, names the copy from the Cowboy, as the bridge's
+    when it holds none, names the copy from the Delta, as the bridge's
     start does."""
     import dataclasses
 
@@ -88,9 +88,9 @@ def test_keys_copies_the_mail_users_and_keeps_passwords_only_the_cowboys_copy_su
     out = capsys.readouterr().out
     assert (
         "IMAP_USER: written" in out
-        and f"SMTP_PASSWORD: missing; copy the Cowboy's mail-keys: {config.PASSWORD_COMMAND}" in out
+        and f"SMTP_PASSWORD: missing; copy the main Mac's mail-keys: {config.PASSWORD_COMMAND}" in out
     )
-    with pytest.raises(credentials.MissingKey, match="valor-the-cowboy cat .config/valor-kernel/mail-keys"):
+    with pytest.raises(credentials.MissingKey, match="ssh valorengels@.* cat .config/valor-kernel/mail-keys"):
         config.Config.from_settings()
     mail_keys = keys.parent / "mail-keys"
     mail_keys.write_text(mail_keys.read_text() + "IMAP_PASSWORD=a\nSMTP_PASSWORD=b\n")

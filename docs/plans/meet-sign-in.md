@@ -5,7 +5,7 @@ refusal is added.
 
 ## What the evidence says
 
-- **Why the Captain's sign-in was lost.** Tom did not quit his sign-in window.
+- **Why a Mac's sign-in was lost.** Tom did not quit his sign-in window.
   At 07:22 UTC on 2026-11-03 another task testing the Meet fixes over ssh
   ended that window (pid 86970) with its new lock release, then started
   Chrome on the call profile from the ssh session, where the login keychain
@@ -19,7 +19,7 @@ refusal is added.
   07:28 Preferences still named the account while the cookies were gone, and
   Meet answered "You can't join this video call".
 - **Not shown:** whether a call started by launchd can read the keychain. No
-  call has started Chrome on the Captain yet. The done criterion shows it.
+  call has started Chrome on that Mac yet. The done criterion shows it.
 
 ## What will be built
 
@@ -98,8 +98,8 @@ not landed, nothing ends a holder, and that task's rebase meets this.
   and no holder, Playwright's own error.
 - `profile_ready` finds an `SID` still only in a WAL database's `-wal`
   file, the database held open by a writer.
-- Done: Tom runs the command at the Captain, then has a real call from a
-  chat the Captain serves.
+- Done: Tom runs the command at that Mac, then has a real call from a
+  chat that Mac serves.
 
 ## Patch, 2026-11-05: a call joins with the sign-in window open
 
@@ -108,8 +108,8 @@ added (the refusal for a profile held by another call already exists).
 
 **Incident.** Tom signed in each Mac with `open -na "Google Chrome" --args
 --user-data-dir=…meet-chrome` (the line a task report gave him; it is in
-the Cowboy's shell history) and left the window open. His call on
-2026-11-05 02:28 UTC (yyf-hbfc-myn) failed on the Cowboy: "open in another
+the main Mac's shell history) and left the window open. His call on
+2026-11-05 02:28 UTC (yyf-hbfc-myn) failed on the main Mac: "open in another
 Chrome (pid 38785); quit it with ⌘Q". The 2026-11-03 sign-in loss blamed
 on the earlier `free()` came from Chrome restarted over ssh, not from
 quitting the window.

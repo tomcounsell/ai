@@ -199,7 +199,7 @@ def _close(smtp: smtplib.SMTP, ended: bool) -> None:
 
 
 # TCP keepalive on the mailbox connection: an idle path is probed after a
-# minute, every thirty seconds, four times. On the Cowboy (2026-10-16) the
+# minute, every thirty seconds, four times. On the main Mac (2026-10-16) the
 # network dropped an idle IDLE connection within its 29 minutes, so mail
 # waited for the re-issue and every re-issue ended in a TimeoutError.
 KEEPALIVE = {"idle": 60, "interval": 30, "count": 4}

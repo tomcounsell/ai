@@ -2,11 +2,11 @@
 
 Task f09b06da06b1. Tom, 2026-11-24 ("pls handle"): a chat session of one project can hand a message to another project's chat session, with the asker's words as written. Item 1 of the backlog post; items 2 and 3 (setups copied back, an owner per project) are out.
 
-## The cases (observed in the Cowboy's ledger; each a test in `tests/test_handon.py`)
+## The cases (observed in the main Mac's ledger; each a test in `tests/test_handon.py`)
 
 All three crossed Macs, and each Mac has its own ledger.
-1. 2026-11-17: work asked in Tom's DM (Cowboy) was for another project's dev room (Pirate). No session could reach that room, so it ran under valor and merged without the check that room would have waited for.
-2. 2026-11-21: Tom's email reply on a client project's plan reached the valor session, not the client room's (Captain). The thread routing is fixed since (fb625a46495f); the case stands for a message that reached the wrong project.
+1. 2026-11-17: work asked in Tom's DM (the main Mac) was for another project's dev room (Mac B). No session could reach that room, so it ran under valor and merged without the check that room would have waited for.
+2. 2026-11-21: Tom's email reply on a client project's plan reached the valor session, not the client room's (Mac A). The thread routing is fixed since (fb625a46495f); the case stands for a message that reached the wrong project.
 3. 2026-11-23: Tom's DM said "turn off ... Send a prompt to yudame-dev channel". The session posted its own "remove" there, which the room's session read as Valor's.
 
 ## As built
@@ -45,15 +45,15 @@ All three crossed Macs, and each Mac has its own ledger.
 ## Routes (Tom, 2026-11-24: no new ssh access, no relay)
 
 Observed 2026-11-24 from each Mac's `gui/` launchd domain:
-- **Connect:** Cowboy→Pirate, Cowboy→Captain and Cowboy→Bald; Pirate→Cowboy and Pirate→Captain; Captain→Cowboy.
-- **Fail** ("Host key verification failed"): Pirate→Bald, Captain→Pirate, Captain→Bald, and the Bald to every other Mac.
+- **Connect:** main→B, main→A and main→C; B→main and B→A; A→main.
+- **Fail** ("Host key verification failed"): B→C, A→B, A→C, and Mac C to every other Mac.
 
-All three cases go Cowboy→Pirate or Cowboy→Captain.
+All three cases go main→B or main→A.
 
 ## No-gos
 
 - No post, reaction or send in either room.
-- No new ssh keys, and no relay through the Cowboy.
+- No new ssh keys, and no relay through the main Mac.
 - No cross-project `act start --in`.
 - No always-report-back.
 - No file copied between Macs.

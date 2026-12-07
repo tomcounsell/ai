@@ -29,7 +29,7 @@ rule calls get settled in threads. Traffic is high, so mentions-only matters.
    edit is made with exact-string insertions on the current file right before
    saving (no rewrite from an earlier copy), and the diff against a backup
    taken just before shows only the added lines. `Spec.load` on the path.
-3. **Taking effect on the Captain**, where the project runs (this plan is
+3. **Taking effect on the Mac where the project runs** (this plan is
    written on another Mac): over SSH, confirm iCloud has synced the file
    (same content hash as here), that `Spec.load` there parses it, and that the
    kernel lists the channel as owned by the project with the teammate role and
@@ -37,7 +37,7 @@ rule calls get settled in threads. Traffic is high, so mentions-only matters.
    expected; if the Slack bridge does not take it, restart the bridge (then
    the kernel) only once no turn or call is running there, as the update
    skill does.
-4. **Received, read-only.** From the Captain's ledger or bridge log, a real
+4. **Received, read-only.** From that Mac's ledger or bridge log, a real
    message in the channel received after the change (the channel is busy, so
    one should come within hours). Nothing is posted there and no one at the
    client is messaged; if none arrives before the build ends, the delivery
@@ -57,7 +57,7 @@ review 0.
 ## Tests
 
 None added unless a defect is found; then a test on the failing path with
-made-up ids. Live boundary checks on the Captain: every spec still loads; the
+made-up ids. Live boundary checks on that Mac: every spec still loads; the
 channel is owned with role teammate and is in `mentions` (an unmentioned
 message wakes no turn); the other task's lines are intact; the spec's other
 chats keep their roles and rooms (the diff shows only additions).

@@ -2,17 +2,17 @@
 
 How a Mac gets the kernel: a fresh one, or one still running the old
 system, whose retirement is part of the same rollout. Each Mac serves one
-client's projects ([machine.md](machine.md)). The Cowboy went first
+client's projects ([machine.md](machine.md)). The main Mac went first
 (2026-10-14); its cutover left the old system's files and jobs in place,
 which the 2026-10-16 sweep retired with step 8 below.
 
-The Pirate went second: its handover (step 7) ran 2026-10-19 with the
+Another Mac went second: its handover (step 7) ran 2026-10-19 with the
 kernel in `~/src/ai-kernel-staging`; the swap, retirement and jobs (steps
 3, 8, 9) ran 2026-10-20 as one script, and step 10 passed (Tom's chat and
 voice checks aside). The notes in steps 3, 9 and 10 are what that run
 found.
 
-**Then the Captain and the Bald,** which serve customers and teams, once
+**Then the other two Macs,** which serve customers and teams, once
 the new system was shown a valid replacement. The bar, Tom's words
 (2026-10-16): "a successful teamwork session in a group telegram chat,
 where Valor acts properly according to his persona and accomplishes tasks
@@ -29,8 +29,8 @@ Run from the Mac (or over SSH as `valorengels`), in `bash`:
 
 ```
 export PATH=/opt/homebrew/bin:/opt/homebrew/opt/postgresql@18/bin:$HOME/.local/bin:$PATH
-export PGPASSFILE=~/.config/valor-kernel/pgpass VALOR_MACHINE="Valor the Pirate"   # this Mac's name
-export VALOR_PGPORT=5433   # only when Postgres 18 is not on 5432 (the Pirate)
+export PGPASSFILE=~/.config/valor-kernel/pgpass VALOR_MACHINE="<this Mac's name>"   # this Mac's name
+export VALOR_PGPORT=5433   # only when Postgres 18 is not on 5432
 D=gui/$(id -u); LA=~/Library/LaunchAgents; PY=.venv/bin/python
 OLDPY=~/src/ai/.venv/bin/python   # the old system's interpreter, before step 3
 CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
@@ -61,7 +61,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    `uv`, `node`, `gh` (Homebrew's, linked: a hand-placed copy at
    `/opt/homebrew/bin/gh` stops every nightly `brew` linking it, and
    `gh auth setup-git` writes the path it ran from into the git credential
-   helper; the Captain, 2026-11-21), `redis` (tasks start their own servers), `dovecot`
+   helper; a Mac, 2026-11-21), `redis` (tasks start their own servers), `dovecot`
    and `openssl` (the email tests only); `claude`, `codex`, and
    `npm install -g @earendil-works/pi-coding-agent@1.0.0` (the pin in
    `harnesses/pi.py`); `sentry-cli`, `officecli`, `gws`; byob for the
@@ -75,7 +75,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    projects' builds; the venv, which no cache clean removes, keeps naming
    1208 so later installs leave it. A `uv tool run` install named it from
    uv's cache, and once that was cleaned the next install elsewhere deleted
-   1208 (the Captain and the Cowboy, 2026-11-24). It is done when
+   1208 (two Macs, 2026-11-24). It is done when
    `~/Library/Caches/ms-playwright/chromium_headless_shell-1208/INSTALLATION_COMPLETE` exists.
 3. **The checkout.** The kernel runs from `~/src/ai`. On a Mac with the old
    system there: `git -C ~/src/ai branch retired/old-main`, then
@@ -94,14 +94,14 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
 4. **The kernel database.** `$PY -m core migrate` makes the roles, the
    database and the schema, and runs `secure-login` (`pgpass`, the
    `pg_hba.conf` rules). Add `export PGPASSFILE=~/.config/valor-kernel/pgpass`
-   to the shell profile. Where another Postgres (the Captain's and the Bald's
+   to the shell profile. Where another Postgres (two Macs'
    `postgresql@15`) also starts at login, the two race for 5432: put
    `port = 5433` in `postgresql@18`'s `postgresql.conf`, add
    `export VALOR_PGPORT=5433` to the profile, and set `VALOR_PGPORT` when
    step 9 generates the jobs.
-5. **Keys**, copied from the Cowboy without printing them:
+5. **Keys**, copied from the main Mac without printing them:
    `for K in claude-token github-keys judgement-keys openai-key google-key mail-keys sentry-dsn telegram-keys; do ssh valorengels@valor-the-cowboy cat .config/valor-kernel/$K > ~/.config/valor-kernel/$K; chmod 600 ~/.config/valor-kernel/$K; done`.
-   Never `slack-keys`: it holds the Cowboy's own Slack app, whose Socket
+   Never `slack-keys`: it holds the main Mac's own Slack app, whose Socket
    Mode token must not run on two bridges. Each Mac has its own (step 9).
    `mail-keys` comes only this way: the mailbox's app password is in no
    vault a turn reads (2026-11-01), so `python -m bridges.email keys`
@@ -110,7 +110,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    `core/remote.py`: `ssh -o BatchMode=yes valor-the-<name>`, the user's
    `~/.ssh/known_hosts` and `id_ed25519`, no prompt). Every peer's host key
    goes into this Mac's `known_hosts` under its Tailscale name
-   (`valor-the-pirate ssh-ed25519 <key>`): the peer's
+   (`valor-the-<name> ssh-ed25519 <key>`): the peer's
    `/etc/ssh/ssh_host_ed25519_key.pub`, read on the peer over a route that
    already works and matching `ssh-keyscan -t ed25519 <peer>` from here.
    This Mac's `~/.ssh/id_ed25519.pub`
@@ -118,8 +118,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    this Mac's. Then from each of the four Macs to each other,
    `ssh -o BatchMode=yes <peer> true` exits 0: all 12 pairs. A pair that
    fails says "no route from <this Mac> to <that Mac>" on a hand-on
-   (2026-12-04: the Bald had none of its peers' host keys).
-   Calibrate the judge from a copy of the Cowboy's whole `~/src/valor-demo/items/`
+   (2026-12-04: a Mac had none of its peers' host keys).
+   Calibrate the judge from a copy of the main Mac's whole `~/src/valor-demo/items/`
    (the judgement file names case files beside it):
    `$PY -m core calibrate <items>/judgement/intake.underspecified.json`
    (its `task_sha256` equals `JUDGE.calibrated` in `core/judgement_tasks.py`).
@@ -130,7 +130,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    `install.sh`: turns take the skills from the plugins, and a second copy
    would load each one twice.
    Valor's Google sign-in for `gws` ([machine.md](machine.md)), copied
-   from the Cowboy over any old sign-in on this Mac, since an old
+   from the main Mac over any old sign-in on this Mac, since an old
    encrypted credential is loaded ahead of the copy (checked 2026-10-17)
    and is dead: `gws auth logout`
    (it keeps `client_secret.json`), then
@@ -141,7 +141,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    and the spare copy made from that same client,
    `install -m 600 ~/.config/gws/client_secret.json ~/.config/valor-gws-client.json`;
    `gws gmail users getProfile --params '{"userId":"me"}'` names valor@yuda.me.
-   To sign in afresh (on the Cowboy, or after a revocation), Valor needs
+   To sign in afresh (on the main Mac, or after a revocation), Valor needs
    no one at the screen. When the old sign-in could send mail, first
    revoke it at Google, which ends every Mac's copy of it: POST its
    `refresh_token` (from `credentials.json`, never printed) to
@@ -191,10 +191,10 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
 7. **The handover**, when the old system is there:
    - The old memory, exported while its Redis is up:
      `$OLDPY -I scripts/cutover_export_memory.py $CUT/memory.jsonl` (`PYTHONDONTWRITEBYTECODE=1`).
-     It comes across with the Pirate's (docs/plans/memory-import.md):
-     prep runs over this Mac's export and the Pirate's together, so
+     It comes across with another Mac's (docs/plans/memory-import.md):
+     prep runs over this Mac's export and the other's together, so
      duplicates across the two collapse,
-     `PYTHONPATH=. $PY scripts/memory_import_prep.py $CUT/memory.jsonl PIRATE_EXPORT.jsonl $CUT/memory-import/`;
+     `PYTHONPATH=. $PY scripts/memory_import_prep.py $CUT/memory.jsonl OTHER_EXPORT.jsonl $CUT/memory-import/`;
      Valor reviews `report.md` itself, and only then
      `$PY -m core memory import $CUT/memory-import/import.jsonl` imports this Mac's projects.
    - Its bridges and worker stopped:
@@ -241,17 +241,22 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    Each is installed on every Mac: a `task` routine starts work only on the Mac its project is placed on, `hours` writes only the calendars and `summary` only the summaries of the projects placed on its Mac, and `invites` handles only the invites of those projects.
    An installed job carries only the `PLIST_ENV` settings the kernel's own
    job sets, and the kernel's sets no `VALOR_WATCH`, so an installed `watch`
-   watches nothing (`nothing_due`). On a Mac that watches others (the Cowboy
-   the other three, the Captain the Cowboy), print `watch`'s job by hand with
+   watches nothing (`nothing_due`). On a Mac that watches others (the main Mac
+   the other three, the Captain the main Mac), print `watch`'s job by hand with
    `VALOR_WATCH` set (`VALOR_WATCH=<hosts> $PY -m core routine watch --plist >
    $LA/com.valor.routine.watch.plist`, keeping the job's other settings), then
-   bootout and bootstrap; an update leaves a plist in place as written. The
-   update routine's `VALOR_SNAPSHOT_DIR` on the Cowboy is the same (below).
+   bootout and bootstrap; an update leaves a plist in place as written. On
+   the main Mac the `weekly_restart` job is printed the same way with
+   `VALOR_RESTART_ORDER` set (comma-separated machine names, the main Mac
+   last: `VALOR_RESTART_ORDER=<names> $PY -m core routine weekly_restart
+   --plist > $LA/com.valor.routine.weekly_restart.plist`); without it a Mac
+   walks nothing. The
+   update routine's `VALOR_SNAPSHOT_DIR` on the main Mac is the same (below).
    `core serve`'s also needs `VALOR_OPERATOR_CHANNEL=slack` and
    `VALOR_OPERATOR_CHAT=<team>/<Tom's id>` (Tom's Slack DM, as the private
    `valor.toml` in `~/Desktop/Valor/projects/` lists it) on every
-   Mac, or its update-failure reports reach no session (the Pirate, the Captain
-   and the Bald ran without them until 2026-10-27); only the Mac whose spec
+   Mac, or its update-failure reports reach no session (the other three
+   Macs ran without them until 2026-10-27); only the Mac whose spec
    lists the DM opens a session there. The bridges' jobs do not take them.
    A plist takes only `PLIST_ENV` from the shell, so when regenerating a
    job that ran before, export its recorded plist's variables except
@@ -265,12 +270,12 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    reaches `tools/voice.py` or the `core/` it imports. A plist edited on disk takes effect only after
    `launchctl bootout $D/<label>` and a fresh `bootstrap`. A Mac whose
    projects list a Slack chat has its own Slack app in the Yudame
-   workspace, "Valor <name>" (the Pirate's is "Valor Pirate"), made at
+   workspace, "Valor <name>" (its Mac's name without "the"), made at
    api.slack.com as Valor from `python -m bridges.slack manifest`, Socket
    Mode on, installed to Valor's account, with an app-level token with
    `connections:write`; its tokens go in the vault `.env` as
    `SLACK_APP_TOKEN_<MACHINE>` and `SLACK_USER_TOKEN_<MACHINE>`
-   (`VALOR_THE_PIRATE`). The `com.valor.kernel.slack` job is not made by
+   (`VALOR_THE_ALPHA` for "Valor the Alpha"). The `com.valor.kernel.slack` job is not made by
    hand: every update copies the keys and installs and loads it
    ([bridges/slack.md](bridges/slack.md), One app per Mac per workspace).
    A Mac serving a further workspace has an app there too, made the same
@@ -299,7 +304,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    under a watch hold, like the upgrades) and updates the yudame plugins:
    Claude Code updates itself only in an interactive session,
    and every turn is `claude -p`, so a Mac nobody opens a terminal on
-   otherwise stays on one version (the Pirate, 2.1.318 from 2026-11-04 to
+   otherwise stays on one version (a Mac, 2.1.318 from 2026-11-04 to
    2026-12-01). It is the one Homebrew job: Yudame
    Tools' Homebrew Updates is switched off on each Mac (`defaults write
    me.yuda.tools disabledTools -array <entries already there> homebrew`,
@@ -310,7 +315,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    2026-10-28 morning and was removed from all four Macs that day (Tom,
    Telegram 11762). Tailscale is reopened by the kernel, not by
    this job (docs/machine.md, Tailscale, reopened).
-   On the Cowboy only, the update routine's job is printed with
+   On the main Mac only, the update routine's job is printed with
    `VALOR_SNAPSHOT_DIR=$HOME/work-vault/_valor-desktop_` (`cd ~/src/ai &&
    VALOR_SNAPSHOT_DIR=... .venv/bin/python -m core routine update --plist >
    ~/Library/LaunchAgents/com.valor.routine.update.plist`, keeping the
@@ -332,14 +337,14 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    reaches Meet signed in it says so and opens nothing). A call that meets
    Google's sign-in ends naming the Mac and this command. The window may be
    left open, however it was opened: a call quits a plain Chrome on the
-   profile before starting its own. On 2026-11-13 the Cowboy and the
-   Captain were signed in; the Pirate's sign-in of 2026-11-05 never
-   finished and the Bald has no call profile. Without the item, a call asked for on a Mac not signed in fails, naming this step, and each night's update
+   profile before starting its own. On 2026-11-13 two Macs were
+   signed in; a third's sign-in of 2026-11-05 never
+   finished and the fourth has no call profile. Without the item, a call asked for on a Mac not signed in fails, naming this step, and each night's update
    tells Tom once a week. A call refuses only when another call's Chrome holds the
    profile, and says so.
    The call profile's cookies are sealed with Chrome's own key, not the
    login keychain, so a Chrome on it started over plain ssh no longer signs
-   it out (the Captain's, 2026-11-03 and 2026-12-02); a profile signed in
+   it out (a Mac's, 2026-11-03 and 2026-12-02); a profile signed in
    before 2026-12-02 is renewed once under that key. `meet-sign-in` renews
    from 1Password only in the Mac's own session (the kernel's, Terminal at
    the Mac, or a `launchctl bootstrap gui/$(id -u)` job): over plain ssh
@@ -376,13 +381,13 @@ The Macs restart with Tom in the room, in the slot of the weekly event
 "Weekly restart of Valor's Macs (Tom in the room)" on Valor's calendar
 (Thursdays 14:00-14:45 Bangkok), only in a week he has accepted
 (`routines/weekly_restart`, [machine.md](machine.md#launchd)). One Mac at
-a time: Pirate, Bald, Captain, then the Cowboy. A Mac whose setup is not
+a time, in `VALOR_RESTART_ORDER`, the main Mac last. A Mac whose setup is not
 done is skipped and tried again once every other Mac has had its turn
 (at least five minutes later), so the first accepted
 session is also the setup visit. At each Mac, in Terminal, before its turn:
 
 1. **Its password in 1Password.** In the `Valor env` vault, add a Login
-   item titled `Mac login - Valor the Pirate` (that Mac's name), with this
+   item titled `Mac login - <this Mac's name>` (its `VALOR_MACHINE`), with this
    Mac's login password in its `password` field.
 2. **Let the routine restart without a password.** Run `sudo visudo -f
    /etc/sudoers.d/valor-restart` and paste this one line, exactly:
@@ -395,31 +400,31 @@ session is also the setup visit. At each Mac, in Terminal, before its turn:
    -l /usr/bin/fdesetup authrestart -inputplist`, which exits 0 only when
    this exact command may run without a password, and skips the Mac as
    `not set up` otherwise. On a Mac without the line it exits 1 ("a password
-   is required"; seen on the Captain, 1 Dec). It has not yet been run on a
+   is required"; seen on a Mac, 1 Dec). It has not yet been run on a
    Mac with the line in place. A false pass would be the line present but
    the restart still failing, for example a wrong password in 1Password:
    that turn ends `failed`, with the command's own error, reported as a need,
    and the Mac keeps running.
-3. **The Pirate only.** System Settings > Privacy & Security > Full Disk
-   Access: turn on Valor.
-4. **The Cowboy only.** Check the old Tailscale system job: `sudo launchctl
+3. **A Mac whose health `grants` shows Valor's Full Disk Access off.**
+   System Settings > Privacy & Security > Full Disk Access: turn on Valor.
+4. **The main Mac only.** Check the old Tailscale system job: `sudo launchctl
    print system/sh.brew.tailscale | grep -E "state|last exit"`, and note
    what it says. Then remove it: `sudo launchctl bootout
    system/sh.brew.tailscale; sudo rm /Library/LaunchDaemons/sh.brew.tailscale.plist`.
-   The Tailscale app keeps the Cowboy on the tailnet.
+   The Tailscale app keeps the main Mac on the tailnet.
 
 When a Mac restarts, note where it lands (the desktop, the login window,
 or the disk-password screen) and type the password if it asks. Each Mac
 waits up to five minutes for running work first. A Mac with a pending
 update of its macOS release installs it only with 40 minutes of the slot
-left, which in a 45-minute slot only the first Mac has. The Cowboy, last,
+left, which in a 45-minute slot only the first Mac has. The main Mac, last,
 has macOS 26.7.3 pending: it installs it only in a slot of about 90
 minutes, which the first session, with the setup at each Mac, also needs:
 the 3 December occurrence alone runs 14:00-15:30.
 An update that cannot download or install (for example, too little free
 disk) does not stop the restart: the Mac restarts without it, and health
 names the update not done.
-Four Macs without updates fit in 45 minutes. Upgrading the Cowboy to macOS 27 is not the routine's
+Four Macs without updates fit in 45 minutes. Upgrading the main Mac to macOS 27 is not the routine's
 job: it installs only updates of the release a Mac already runs.
 
 ## Phones, for mobile work (planned)
@@ -433,32 +438,32 @@ set up before then: on 2026-11-21 it was three months old, at release 0.3.3,
 and changed weekly.
 
 It is a Python CLI and Claude Code skill that lets a turn open apps, tap,
-type, scroll and read a real phone's screen. The iPhone on the Pirate is
+type, scroll and read a real phone's screen. The iPhone on one Mac is
 reached through the Mac's iPhone Mirroring window: macOS 15+, an iOS 18+
 iPhone paired for Mirroring, and Screen Recording and Accessibility
 permission for the app that runs Python, which someone at the Mac must
-click. The Android on the Cowboy is reached through adb, over USB (or
+click. The Android on the main Mac is reached through adb, over USB (or
 Wi-Fi) with USB debugging on.
 
-As found 2026-11-21: on the Cowboy no Android was reachable (nothing
+As found 2026-11-21: on the main Mac no Android was reachable (nothing
 phone-like on USB, only a USB-C hub; adb not installed; no wireless
-debugging advertised). The Pirate was not checked.
+debugging advertised). The iPhone's Mac was not checked.
 
 Setup, on each Mac:
 
 1. `uv tool install --python 3.12 --upgrade --force phone-harness`
 2. Register the skill: `phone-harness skill` prints its body.
-3. Cowboy: `brew install android-platform-tools`, phone plugged in, USB
-   debugging on. Pirate: pair iPhone Mirroring and grant the two
+3. The main Mac: `brew install android-platform-tools`, phone plugged in, USB
+   debugging on. The iPhone's Mac: pair iPhone Mirroring and grant the two
    permissions. Connecting the phone is the person's job at the Mac.
-4. `phone-harness config set platform android` (Cowboy) or `ios` (Pirate),
+4. `phone-harness config set platform android` (the main Mac) or `ios` (the iPhone's Mac),
    then `phone-harness doctor`, which names the missing step.
 
 Known limits: it reads text by OCR, not icons; no multi-touch, camera or
 Face ID flows; unlocking the iPhone pauses Mirroring, and a PIN-locked
 Android needs a person; DRM video renders black.
 
-Sources: the tool's README and install.md, read 2026-11-21; the Cowboy
+Sources: the tool's README and install.md, read 2026-11-21; the main Mac's
 check of 2026-11-21.
 
 ## Moving a project to another Mac

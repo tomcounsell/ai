@@ -1,6 +1,6 @@
 # A call that lands on Google's sign-in says so, and meet-sign-in can re-verify
 
-**Defect.** On 2026-11-13 the Cowboy's calls ce29ae4d0654 (10:04) and 61d87c8ba290 (10:06) failed with
+**Defect.** On 2026-11-13 the main Mac's calls ce29ae4d0654 (10:04) and 61d87c8ba290 (10:06) failed with
 `TimeoutError('Meet showed no join button')` (`bridges/meet/__init__.py:258`). When the call profile opened
 Meet, the page was `accounts.google.com/v3/signin/confirmidentifier?...continue=https://meet.google.com/...`:
 "Verify it's you, valor@yuda.me, please sign in again", with one **Next** button (the screenshot is in the
@@ -50,6 +50,6 @@ Pre-flight probing of Meet before a call: a second mechanism.
 - Existing sign-in tests are updated where they assumed "already signed in opens nothing".
 Then the full suite with `-n auto`.
 
-**Live verification (part of done).** After Tom says he has re-verified: `meet_probe` on the Cowboy's profile
-reports Meet reached, then a real join of meet.google.com/sax-cddx-oej on the Cowboy with the call's headless
+**Live verification (part of done).** After Tom says he has re-verified: `meet_probe` on the main Mac's profile
+reports Meet reached, then a real join of meet.google.com/sax-cddx-oej on the main Mac with the call's headless
 Chrome, recording the joined button's label, or on failure `page.url` and a screenshot. No governance is added.

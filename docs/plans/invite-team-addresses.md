@@ -50,8 +50,8 @@ A fixture spec names `pat@yuda.me`:
 ## Live and proven
 
 After the merge, `core update --wait` on the four Macs (each runs invites;
-the client project is placed on the Captain). Read-only proof on the
-Captain: replay Monday's event (fetched with `gws events get`, not
+the client project is placed on one Mac). Read-only proof on that
+Mac: replay Monday's event (fetched with `gws events get`, not
 accepted, not patched) through `match` with `Spec.all()`, and show the client
 project. Then synthetic events through the same call, each result shown: Tom with
 Valor only (`valor`); Tom with another client's domain attendee plus the PM

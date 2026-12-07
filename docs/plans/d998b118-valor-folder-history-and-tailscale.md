@@ -6,9 +6,9 @@ Task d998b1189f77. Tom, Telegram DM 2026-11-15, message 11867: the work vault as
 
 **Governance: none added.** Both are capabilities Tom asked for (rule 2): a nightly copy, and a self-repair beside the database restart. Neither limits, refuses or gates anything.
 
-## 1. Snapshot of `~/Desktop/Valor` into the work vault (the Cowboy, nightly)
+## 1. Snapshot of `~/Desktop/Valor` into the work vault (the main Mac, nightly)
 
-- **Where it runs.** In the existing `update` routine (03:00 on every Mac), with no new launchd job. `update_runner` calls `core/snapshot.py` only when `settings.snapshot_dir` is set (`VALOR_SNAPSHOT_DIR`, added to `routines.PLIST_ENV`). It is set only in the Cowboy's update plist, the same way `VALOR_WATCH` is placed. Target: `~/work-vault/_valor-desktop_/`, following the vault's `_archive_` and `_services_` naming.
+- **Where it runs.** In the existing `update` routine (03:00 on every Mac), with no new launchd job. `update_runner` calls `core/snapshot.py` only when `settings.snapshot_dir` is set (`VALOR_SNAPSHOT_DIR`, added to `routines.PLIST_ENV`). It is set only in the main Mac's update plist, the same way `VALOR_WATCH` is placed. Target: `~/work-vault/_valor-desktop_/`, following the vault's `_archive_` and `_services_` naming.
 - **Copy.** `rsync -a --delete --delete-excluded --exclude-from=<folder>/snapshot-exclude.txt`. Without that file nothing is copied and the run reports `no exclude list`. rsync skips deletion on an I/O error by its own default, so an evicted iCloud file never deletes the vault's copy.
 - **The exclude list** lives in the private folder, not in this public repo, so it can name folders. The builder writes it from a fresh read of the folder:
   - **In:** specs, scripts, docs and config text.
@@ -21,7 +21,7 @@ Task d998b1189f77. Tom, Telegram DM 2026-11-15, message 11867: the work vault as
   - When nothing changed, there is no commit.
 - **Push.** `git push origin HEAD:main`. A rejected push is left to the vault sync job, which rebases and pushes within 5 minutes.
 - **Failure** (no exclude list, an rsync error, the commit, vault busy) sends one `notices.request` a day on `intake.UPDATES`, like the disk-low notice. Every outcome is in the routine's `Ran` text.
-- **Rollout.** The update plist on the Cowboy is printed with `VALOR_SNAPSHOT_DIR`. The builder runs the first snapshot by hand; the next 03:00 run gives the nightly commit.
+- **Rollout.** The update plist on the main Mac is printed with `VALOR_SNAPSHOT_DIR`. The builder runs the first snapshot by hand; the next 03:00 run gives the nightly commit.
 
 ## 2. Tailscale in `core/health.py`
 
@@ -35,7 +35,7 @@ Task d998b1189f77. Tom, Telegram DM 2026-11-15, message 11867: the work vault as
   - `NeedsLogin` or `NeedsMachineAuth`: nothing, because only a person can sign in. It shows in the report.
 - **Kernel clock.** On every `serve_tick_s` wake (next to `mend.check()`), a down state that has lasted `DOWN_S` (60 s, so Tailscale's own self-update relaunch passes untouched) reopens it, run off the loop. It prints `tailscale <state>: <action>` to the kernel log. A quit app is back within about 2 minutes.
 - **`python -m core health`** adds `"tailscale": <state>`, and `--fix` reopens with no 60 s wait, sharing the stamp. It stays out of `healthy`: a peer whose tailnet is down can't be read anyway.
-- **Vault script.** After the merge, delete setup step 4 (the 04:00 reopen) from `~/Desktop/Valor/brew/brew-nightly-update.sh` and renumber step 5 and its references. Then check with `bash -n` and a `--setup` run on the Cowboy.
+- **Vault script.** After the merge, delete setup step 4 (the 04:00 reopen) from `~/Desktop/Valor/brew/brew-nightly-update.sh` and renumber step 5 and its references. Then check with `bash -n` and a `--setup` run on the main Mac.
 
 ## Tests
 
@@ -57,13 +57,13 @@ Task d998b1189f77. Tom, Telegram DM 2026-11-15, message 11867: the work vault as
   - a status call that times out counts as `unreadable`;
   - `report(fix=True)` reopens at once and shares the stamp with the clock.
 - **Real Macs.**
-  - Snapshot: run by hand on the Cowboy, then check the commit on GitHub and repeat the key-shape grep over the committed tree.
-  - Tailscale, before the merge: quit Tailscale.app on the Cowboy and run `python -m core health --fix` from the workspace.
+  - Snapshot: run by hand on the main Mac, then check the commit on GitHub and repeat the key-shape grep over the committed tree.
+  - Tailscale, before the merge: quit Tailscale.app on the main Mac and run `python -m core health --fix` from the workspace.
   - Tailscale, after the rollout: quit it again and watch the kernel bring it back unaided within minutes. Also `Tailscale down` and watch it come back up.
 
 ## Docs
 
-`docs/machine.md` (what runs where), `docs/rollout.md` (the Cowboy's update plist with `VALOR_SNAPSHOT_DIR`, the exclude list file), `core/README.md`'s health line, the `routines/README.md` and `routines/update/routine.toml` entries (instruction, plus a `need` line for Tom's ask).
+`docs/machine.md` (what runs where), `docs/rollout.md` (the main Mac's update plist with `VALOR_SNAPSHOT_DIR`, the exclude list file), `core/README.md`'s health line, the `routines/README.md` and `routines/update/routine.toml` entries (instruction, plus a `need` line for Tom's ask).
 
 ## Out of scope
 

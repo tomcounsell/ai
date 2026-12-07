@@ -4,7 +4,7 @@ Tom, 2026-11-19, #valor-dev: 15:33 "as long as you can look them up, I will just
 ask you"; 15:36 "more important is actually having the answer and it living
 with all other PM data"; the source line is nice to have.
 
-**Today (observed in code and on the Cowboy, 2026-11-19).** Gemini's summary
+**Today (observed in code and on the main Mac, 2026-11-19).** Gemini's summary
 returns `decisions` and `actions` (`core/call.py` SUMMARY). Decisions go only
 into notes.md in the Mac's Meetings folder (mixed across clients) and the
 summary file posted in the thread; the call's report to the chat session lists

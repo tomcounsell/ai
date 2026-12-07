@@ -8,7 +8,7 @@ status: draft
 # Valor rebuild: what exists
 
 The rebuild's milestones are built and merged, and the cutover is done
-(2026-10-14, on the Cowboy: `main` is this system, the old one is the tag
+(2026-10-14, on the main Mac: `main` is this system, the old one is the tag
 `old-system`). The per-milestone plans, records and runbooks are in git
 history. [strip.md](strip.md) then took the restrictions down; this page is
 what the system does after it. Tom's rulings are in
@@ -65,7 +65,7 @@ without asking are in [valor-rebuild-decided.md](valor-rebuild-decided.md).
   skills (Tom, 2026-10-16), and with it the full-operator capabilities of
   issues #3636 to #3642, all wanted, in no order.
 
-- The strip's waves 3 and 4 and its done bar: a real task on popoto goes
+- The strip's waves 3 and 4 and its done bar: a real task on a library project goes
   from Tom's Telegram message to a merge Tom uses
   ([strip.md](strip.md)).
 - Valor's Sentry login in the turn ([c19-sentry-route.md](c19-sentry-route.md)).

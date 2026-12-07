@@ -374,7 +374,7 @@ def test_a_listening_chat_session_is_started_when_its_wake_falls_due_and_not_bef
 
 
 def test_a_report_a_chat_sessions_own_step_wrote_steps_it_once_more(fresh, op):
-    """The Captain, 2026-11-02: a failed `meet.join` reported to the asking
+    """The Charlie, 2026-11-02: a failed `meet.join` reported to the asking
     session inside that session's step, and the report waited 15 hours for
     a restart. The next tick steps it; once a turn has taken it, no more."""
     calls = []
@@ -498,7 +498,7 @@ def test_a_finished_tasks_workspace_is_removed_a_day_after_it_finished(dsn, tmp_
 
 def test_the_kernel_reclaims_a_workspace_recorded_in_the_task_document(dsn, tmp_path, monkeypatch):
     """`core start --project` and a routine run record the workspace in the
-    task's document, with no `workspace.provisioned` row; the Cowboy kept
+    task's document, with no `workspace.provisioned` row; the Delta kept
     eight such finished workspaces from 2026-10-16 on."""
     monkeypatch.setattr(serve, "RECLAIM_AFTER_S", 0.0)
 

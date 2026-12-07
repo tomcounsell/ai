@@ -83,7 +83,7 @@ old controller, it starts from what Tom said and counts what Tom used.
     `findings.start_fix(parent=ctx.objective)`. None unseen:
     `Ran(None, "nothing_due", ...)`, no turn.
 - **Project:** `project_of(url)` matches only the allowed set, `valor`
-  and `popoto` (Tom's open-source decision; no new flag), by their specs'
+  and the memory library's (Tom's open-source decision; no new flag), by their specs'
   `repo`, loading those two specs directly, not `Spec.here()`. Any other
   URL falls back to the routine's project. A DM's URL, a failed step's
   task `origin_url`; a correction takes the routine's.
@@ -103,7 +103,7 @@ old controller, it starts from what Tom said and counts what Tom used.
   - a failed step on a client (e.g. tailspin) task starts nothing;
   - group, unverified and URL-less messages start nothing; DMs linking
     vm.tiktok.com, claude.ai or a client repo start nothing;
-  - a DM linking `github.com/tomcounsell/popoto` starts on popoto;
+  - a DM linking the memory library's GitHub repo starts on that project;
   - `routines.load("rsi")` succeeds;
   - an idle run starts no task;
   - `verify` is unchanged;
@@ -111,8 +111,8 @@ old controller, it starts from what Tom said and counts what Tom used.
   - the merge report carries the lineage line.
 - **Expect idle:** one correction row exists, so Build 1 mostly reports
   `nothing_due` until failed steps arrive; an idle week is not a fault.
-- **Check:** `settings.machine` gives `Valor-the-Cowboy`, project specs say
-  "Valor the Cowboy". If the mismatch is real, it is a separate bug commit
+- **Check:** `settings.machine` gives `Valor-the-Main`, project specs say
+  "Valor the Main". If the mismatch is real, it is a separate bug commit
   with a test (rule 9).
 - **Docs:** `routines.md` (the runner; Existence: one need suffices, Tom's
   grant 2026-10-21), `data.md` (marker `project`), `architecture.md`.
@@ -150,7 +150,7 @@ old controller, it starts from what Tom said and counts what Tom used.
 - **Access, not governance:** venture sign-off (Valor cannot bind Yudame
   Inc) and the cash caps (the card issuer's limit). No incident needed.
 - **No client split:** RSI works only on open-source repos (ai, maybe
-  popoto); no `open_source` flag.
+  the memory library); no `open_source` flag.
 - **Persona:** RSI may propose edits as a PR; Tom merges.
 - **Stripe:** admin access on Valor's own brand account.
 - **Accounts:** Tom's browsers stay logged in; Valor may create accounts

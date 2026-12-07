@@ -8,7 +8,7 @@ stages to ensure uptime across machines". This file names no client on purpose.
 **Stakes.** The rewrite and force-push of a public repo cannot be taken back,
 and a spec folder a Mac cannot read silences every chat that Mac serves.
 
-## Stages (each live and confirmed on the Cowboy, Pirate, Captain and Bald first)
+## Stages (each live and confirmed on every Mac first)
 
 Stages 1 and 2 are merges of this task; stage 2 is a round after the chat
 session says "go" (`merged` takes `feedback`). Stage 3 is no merge (below).
@@ -54,7 +54,7 @@ session says "go" (`merged` takes `feedback`). Stage 3 is no merge (below).
    as a literal or anchored pattern. Rule: everything on the list is gone
    from the tree before the filter runs, so the filter cannot change `main`'s
    tree. It excludes Valor's and Yudame's public identity (`valor@yuda.me`, Yudame,
-   `yuda.me`), Tom's public repos (`tomcounsell/ai`, `tomcounsell/popoto`,
+   `yuda.me`), Tom's public repos (`tomcounsell/ai`, the memory library's repo,
    `yudame/skills`, `yudame/yuda.me`), Tom's and Valor's names, and bare
    common words (a spec named after one is matched only in its client
    context). Merge; confirm each Mac. Redeploy `site/` if it changed.
@@ -66,7 +66,7 @@ session says "go" (`merged` takes `feedback`). Stage 3 is no merge (below).
 3. **Rewrite history.** Install `git-filter-repo`. **Backup:** `git clone
    --mirror` of GitHub with `refs/pull/*`, recording each kept ref's
    pre-filter sha, as a verified bundle in
-   `~/Desktop/Valor/backups/` and a copy on the Cowboy outside iCloud.
+   `~/Desktop/Valor/backups/` and a copy on the main Mac outside iCloud.
    **Refs:** GitHub has 681 branches, the tag `old-system`, and 3 open PRs
    (#3670, #3656, #3593, all same-repo). Kept and rewritten: `main`, the 3
    PR heads, `old-system`, any branch of a running task. Deleted: every other
@@ -130,8 +130,8 @@ ending `done` with no restart. Full suite each stage.
 
 ## Confirmations
 
-Stage 1, 2026-10-29 12:22-12:27 +07: the Cowboy on 6fdbc926c, the Pirate,
-Captain and Bald updated to 184f0588a; on each, kernel and bridges running
+Stage 1, 2026-10-29 12:22-12:27 +07: the main Mac on 6fdbc926c, Mac A,
+Mac B and Mac C updated to 184f0588a; on each, kernel and bridges running
 and connected, all 14 specs listed from the private folder by the kernel's
 Python under Valor.app, and the folder identical to the checkout's
 `projects/`.

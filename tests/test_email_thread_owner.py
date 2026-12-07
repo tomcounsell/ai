@@ -19,34 +19,34 @@ from core.settings import settings
 from tests import bridges
 
 run = asyncio.run
-COWBOY, PIRATE = "Valor the Cowboy", "Valor the Pirate"
+DELTA, ALPHA = "Valor the Delta", "Valor the Alpha"
 CLIENT_ROOM = "slack:T0ABC/C0CLIENT"
 OUTSIDE = f"<CAK+{uuid.uuid4().hex}@mail.gmail.com>"  # a root no Mac of ours sent
 
 
 @pytest.fixture
 def macs(tmp_path):
-    """valor on the Cowboy (Tom's address is owned there only, and its spec
-    lists it, as the real one does), and a client project on the Pirate that
+    """valor on the Delta (Tom's address is owned there only, and its spec
+    lists it, as the real one does), and a client project on the Alpha that
     lists its domain and a Slack room."""
     with (
         bridges.operator(tmp_path, email_address="valor@yuda.test"),
-        bridges.configure(default_machine=COWBOY),
+        bridges.configure(default_machine=DELTA),
     ):
         projects = pathlib.Path(settings.projects_dir)
         (projects / "valor.toml").write_text(
-            bridges.VALOR_SPEC + f'machine = "{COWBOY}"\nchats = ["email:{bridges.OPERATOR_EMAIL}"]\n'
+            bridges.VALOR_SPEC + f'machine = "{DELTA}"\nchats = ["email:{bridges.OPERATOR_EMAIL}"]\n'
         )
         (projects / "client.toml").write_text(
             'name = "client"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\n'
-            f'machine = "{PIRATE}"\nchats = ["email:@client.test", "{CLIENT_ROOM}"]\n'
+            f'machine = "{ALPHA}"\nchats = ["email:@client.test", "{CLIENT_ROOM}"]\n'
         )
         yield
 
 
 def on(mac):
-    """This process as `mac`'s kernel and bridges; Tom's address is the Cowboy's."""
-    return bridges.configure(machine=mac, operator_email=(bridges.OPERATOR_EMAIL,) if mac == COWBOY else ())
+    """This process as `mac`'s kernel and bridges; Tom's address is the Delta's."""
+    return bridges.configure(machine=mac, operator_email=(bridges.OPERATOR_EMAIL,) if mac == DELTA else ())
 
 
 async def session_of(conn, project, chat, **kw) -> str:
@@ -96,18 +96,15 @@ async def email_sessions(conn, *roots) -> list[str]:
 
 
 def test_a_message_id_names_the_mac_that_sent_it():
-    with bridges.configure(machine=PIRATE):
-        pirate = mail.message_id("k", "valor@yuda.test")
+    with bridges.configure(machine=ALPHA):
+        alpha = mail.message_id("k", "valor@yuda.test")
         assert (
-            mail.message_id("k", "valor@yuda.test") == pirate
-            and mail.machine_of(pirate) == mail.machine_tag()
+            mail.message_id("k", "valor@yuda.test") == alpha and mail.machine_of(alpha) == mail.machine_tag()
         )
-    with bridges.configure(machine=COWBOY):
-        cowboy = mail.message_id("k", "valor@yuda.test")
-    assert cowboy != pirate and mail.machine_of(cowboy) == mail.machine_tag(COWBOY) != mail.machine_tag(
-        PIRATE
-    )
-    assert PIRATE not in pirate and "Pirate" not in pirate
+    with bridges.configure(machine=DELTA):
+        delta = mail.message_id("k", "valor@yuda.test")
+    assert delta != alpha and mail.machine_of(delta) == mail.machine_tag(DELTA) != mail.machine_tag(ALPHA)
+    assert ALPHA not in alpha and "Alpha" not in alpha
     # Ours from before the tag, and anyone else's, name no Mac.
     assert mail.machine_of("<valor.b66c3275946ba9130bfdba210f089c93@yuda.test>") is None
     assert mail.machine_of("<CAKMa3GW+x@mail.gmail.com>") is None
@@ -115,16 +112,16 @@ def test_a_message_id_names_the_mac_that_sent_it():
 
 def test_a_listed_senders_reply_is_received_on_the_mac_that_started_the_thread(macs):
     """A tagged thread is its Mac's for any listed sender, one another Mac's
-    spec lists included (Tom on the Pirate, the incident of 2026-11-21); an
+    spec lists included (Tom on the Alpha, the incident of 2026-11-21); an
     unlisted sender's is received on no Mac (Tom, 2026-12-04, message
     1796397849.410209: "Never read email from non-whitelist senders")."""
-    with on(PIRATE):
+    with on(ALPHA):
         clients = mail.message_id("a", settings.email_address)
-    with on(COWBOY):
+    with on(DELTA):
         valors = mail.message_id("b", settings.email_address)
     other = "<CAK+someone@mail.gmail.com>"
     took = {}
-    for mac in (COWBOY, PIRATE):
+    for mac in (DELTA, ALPHA):
         with on(mac):
             took[mac] = {
                 (who, root): intake.takes_email(who, root)
@@ -132,26 +129,26 @@ def test_a_listed_senders_reply_is_received_on_the_mac_that_started_the_thread(m
                 for root in (clients, valors, other)
             }
     for who in (bridges.OPERATOR_EMAIL, "bryan@client.test"):
-        # The incident: Tom (owned on the Cowboy only) in the client's thread.
-        assert took[PIRATE][(who, clients)] and not took[COWBOY][(who, clients)]
-        assert took[COWBOY][(who, valors)] and not took[PIRATE][(who, valors)]
+        # The incident: Tom (owned on the Delta only) in the client's thread.
+        assert took[ALPHA][(who, clients)] and not took[DELTA][(who, clients)]
+        assert took[DELTA][(who, valors)] and not took[ALPHA][(who, valors)]
     # An unlisted sender, in any thread on any Mac: never.
     assert not any(took[m][("x@nowhere.test", root)] for m in took for root in (clients, valors, other))
     # A thread nobody here started: the sender's owner, as before.
-    assert took[COWBOY][(bridges.OPERATOR_EMAIL, other)] and not took[PIRATE][(bridges.OPERATOR_EMAIL, other)]
-    assert took[PIRATE][("bryan@client.test", other)] and not took[COWBOY][("bryan@client.test", other)]
+    assert took[DELTA][(bridges.OPERATOR_EMAIL, other)] and not took[ALPHA][(bridges.OPERATOR_EMAIL, other)]
+    assert took[ALPHA][("bryan@client.test", other)] and not took[DELTA][("bryan@client.test", other)]
     # Valor's own mail, never.
     assert not any(v for m in took for (who, _), v in took[m].items() if who == "valor@yuda.test")
 
 
 def test_toms_reply_in_a_project_rooms_thread_steers_the_room_session_on_its_mac(dsn, macs):
-    """The incident: the client room's session on the Pirate sent the root;
+    """The incident: the client room's session on the Alpha sent the root;
     Tom's reply, and the client's own, steer that session, with no email
     session of their own; once it has ended, one email session of the
     client's takes the thread."""
 
     async def go():
-        with on(PIRATE):
+        with on(ALPHA):
             async with await db.connect(dsn) as conn:
                 room = await session_of(conn, "client", CLIENT_ROOM)
                 root = await sends(conn, room)
@@ -187,7 +184,7 @@ def test_a_build_tasks_thread_gets_its_projects_email_session_and_a_stray_root_n
     from a sender no spec here lists, is bound to nothing."""
 
     async def go():
-        with on(PIRATE):
+        with on(ALPHA):
             async with await db.connect(dsn) as conn:
                 build = await tasks.start(conn, tasks.Brief(instruction="build", project={"name": "client"}))
                 got = await replied(conn, await sends(conn, build), sender="x@nowhere.test")
@@ -206,12 +203,12 @@ def test_a_build_tasks_thread_gets_its_projects_email_session_and_a_stray_root_n
 
 
 def test_a_thread_valor_started_and_one_nobody_here_started(dsn, macs):
-    """valor's own session on the Cowboy hears Tom's reply to its email;
+    """valor's own session on the Delta hears Tom's reply to its email;
     a thread rooted in no send here keeps the sender's rule: Tom's goes to
     a new `valor` email session."""
 
     async def go():
-        with on(COWBOY):
+        with on(DELTA):
             async with await db.connect(dsn) as conn:
                 own = await session_of(conn, "valor", "telegram:-1009000000777")
                 ours = await replied(conn, await sends(conn, own))
@@ -293,14 +290,14 @@ def test_poll_receives_its_threads_on_a_mac_that_owns_no_address(dsn, macs, tmp_
     """A Mac that owns no address of Tom's still receives his reply to its
     own thread (the valor spec lists him); another Mac's thread is left
     unseen for it."""
-    with on(PIRATE):
+    with on(ALPHA):
         ours = mail.message_id("a", settings.email_address)
         assert bridges.OPERATOR_EMAIL not in intake.owned("email")
-    with on(COWBOY):
+    with on(DELTA):
         theirs = mail.message_id("b", settings.email_address)
     tom = f"Tom <{bridges.OPERATOR_EMAIL}>"
     box = Box({b"1": made(tom, ours), b"2": made(tom, theirs)})
-    n, senders = run(polled(dsn, box, PIRATE, tmp_path))
+    n, senders = run(polled(dsn, box, ALPHA, tmp_path))
     assert n == 1 and senders == [bridges.OPERATOR_EMAIL] and box.seen == [b"1"]
 
 
@@ -310,7 +307,7 @@ def test_an_unlisted_senders_mail_is_never_opened_or_recorded(dsn, macs, tmp_pat
     even in a thread this Mac started (Tom, 2026-12-04, message
     1796397849.410209). `FROM` is a substring match, so a sender the search
     returns is still read against the list before its body is fetched."""
-    with on(PIRATE):
+    with on(ALPHA):
         ours = mail.message_id("a", settings.email_address)
     box = Box({
         b"1": made("Kim <kim@client.test>"),
@@ -319,7 +316,7 @@ def test_an_unlisted_senders_mail_is_never_opened_or_recorded(dsn, macs, tmp_pat
         b"4": made("Ann <ann@client.test>", ours),
     })  # fmt: skip
     box.mails[b"2"].add_attachment(b"%PDF", maintype="application", subtype="pdf", filename="invoice.pdf")
-    n, senders = run(polled(dsn, box, PIRATE, tmp_path))
+    n, senders = run(polled(dsn, box, ALPHA, tmp_path))
     search = [c for c in box.commands if c[0] == "SEARCH"]
     assert search == [
         ("SEARCH", f'UNSEEN SINCE 1-Nov-2026 OR FROM "{bridges.OPERATOR_EMAIL}" FROM "@client.test"')
@@ -386,7 +383,7 @@ def test_an_open_email_session_reads_which_emails_it_was_only_copied_on(dsn, mac
         return got.received_id
 
     async def go():
-        with on(COWBOY):
+        with on(DELTA):
             async with await db.connect(dsn) as conn:
                 first = await email(conn, ["a@client.test"], [own], mid=root)
                 await email(conn, [own], ["a@client.test"])

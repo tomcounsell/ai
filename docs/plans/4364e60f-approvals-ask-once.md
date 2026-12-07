@@ -7,7 +7,7 @@ requirements". Lane mandatory, value high, appetite small. Findings: task
 46b4e09c0f89 (sections a, b, d). The repo is public: tests and docs use
 made-up projects and names; no client, people or schema details.
 
-## Cases (observed, 2026-11-25 client call and its chat; ledger on the Captain)
+## Cases (observed, 2026-11-25 client call and its chat; ledger on the Mac running the client)
 
 - Asked for a yes at 2:04 and 2:18, before explaining anything. The prep it
   had held only the ask ("yes or no to each step's model ... worker: bring

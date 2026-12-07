@@ -68,7 +68,7 @@ spec from the shared folder.
    `mentions`; every spec chat with a room gets its role, and the moved sentence
    leaves team room lines. Load each with `Spec.load`, and render a dispatch
    section per listed chat so a misspelt role fails there, not in the chat.
-   Confirm the Captain's Slack bridge log receives the channel. Docs:
+   Confirm Mac B's Slack bridge log receives the channel. Docs:
    `docs/bridges/slack.md` (product channels), `projects/README.md`,
    `skills/README.md`, `core/README.md` (`chat_roles`).
 

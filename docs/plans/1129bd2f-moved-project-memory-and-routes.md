@@ -1,13 +1,13 @@
 # Two fixes: memory of a moved project, and the routes between the Macs (task 1129bd2f)
 
-Two defects found 2026-12-04 by a client room's session on the Bald. Each is
+Two defects found 2026-12-04 by a client room's session on Mac A. Each is
 a commit with a test; this page exists only because the plan stage needs one.
 
 ## 1. Superseding a fact of a moved project fails with HTTP 500
 
-**Cause (observed 2026-12-05 in the Bald's memory store).** On 2026-12-03 a
+**Cause (observed 2026-12-05 in Mac A's memory store).** On 2026-12-03 a
 project's spec moved its `repo` from a local bare repository to its GitHub
-URL. With no supported way to move memory, a session on the Bald rewrote the
+URL. With no supported way to move memory, a session on Mac A rewrote the
 `project` column of `memory.record|fact|entity|alias|link|source` by SQL. A
 popoto row's `_pk` is built from its key fields (`project` among them), and
 the SQL left every `_pk` naming the old repo: 77 records, 15 facts
@@ -42,9 +42,9 @@ with no `FROM` rows. `docs/memory.md` and `docs/data.md` say a repo move is
 done this way and never by SQL.
 
 **Concurrency.** The move runs inside ingest under its lock. That lock is per
-Mac, but the Bald's memory store is its own (its kernel job has no
-`VALOR_MEMORY_DSN`, observed 2026-12-05) and the project is served only on the
-Bald, so no other Mac writes these rows. On a shared store a row another Mac
+Mac, but Mac A's memory store is its own (its kernel job has no
+`VALOR_MEMORY_DSN`, observed 2026-12-05) and the project is served only on
+Mac A, so no other Mac writes these rows. On a shared store a row another Mac
 writes under `FROM` in the instant before `Moved` exists is re-keyed by
 running the move again, which is idempotent; no store-side lock is added.
 
@@ -62,7 +62,7 @@ running the move again, which is idempotent; no store-side lock is added.
   with none under `FROM`.
 - A second `move` changes nothing; another project's rows are untouched.
 
-**Data, after rollout.** On the Bald, in the kernel job's environment
+**Data, after rollout.** On Mac A, in the kernel job's environment
 (`VALOR_MACHINE`, `VALOR_PGPORT`), run the move for the old and new repo, then
 check no memory row's `_pk` differs from its fields' key on any of the four
 Macs. Then supersede the owed fact 19497 with a delivered fact citing 21718's
@@ -70,30 +70,30 @@ source. A supersede always appends a new fact, so 21718 (and the earlier
 19556, the same delivery) stay as standalone delivered facts beside the chain;
 there is no op to retire a duplicate, and the delivery says so.
 
-## 2. A hand-on from the Bald fails: host key verification
+## 2. A hand-on from Mac A fails: host key verification
 
 **Cause (observed 2026-12-05, `ssh -o BatchMode=yes` between every pair).**
 The route is `core/remote.py`: `/usr/bin/ssh -o BatchMode=yes` to the
-Tailscale name (`valor-the-cowboy`), the user's `~/.ssh/known_hosts` and
-`id_ed25519`. Nine pairs work. The Bald's known_hosts has none of the other
-three Macs' names, so all three fail host key verification. The Captain's key
-is not in the Pirate's or the Bald's `authorized_keys` (publickey refused),
-and the Bald's key is not in the Pirate's. One Mac's setup each, not code.
+Tailscale name (e.g. `valor-mac-a`), the user's `~/.ssh/known_hosts` and
+`id_ed25519`. Nine pairs work. Mac A's known_hosts has none of the other
+three Macs' names, so all three fail host key verification. Mac B's key
+is not in Mac C's or Mac A's `authorized_keys` (publickey refused),
+and Mac A's key is not in Mac C's. One Mac's setup each, not code.
 
-**Fix, on the Macs.** On the Bald, add the other three Macs' host keys under
+**Fix, on the Macs.** On Mac A, add the other three Macs' host keys under
 their Tailscale names (`ssh-keyscan`, checked against each Mac's own
-`/etc/ssh/ssh_host_ed25519_key.pub` read over a working route). Add the
-Captain's public key to the Pirate's and the Bald's `authorized_keys`, and the
-Bald's to the Pirate's. Then all 12 pairs, read-only (`ssh <peer> true` with
+`/etc/ssh/ssh_host_ed25519_key.pub` read over a working route). Add
+Mac B's public key to Mac C's and Mac A's `authorized_keys`, and
+Mac A's to Mac C's. Then all 12 pairs, read-only (`ssh <peer> true` with
 `remote.SSH`'s options). **Docs:** `docs/machine.md`'s list of observed pairs
 becomes "every pair, checked 2026-12-05"; `docs/rollout.md` gets the setup
 step a new Mac was missing (peers' host keys in, its key in theirs, the
 12-pair check). No code changes, so no test: a test of a doc sentence buys
 nothing, and the delivery says so.
 
-**Decision named in the delivery.** The Captain gains ssh to the Pirate and
-the Bald, beyond the Brief's "fix known_hosts", because every Mac to every
-other needs it. All four Macs are Valor's own account, and the Pirate and the Bald
+**Decision named in the delivery.** Mac B gains ssh to Mac C and
+Mac A, beyond the Brief's "fix known_hosts", because every Mac to every
+other needs it. All four Macs are Valor's own account, and Mac C and Mac A
 already share one key; the request is every Mac to every other.
 
 ## Out of scope

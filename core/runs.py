@@ -487,7 +487,7 @@ async def _heard(listener, task_id: str, wake: asyncio.Event, dsn: str | None = 
     session the database dropped (a restart of the server,
     `core/health.py`) is listened again on a new one, waiting for the
     database for as long as it is down, and a stop or a steer written
-    meanwhile is caught up: the turn runs on (2026-11-13, the Cowboy's
+    meanwhile is caught up: the turn runs on (2026-11-13, the main Mac's
     controlled restart ended a running turn through this loop)."""
     channels = [tasks.STOP_CHANNEL]
     own = None

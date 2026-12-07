@@ -35,9 +35,9 @@ was an option." / "I don't think that should be possible. It should be ops."
    "an empty entry is no role"). Old plan files stay as written.
 5. Specs (private, `~/Desktop/Valor/projects`): back up the folder to
    `~/Desktop/Valor/projects-backup-2026-12-04/` first; drop
-   `valor.toml`'s `chat_roles."telegram:-1003890616618" = ""` and its
+   `valor.toml`'s `chat_roles."telegram:<chat-id>" = ""` and its
    comment (the status group then takes ops by default). That is the only
-   `""` entry on the Cowboy; grep each Mac's copy too, since iCloud sync
+   `""` entry on the main Mac; grep each Mac's copy too, since iCloud sync
    may lag.
 
 ## Tests (tests/test_workspace_dms.py, tests/test_kernel.py)

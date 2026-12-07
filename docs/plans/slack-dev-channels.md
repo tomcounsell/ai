@@ -12,10 +12,10 @@ state alongside Telegram's.
 
 ## Found
 
-- The Pirate, Captain and Bald run the new kernel and Telegram bridge at
-  `86f139f7f`, no Slack bridge. Each holds a copy of the Cowboy's
+- Mac A, Mac B and Mac C run the new kernel and Telegram bridge at
+  `86f139f7f`, no Slack bridge. Each holds a copy of the main Mac's
   `slack-keys` (rollout step 5 copies it), so starting a Slack bridge there
-  today would run the Cowboy's app token twice.
+  today would run the main Mac's app token twice.
 - `intake.owned("slack")` adds `VALOR_OPERATOR_SLACK_IDS` on every machine:
   a Slack bridge on any Mac with that set owns Tom's Slack DM. Those Macs
   omit the variable, so Tom in their chats is not `tom` at bind
@@ -35,26 +35,26 @@ state alongside Telegram's.
 
 Each Mac that answers a project with a Slack channel runs its own Slack
 bridge on its own internal app in the Yudame workspace, installed to
-Valor's account: the Cowboy's (exists), and new ones for the Pirate,
-Captain and Bald. Every app gets Valor's user events; each bridge receives
+Valor's account: the main Mac's (exists), and new ones for Mac A,
+Mac B and Mac C. Every app gets Valor's user events; each bridge receives
 only its own Mac's specs' chats, by the ownership rule that exists. No
 code is new for receiving, no token runs twice, and each project's turns
-stay on its client's Mac. The alternative, the Cowboy receiving for every
+stay on its client's Mac. The alternative, the main Mac receiving for every
 Mac, needs a forwarding path between kernels that does not exist (a second
 mechanism). Cost: three more apps, against the free plan's ten (counted
 first, item 1).
 
 ## Build
 
-0. **The copied tokens go first**, before any app is made: the Pirate's,
-   Captain's and Bald's `slack-keys` (the Cowboy's pair) are deleted, and
-   rollout step 5 stops copying it. From then on no Mac but the Cowboy
-   holds the Cowboy's app token, whatever happens to items 1 and 2.
+0. **The copied tokens go first**, before any app is made: Mac A's,
+   Mac B's and Mac C's `slack-keys` (the main Mac's pair) are deleted, and
+   rollout step 5 stops copying it. From then on no Mac but the main Mac
+   holds the main Mac's app token, whatever happens to items 1 and 2.
 1. **Manifest and apps**: add `groups:write`. First count the Yudame
    workspace's installed apps and integrations at its app management page
    (free plan: ten); with fewer than three slots free, stop and ask Tom
-   which to remove. Reinstall the Cowboy's app; create "Valor Pirate",
-   "Valor Captain", "Valor Bald" from the manifest at api.slack.com as
+   which to remove. Reinstall the main Mac's app; create "Valor Mac A",
+   "Valor Mac B", "Valor Mac C" from the manifest at api.slack.com as
    Valor (browser), Socket Mode on, installed to Valor. If any install
    needs a workspace admin's approval, stop and write `.valor/question.md`
    for Tom with exactly what to click. A Mac whose app is not made has no
@@ -62,19 +62,19 @@ first, item 1).
 2. **Tokens per Mac**: `keys` reads `SLACK_APP_TOKEN_<MACHINE>` and
    `SLACK_USER_TOKEN_<MACHINE>` from the shared vault, `<MACHINE>` being
    `settings.machine` upper-cased with non-alphanumerics as `_`
-   (`VALOR_THE_PIRATE`), and never the unsuffixed names. The Cowboy's pair
+   (`VALOR_MAC_A`), and never the unsuffixed names. The main Mac's pair
    is renamed to its names. Each Mac runs `keys` once its app exists (on
    the Mac, through `VALOR_VAULT_ENV` naming a temporary file with that
    pair until the merge, then removed). Live check: each Mac's app token's
    sha256 differs from every other Mac's, compared over ssh without
    printing either.
-3. **Tom's Slack DM** is listed in `valor.toml` (`slack:T0D654H7PPX/<his
-   id>`, from the Cowboy's job), and `owned()` stops adding the operator
+3. **Tom's Slack DM** is listed in `valor.toml` (`slack:<team-a>/<his
+   id>`, from the main Mac's job), and `owned()` stops adding the operator
    ids. `VALOR_OPERATOR_SLACK_IDS` is added to the other Macs' kernel,
    Telegram and email jobs (reloaded) before any Slack job there starts, so
    Tom is `tom` there and item 5 copies it.
-4. **Channels**: Valor creates, with the Cowboy's token in a one-off
-   script not committed, private `valor-dev`, `popoto-dev`,
+4. **Channels**: Valor creates, with the main Mac's token in a one-off
+   script not committed, private `valor-dev`, `library-dev`,
    `tailspin-dev`, `fabrikam-dev`, `northwind-dev`, `litware-dev`,
    `adatum-dev`, `orbit-os-dev`, `wingtip-dev`, `home-lab-dev`,
    `yudame-dev`; invites Tom; sets each purpose to its room text. Each is
@@ -112,7 +112,7 @@ first, item 1).
 
 Sequencing: item 0, then 3's job settings, then 1, 2 and 4. The other
 Macs' Slack jobs start at their first update after the merge (before it,
-the old `owned()` would take Tom's DM). The Cowboy's update after the
+the old `owned()` would take Tom's DM). The main Mac's update after the
 merge does the same check.
 
 Not governance: nothing here refuses or blocks; items 5 and 6 are Tom's ask.
@@ -124,12 +124,12 @@ channel for team chats; inviting anyone but Tom; installing other bridges.
 
 ## Tests
 
-- Each of the eleven specs lists one `slack:T0D654H7PPX/C…` dev channel,
+- Each of the eleven specs lists one `slack:<team-a>/C…` dev channel,
   not in `mentions`, its room equal to the Eng group's; `skills` and
   `work-vault` list none.
 - `owned("slack")` with operator ids set lists only spec chats; Tom's DM is
-  owned on the Cowboy and not on the Pirate; Tom is `tom` at bind in a
-  Pirate dev channel; another person there is named and heard.
+  owned on the main Mac and not on Mac A; Tom is `tom` at bind in a
+  Mac A dev channel; another person there is named and heard.
 - `keys` reads this machine's suffixed names, refuses with them named when
   missing, and never reads another machine's pair or the unsuffixed one.
 - The setup check installs the Slack job when owned and keyed, and the
@@ -145,8 +145,8 @@ channel for team chats; inviting anyone but Tom; installing other bridges.
   the wait is connected, one not up is not; the reply and `--wait` text.
 - The manifest holds `groups:write`. Existing tests on Slack ownership via
   operator ids (`tests/test_kernel.py`) move to the spec listing.
-- Live: no other Mac's app token equals the Cowboy's (item 2); the
-  Cowboy's bridge receives `valor-dev` and `popoto-dev`; Tom posts in one
+- Live: no other Mac's app token equals the main Mac's (item 2); the
+  main Mac's bridge receives `valor-dev` and `library-dev`; Tom posts in one
   and Valor answers; after each Mac's next update, its row shows
   `telegram` and `slack` connected.
 

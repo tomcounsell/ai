@@ -830,10 +830,10 @@ def _routine_runners() -> dict:
 
 async def update_runner(ctx: routines.Context) -> routines.Ran:
     """The overnight update: one request, which the resident kernel rolls;
-    no task. It also starts a prune of uv's shared cache (19.5 GiB on the
-    Captain, 2026-10-22), left to run on its own, since `uv cache prune`
+    no task. It also starts a prune of uv's shared cache (19.5 GiB on a
+    Mac, 2026-10-22), left to run on its own, since `uv cache prune`
     waits for every uv process using the cache (tasks share it); tells Tom
-    once a week while its call profile is not signed in (the Captain was first
+    once a week while its call profile is not signed in (a Mac was first
     asked mid-call, 2026-11-02). On the Mac with `snapshot_dir` it copies the
     Valor folder into the vault (`core/snapshot.py`) and tells Tom once a day
     when that commits nothing for a reason."""

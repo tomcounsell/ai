@@ -1,6 +1,6 @@
-# GitHub CLI on the Captain, managed by Homebrew again
+# GitHub CLI on one Mac, managed by Homebrew again
 
-Operations task 434db948662c (Tom, 2026-11-21 14:59 UTC: "The captain
+Operations task 434db948662c (Tom, 2026-11-21 14:59 UTC: "The <Mac>
 machine says it needs brew install gh"). One Mac, one doc line, no code.
 
 ## Known (observed 2026-11-21 ~15:50 UTC, over ssh, read only)
@@ -36,7 +36,7 @@ machine says it needs brew install gh"). One Mac, one doc line, no code.
    `~/.local/share/valor-attic/gh-2.105.0-manual` so Homebrew's is the one
    on every PATH and is upgraded nightly. Nothing deleted; undo is one `mv`.
 2. **Verify in a turn's own environment:** a one-off job with the kernel's
-   environment, PATH set to the latest Captain workspace's harness PATH,
+   environment, PATH set to that Mac's latest workspace's harness PATH,
    run under `sandbox-exec -f <that workspace>/home/profiles/turn.sb`:
    `command -v gh` resolves to `/opt/homebrew/bin/gh`, `gh --version`,
    `gh auth status` (account `valorengels`), and `gh repo view` of the
@@ -45,7 +45,7 @@ machine says it needs brew install gh"). One Mac, one doc line, no code.
    name exactly what.
 3. **`brew list gh` and `brew doctor`** show it linked; tonight's run
    should no longer report gh (named as unverified until then).
-4. **Stalled work.** On the Captain's ledger, every task or session that
+4. **Stalled work.** On that Mac's ledger, every task or session that
    ended or waited citing missing gh between 11-18 21:00 and 11-19 11:07
    UTC: if since delivered, merged or restarted, leave it, with the
    evidence. Any still unfinished is restarted with `python -m core

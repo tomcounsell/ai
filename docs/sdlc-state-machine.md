@@ -217,7 +217,7 @@ costs review rounds.
 
 **Guard record.** Granted by Tom on 2026-10-01; mission items 3 and 6.
 Incidents: fabrikam #894 (task `32f800bce8a2`: two feedback rounds for
-three decisions one message would have settled), popoto #191 (bare
+three decisions one message would have settled), a library project's #191 (bare
 fidelity 1, 3 of 11 hidden tests; clarify 3 and 7 of 11), and #188 (bare
 built a feature Tom did not want). Counter-evidence: on #872, #646, and
 #893 clarifying changed nothing, and on #633 a wrong-premise question made
@@ -289,7 +289,7 @@ case the tests will miss, scope that does not serve the request, loop counts too
 raised counts, the model and cost. `sound` goes to `build`. `revise` goes back to `plan` while
 critique rounds remain, else to `build` with the findings in the prompt.
 
-**Why.** Mission item 1. Incident: on popoto #633 the clarify arm built on a wrong premise nothing
+**Why.** Mission item 1. Incident: on a library project's #633 the clarify arm built on a wrong premise nothing
 read before code existed, and correctness fell from 5 to 2 (rebuild-baseline.md, pop-a).
 Counter-evidence: on the small items the old critique chain bought nothing measurable, so the count
 may be 0. Guard under Tom's 2026-10-01 grant, expiring ninety days from it.
@@ -374,7 +374,7 @@ or not, the verifier's model and cost. A `changes` that names added governance g
 any other finding.
 
 **Why.** Mission item 1 and the Evidence item "Independent checks". One review is a constraint of
-the setup plan with no expiry. Sending work back is the guard `review.loop`, on popoto #633: the
+the setup plan with no expiry. Sending work back is the guard `review.loop`, on a library project's #633: the
 stale-cache bug was moved, not removed, and the Sonnet stand-in accepted it, as it accepted #191
 bare at fidelity 1 (rebuild-baseline.md, Review rounds), hence the Opus class.
 

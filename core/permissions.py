@@ -20,7 +20,7 @@ it is missing, puts the launcher first in every `com.valor.*` job that
 still runs a bare Python, and reloads those jobs, the kernel's own last,
 from a one-shot job of its own, since a job cannot reload itself. Any
 other `com.valor.*` job whose plist is in place but is not loaded is
-loaded: a turn's sandbox cannot bootstrap one (the Cowboy's
+loaded: a turn's sandbox cannot bootstrap one (the main Mac's
 `com.valor.brew-nightly`, put back by a turn on 2026-10-28), and launchd
 would otherwise read it only at the next login. A routine's job
 (`com.valor.routine.<name>`) whose routine the checkout no longer holds is
@@ -237,7 +237,7 @@ def _bridge_job(
             return
         plist.write_bytes(made.stdout)
         fixed.append(label)
-    # A disabled job's bootstrap fails (the Pirate's, 2026-10-16 to 10-27).
+    # A disabled job's bootstrap fails (a Mac's, 2026-10-16 to 10-27).
     run(["launchctl", "enable", target], capture_output=True)
     if why := reload(label, plist, False):
         failed.append(f"{label}: {why}")

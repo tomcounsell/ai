@@ -31,7 +31,7 @@ acknowledgement (`ACKS`) plays only once the mind calls a tool (P-049).
    first acknowledgement, not the filler, and both `ACKED` and `AFTER_ACK` say not to repeat a
    holding line. `self.lines` keeps neither line, as today.
    **The slow round after `open_decisions`** (16-20 s at 14:31:22, 14:32:38, 14:35:51, 14:43:45).
-   Measure on the Captain, read-only:
+   Measure on Mac A, read-only:
    - the size of the result (the board canvas is in it);
    - the prompt tokens of that round;
    - any retry inside `gemini.think`;
@@ -44,7 +44,7 @@ acknowledgement (`ACKS`) plays only once the mind calls a tool (P-049).
    voice delayed 0.8 s per line, and the acknowledgement lines still being made as the call
    starts. Where a hello is followed by more than 2.0 s of quiet, an acknowledgement must start
    within about 2.1 s of its last audio. No silence may last longer than about 2.1 s.
-4. **The settle check.** On the Captain, read-only: in the project's record on the Captain, did the next turn's
+4. **The settle check.** On Mac A, read-only: in the project's record on Mac A, did the next turn's
    `settle` (14:37:38, 14:40:27, 14:41:16) record the decision of each dropped turn (14:37:27,
    14:40:01, 14:41:03)? The comparison is done in-session only. Any decision that was lost gets a
    fix and a test.

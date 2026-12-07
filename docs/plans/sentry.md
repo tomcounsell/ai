@@ -96,8 +96,8 @@ added for a malformed DSN or Sentry's rate limit; neither has happened. The DSN 
 **Rollout, after merge** (Claude does it, over SSH as `valorengels@`).
 Fetch the DSN once from `GET /api/0/projects/yudame/valor/keys/` with
 `SENTRY_AUTH_TOKEN` from Tom's `~/Desktop/Valor/.env`, never printing it;
-write it to `~/.config/valor-kernel/sentry-dsn` (mode 600) on the Cowboy,
-then copy it from the Cowboy to the Pirate, the Captain and the Bald as step
+write it to `~/.config/valor-kernel/sentry-dsn` (mode 600) on the main Mac,
+then copy it from the main Mac to the other three Macs as step
 5 does. `/update` each Mac so the kernel, bridges and voice restart with
 `init`. Print and bootstrap `com.valor.routine.sentry` on the Mac the
 `valor` project is placed on (`python -m core routine sentry --plist`).
@@ -111,5 +111,5 @@ then copy it from the Cowboy to the Pirate, the Captain and the Bald as step
 | No DSN committed | `git grep -nE "https://[0-9a-f]{32}@" -- . ':!uv.lock'` | exit code 1 |
 
 **Done** (rule 5): a forced exception from the kernel, a bridge and voice
-on the Cowboy appears in `valor`, the key file is on all four Macs, and the
+on the main Mac appears in `valor`, the key file is on all four Macs, and the
 routine's first night has triaged the backlog; each recorded with its date.

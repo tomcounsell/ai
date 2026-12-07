@@ -146,8 +146,8 @@ PROVISION_TRIES = 3
 # A finished task's workspace is removed a day after it merged, stopped or
 # ended (`workspace.reclaim`): feedback on a merge and a restart of ended
 # work use it until then; feedback after that is provisioned a new one, from
-# the target branch (`tasks.brief`, `_ready`). On the Cowboy, 2026-10-16, 26 finished
-# workspaces (67 GB) had filled the disk and stopped a popoto turn.
+# the target branch (`tasks.brief`, `_ready`). On the main Mac, 2026-10-16, 26 finished
+# workspaces (67 GB) had filled the disk and stopped a client project's turn.
 RECLAIM_AFTER_S = 24 * 3600.0
 RECLAIM_EVERY_S = 600.0
 PROVISION_BACKOFF_S = 60.0

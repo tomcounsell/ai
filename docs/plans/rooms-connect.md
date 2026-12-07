@@ -19,7 +19,7 @@ be. If it has not merged when items 1-4 are done, the build waits on it
 ## What is built
 
 1. **Specs.** `projects/northwind.toml` (repo `northwind-co/northwind-consulting`,
-   machine "Valor the Bald", kb "Northwind"; kind and suite read from the
+   machine "Mac C", kb "Northwind"; kind and suite read from the
    repo) and `projects/litware.toml` (repo `yudame/litware`, kb "LITWARE").
    The old system had litware `machine = "unassigned"`, `paused`: the spec
    keeps `machine = "unassigned"`, so it is listed but no machine hears it
@@ -40,7 +40,7 @@ be. If it has not merged when items 1-4 are done, the build waits on it
    mentions-only. The chat session's opening says "a direct message with
    <name>" for a DM instead of "team chat". As the old `dms` block did
    ("All DMs use teammate persona against the ai repo"), every DM is listed
-   in `valor.toml`, so the Cowboy, which runs a kernel, answers all of them
+   in `valor.toml`, so the main Mac, which runs a kernel, answers all of them
    now; each DM's room names the person and the project they work on. From
    the old whitelist: Riley 982500498, Max Reed 9121238902, Noel Ford
    9101392573, Alex Marsh 9350312702 (valor); Avery 9283348351, Casey
@@ -91,10 +91,10 @@ to the no-lock note.
 
 Slack DMs (not in the old list); `trusted_domains` (no email carries
 rights); old personas' read-only permissions (the descriptions carry the
-rule); rolling out the Pirate, Captain or Bald. Rooms on those machines
+rule); rolling out Mac A, Mac B or Mac C. Rooms on those machines
 stay inert until their rollout, and the delivery lists them: Yudame, the
-email lanes and team groups of fabrikam, tailspin, orbit-os (Captain,
-Pirate), and all northwind groups and lanes (Bald); litware has no machine.
+email lanes and team groups of fabrikam, tailspin, orbit-os (Mac B,
+Mac A), and all northwind groups and lanes (Mac C); litware has no machine.
 
 ## Stakes
 
@@ -121,8 +121,8 @@ by a commit.
   spec with none, `EMAIL_ROOM`; a DM gets its room.
 - Full suite under 5 minutes.
 
-**Live (done).** After the merge and a Cowboy bridge restart, in a team
-chat the Cowboy hears (Agent Builders Chat or Perplexity Build Comp;
-Yudame is the Pirate's, which has no kernel until its rollout) a message
+**Live (done).** After the merge and a main-Mac bridge restart, in a team
+chat the main Mac hears (Agent Builders Chat or Perplexity Build Comp;
+Yudame is Mac A's, which has no kernel until its rollout) a message
 naming Valor (and one tap-mentioning @valorengels) gets a reply and an
-unaddressed one gets none, and Tom has seen it. Yudame itself is checked at the Pirate's rollout.
+unaddressed one gets none, and Tom has seen it. Yudame itself is checked at Mac A's rollout.

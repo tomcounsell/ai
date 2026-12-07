@@ -5,8 +5,8 @@ route for teamwork on general yudame business things".
 
 ## What is built
 
-1. **The chat, under `valor` on the Cowboy.** `projects/valor.toml` lists
-   `slack:T0D654H7PPX/C0VP3DHJKD9` in `chats` and `mentions`. Its `rooms`
+1. **The chat, under `valor` on the main Mac.** `projects/valor.toml` lists
+   `slack:<team-a>/<general>` in `chats` and `mentions`. Its `rooms`
    entry follows the Telegram Yudame team chat's: the company's team chat
    in Slack, for general Yudame business; answer whoever mentions you; no
    engineering or SDLC work starts here; web search and filing GitHub
@@ -14,23 +14,23 @@ route for teamwork on general yudame business things".
    project they are about, else Tom.
 
    *Why valor, not yudame.* A chat is received only by a bridge on the
-   machine its spec names. `yudame.toml` names the Pirate, which runs no
+   machine its spec names. `yudame.toml` names Mac A, which runs no
    new kernel and holds no Slack tokens; the one Slack bridge with the
-   Yudame tokens (`com.valor.kernel.slack`) runs on the Cowboy. Moving
-   `yudame.toml` to the Cowboy would also move its Telegram group here
-   (and yuda.me's repo tasks) before the Pirate's rollout, which no one
-   asked for. `valor.toml` is the Cowboy's spec, its client is `yudame`,
+   Yudame tokens (`com.valor.kernel.slack`) runs on the main Mac. Moving
+   `yudame.toml` to the main Mac would also move its Telegram group here
+   (and yuda.me's repo tasks) before Mac A's rollout, which no one
+   asked for. `valor.toml` is the main Mac's spec, its client is `yudame`,
    and Tom's Slack DM, his business chat, already lives under it. One
-   line moves the chat to `yudame.toml` when the Pirate takes over Slack.
+   line moves the chat to `yudame.toml` when Mac A takes over Slack.
    No second Slack connection is added.
 
 2. **Slack's mention wakes it.** Slack stores a mention as
-   `<@U04SCN9VXKN>` (#general's own history shows Tom's tag that way),
+   `<@<valor>>` (#general's own history shows Tom's tag that way),
    and `intake.MENTION` matches only the word "valor", so a tag would be
    `heard` and never wake the session. The fix is in the Slack bridge,
    which alone knows its own user id (`wire.user_id`): `inbound.build`
    writes Valor's own mention in the record's `text` (and the thread's)
-   as Slack's labelled form, `<@U04SCN9VXKN|valor>`. `MENTION` then
+   as Slack's labelled form, `<@<valor>|valor>`. `MENTION` then
    matches it as written, unchanged, and the session reading the message
    sees that the mention is of itself. In `core/` only `MENTION`'s comment changes; send
    lookup never reads inbound text. `docs/bridges/slack.md`'s record
@@ -47,13 +47,13 @@ route for teamwork on general yudame business things".
 
 ## Out of scope
 
-#all-yudame (C0K7RM2TQ4X); moving the Yudame project to the Cowboy; a
+#all-yudame (<all-yudame>); moving the Yudame project to the main Mac; a
 second workspace; any hard lock on engineering in the chat (no incident;
 the room description carries the rule, as for every team chat).
 
 ## Tests
 
-- `tests/test_kernel.py`, the real-specs test: `slack:T0D654H7PPX/C0VP3DHJKD9`
+- `tests/test_kernel.py`, the real-specs test: `slack:<team-a>/<general>`
   is in valor's `chats` and `mentions`, and its room says "No engineering
   or SDLC work starts here".
 - Slack inbound tests: a message containing `<@own>` comes out as

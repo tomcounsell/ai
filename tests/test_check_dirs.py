@@ -1,5 +1,5 @@
 """A check's directory lasts as long as its run: its checkout and venv go
-when the run ends, its `<name>.<step>.out` logs stay (the Captain's disk
+when the run ends, its `<name>.<step>.out` logs stay (the Charlie's disk
 filled three times on 2026-11-10 with every check run of every task kept
 until the task's reclaim)."""
 

@@ -1,19 +1,19 @@
-# Unblock the Cowboy's rollout, then delete the unused local models
+# Unblock the main Mac's rollout, then delete the unused local models
 
 Tom, Slack DM 2026-11-21 14:54 UTC: "you should know which ones are used and
 can delete the ones that aren't." Task 7b906188 wrote the list
 (`docs/local-models.md`, merged at b11a17585) and deleted nothing. Its
 rollout then failed (row 146152: "the checkout has uncommitted changes the
 merge would overwrite: docs/machine.md"). Steering from Valor: fix the
-rollout first, since it blocks every merge going live on the Cowboy, and land
+rollout first, since it blocks every merge going live on the main Mac, and land
 the uncommitted edits as a commit rather than discard them.
 
 ## Known at plan time (observed 2026-11-21)
 
-- The live checkout `~/src/ai` (Cowboy, `main` at e601dd093, `tomcounsell/ai`,
+- The live checkout `~/src/ai` (the main Mac, `main` at e601dd093, `tomcounsell/ai`,
   **public**) has two uncommitted edits:
   - `docs/machine.md` (mtime 2026-11-20 09:12 +07): the backup paragraph now
-    says the Cowboy keeps dumps on its own disk with `VALOR_BACKUP_KEEP=7`,
+    says the main Mac keeps dumps on its own disk with `VALOR_BACKUP_KEEP=7`,
     no longer `/Volumes/PINK/valor_temp`. This matches the jobs:
     `com.valor.backup` and `com.valor.kernel` set `VALOR_BACKUP_KEEP=7` and
     no `VALOR_BACKUP_DIR`. Real edit; likely made by hand or by a turn in the
@@ -26,8 +26,8 @@ the uncommitted edits as a commit rather than discard them.
 - Vault `~/Desktop/Valor/.env` lines 79-80 set `OLLAMA_LOCAL_MODEL` and
   `OLLAMA_VISION_MODEL`; no code reads them. `OLLAMA_URL` and
   `OLLAMA_API_KEY` stay.
-- Other Macs are reached over ssh from the Cowboy
-  (`valorengels@valor-the-captain`, and the Bald and Pirate the same way).
+- Other Macs are reached over ssh from the main Mac
+  (`valorengels@<Tailscale name>`, the same for Macs A, B and C).
 
 ## Build, in this order
 
@@ -65,14 +65,14 @@ the uncommitted edits as a commit rather than discard them.
      shows no load of it.
    - Hugging Face / u2net: no access time or new file since 2026-11-21's
      inventory, and no running process holding it (`lsof +D`).
-   - superwhisper (Captain, Pirate): `/Applications/superwhisper.app` still
+   - superwhisper (Mac A, Mac C): `/Applications/superwhisper.app` still
      absent, no process running.
-   - Canary (Pirate): `defaults read me.yuda.tools` still selects Accurate
+   - Canary (Mac C): `defaults read me.yuda.tools` still selects Accurate
      (Parakeet), not Fast.
    A model that fails its re-check stays, and the report says why.
-   Lists: Cowboy gemma4:e2b, mlx whisper-large-v3-turbo, faster-whisper-small.en,
-   mlx whisper-base.en, smart-turn-v3. Captain gemma4:e2b, granite3.2-vision,
-   superwhisper folder, u2net. Bald gemma4:e2b, mlx whisper-small.en. Pirate
+   Lists: main Mac gemma4:e2b, mlx whisper-large-v3-turbo, faster-whisper-small.en,
+   mlx whisper-base.en, smart-turn-v3. Mac A gemma4:e2b, granite3.2-vision,
+   superwhisper folder, u2net. Mac B gemma4:e2b, mlx whisper-small.en. Mac C
    superwhisper folder, Canary.
 4. **Free space after**, per Mac, and each deletion's measured size (`du`
    before removal; for HF, its blobs; Ollama blobs counted once). The
@@ -80,8 +80,8 @@ the uncommitted edits as a commit rather than discard them.
    beside it, not used as the total, since APFS local snapshots can hold
    freed space.
 5. **Verify each Mac**: `ollama list` shows granite4.1:3b and (where it was)
-   nomic-embed-text; tev1:0.8b still on the Cowboy; superwhisper folders still
-   on the Cowboy and Bald; Valor's voice service on 8714 returns a transcript
+   nomic-embed-text; tev1:0.8b still on the main Mac; superwhisper folders still
+   on the main Mac and Mac B; Valor's voice service on 8714 returns a transcript
    for a short clip and speaks (Kokoro synth returns audio).
 6. **Docs and vault**: `docs/local-models.md` Unused section becomes
    "Deleted 2026-11-21" with per-Mac sizes, and any row kept after a
@@ -93,7 +93,7 @@ the uncommitted edits as a commit rather than discard them.
 
 ## Out of scope
 
-tev1:0.8b; superwhisper app or its folder on the Cowboy and the Bald; every
+tev1:0.8b; superwhisper app or its folder on the main Mac and Mac B; every
 Required and Kept row; any code change; the old `/Volumes/PINK` backups.
 
 ## Tests
@@ -103,7 +103,7 @@ read docs (`tests/test_kernel.py`, `tests/test_specialist_memory.py`), so the
 committed `CLAUDE.md` block breaks no assertion on its contents. The build's
 evidence, per Mac: before/after `ollama list`, HF and folder listings, `df`,
 voice transcribe and speak round trips. Edge cases: a model loaded since the
-inventory (kept); the Pirate set to Fast (Canary kept); a Mac unreachable
+inventory (kept); Mac C set to Fast (Canary kept); a Mac unreachable
 over ssh (its deletions open in the report); the `.env` synced over iCloud
 (check one other Mac sees the removal); a shared Ollama blob (size counted
 once, from the manifest's blob list).

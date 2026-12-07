@@ -8,7 +8,7 @@ email.
 
 **Status.** Built in `bridges/email/`. `python -m bridges.email run`
 runs it under `bridge.serve`; `keys` copies the mailbox users from the vault and reports
-the passwords, which come only from the Cowboy's `mail-keys`; `--plist`
+the passwords, which come only from the main Mac's `mail-keys`; `--plist`
 prints its launchd job. The last section lists the modules.
 
 ## What it serves
@@ -27,10 +27,10 @@ prints its launchd job. The last section lists the modules.
 (`imap_host`, port 993) and SMTP (`smtp_host`, port 587, STARTTLS), with
 certificates verified. The bridge signs in with an app password held
 only in `mail-keys` in the kernel key directory (mode 600), copied from
-the Cowboy's ([rollout.md](../rollout.md), step 5); it is in no vault `.env`
+the main Mac's ([rollout.md](../rollout.md), step 5); it is in no vault `.env`
 or 1Password vault a turn reads, and `python -m bridges.email keys`, which
 copies only the users, reports the password `kept` when `mail-keys` holds
-it and otherwise `missing` with the copy from the Cowboy to run, never a value. Every message Valor sends leaves from this address, as Valor (a project naming `google` sends from its own mailbox, below),
+it and otherwise `missing` with the copy from the main Mac to run, never a value. Every message Valor sends leaves from this address, as Valor (a project naming `google` sends from its own mailbox, below),
 and only as a chat session's `email.send`: `gws`'s Google sign-in reads
 mail and cannot send it ([plans/one-voice-mail.md](../plans/one-voice-mail.md)).
 

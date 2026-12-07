@@ -478,8 +478,8 @@ class Gateway:
         """Forget the turn's tokens, or with no turn every token of the task.
         Later calls on them are refused. A turn's end retires only its own:
         a call's front model shares its task with the worker's turns, and
-        the worker's first turn ending retired the front's token (the
-        Captain, 2026-11-05: Valor went silent mid-call)."""
+        the worker's first turn ending retired the front's token (a
+        Mac, 2026-11-05: Valor went silent mid-call)."""
         mine = self._of(self.grants.values(), task_id, turn_id)
         for token in [t for t, g in self.grants.items() if g in mine]:
             del self.grants[token]

@@ -8,10 +8,10 @@ Tom's ask (valor team chat, 2026-11-06): catch up on Sentry issues and handle th
 |---|---|---|---|---|
 | VALOR-JV CancelledError in `wire._call` | 13 | 11-05 | #3678 | fix |
 | VALOR-KS TimeoutError ends the Telegram bridge | 4 | 11-04 | #3681 | fix |
-| VALOR-KZ FileNotFoundError: a turn in a reclaimed workspace | 5 (Captain, Cowboy) | 11-05 | #3682 | fix |
+| VALOR-KZ FileNotFoundError: a turn in a reclaimed workspace | 5 (two Macs, the main Mac one of them) | 11-05 | #3682 | fix |
 | VALOR-3J another project's suite reports into `valor` | 1214 | 11-04 | #3677 | environment fix |
 
-The other 28 open issues are in two client projects: no fix here, triage only. Popoto has none.
+The other 28 open issues are in two client projects: no fix here, triage only. The memory library's project has none.
 
 ## Fixes: one commit each, each with its test (hard rule 9)
 
@@ -32,12 +32,12 @@ The other 28 open issues are in two client projects: no fix here, triage only. P
    - An ended task, the same way: its cwd exists at the target head without its unmerged commit, and the prompt says the unmerged work is gone.
    - A task never reclaimed keeps resuming its session.
    - A re-provisioned task's services are stopped by `sweep` after a killed kernel, its document ports are in `taken_ports`, and it is in `RECLAIMABLE` again once finished.
-   After rollout, the two parked tasks this left on the Captain and the Cowboy get re-provisioned and run their feedback turns. That is the intended behaviour; the delivery names them and says whether each was merged or ended.
+   After rollout, the two parked tasks this left on another Mac and the main Mac get re-provisioned and run their feedback turns. That is the intended behaviour; the delivery names them and says whether each was merged or ended.
 4. **3J.** `SENTRY_DSN`, the `valor` project's DSN, is in the shared vault `.env` (`~/Desktop/Valor/.env`), which `~/Desktop/Valor/zshenv.sh` exports into every zsh. So a turn that runs another project's suite from its shell reports into `valor`. (The first reading, launchd's environment, was wrong: `launchctl getenv` exits 0 when a variable is unset.) Nothing in the current system reads `SENTRY_DSN`; `core/sentry.py` reads `settings.sentry_dsn_file`. Fix at the source: remove the line from the vault `.env`, which iCloud syncs to every Mac. No code change, no new drop name.
 
 ## Then
 
-- Full suite (under 5 min), merge, then `core update --wait` on each Mac running the bridge and the kernel (the Cowboy, the Captain, the Bald, the Pirate). Run it over ssh in each kernel job's launchctl environment; on the Cowboy use `ssh localhost` with `PATH=/opt/homebrew/bin`. Check that each Mac's kernel and Telegram bridge run the merged head.
+- Full suite (under 5 min), merge, then `core update --wait` on each Mac running the bridge and the kernel (all four Macs). Run it over ssh in each kernel job's launchctl environment; on the main Mac use `ssh localhost` with `PATH=/opt/homebrew/bin`. Check that each Mac's kernel and Telegram bridge run the merged head.
 - Resolve JV, KS, KZ and 3J in Sentry, each naming its commit. Close #3678, #3681, #3682 and #3677 the same way.
 - Client projects: in Sentry, resolve the stale issues (no events in 30 days) and ignore the noise with a reason. Noise means errors from hand-run `manage.py shell` sessions, a migration re-run, and the graceful-shutdown log line. For each live defect, write the cause, a proposed fix, and value/effort to `.valor/` (git-ignored) for the report, never to the repo.
 

@@ -59,20 +59,20 @@ project named in the task's Brief, not here (the repo is public).
 The merge report asks the session to steer this task with "seed"; a steer
 of a merged task is feedback, reopening it in `patch` in this workspace
 and session. That turn commits no code (a defect found is a commit with a
-test) and delivers counts, source cursors and the batch. It checks the
-Captain runs the merged main (updating it over ssh as rollouts do), reads
+test) and delivers counts, source cursors and the batch. It checks that
+Mac B runs the merged main (updating it over ssh as rollouts do), reads
 the whole git history (`git log --all --name-status -M`) and the dev chat
 (`valor-telegram read`, paged to the first message), drafts JSONL files
 in this task's workspace under `.valor/` (git-ignored; never iCloud, never
-`$TMPDIR`), copies each file and the spec to a non-iCloud path on the
-Captain, applies them, and deletes both copies on both Macs after. Facts
+`$TMPDIR`), copies each file and the spec to a non-iCloud path on
+Mac B, applies them, and deletes both copies on both Macs after. Facts
 cite a sha or message id, are dated when they became true, start
 inferred; `source.read` rows record the last sha and message read. It
 ends with one numbered batch of the least sure facts, each with my reading
 as the default, for the session. Nothing is posted to the dev chat.
 The turn exits `ended` with `.valor/stop.md` (no candidate, no review).
 Tom's answers come back the same way, steered as feedback: a reopened turn
-writes `fact confirm` rows with the CLI on the Captain, each citing the
+writes `fact confirm` rows with the CLI on Mac B, each citing the
 `feedback.given` row as `<ledger>/<id>` (another ledger's id is accepted).
 Done (rule 5) is dated in this file's last line, quoting Tom's question,
 by the turn that answers it from the facts.

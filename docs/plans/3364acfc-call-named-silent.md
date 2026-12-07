@@ -3,7 +3,7 @@
 A defect fix (hard rule 9): a fix and a test, no new check or guard. Client call: no names or
 call content here beyond the spellings of Valor's name.
 
-## What the record shows (observed, Captain ledger, meet.log and the recording)
+## What the record shows (observed, the call Mac's ledger, meet.log and the recording)
 
 Hearing worked; each mind turn maps to the line that started it (the gateway row with its id).
 
@@ -44,6 +44,6 @@ spoken. No model error, refusal or 503; no deaf note (the deaf clock never ran).
 
 ## Ship and prove
 
-Merge; `core update --wait` on the four Macs, the Captain from detached bc39aaae0 back to main.
-On the Captain, a group test Meet with only Valor's devices: a named question answered aloud.
+Merge; `core update --wait` on the four Macs, the call Mac from detached bc39aaae0 back to main.
+On that Mac, a group test Meet with only Valor's devices: a named question answered aloud.
 That proves the deployed build answers by name; the replay test is the evidence for "Bala".

@@ -9,10 +9,10 @@ outbox. This doc covers what is particular to Slack.
 **Status.** Built in `bridges/slack/`. `python -m bridges.slack run` runs
 it under `bridge.serve`; `keys` copies its tokens, `manifest` prints the
 app manifest, and `--plist` prints its launchd job. The last section lists
-the modules. It serves the Yudame workspace (`T0D654H7PPX`), and any other
+the modules. It serves the Yudame workspace (`<id>`), and any other
 workspace whose pair a Mac holds, one bridge per Mac, each on that Mac's own
-app in each workspace. The Cowboy's receives Tom's DM, #general
-(`C0VP3DHJKD9`, a mentions-only team chat for general Yudame business;
+app in each workspace. The main Mac's receives Tom's DM, #general
+(`<id>`, a mentions-only team chat for general Yudame business;
 Tom, 2026-10-23), and its projects' dev channels; each other Mac's, its
 own projects' dev channels.
 
@@ -123,11 +123,10 @@ needs distribution, and its history limit), so a Mac serving a second
 workspace has a second app there, made from the same manifest and
 installed by Valor's own account in that workspace (the user token is
 the installer's; a workspace admin only approves it). Each Mac
-runs its own bridge on its own app: "Valor" (`A0C97117R5F`) on the
-Cowboy, "Valor Pirate" (`A0CBTPN2T4M`), "Valor Captain"
-(`A0CBYSURU8J`), "Valor Bald" (`A0CBTPN8BTP`). All four are Valor's
+runs its own bridge on its own app: "Valor" on the main Mac, and
+"Valor <name>" (its Mac's name without "the") on each other. All four are Valor's
 user, so every app gets every message Valor can see; each bridge receives
-only what its Mac's specs list. The other way, the Cowboy receiving for
+only what its Mac's specs list. The other way, the main Mac receiving for
 every Mac, needs a path from one kernel to another that does not exist.
 
 The manifest asks for these user scopes: `channels:history`,
@@ -145,7 +144,7 @@ and `reaction_added` added and were reinstalled to Valor's account on
 **The tokens.** `python -m bridges.slack keys` copies this Mac's pair,
 `SLACK_APP_TOKEN_<MACHINE>` and `SLACK_USER_TOKEN_<MACHINE>` (the machine's
 name upper-cased, each run of other characters `_`:
-`SLACK_APP_TOKEN_VALOR_THE_PIRATE`), from the vault `.env` into
+`SLACK_APP_TOKEN_VALOR_THE_ALPHA`), from the vault `.env` into
 `slack-keys` in the kernel key directory (mode 600), each under the team
 id `auth.test` names for the user token (`T0ABC_SLACK_APP_TOKEN`),
 printing each name with `written`, `kept`, or `missing` and never a value,
@@ -190,7 +189,7 @@ the send decides (below).
 **Who is received.** The same rule as Telegram:
 
 - Tom's DM, listed in the private `valor.toml` as `slack:<team>/<his id>`, so
-  only the Cowboy's bridge takes it; `VALOR_OPERATOR_SLACK_IDS` (a comma
+  only the main Mac's bridge takes it; `VALOR_OPERATOR_SLACK_IDS` (a comma
   list of `<team>/<user>`, one per workspace) is who Tom is, on every Mac,
   and owns nothing by itself;
 - the operator chat, when `VALOR_OPERATOR_CHANNEL=slack`
@@ -221,7 +220,7 @@ the send decides (below).
   it as the message's `chat_kind`, and a chat session keeps a channel's
   (`Brief.chat`'s `chat_kind`), so its room and role are its `/#*`'s. A chat any
   spec on any Mac lists by id is never caught, so Tom's DM listed in
-  `valor.toml` stays his own chat on the Cowboy; his DM in a workspace
+  `valor.toml` stays his own chat on the main Mac; his DM in a workspace
   whose `/*` takes it is a DM like anyone's, his messages still `by: tom`. A spec
   that does not load (or a `.paused` file) lists nothing, so its DMs fall
   to the entry; while a Mac cannot read `valor.toml`, the Mac holding the
@@ -390,8 +389,8 @@ board row shows the session. Slack's refusal is `broker.Failed`; a write
 cut after it was sent is `broker.Unknown`, and lookup writes it again (a
 whole replace lands the same however often; a canvas made in doubt is
 found by its title). A session's write to its own chat owes Tom no report.
-Checked live on 2026-10-27 with the reinstalled Cowboy app: a replace of
-`#valor-dev`'s canvas and a new canvas in `#popoto-dev`, both private
+Checked live on 2026-10-27 with the reinstalled main Mac's app: a replace of
+`#valor-dev`'s canvas and a new canvas in another project's dev channel, both private
 channels, were accepted.
 
 **Posts.** Text is split by the port's `split_text` at 4,000 characters a

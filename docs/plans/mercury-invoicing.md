@@ -62,7 +62,7 @@ from valor@yuda.me (rule 5; the live check waits on Tom's token).
    beside `_routine_runners`. It starts nothing, returning
    `Ran(None, "nothing_due", "not placed here: <machine>")`, unless the routine's project spec is placed on this
    Mac (`(spec.machine or settings.default_machine) == settings.machine`),
-   so only the Cowboy (on the IP allowlist) sends. Otherwise it starts one
+   so only the main Mac (on the IP allowlist) sends. Otherwise it starts one
    project task through `ctx.start_project` with marker
    `{"sdlc": 1, routine objective}`, so `machine.fold` works it as an SDLC
    task. Its instruction: run `mercury.py remind`, request each payload as
@@ -71,13 +71,13 @@ from valor@yuda.me (rule 5; the live check waits on Tom's token).
    clarify turn, which `stop.md` ends (skills/sdlc/clarify.md); no plan,
    build or merge runs. The weekly call also keeps the token inside
    Mercury's 45-day deletion window. Routine plists are installed by hand
-   (docs/rollout.md step 9), so the build installs it on the Cowboy:
+   (docs/rollout.md step 9), so the build installs it on the main Mac:
    `python -m core routine invoices --plist` with `VALOR_MACHINE` set, into
    `~/Library/LaunchAgents/com.valor.routine.invoices.plist`,
    `launchctl bootstrap gui/$UID`, confirmed with `launchctl print`; the
    delivery names that evidence, and rollout step 9 lists the routine.
 3. **Northwind.** `northwind-invoice` lives in `example/vault`. Add
-   `projects/work-vault.toml` (Cowboy, `merge_url` the vault, suite
+   `projects/work-vault.toml` (the main Mac, `merge_url` the vault, suite
    `python3 -m py_compile .claude/skills/yudame-invoice/render_invoice.py`)
    and, in `SKILL.md` ("Northwind"), the replacement for its steps 10-11: after
    Tom approves the PDF, `create` with customer someone@client.example, cc
@@ -133,7 +133,7 @@ reminder cadence are what the job does, not limits on Valor.
 Mercury: Settings > Tokens > Create an API Token, **Custom**, scopes for
 invoices (accounts receivable) read and write, customers read and write,
 accounts read, nothing that sends money. Write scopes need an IP allowlist:
-**171.100.191.13** (the Cowboy; a cable line, likely dynamic, and a refused
+**its public IP** (the main Mac; a cable line, likely dynamic, and a refused
 call names the new IP). Saved (Tom, 2026-10-21) in 1Password vault **m-valor**, item
 **Mercury API Token** (API Credential, field `credential`). The scope labels
 are not public; the delivery says so.

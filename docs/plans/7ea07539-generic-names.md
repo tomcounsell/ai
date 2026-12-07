@@ -36,7 +36,7 @@ builder takes the list from the Brief.
    service), set once in the vault `.env` every Mac's shells export; a missing
    one fails the run naming the variable. The managed clone stays where it is,
    now derived as `~/.cache/<VALOR_RESEARCH_REPO>`, so no Mac re-clones. The
-   override `CUTTLEFISH_DIR` (set nowhere today) becomes `VALOR_RESEARCH_DIR`,
+   old checkout override (set nowhere today) becomes `VALOR_RESEARCH_DIR`,
    per Mac only, never in the synced `.env`. SKILL.md's hard-coded checkout paths
    (the NotebookLM refresh script, the `.venv` binary, the clone) become
    "the checkout (`$VALOR_RESEARCH_DIR`, else `~/.cache/$VALOR_RESEARCH_REPO`)".

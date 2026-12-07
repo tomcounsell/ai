@@ -7,12 +7,12 @@ follow-up to 93fc2118c8cd, which added `yt_job_off` until yudame-tools#8.
 
 - **No Mac has 0.2.0.** The vault's published build
   (`~/Desktop/Valor/yudame-tools/YudameTools.json`) is ebbe154, 2026-11-13.
-  Status files (04:00 today): Captain, Bald and Pirate run that build; the
-  Cowboy runs 168bad9 (11-17, hand-installed). Update checks are off on
+  Status files (04:00 today): the three other Macs run that build; the
+  main Mac runs 168bad9 (11-17, hand-installed). Update checks are off on
   three (`SUEnableAutomaticChecks 0`), so the existing path is the vault
-  step `yt_install`, fed by `publish.sh`. The Cowboy holds the Developer ID.
-- **`disabledTools`** is `()` on the Captain, the Bald and the Cowboy, and
-  unset on the Pirate, which keeps its own settings (`keep-settings` file).
+  step `yt_install`, fed by `publish.sh`. The main Mac holds the Developer ID.
+- **`disabledTools`** is `()` on three Macs, the main Mac among them, and
+  unset on the fourth, which keeps its own settings (`keep-settings` file).
 - **Disk Cleanup runs only from the app's 04:00 job `me.yuda.brew-status`**
   (0.2.0 README, Disk Cleanup). `yt_job_off` removed that job from all four
   on 11-23, so no Mac has cleaned nightly since. With Homebrew Updates off,
@@ -37,13 +37,13 @@ follow-up to 93fc2118c8cd, which added `yt_job_off` until yudame-tools#8.
    `test-step.sh`: cases 14x rewritten to "a loaded app job is left in
    place", settings cases expect `window-tiling homebrew`; run it on the
    edited copy, then on the saved one.
-3. **Each Mac** (the Cowboy locally; the others over `ssh -o BatchMode=yes
-   valorengels@valor-the-{captain,pirate,bald}`, copying the script to
+3. **Each Mac** (the main Mac locally; the others over `ssh -o BatchMode=yes
+   valorengels@<host>` for each, copying the script to
    `~/.local/bin` since ssh cannot read the vault):
    - `defaults write me.yuda.tools disabledTools -array <existing entries>
      homebrew` (all four today: `homebrew` alone), before the app reopens;
    - install 0.2.0 by running `brew-nightly-update.sh --yudame-tools` with
-     vault access: locally on the Cowboy; on the others through a one-shot
+     vault access: locally on the main Mac; on the others through a one-shot
      launchd job run by Valor.app's `valor-run`, as the 04:00 job is. Where
      that fails, the 04:00 run installs it and the version is named open;
    - `~/.local/bin/brew-status setup --launcher
@@ -64,8 +64,8 @@ yudame/yudame-tools with the log lines.
 
 ## Out of scope
 
-Removing any Yudame Tools feature; the Pirate's other settings; iTerm's
-refused quit; the Captain's 11-21 disk-space error.
+Removing any Yudame Tools feature; that Mac's other settings; iTerm's
+refused quit; a Mac's 11-21 disk-space error.
 
 ## Stakes
 
@@ -79,12 +79,12 @@ within a night.
 - Per Mac: `defaults read me.yuda.tools disabledTools` has `homebrew` (and
   any prior entries); the running app's bundle says 0.2.0
   (`ps` path + `CFBundleShortVersionString`); General shows Homebrew
-  Updates off (screenshot on the Cowboy; the setting read on the others).
+  Updates off (screenshot on the main Mac; the setting read on the others).
 - Per Mac: `launchctl print` shows `com.valor.brew-nightly` (valor-run) and
   `me.yuda.brew-status` (valor-run, `brew-status run`), both 04:00.
 - **The switch holds**: `launchctl kickstart` the app's job on each Mac;
   its run logs Disk Cleanup and no `brew update`/`upgrade`, and no `brew`
-  process is its child while it runs. Run Now on the Cowboy does nothing
+  process is its child while it runs. Run Now on the main Mac does nothing
   with Homebrew.
 - Per Mac: `~/.local/bin` copy equals the vault's (shasum); the status file
   reads `04:00 jobs: vault, yudame-tools`.

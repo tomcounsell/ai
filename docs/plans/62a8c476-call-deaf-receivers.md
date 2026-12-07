@@ -1,6 +1,6 @@
 # A call that hears no one: find where the page loses who is speaking, fix it there, and the call knows when it is deaf
 
-Task 62a8c47662a8. Case: the Captain, call fac6be4f62db, 2026-12-02 11:29-11:35 UTC, a 1:1.
+Task 62a8c47662a8. Case: one Mac, call fac6be4f62db, 2026-12-02 11:29-11:35 UTC, a 1:1.
 Revision 2, after the second critique.
 
 ## What is known (observed unless marked)
@@ -16,19 +16,19 @@ Revision 2, after the second critique.
   Either one empty is enough to send nothing. Both were empty, so both are causes in this case until the
   evidence shows one leads to the other. One reading (assumed): Meet polls contributing sources only for
   streams it has mapped to someone, so an empty stream map also leaves the receiver map empty.
-- "media connection 2" is normal: all 8 joins in the Cowboy's meet.log say connection 2. "Join now" is the
+- "media connection 2" is normal: all 8 joins in the main Mac's meet.log say connection 2. "Join now" is the
   signed-in path, as on calls that heard. Both are ruled out.
 - The call did not know it was deaf. Tom typed "I hear nothing", and the mind answered in the chat "I
   can hear you fine, Tom".
 - Nothing was spoken aloud except the three prepared acknowledgements. The speaking side is untested, not
   shown broken.
 - The rejoin at 11:35 ran from plain ssh. Chrome there cannot read the locked keychain, so it dropped the
-  profile's cookies (docs/rollout.md, 2026-11-03). The Captain's call profile is signed out until
+  profile's cookies (docs/rollout.md, 2026-11-03). That Mac's call profile is signed out until
   someone signs in at that Mac.
 
 ## What will be built
 
-1. **The evidence first** (`tests/test_live_meet.py` capture, on the Cowboy with Valor's second device).
+1. **The evidence first** (`tests/test_live_meet.py` capture, on the main Mac with Valor's second device).
    page.js records a timeline in the page, and the test reads it with `page.evaluate`. It runs at the
    current head on a call that hears, and on one joined the way fac6be4f62db was (Valor joins first,
    the other device after, silent then talking). The timeline holds:
@@ -37,7 +37,7 @@ Revision 2, after the second critique.
    - when the stream map gains each stream;
    - the `track` events and their streams.
 
-   If it does not reproduce on the Cowboy, it runs on the Captain once that Mac is signed in again.
+   If it does not reproduce on the main Mac, it runs on the call's Mac once that Mac is signed in again.
    If neither can run it in this task, what ships is the receiver read, the deaf call and the rejoin.
    The empty stream map is then reported as an open cause, with its evidence.
 2. **The fix, where the timeline points.** Both maps get filled from the page's own media, not from what
@@ -85,7 +85,7 @@ Revision 2, after the second critique.
 ## Out of scope
 
 Modifying the vendored payload. A second hearing path or a flag keeping the old one. The speaking side,
-unless the test call shows it broken. Re-signing the Captain, which needs someone at that Mac; the
+unless the test call shows it broken. Re-signing the call's Mac, which needs someone at that Mac; the
 delivery names it.
 
 ## Tests
@@ -125,7 +125,7 @@ plain ssh for anything that starts Chrome. Then report in plain lines for thread
 No governance added: items 1 and 2 are the hearing path itself, item 3 is call behaviour Tom asked for,
 and the timeline is test instrumentation.
 
-## Found in the build (2026-12-02, the Cowboy, test Meets)
+## Found in the build (2026-12-02, the main Mac, test Meets)
 
 The timeline pointed past both maps. Meet's page now takes every audio frame before the browser decodes
 it (`createEncodedStreams`) and never hands it back: 0 samples decoded while about 100 KB of speech

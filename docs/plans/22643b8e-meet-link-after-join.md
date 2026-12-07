@@ -4,8 +4,8 @@
 minute later. Tom: "don't share a meet link if it doesn't work!" Two things put the link out before the
 join. `call.begin` writes the `link` report before the call's process has opened Meet. `meet.join`'s usage
 text and its result (`{"url", "session_id"}`) also hand the session the link at once. That same morning both
-the Cowboy's and the Captain's call profiles lost Google's session. The Cowboy's case, "Verify it's you", is
-now detected by task 68cb460c44f9 (`SignInNeeded`). The Captain's profile still listed the account in its
+the main Mac's and another Mac's call profiles lost Google's session. The main Mac's case, "Verify it's you", is
+now detected by task 68cb460c44f9 (`SignInNeeded`). The other Mac's profile still listed the account in its
 cookies but was signed out. Meet showed "You can't join this video call", which nothing caught, so the call
 waited 60 s. Each lapse needed Tom at the Mac with a passkey, and Tom wants calls to keep working while he
 travels. valor@yuda.me has a password and an authenticator, but neither is in 1Password yet. Tom left the
@@ -44,17 +44,17 @@ question open, so the default stands: build it inert until the item exists.
      on Meet.
    - `Call.joined`, on `SignInNeeded`, renews, goes back to the meeting and tries the join once more. If
      renewal fails, the existing one-line reason stands.
-   - **Unsigned profile** (no account; the Pirate, the Bald). `Call.run` signs in before it opens the
+   - **Unsigned profile** (no account; two of the Macs). `Call.run` signs in before it opens the
      meeting, because Valor's own open Meets show a signed-out Chrome the guest "Ask to join" screen. It
      uses ServiceLogin with `continue` set to the meeting, then `renew`, then the join. `tools/meet.py
      _open` refuses a profile with no account only while the item is unreadable.
    - `call.sign_in`: when its headless probe does not settle on Meet, it renews headless before opening
      Chrome for Tom.
 4. **`meet-sign-in` waits for the whole sign-in.** For a profile with no account it ended Chrome as soon
-   as `SID` appeared, which can be mid-passkey (the Captain stopped at `challenge/pk` at 10:11). It now
+   as `SID` appeared, which can be mid-passkey (one Mac stopped at `challenge/pk` at 10:11). It now
    waits for Chrome to exit, then judges by `settled`.
 5. **Docs.** `docs/bridges/meet.md` covers link timing, renewal and the item's name. `docs/rollout.md`
-   step 9 says the sign-in is the item, and corrects "every Mac's on 2026-11-05": the Pirate and the Bald
+   step 9 says the sign-in is the item, and corrects "every Mac's on 2026-11-05": two of the Macs
    never were. `docs/data.md` gets a `call.joined` row.
 
 **Out of scope.** The Workspace session length. Detecting the verify page (68cb460c44f9). Creating the
@@ -85,7 +85,7 @@ so.
   refuses without the item and proceeds with it.
 
 **Then.** Full suite, merge, `core update --wait` on all four Macs (each kernel job's launchctl
-environment, detached; the Cowboy via `ssh localhost`, `PATH=/opt/homebrew/bin`), heads confirmed. A real
-join on the Captain through `python -m core call` on a session `call.begin` opens, with `link` checked as
+environment, detached; the main Mac via `ssh localhost`, `PATH=/opt/homebrew/bin`), heads confirmed. A real
+join on the Mac whose profile was signed out through `python -m core call` on a session `call.begin` opens, with `link` checked as
 written only after `call.joined`, and no Chrome left on a call profile. The report says which Macs take a
 call.

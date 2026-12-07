@@ -14,7 +14,7 @@ Task 4a54eb8bdf09 (backlog `rollout-restarts-bridges`). Mission item 1,
 "Tom never coordinates the gaps between those steps", and the architect,
 2026-10-15: "a merge to main should hot reload the running server
 essentially". This plan is the spec. Frozen task fad0dd74b313 built an earlier
-version on the Cowboy, in `/Users/valorengels/valor-tasks/fad0dd74b313/repo`
+version on the main Mac, in `/Users/valorengels/valor-tasks/fad0dd74b313/repo`
 (branch `valor/fad0dd74`, not in this checkout's remotes). The builder may
 read it, but must build to this plan, which differs from it on the points
 below.
@@ -149,7 +149,7 @@ machine name, so they never collide with the Mac's live bridges, and the
 `current_database()` filter keeps the kernel from seeing them.
 
 Run `test_rollout`, `test_serve`, the telegram suites and the full suite.
-After the merge, check live on the Cowboy:
+After the merge, check live on the main Mac:
 - `pg_stat_activity` shows `valor-telegram@<new head>`;
 - the `rollout.ended` row lists every bridge once, because none was
   stamped before this change.
