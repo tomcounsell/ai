@@ -4,7 +4,7 @@ Self-contained comms modules.
 
 ## Scope
 
-- One module per channel: `telegram/`, `email/`, `slack/`, `imessage/`, `local/`, and later others; `meet/`
+- One module per channel: `telegram/`, `email/`, `slack/`, `imessage/`, `whatsapp/`, `local/`, and later others; `meet/`
   is a Google Meet call's page, driven by the call's own process (`core/call.py`), not a resident
   bridge, and `zoom/` is a Zoom meeting's page for the same call, built on `meet/`'s Chrome and
   socket.
@@ -14,14 +14,14 @@ Self-contained comms modules.
 
 Each bridge holds its lock on a connection named `valor-<channel>@<commit>`, the commit it started at; a kernel start that ends a rollout restarts each bridge whose code that rollout changed (`launchctl kickstart -k`, `core.serve.restart_bridges`, [docs/machine.md](../docs/machine.md)).
 
-Entry points: `python -m bridges.telegram run | login | keys | --plist`, `python -m bridges.email run | keys | --plist`, `python -m bridges.slack run | keys | manifest | --plist`, `python -m bridges.imessage run | --plist`, and `python -m bridges.local run | open | --plist`.
+Entry points: `python -m bridges.telegram run | login | keys | --plist`, `python -m bridges.email run | keys | --plist`, `python -m bridges.slack run | keys | manifest | --plist`, `python -m bridges.imessage run | --plist`, `python -m bridges.whatsapp run | pair | install | --plist`, and `python -m bridges.local run | open | --plist`.
 
-Governed by [docs/bridges/telegram.md](../docs/bridges/telegram.md), which owns the bridge port, [docs/bridges/email.md](../docs/bridges/email.md), [docs/bridges/slack.md](../docs/bridges/slack.md), [docs/bridges/imessage.md](../docs/bridges/imessage.md), [docs/bridges/local.md](../docs/bridges/local.md), [docs/bridges/meet.md](../docs/bridges/meet.md), and [docs/bridges/zoom.md](../docs/bridges/zoom.md).
+Governed by [docs/bridges/telegram.md](../docs/bridges/telegram.md), which owns the bridge port, [docs/bridges/email.md](../docs/bridges/email.md), [docs/bridges/slack.md](../docs/bridges/slack.md), [docs/bridges/imessage.md](../docs/bridges/imessage.md), [docs/bridges/whatsapp.md](../docs/bridges/whatsapp.md), [docs/bridges/local.md](../docs/bridges/local.md), [docs/bridges/meet.md](../docs/bridges/meet.md), and [docs/bridges/zoom.md](../docs/bridges/zoom.md).
 
 ## Imports
 
 - May import: `core/` ports only.
-- Imported by: nothing except the process that starts it and `tests/`. Bridges never import each other, but for `zoom/` on `meet/`'s call page (one call, one mechanism).
+- Imported by: nothing except the process that starts it and `tests/`. Bridges never import each other, but for `zoom/` on `meet/`'s call page (one call, one mechanism); `rpc.py` is the one stdio child mechanism `imessage/` and `whatsapp/` both run on.
 
 ## Effect classes
 

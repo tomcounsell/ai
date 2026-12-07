@@ -416,7 +416,8 @@ class Settings:
     )
     # Pi, and the node that runs it: both run inside the turn's sandbox, and
     # `node` is named by an absolute path inside Homebrew's prefix, which every
-    # turn profile denies writing, and is never looked up on a PATH.
+    # turn profile denies writing, and is never looked up on a PATH. The
+    # WhatsApp bridge runs its child with the same node.
     pi: str = field(default_factory=lambda: _env("VALOR_PI", _pi()))
     node: str = field(default_factory=lambda: _env("VALOR_NODE", "/opt/homebrew/bin/node"))
     # The Codex CLI, as its standalone installer links it.
@@ -526,6 +527,11 @@ class Settings:
     # Apple ID emails, lowercased, as the iMessage bridge writes a handle.
     operator_imessage: tuple[str, ...] = field(
         default_factory=lambda: _addresses(_env("VALOR_OPERATOR_IMESSAGE", ""))
+    )
+    # Tom's WhatsApp numbers (comma-separated), in E.164 as the WhatsApp
+    # bridge writes a 1:1's chat id.
+    operator_whatsapp: tuple[str, ...] = field(
+        default_factory=lambda: _addresses(_env("VALOR_OPERATOR_WHATSAPP", ""))
     )
     # The Macs this one watches over ssh (`routines/watch`), comma-separated
     # hostnames: on the main Mac the other three, on one other the main Mac.

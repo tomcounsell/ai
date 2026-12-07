@@ -1,5 +1,5 @@
 """The iMessage bridge: Valor's own Apple ID in Messages on this Mac,
-through one `imsg rpc` child (`rpc.py`). Governed by
+through one `imsg rpc` child (`bridges/rpc.py`). Governed by
 `docs/bridges/imessage.md`.
 
 Receiving: a watch on Messages' database from the saved rowid cursor.
@@ -30,7 +30,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bridges.imessage.rpc import Gone, Imsg, RpcError
+from bridges.rpc import Child, Gone, RpcError
 from core import bridge, broker, db, intake
 from core.settings import settings
 
@@ -76,7 +76,7 @@ class IMessageBridge:
         transcribe=bridge.transcribe,
         chat_db: Path | None = None,
     ):
-        self.imsg = Imsg(argv or [settings.imsg, "rpc"])
+        self.imsg = Child(argv or [settings.imsg, "rpc"])
         self.cursor_path = cursor or key_dir() / "imessage-cursor.json"
         self.inbound_dir = Path(inbound_dir or Path(settings.inbound_dir).expanduser()) / CHANNEL
         self.dsn = dsn

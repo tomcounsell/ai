@@ -112,3 +112,9 @@ or breaks Tom's read rule, and heavy-handed use can get Valor's number banned fr
 **Acceptance (live, Tom).** Tom messages Valor's WhatsApp from his phone and gets one reply from the main Mac; an
 unlisted number's message leaves nothing in the ledger, inbound dir or log; a photo and a voice note go each
 way; `launchctl kickstart -k` on the job reconnects without pairing. Done when Tom has used it.
+
+**As built, where it departs.** `settings.node` already existed (`VALOR_NODE`, `/opt/homebrew/bin/node`, Pi's
+node), so it is reused, not added. `npm ci` runs from `permissions.whatsapp` (every update's setup check,
+already scoped to a Mac whose specs list `whatsapp:`) through `python -m bridges.whatsapp install`, not from
+`rollout.sync`: `core/` imports no bridge, and the job is reloaded when the packages change. The live
+resend check waits on pairing, so `RESEND_SHOWS_ONCE` is false.

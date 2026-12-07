@@ -51,7 +51,11 @@ Mac has its own app, so this never starts a second bridge on one token.
 The iMessage bridge is served the same way where this Mac's projects list
 an iMessage chat (`imessage`), with no keys: it reads Messages on this
 Mac's own Apple ID through Valor.app's Full Disk Access and Automation of
-Messages, both asked for above.
+Messages, both asked for above. The WhatsApp bridge is served the same way
+where this Mac's projects list a WhatsApp chat (`whatsapp`), after `npm ci`
+installs its child's packages when they were not installed from its
+lockfile (`python -m bridges.whatsapp install`); a job whose packages changed is
+reloaded. No other Mac runs npm.
 """
 
 import ctypes
@@ -93,6 +97,7 @@ AGENTS = Path.home() / "Library/LaunchAgents"
 SLACK = "com.valor.kernel.slack"  # `bridges/slack/__main__.py`'s LABEL
 TELEGRAM = "com.valor.kernel.telegram"
 IMESSAGE = "com.valor.kernel.imessage"  # `bridges/imessage/__main__.py`'s LABEL
+WHATSAPP = "com.valor.kernel.whatsapp"  # `bridges/whatsapp/__main__.py`'s LABEL
 
 
 def build(exe: Path) -> None:
@@ -136,6 +141,7 @@ def ensure(
         fixed.append(exe.parents[2].name)
     slack(agents, reload, fixed, failed)
     imessage(agents, reload, fixed, failed)
+    whatsapp(agents, reload, fixed, failed)
     chrome(agents)
     jobs = sorted(agents.glob("com.valor.*.plist"), key=lambda p: p.stem == own)
     for plist in jobs:
@@ -193,6 +199,36 @@ def imessage(
 
     if any(c.startswith("imessage:") for spec in workspace.Spec.here() for c in spec.chats):
         _bridge_job("imessage", IMESSAGE, agents, _job_env(agents), False, reload, fixed, failed, run)
+
+
+def whatsapp(
+    agents: Path,
+    reload: Callable[[str, Path, bool], str | None],
+    fixed: list[str],
+    failed: list[str],
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> None:
+    """The WhatsApp bridge served on this Mac when a spec placed here lists
+    a WhatsApp chat (module docstring): its child's packages installed
+    first (`python -m bridges.whatsapp install`), and the job reloaded when
+    they changed."""
+    from core import workspace
+
+    if not any(c.startswith("whatsapp:") for spec in workspace.Spec.here() for c in spec.chats):
+        return
+    env = _job_env(agents)
+    got = run(
+        [sys.executable, "-m", "bridges.whatsapp", "install"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if got.returncode != 0:
+        why = (got.stderr.strip() or got.stdout.strip()).splitlines()[-1:] or [f"status {got.returncode}"]
+        failed.append(f"{WHATSAPP}: npm ci failed ({why[0]})")
+        return
+    _bridge_job("whatsapp", WHATSAPP, agents, env, "installed" in got.stdout, reload, fixed, failed, run)
 
 
 def _job_env(agents: Path) -> dict[str, str]:

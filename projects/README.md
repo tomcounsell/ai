@@ -57,9 +57,10 @@ it (they come from settings), and loading a spec names the folder.
   `slack:<team id>/<channel or user id>`, `slack:<team id>/*` for every DM
   and group DM in that workspace that no spec lists by id,
   `slack:<team id>/#*` for every channel, public or private, Valor is a
-  member of there that no spec lists by id (Slack only; Telegram and
-  iMessage chats are read only when listed),
-  `imessage:<handle or group chat guid>`, [imessage.md](../docs/bridges/imessage.md)), and `machine` the
+  member of there that no spec lists by id (Slack only; Telegram, iMessage
+  and WhatsApp chats are read only when listed),
+  `imessage:<handle or group chat guid>`, [imessage.md](../docs/bridges/imessage.md),
+  `whatsapp:<+phone or group id@g.us>`, [whatsapp.md](../docs/bridges/whatsapp.md)), and `machine` the
   machine whose bridges receive them; none means the default machine, so
   each chat has one owner. Email is read only from a sender some spec's
   `email:` entry lists, or Tom (Tom, 2026-12-04: "Never read email from

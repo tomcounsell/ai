@@ -85,7 +85,9 @@ lives in it and outlives any one task. The email bridge is in
 way (`python -m bridges.slack --plist`); the iMessage bridge is in
 `bridges/imessage/`, kept alive the same way (`python -m bridges.imessage
 --plist`), on a Mac whose projects list an iMessage chat, where every update
-installs it ([bridges/imessage.md](bridges/imessage.md)); the local chat bridge is in
+installs it ([bridges/imessage.md](bridges/imessage.md)); the WhatsApp bridge is in
+`bridges/whatsapp/`, the same way on a Mac whose projects list a WhatsApp chat
+([bridges/whatsapp.md](bridges/whatsapp.md)); the local chat bridge is in
 `bridges/local/`, kept alive the same way (`python -m bridges.local --plist`).
 
 ## What runs on demand

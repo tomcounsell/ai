@@ -106,6 +106,7 @@ LIMITS: dict[str, ChannelLimits] = {
     "local": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "slack": ChannelLimits(max_text=4000, text_units="chars", max_file_bytes=1_000_000_000),
     "imessage": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
+    "whatsapp": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "meet": ChannelLimits(max_text=500, text_units="chars", max_file_bytes=None),
 }
 
@@ -256,6 +257,15 @@ async def _refuse_imessage(conn, action: broker.Action) -> str | None:
     return None
 
 
+async def _refuse_whatsapp(conn, action: broker.Action) -> str | None:
+    # Any chat Valor's account can reach is a target, as on iMessage.
+    if not _strings(action.payload, ("text", "reply_to")):
+        return "the text and reply_to must each be a string or null"
+    if not (action.payload.get("text") or "").strip() and not action.payload.get("files"):
+        return "the text and the files are both empty: WhatsApp would send nothing"
+    return None
+
+
 async def _refuse_canvas(conn, action: broker.Action) -> str | None:
     markdown = action.payload.get("markdown")
     if not isinstance(markdown, str) or not markdown.strip():
@@ -315,7 +325,7 @@ class Declared:
     action_type: str
     effect_class: str
     usage: str | None  # None: no turn is offered it
-    owner: str  # "telegram", "email", "slack", "imessage", "local", or "meet"
+    owner: str  # "telegram", "email", "slack", "imessage", "whatsapp", "local", or "meet"
     check: Callable[[Any, broker.Action], Awaitable[str | None]] | None = None
     workspace: str | None = None
     session: str | None = None
@@ -402,6 +412,19 @@ DECLARED: dict[str, Declared] = {
         ),
         owner="imessage",
         check=_refuse_imessage,
+    ),
+    "whatsapp.send_message": Declared(
+        action_type="whatsapp.send_message",
+        effect_class="act",
+        usage=(
+            "`whatsapp.send_message`: target the chat id (the person's +phone, or a group's id@g.us), "
+            'payload `{"text": "...", "reply_to": null, "files": [{"path": "...", "sha256": "..."}]}`; '
+            "the text goes as one message, quoting `reply_to` (a message id) when given, and each file "
+            "as its own: an `.ogg` (Opus) as a voice note, a photo or video as media, the rest as "
+            "documents; each path absolute and inside your workspace; it leaves when you request it."
+        ),
+        owner="whatsapp",
+        check=_refuse_whatsapp,
     ),
     "local.send_message": Declared(
         action_type="local.send_message",

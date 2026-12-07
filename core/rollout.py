@@ -104,6 +104,7 @@ BRIDGES = {
     "telegram": "com.valor.kernel.telegram",
     "slack": "com.valor.kernel.slack",
     "imessage": "com.valor.kernel.imessage",
+    "whatsapp": "com.valor.kernel.whatsapp",
     "email": "com.valor.email",
     "local": "com.valor.kernel.local",
 }

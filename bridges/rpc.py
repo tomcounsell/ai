@@ -1,5 +1,6 @@
-"""One `imsg rpc` child: JSON-RPC 2.0, one object a line, over its stdin
-and stdout (openclaw/imsg, docs/rpc.md).
+"""A bridge's one long-lived child: JSON-RPC 2.0, one object a line, over
+its stdin and stdout. The iMessage bridge runs `imsg rpc` (openclaw/imsg,
+docs/rpc.md); the WhatsApp bridge runs `bridges/whatsapp/child/wa.mjs`.
 
 `call` sends a request and returns its result, or raises `RpcError` with
 the server's code and data. Every notification (`message`,
@@ -31,7 +32,7 @@ class Gone(RuntimeError):
     """The child exited, so a call's answer will never come."""
 
 
-class Imsg:
+class Child:
     def __init__(self, argv: list[str]):
         self.argv = argv
         self.proc: asyncio.subprocess.Process | None = None
@@ -54,7 +55,7 @@ class Imsg:
 
     async def call(self, method: str, params: dict[str, Any]) -> Any:
         if not self.alive():
-            raise Gone("imsg is not running")
+            raise Gone("the child is not running")
         n = next(self._ids)
         answer = asyncio.get_running_loop().create_future()
         self._waiting[n] = answer
@@ -84,7 +85,7 @@ class Imsg:
         finally:
             for answer in self._waiting.values():
                 if not answer.done():
-                    answer.set_exception(Gone("imsg exited before it answered"))
+                    answer.set_exception(Gone("the child exited before it answered"))
             self._waiting.clear()
             await self.notes.put(None)
 

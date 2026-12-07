@@ -17,7 +17,7 @@ import psycopg
 import pytest
 
 from bridges.imessage import IMessageBridge, chat_of, handle
-from bridges.imessage.rpc import Gone, Imsg
+from bridges.rpc import Child, Gone
 from core import bridge, broker, channels, db, intake, ledger, permissions, tasks
 from tests import bridges
 
@@ -134,7 +134,7 @@ def test_an_answer_to_a_cancelled_call_is_dropped_and_the_child_still_answers(tm
         "    time.sleep(0.3 if n == 1 else 0)\n"
         "    print(json.dumps({'jsonrpc': '2.0', 'id': n, 'result': n}), flush=True)\n"
     )
-    imsg = Imsg([sys.executable, "-c", slow])
+    imsg = Child([sys.executable, "-c", slow])
 
     async def go():
         await imsg.start()

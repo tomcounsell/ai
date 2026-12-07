@@ -116,18 +116,34 @@ CHANNELS: dict[str, Channel] = {
         case="keep",
         hint="imessage:<handle, or a group's chat guid>",
     ),
+    # A WhatsApp id is a 1:1's other person's phone in E.164 (`+<digits>`)
+    # or a group's jid (`<id>@g.us`), as the WhatsApp bridge writes them.
+    # Signal's protocol authenticates the sending account.
+    "whatsapp": Channel(
+        name="whatsapp",
+        verified=True,
+        replies=True,
+        threaded=False,
+        reacts=False,
+        chat=r"\+\d+|[\d-]+@g\.us",
+        case="keep",
+        hint="whatsapp:<+phone, or a group's id@g.us>",
+    ),
 }
 
 
 def group(channel: str, chat_id: str) -> bool:
     """A Telegram group (a negative id), a Slack channel (`<team>/C..`
-    or `/G..`) or an iMessage group (a chat guid, `;+;`); never a DM."""
+    or `/G..`), an iMessage group (a chat guid, `;+;`) or a WhatsApp group
+    (`@g.us`); never a DM."""
     if channel == "telegram":
         return chat_id.startswith("-")
     if channel == "slack":
         return chat_id.partition("/")[2][:1] in ("C", "G")
     if channel == "imessage":
         return ";+;" in chat_id
+    if channel == "whatsapp":
+        return chat_id.endswith("@g.us")
     return False
 
 

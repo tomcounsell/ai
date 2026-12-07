@@ -145,7 +145,7 @@ from core.settings import EFFORT, resolve_seat, settings
 
 @dataclass(frozen=True)
 class Inbound:
-    channel: str  # "telegram", "email", "local", "slack", or "imessage"
+    channel: str  # "telegram", "email", "local", "slack", "imessage", or "whatsapp"
     # Telegram: marked peer id as text (-100... for groups); email: the
     # thread root; Slack: `<team>/<channel>`, or for a DM the other
     # person's `<team>/<user>`; iMessage: the other person's handle, or a
@@ -594,6 +594,8 @@ def _from_operator(p: dict[str, Any]) -> bool:
         return p["sender_id"] in settings.operator_slack_ids
     if p["channel"] == "imessage":
         return p["sender_id"] in settings.operator_imessage
+    if p["channel"] == "whatsapp":
+        return p["sender_id"] in settings.operator_whatsapp
     return p["channel"] == "local"
 
 
@@ -804,6 +806,8 @@ def _toms_own(p: dict[str, Any]) -> bool:
         return chat in settings.operator_slack_ids and not _caught(channel, chat)
     if channel == "imessage":
         return chat in settings.operator_imessage
+    if channel == "whatsapp":
+        return chat in settings.operator_whatsapp
     return channel == "local" and chat == LOCAL_CHAT
 
 

@@ -292,6 +292,13 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    (bridges/imessage.md, The account and the mechanism) and `core
    serve`'s job carries `VALOR_OPERATOR_IMESSAGE` (Tom's handles)
    ([bridges/imessage.md](bridges/imessage.md)).
+   The `com.valor.kernel.whatsapp` job is installed the same way on a Mac
+   whose specs list a `whatsapp:` chat, after `npm ci` in
+   `bridges/whatsapp/child` on `VALOR_NODE`'s node; `core serve`'s job
+   carries `VALOR_OPERATOR_WHATSAPP` (Tom's numbers). The device is linked
+   once there with `python -m bridges.whatsapp pair --phone +<Valor's
+   number>` ([bridges/whatsapp.md](bridges/whatsapp.md), The account and
+   pairing).
    The nightly Homebrew update is the vault's job, `com.valor.brew-nightly`
    (04:00, `~/Desktop/Valor/brew/SETUP.md`), run through Valor.app, which
    holds App Management; its install line is run once per Mac, and each

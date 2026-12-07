@@ -1,0 +1,13 @@
+{
+  "name": "valor-whatsapp-child",
+  "private": true,
+  "type": "module",
+  "description": "The WhatsApp bridge's child: Valor's own account as a linked device, through Baileys (docs/bridges/whatsapp.md)",
+  "engines": {"node": ">=20"},
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc13",
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4"
+  },
+  "overrides": {"protobufjs": "^7.5.5"}
+}

@@ -11,7 +11,7 @@ worker thread, so the gateway's streams never wait on a push. The composition
 root builds a `broker.Performers` for each task from its Brief and passes it
 to every broker call, so one task's performer never acts for another.
 
-A bridge's send types (`telegram.send_message`, `email.send`, `slack.send_message`, `imessage.send_message`) are declared in
+A bridge's send types (`telegram.send_message`, `email.send`, `slack.send_message`, `imessage.send_message`, `whatsapp.send_message`) are declared in
 `core/bridge.py`; only a chat session's turn is offered them (`core/__main__.py` `_performers`,
 guard `send.sessions_only`). The kernel sizes each file a send names in the session's workspace,
 or that of a task reporting to it, without reading it and refuses an impossible send at request time.
@@ -88,6 +88,7 @@ known yet.
 | Gmail, Valor's mailbox, and each project's own mailbox (`google`) whose `<NAME>.<address>` keys are in `mail-keys`, by `mail-keys` | this install, a project's mailbox on its Mac | `email.send` over SMTP, from the project's mailbox for a project naming `google`; receiving over IMAP, which sets `\Seen` | sends yes; receive no | as Telegram's; setting `\Seen` has no row |
 | Slack, Valor's user account, by `slack-keys` | this install | `slack.send_message`; receiving over the Socket Mode connection | sends yes; receive no | as Telegram's, less the read mark: a send is `effect.held`, `release.requested`, and the bridge's outcome; each message taken is `message.received` |
 | iMessage, Valor's Apple ID signed in to Messages, by Valor.app's Full Disk Access and Automation of Messages | this install | `imessage.send_message` through `imsg`; receiving by `imsg`'s watch on Messages' database | sends yes; receive no | as Slack's: a send is `effect.held`, `release.requested`, and the bridge's outcome; each message taken is `message.received` |
+| WhatsApp, Valor's own number linked to one Mac as a device, by Baileys's creds in the kernel key directory's `whatsapp/` | this install | `whatsapp.send_message` through the Baileys child; receiving only chats this Mac owns, which acknowledges each message to WhatsApp | sends yes; receive no | as Slack's |
 | Anthropic, by `claude-token` or Claude Code's login | this install | frontier turns' model calls | no; the gateway | `gateway.opened` and `gateway.charged` per call; spend on `turn.ended` |
 | OpenAI, by `openai-key` | this install | model calls on the OpenAI route | no; the gateway | `gateway.opened` and `gateway.charged` per call |
 | TypeSafe (Jev), by `judgement-keys`, and Google's Decisions API, by `google-key` | this install | judgement calls from the kernel | no; the gateway | `gateway.opened` and `gateway.charged` with `route: judgement`; `judgement.answered` or `judgement.failed`; `judgement.shadowed` |

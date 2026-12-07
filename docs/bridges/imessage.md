@@ -31,7 +31,7 @@ The account is Valor's Apple ID, already signed in to Messages on every Mac.
 It reaches people at its email address and at Valor's phone number, which
 the iPhone carries. The bridge does not write its own reader for Messages'
 database: it runs [`imsg`](https://github.com/openclaw/imsg) (MIT) as one long-lived child, `imsg rpc`, speaking JSON-RPC over stdio
-(`bridges/imessage/rpc.py`). imsg reads `~/Library/Messages/chat.db`
+(`bridges/rpc.py`, shared with the WhatsApp bridge). imsg reads `~/Library/Messages/chat.db`
 read-only and sends through Messages' own AppleScript. It loads no private
 framework, so nothing needs SIP turned off. `VALOR_IMSG` names the binary,
 `~/.local/lib/imsg/imsg` by default: the release's zip (`imsg-macos.zip`,
@@ -139,6 +139,6 @@ minutes have passed.
 ## As built
 
 `bridges/imessage/__init__.py` (the bridge: receive, perform, lookup),
-`rpc.py` (the imsg child), `__main__.py` (`run`, `--plist`);
+`bridges/rpc.py` (the child), `__main__.py` (`run`, `--plist`);
 `tests/test_imessage.py` over a stand-in for imsg
 (`tests/fixtures/fake_imsg.py`).

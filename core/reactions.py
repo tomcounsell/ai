@@ -143,7 +143,13 @@ REPLY_CHARS = 400
 # goes to another chat or carries a file other than a voice note.
 EFFECTS = {"task.start": "task", "task.steer": "task", "task.answer": "task", "push_branch": "code",
            "email.send": "send"}  # fmt: skip
-SENDS = ("telegram.send_message", "slack.send_message", "imessage.send_message", "local.send_message")
+SENDS = (
+    "telegram.send_message",
+    "slack.send_message",
+    "imessage.send_message",
+    "whatsapp.send_message",
+    "local.send_message",
+)
 VOICE = (".ogg", ".oga", ".opus", ".mp3", ".m4a", ".wav")
 PRESENT = (".pptx", ".key", ".mp4", ".mov", ".webm")
 DOCUMENT = (".pdf", ".docx", ".doc", ".md", ".txt", ".xlsx", ".csv")
