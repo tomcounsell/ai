@@ -146,7 +146,7 @@ def test_gap_fill_reads_history_without_a_search():
 
 
 def test_gap_fill_skips_a_chat_telegram_refuses_and_fills_the_rest():
-    """A spec'd chat the account is not in (the Bald, 2026-10-22) dropped
+    """A spec'd chat the account is not in (a Mac, 2026-10-22) dropped
     the connection on every pass, so no chat of that Mac was answered."""
     other = GROUP - 1
 
