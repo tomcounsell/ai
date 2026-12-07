@@ -68,7 +68,7 @@ def runner(
     """The `restart` runner; tests give their own shell, secret, ssh, calendar and wait."""
 
     async def ended(ctx: Context, request_id: str | None, outcome: str, why: str) -> Ran:
-        # Reported by health's `restart.last`, which the Cowboy's watch reads for every Mac.
+        # Reported by health's `restart.last`, which the main Mac's watch reads for every Mac.
         await restart.end(ctx.conn, request_id, outcome, reason=why)
         return Ran(None, "failed" if outcome == "failed" else "finished", f"{outcome}: {why}")
 
@@ -142,7 +142,7 @@ def runner(
         )  # fmt: skip
 
     async def orchestrate(ctx: Context) -> Ran:
-        """The Cowboy's walk of `ORDER` in an accepted slot (`core/restart.py`)."""
+        """The walker's walk of `settings.restart_order` in an accepted slot (`core/restart.py`)."""
         occ = restart.occurrence(await calendar(ctx.now), ctx.now, settings.operator_email)
         if occ is None:
             return Ran(None, "nothing_due", "no restart slot now")
@@ -150,7 +150,8 @@ def runner(
             return Ran(None, "nothing_due", f"Tom has not accepted this week's slot ({occ['answer']})")
         done = await sent(ctx, occ["id"])
         states: dict[str, str] = {}
-        for name in restart.ORDER:
+        order = settings.restart_order
+        for name in order:
             mine = done.get(name, {})
             if name == settings.machine:
                 h: dict[str, Any] | None = {"restart": restart.state(None, await restart.last(ctx.conn))}
@@ -178,7 +179,7 @@ def runner(
                 ended_turn = bool(last) and datetime.fromisoformat(last["at"]) >= since
                 late = restart.NOT_BACK_UPDATE if go["update"] else restart.NOT_BACK
                 if ended_turn:
-                    # On the Cowboy's own clock, from its firing that gave the turn: the
+                    # On the walker's own clock, from its firing that gave the turn: the
                     # next firing is a whole interval later, so the retry is `RETRY`.
                     retry = last["outcome"] == "not set up" and ctx.now - since >= restart.RETRY
                     states[name] = "due" if retry else last["outcome"]
@@ -204,16 +205,14 @@ def runner(
             return Ran(None, "finished", f"{said}; the slot has ended")  # settled, no new turn
         if "restarting" in states.values():
             return Ran(None, "finished", said)  # one Mac at a time
-        # A Mac not yet given a turn in this slot goes before any retry, in `ORDER`; retries
+        # A Mac not yet given a turn in this slot goes before any retry, in the order; retries
         # go oldest turn first, so every Mac has one turn before any has a second.
         tried = {n: done[n]["restart.sent"]["at"] for n in done if "restart.sent" in done[n]}
-        due = sorted(
-            (n for n in restart.ORDER if states[n] == "due"), key=lambda n: (n in tried, tried.get(n, ""))
-        )
+        due = sorted((n for n in order if states[n] == "due"), key=lambda n: (n in tried, tried.get(n, "")))
         left = occ["end"] - ctx.now
         # The first due Mac the time left fits (the last needs only its drain and the
         # command); one whose turn command fails is reported and the next takes the firing.
-        fits = [n for n in due if left >= (restart.LAST_FIT if n == restart.ORDER[-1] else restart.MAC_FIT)]
+        fits = [n for n in due if left >= (restart.LAST_FIT if n == order[-1] else restart.MAC_FIT)]
         if not fits:
             waiting = f"; {', '.join(due)} wait for the next accepted week" if due else ""
             return Ran(None, "finished", said + waiting)
@@ -237,7 +236,7 @@ def runner(
             restart.GO.unlink()
             if datetime.fromisoformat(turn["until"]) > ctx.now:
                 return await local(ctx, bool(turn.get("update")))
-        if settings.machine != restart.ORDER[-1]:
+        if not settings.restart_order or settings.machine != settings.restart_order[-1]:
             return Ran(None, "nothing_due", "not given a turn")
         return await orchestrate(ctx)
 

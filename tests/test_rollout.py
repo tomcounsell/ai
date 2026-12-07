@@ -612,15 +612,19 @@ async def posted(dsn, text: str, chat: str = ROOM) -> dict:
     return bound | {"message_id": mid}
 
 
-def test_until_the_spec_names_update_chat_the_old_room_still_updates(fresh, tmp_path):
-    """Stage 2a (docs/plans/private-projects.md): a valor spec without
-    `update_chat` keeps the room the code named."""
-    room = intake.UPDATE_CHAT.partition(":")[2]
+def test_a_valor_spec_without_update_chat_or_with_one_that_does_not_normalise_updates_from_no_chat(
+    fresh, tmp_path
+):
+    """The spec's `update_chat` is the one source (docs/plans/update.md): with
+    none, `/update` in a listed room is an ordinary message; with one that is
+    not a chat, the spec is refused and no chat updates."""
     with bridges.operator(tmp_path):
-        (Path(settings.projects_dir) / "valor.toml").write_text(
-            bridges.VALOR_SPEC + f'chats = ["telegram:{room}"]\n'
-        )
-        assert run(posted(fresh, "/update", room))["as"] == "update"
+        spec = Path(settings.projects_dir) / "valor.toml"
+        spec.write_text(bridges.VALOR_SPEC + f'chats = ["telegram:{ROOM}"]\n')
+        assert run(posted(fresh, "/update"))["as"] != "update"
+        spec.write_text(bridges.VALOR_SPEC + f'chats = ["telegram:{ROOM}"]\nupdate_chat = "nowhere"\n')
+        assert run(posted(fresh, "/update"))["as"] != "update"
+        assert typed(updates(fresh), "update.requested") == []
 
 
 def test_update_in_the_engineering_room_is_a_request_and_one_report_to_its_session(fresh, tmp_path):
@@ -744,7 +748,7 @@ def signed(profile: Path, email: str | None = "valor@yuda.me") -> str:
 
 
 def test_the_update_names_an_unsigned_call_profile_once_a_week_per_mac(fresh, tmp_path, monkeypatch):
-    """The Captain's call profile was first signed in when Tom was asked
+    """The Charlie's call profile was first signed in when Tom was asked
     mid-call (2026-11-02): each Mac's update tells him beforehand."""
     import dataclasses
     import shutil
@@ -770,29 +774,29 @@ def test_the_update_names_an_unsigned_call_profile_once_a_week_per_mac(fresh, tm
             await main.update_runner(ctx)
 
     async def go():
-        await update("Valor the Pirate", out, 3)  # a Tuesday
-        await update("Valor the Pirate", out, 4)  # the same week: no second notice
-        await update("Valor the Bald", out, 4)  # another Mac that week: its own
-        await update("Valor the Cowboy", inside, 4)  # signed in: nothing
-        await update("Valor the Pirate", out, 10)  # the next week: again
+        await update("Valor the Alpha", out, 3)  # a Tuesday
+        await update("Valor the Alpha", out, 4)  # the same week: no second notice
+        await update("Valor the Bravo", out, 4)  # another Mac that week: its own
+        await update("Valor the Delta", inside, 4)  # signed in: nothing
+        await update("Valor the Alpha", out, 10)  # the next week: again
 
     run(go())
     got = [n for _, n in reports(fresh)]
-    assert [n["about_key"] for n in got] == ["meet-profile:Valor the Pirate:2026-W45",
-                                             "meet-profile:Valor the Bald:2026-W45",
-                                             "meet-profile:Valor the Pirate:2026-W46"]  # fmt: skip
+    assert [n["about_key"] for n in got] == ["meet-profile:Valor the Alpha:2026-W45",
+                                             "meet-profile:Valor the Bravo:2026-W45",
+                                             "meet-profile:Valor the Alpha:2026-W46"]  # fmt: skip
     assert all(n["kind"] == "rollout" and "meet-sign-in" in n["text"] for n in got)
-    assert got[1]["text"].startswith("Valor the Bald cannot join a Google Meet call")
+    assert got[1]["text"].startswith("Valor the Bravo cannot join a Google Meet call")
     assert got[1]["text"].endswith("The Chrome window may be left open; the next call quits it.")
 
     # A second account on the Mac (docs/plans/9f4967d9-google-per-project.md): its
     # own notice, its own week, naming its own command; own's, signed in, says nothing.
     client = google.Account("valor@client.example")
     monkeypatch.setattr(google.Account, "here", classmethod(lambda cls, specs=None: [cls.own(), client]))
-    run(update("Valor the Cowboy", inside, 4))
-    run(update("Valor the Cowboy", inside, 5))
+    run(update("Valor the Delta", inside, 4))
+    run(update("Valor the Delta", inside, 5))
     (late,) = [n for _, n in reports(fresh)][3:]
-    assert late["about_key"] == "meet-profile:Valor the Cowboy:valor@client.example:2026-W45"
+    assert late["about_key"] == "meet-profile:Valor the Delta:valor@client.example:2026-W45"
     assert (
         "as valor@client.example" in late["text"]
         and "meet-sign-in --account valor@client.example" in late["text"]

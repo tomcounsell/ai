@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Deep research on one question with Cuttlefish's tools, written up as a long report.
+"""Deep research on one question with the research service's tools, written up as a long report.
 
     run.py "<question>" [--context FILE] [--title TEXT] [--out DIR]
     run.py episode RUN_DIR --podcast SLUG [--title TEXT]
 
 Returns at once with the run directory; the work goes on in the background and
 writes status.json at each step, then report.md and raw.json. Every research step is
-a Cuttlefish function called from a Cuttlefish checkout, so the research improves as
-Cuttlefish does; the only code here is the order of calls and the report's layout.
+a research-service function called from its checkout, so the research improves as
+the service does; the only code here is the order of calls and the report's layout.
 """
 
 from __future__ import annotations
@@ -26,12 +26,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-MANAGED = Path.home() / ".cache" / "yudame" / "cuttlefish"
-REPO = "yudame/cuttlefish"
+# The research service: its GitHub repository (`VALOR_RESEARCH_REPO`, owner/name)
+# and its Render env group and web service (`VALOR_RESEARCH_SERVICE`), from the
+# vault .env every Mac's shells export; a checkout may be named per Mac with
+# `VALOR_RESEARCH_DIR`, else the managed clone is CACHE/<owner>/<name>.
+CACHE = Path.home() / ".cache"
 
 # name, label, key, module in apps/podcast/tools, field of TargetedResearchPrompts,
 # and the tool's own parameters passed as they are. OpenRouter's Llama is Llama 4
-# Maverick, whose every provider takes 128k tokens or more: Cuttlefish's default,
+# Maverick, whose every provider takes 128k tokens or more: the service's default,
 # Llama 3.3 70B, was routed on 2026-11-01 to a 12,288-token provider and refused the prompt.
 TOOLS = [
     ("perplexity", "Perplexity", "PERPLEXITY_API_KEY", "perplexity_deep_research", None, {"timeout": 600, "max_retries": 2}),
@@ -91,21 +94,30 @@ def start(question: str, context: str, out: str | None, title: str = "") -> Path
     return run_dir
 
 
-# --- worker: Cuttlefish and keys, then the run inside Cuttlefish --------------
+# --- worker: the research service and keys, then the run inside it -------------
 
 
-def find_cuttlefish(env: dict, run=subprocess.run) -> Path:
-    """$CUTTLEFISH_DIR as it is, else the managed clone, cloned or fast-forwarded."""
-    if env.get("CUTTLEFISH_DIR"):
-        return Path(env["CUTTLEFISH_DIR"]).expanduser()
-    if (MANAGED / ".git").exists():
-        done = run(["git", "-C", str(MANAGED), "pull", "--ff-only", "-q"], capture_output=True, text=True)
+def named(env: dict, name: str) -> str:
+    """A setting of the research service from the environment, or a failure naming it."""
+    if not env.get(name):
+        raise RuntimeError(f"no {name}: set it in the Valor folder's .env (docs/machine.md)")
+    return env[name]
+
+
+def find_service(env: dict, run=subprocess.run) -> Path:
+    """$VALOR_RESEARCH_DIR as it is, else the managed clone, cloned or fast-forwarded."""
+    if env.get("VALOR_RESEARCH_DIR"):
+        return Path(env["VALOR_RESEARCH_DIR"]).expanduser()
+    repo = named(env, "VALOR_RESEARCH_REPO")
+    managed = CACHE / repo
+    if (managed / ".git").exists():
+        done = run(["git", "-C", str(managed), "pull", "--ff-only", "-q"], capture_output=True, text=True)
     else:
-        MANAGED.parent.mkdir(parents=True, exist_ok=True)
-        done = run(["gh", "repo", "clone", REPO, str(MANAGED), "--", "-q"], capture_output=True, text=True)
+        managed.parent.mkdir(parents=True, exist_ok=True)
+        done = run(["gh", "repo", "clone", repo, str(managed), "--", "-q"], capture_output=True, text=True)
     if done.returncode:
-        raise RuntimeError(f"cannot reach Cuttlefish ({REPO}): {(done.stderr or done.stdout).strip()[-300:]}")
-    return MANAGED
+        raise RuntimeError(f"cannot reach the research service ({repo}): {(done.stderr or done.stdout).strip()[-300:]}")
+    return managed
 
 
 def key_refs(path: Path = HERE / "keys.env") -> dict[str, str]:
@@ -140,19 +152,19 @@ def resolve_keys(env: dict, refs: dict[str, str], read=op_read) -> dict[str, str
 
 def worker(run_dir: Path) -> int:
     try:
-        write_status(run_dir, step="preparing Cuttlefish")
+        write_status(run_dir, step="preparing the research service")
         env = dict(os.environ)
-        cuttlefish = find_cuttlefish(env)
+        checkout = find_service(env)
         env.update(resolve_keys(env, key_refs()))
         if not env.get("ANTHROPIC_API_KEY"):
             raise RuntimeError("no ANTHROPIC_API_KEY: the analysis steps cannot run")
         env["DJANGO_SETTINGS_MODULE"] = "settings"
-        # Cuttlefish calls the Anthropic API itself; a base URL set for the calling
+        # The service calls the Anthropic API itself; a base URL set for the calling
         # agent's own session (a local proxy with its own rate limit) is not its.
         env.pop("ANTHROPIC_BASE_URL", None)
         done = subprocess.run(
-            ["uv", "run", "--project", str(cuttlefish), "python", str(Path(__file__).resolve()), "--inner", str(run_dir)],
-            cwd=cuttlefish,
+            ["uv", "run", "--project", str(checkout), "python", str(Path(__file__).resolve()), "--inner", str(run_dir)],
+            cwd=checkout,
             env=env,
         )
         status = json.loads((run_dir / "status.json").read_text())
@@ -165,10 +177,10 @@ def worker(run_dir: Path) -> int:
         return 1
 
 
-# --- inner: the research, inside Cuttlefish's environment ---------------------
+# --- inner: the research, inside the service's environment ---------------------
 
 
-def load_cuttlefish() -> SimpleNamespace:
+def load_service() -> SimpleNamespace:
     import importlib
 
     import django
@@ -217,7 +229,7 @@ def dump(model) -> dict:
 
 
 def research(question: str, context: str, cf, env: dict, step=lambda s: None) -> dict:
-    """Run Cuttlefish's pipeline on one question, in the order its episode wrappers use."""
+    """Run the service's pipeline on one question, in the order its episode wrappers use."""
     started = time.time()
     usage: list[dict] = []
     tools: dict[str, dict] = {}
@@ -289,7 +301,7 @@ def research(question: str, context: str, cf, env: dict, step=lambda s: None) ->
     for name, text in texts.items():
         try:
             digests[name] = cf.format_digest(analyse("digest_research", cf.digest_research, text, question))
-        except Exception:  # noqa: BLE001 - Cuttlefish falls back to the raw research
+        except Exception:  # noqa: BLE001 - the service falls back to the raw research
             digests[name] = text
 
     question_gaps, resolution = "", None
@@ -378,7 +390,7 @@ def format_gaps(resolution) -> str:
 
 
 def briefing_dispositions(dispositions: list[dict]) -> list[dict]:
-    """Only refuted and weakened claims change the briefing, as in Cuttlefish."""
+    """Only refuted and weakened claims change the briefing, as in the service."""
     return [
         {"claim": d["claim"], "disposition": d["disposition"], "contradicting_evidence": list(d.get("contradicting_evidence") or [])}
         for d in dispositions
@@ -517,7 +529,7 @@ def inner(run_dir: Path) -> int:
     question = (run_dir / "question.txt").read_text()
     context = (run_dir / "context.txt").read_text()
     try:
-        cf = load_cuttlefish()
+        cf = load_service()
         result = research(question, context, cf, dict(os.environ), step=lambda s: write_status(run_dir, step=s))
         title = run_dir / "title.txt"
         result["title"] = title.read_text().strip() if title.exists() else ""
@@ -537,8 +549,8 @@ BASE_URL = "https://yudame.ai"
 RENDER_API = "https://api.render.com/v1"
 RENDER_KEY_REF = "op://m-valor/RENDER_API_KEY/credential"
 EPISODE_HOURS = 4
-# Cuttlefish's workflow steps that /research-workflow drives; the steps after them
-# (audio, transcription, assets, publish) run on Cuttlefish's own worker.
+# The service's workflow steps that /research-workflow drives; the steps after them
+# (audio, transcription, assets, publish) run on the service's own worker.
 RESEARCH_STEPS = {"Setup", "Perplexity Research", "Question Discovery", "Targeted Research", "Cross-Validation",
                   "Master Briefing", "Synthesis", "Figure Review", "Episode Planning"}
 
@@ -549,16 +561,16 @@ def http_json(url: str, headers: dict) -> dict | list:
         return json.loads(response.read())
 
 
-def production_env(api_key: str, get=http_json) -> dict[str, str]:
-    """What Cuttlefish's web service runs with, from Render, kept in memory only: its
-    `cuttlefish` env group, then the service's own variables, which win as on Render
+def production_env(api_key: str, service: str, get=http_json) -> dict[str, str]:
+    """What the service's web service runs with, from Render, kept in memory only: its
+    env group named `service`, then the web service's own variables, which win as on Render
     (on 2026-11-02 the group's LOCAL_WORKER_API_KEY was not the one the service checks)."""
     auth = {"Authorization": f"Bearer {api_key}"}
     groups = [g.get("envGroup", g) for g in get(f"{RENDER_API}/env-groups?limit=100", auth)]
-    group = next((g for g in groups if g["name"] == "cuttlefish"), None)
-    services = [s["service"] for s in get(f"{RENDER_API}/services?name=cuttlefish&type=web_service", auth)]
+    group = next((g for g in groups if g["name"] == service), None)
+    services = [s["service"] for s in get(f"{RENDER_API}/services?name={service}&type=web_service", auth)]
     if group is None or not services:
-        raise RuntimeError("Render has no cuttlefish env group or web service")
+        raise RuntimeError(f"Render has no {service} env group or web service")
     full = get(f"{RENDER_API}/env-groups/{group['id']}", auth)
     env = {v["key"]: v["value"] for v in full.get("envGroup", full)["envVars"]}
     own = get(f"{RENDER_API}/services/{services[0]['id']}/env-vars?limit=100", auth)
@@ -594,9 +606,9 @@ def episode_worker(run_dir: Path) -> int:
 
 def publish(run_dir: Path, podcast: str, title: str | None, env: dict, run=subprocess.run, get=http_json,
             popen=subprocess.Popen, sleep=time.sleep, clock=time.monotonic, read=op_read, poll: int = 60) -> dict:
-    """Make and publish a Cuttlefish episode on `podcast` from the run's report, through Cuttlefish's own pipeline.
+    """Make and publish an episode of the research service on `podcast` from the run's report, through the service's own pipeline.
 
-    Waits for the research to finish, so it can start beside it. Then Cuttlefish's
+    Waits for the research to finish, so it can start beside it. Then the service's
     verbs (create, attach, setup), its /research-workflow skill with the report in
     the episode's research corpus, its local_audio_worker for the audio,
     and its server for transcription, assets and publishing. Done is published_at.
@@ -619,22 +631,22 @@ def publish(run_dir: Path, podcast: str, title: str | None, env: dict, run=subpr
     if status["state"] != "done" and not (run_dir / "report.md").exists():
         raise RuntimeError(f"the research failed: {status.get('error')}")
 
-    step("loading Cuttlefish's production settings")
-    cuttlefish = str(find_cuttlefish(env, run=run))
+    step("loading the service's production settings")
+    checkout = str(find_service(env, run=run))
     key = env.get("RENDER_API_KEY") or read(RENDER_KEY_REF)
     if not key:
-        raise RuntimeError("no RENDER_API_KEY: Cuttlefish's production settings cannot be read")
-    env = {**env, **production_env(key, get), "DJANGO_SETTINGS_MODULE": "settings"}
-    # Cuttlefish's steps, and the claude -p that drives them, call Anthropic with
-    # Cuttlefish's own key, as on its server; the calling turn's proxy URL is not
+        raise RuntimeError("no RENDER_API_KEY: the service's production settings cannot be read")
+    env = {**env, **production_env(key, named(env, "VALOR_RESEARCH_SERVICE"), get), "DJANGO_SETTINGS_MODULE": "settings"}
+    # The service's steps, and the claude -p that drives them, call Anthropic with
+    # the service's own key, as on its server; the calling turn's proxy URL is not
     # theirs. On 2026-11-02 its metadata step got 429 twice through the proxy URL
     # and passed at once without it.
     env.pop("ANTHROPIC_BASE_URL", None)
 
     def manage(*args: str) -> dict:
         done = run(
-            ["uv", "run", "--project", cuttlefish, "python", "manage.py", "episode", *args, "--podcast-slug", podcast, "--json"],
-            cwd=cuttlefish, env=env, capture_output=True, text=True,
+            ["uv", "run", "--project", checkout, "python", "manage.py", "episode", *args, "--podcast-slug", podcast, "--json"],
+            cwd=checkout, env=env, capture_output=True, text=True,
         )
         if done.returncode:
             raise RuntimeError(f"episode {args[0]} failed: {(done.stderr or done.stdout).strip()[-300:]}")
@@ -648,33 +660,33 @@ def publish(run_dir: Path, podcast: str, title: str | None, env: dict, run=subpr
     slug_ = manage("create", "--title", title, "--description", summary_of(report.read_text()), "--defer-setup")["slug"]
     step("attaching the report", slug=slug_, url=f"{BASE_URL}/podcast/{podcast}/{slug_}/")
     # Into the research corpus every later step reads, but not as a required input: a
-    # required one turns on Cuttlefish's analyst mode, which takes only tables, and on
+    # required one turns on the service's analyst mode, which takes only tables, and on
     # 2026-11-02 it failed the episode at Targeted Research (1 of 3 sources).
     episode_id = manage("attach", slug_, "--file", str(report), "--title", "Deep research report")["episode_id"]
     manage("setup", slug_)
 
-    step("Cuttlefish's research workflow")
+    step("the service's research workflow")
     done = run(
         ["claude", "-p", "--dangerously-skip-permissions",
-         f"/research-workflow {slug_} --auto-advance\n\nThe Cuttlefish checkout is this directory, {cuttlefish}; "
+         f"/research-workflow {slug_} --auto-advance\n\nThe research service's checkout is this directory, {checkout}; "
          "its production settings are already in the environment. The attached report is this episode's research."],
-        cwd=cuttlefish, env=env, capture_output=True, text=True,
+        cwd=checkout, env=env, capture_output=True, text=True,
     )
     (run_dir / "episode-workflow.log").write_text((done.stdout or "") + (done.stderr or ""))
     wf = manage("status", slug_)
     if wf.get("current_step") in RESEARCH_STEPS:
-        raise RuntimeError(f"Cuttlefish's research workflow stopped at {wf.get('current_step')} ({wf.get('status')}): "
+        raise RuntimeError(f"the service's research workflow stopped at {wf.get('current_step')} ({wf.get('status')}): "
                            f"{(done.stdout or done.stderr or '').strip()[-300:]}")
 
     if wf.get("current_step") == "Audio Generation" and wf.get("status") == "running":
-        # Nothing in Cuttlefish queues this step after the research workflow (only an
+        # Nothing in the service queues this step after the research workflow (only an
         # audio upload does; on 2026-11-02 the episode sat at Audio Generation, running,
         # with no task), and the audio worker sees only episodes it has paused.
-        step("queuing Cuttlefish's audio step")
+        step("queuing the service's audio step")
         queued = run(
-            ["uv", "run", "--project", cuttlefish, "python", "manage.py", "shell", "-c",
+            ["uv", "run", "--project", checkout, "python", "manage.py", "shell", "-c",
              f"from apps.podcast.tasks import step_audio_generation; step_audio_generation.enqueue(episode_id={int(episode_id)})"],
-            cwd=cuttlefish, env=env, capture_output=True, text=True,
+            cwd=checkout, env=env, capture_output=True, text=True,
         )
         if queued.returncode:
             raise RuntimeError(f"queuing the audio step failed: {(queued.stderr or queued.stdout).strip()[-300:]}")
@@ -697,15 +709,15 @@ def publish(run_dir: Path, podcast: str, title: str | None, env: dict, run=subpr
                     step(at, others_waiting_for_audio=sorted(others))
             if awaiting_audio and worker is None:
                 if others:
-                    raise RuntimeError(f"other episodes are waiting for audio ({sorted(others)}); Cuttlefish's audio "
+                    raise RuntimeError(f"other episodes are waiting for audio ({sorted(others)}); the service's audio "
                                        "worker takes any of them, so it was not started")
                 step("making the audio")
                 with open(run_dir / "audio.log", "ab") as log:
                     worker = popen(
-                        # pydub, which the worker needs, is in Cuttlefish's `podcast` extra.
-                        ["uv", "run", "--project", cuttlefish, "--extra", "podcast", "python", "manage.py", "local_audio_worker",
+                        # pydub, which the worker needs, is in the service's `podcast` extra.
+                        ["uv", "run", "--project", checkout, "--extra", "podcast", "python", "manage.py", "local_audio_worker",
                          "--base-url", BASE_URL, "--max-concurrent", "1"],
-                        cwd=cuttlefish, env=env, stdout=log, stderr=log,
+                        cwd=checkout, env=env, stdout=log, stderr=log,
                     )
             elif awaiting_audio and worker.poll() is not None:
                 tail = (run_dir / "audio.log").read_text().strip()[-300:]
@@ -716,7 +728,7 @@ def publish(run_dir: Path, podcast: str, title: str | None, env: dict, run=subpr
                     worker.terminate()  # this episode has its audio; the worker would take the next one
                     worker = None
                 if wf.get("status") in ("failed", "paused_for_human", "paused_at_gate"):
-                    raise RuntimeError(f"Cuttlefish stopped at {at}, blocked on {wf.get('blocked_on')!r}")
+                    raise RuntimeError(f"the research service stopped at {at}, blocked on {wf.get('blocked_on')!r}")
                 step(at)
             wait(at)
     finally:
@@ -732,7 +744,7 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["episode"]:
         p = argparse.ArgumentParser(prog="run.py episode", description="Make and publish a podcast episode from a run's report, in the background.")
         p.add_argument("run_dir", type=Path)
-        p.add_argument("--podcast", required=True, help="the podcast's slug in Cuttlefish: yudame-research or yudame-staff")
+        p.add_argument("--podcast", required=True, help="the podcast's slug in the research service: yudame-research or yudame-staff")
         p.add_argument("--title")
         args = p.parse_args(argv[1:])
         print(episode_start(args.run_dir.resolve(), args.podcast, args.title))

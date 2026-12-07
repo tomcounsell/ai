@@ -528,10 +528,17 @@ class Settings:
         default_factory=lambda: _addresses(_env("VALOR_OPERATOR_IMESSAGE", ""))
     )
     # The Macs this one watches over ssh (`routines/watch`), comma-separated
-    # hostnames: on the Cowboy the other three, on the Captain the Cowboy.
+    # hostnames: on the main Mac the other three, on one other the main Mac.
     watch: tuple[str, ...] = field(default_factory=lambda: _addresses(_env("VALOR_WATCH", "")))
+    # The weekly restart's walk (`core/restart.py`), comma-separated machine
+    # names, the walker last; set in the walker's `weekly_restart` job only.
+    restart_order: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            n.strip() for n in _env("VALOR_RESTART_ORDER", "").split(",") if n.strip()
+        )
+    )
     # Where the update routine copies the Valor folder each night, a folder
-    # in a git vault (`core/snapshot.py`); set on one Mac, the Cowboy.
+    # in a git vault (`core/snapshot.py`); set on one Mac, the main Mac.
     snapshot_dir: str | None = field(default_factory=lambda: _env("VALOR_SNAPSHOT_DIR", "") or None)
     # Where operator notices go: the channel, and the chat on it (the
     # Telegram group "Valor rebuild", by its -100... id; `local` for the

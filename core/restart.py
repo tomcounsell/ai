@@ -6,8 +6,9 @@ represent my agreement to be present"). Declined, tentative or no answer:
 nothing restarts that week.
 
 The `restart` routine (`routines/weekly_restart`) fires every few minutes on every
-Mac. The Cowboy, last in `ORDER` and the one whose session hears Tom, reads
-the occurrence and walks `ORDER` one Mac at a time: it writes `GO` on the
+Mac. The main Mac, last in `settings.restart_order` (`VALOR_RESTART_ORDER`, set
+in its job only) and the one whose session hears Tom, reads the occurrence and
+walks that order one Mac at a time: it writes `GO` on the
 next Mac over ssh and starts that Mac's routine, waits until the Mac is
 back (its health read over ssh shows a boot inside the slot, recorded as
 `restart.back`) or ended its try otherwise (`restart.last`), or reports it
@@ -17,10 +18,10 @@ once as `restart.unreachable` and skipped while it stays so; a turn is
 recorded (`restart.sent`) only once the ssh that gives it succeeded. A Mac
 starts only with `MAC_FIT` of the slot left (the last, `LAST_FIT`),
 and installs an update only with `UPDATE_FIT` left; the rest waits for the
-next accepted week. The Cowboy restarts itself last of the first round, in its
+next accepted week. The walker restarts itself last of the first round, in its
 own firing. A Mac not yet given a turn in the slot goes before any retry,
 and retries go oldest turn first, so every Mac has one turn before any has
-a second; a retry may come after the Cowboy's restart.
+a second; a retry may come after the walker's restart.
 
 A Mac given `GO` (`local`):
 
@@ -29,7 +30,7 @@ A Mac given `GO` (`local`):
    (`sudo -n -l`: the one sudoers line, `SUDOERS`, not yet installed) or
    its login password is not in Valor's 1Password (`PASSWORD_REF`); a Mac
    not set up is tried again in the same slot once every other Mac due
-   has had its turn, and no sooner than `RETRY` after the Cowboy's
+   has had its turn, and no sooner than `RETRY` after the walker's
    firing that gave its last turn;
 3. downloads the pending macOS updates of the release it runs (`pending`;
    another major release is left to Tom), when it may install;
@@ -74,15 +75,13 @@ from typing import Any
 from core import ledger
 
 STREAM = "restart"
-# One Mac at a time, the Cowboy last: it reads the calendar and hears Tom.
-ORDER = ("Valor the Pirate", "Valor the Bald", "Valor the Captain", "Valor the Cowboy")
 EVENT = "g2ed21mular7bef4ld9qr6qmo4"  # "Weekly restart of Valor's Macs (Tom in the room)"
 GO = Path.home() / ".config/valor/restart-go"
 LABEL = "com.valor.routine.weekly_restart"
 # A Mac is started only with this much of the slot left; with this much it may install an update.
 # The last Mac, with no one after it, needs only its drain and the command in the slot.
 # An install takes 30-40 min: in a 45-min slot only the first Mac can (the routine
-# fires within 5 min of the start); the Cowboy, last, needs a slot of about 90 min.
+# fires within 5 min of the start); the walker, last, needs a slot of about 90 min.
 MAC_FIT = timedelta(minutes=15)
 LAST_FIT = timedelta(minutes=7)
 # After its slot ends, an occurrence is still read this long, so a Mac given its turn

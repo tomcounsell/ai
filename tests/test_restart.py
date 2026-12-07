@@ -1,5 +1,5 @@
 """The weekly restart (docs/plans/e1a05a13-weekly-restart.md): the kernel's
-hold, a Mac's turn, the Cowboy's walk of Tom's accepted slot, the permissions check health gives after a
+hold, a Mac's turn, the Delta's walk of Tom's accepted slot, the permissions check health gives after a
 start, the watch's reports of it, and Chrome at login. Made-up Macs."""
 
 import asyncio
@@ -158,27 +158,29 @@ class Mac:
         return 0, ""
 
 
+# The walk the main Mac's job is given (`VALOR_RESTART_ORDER`), the walker last.
+ORDER = ("Valor the Alpha", "Valor the Bravo", "Valor the Charlie", "Valor the Delta")
 SETUP = ["/usr/bin/sudo", "-n", "-l", *restart.FDESETUP]
 
 
 @pytest.fixture
 def mac(monkeypatch, tmp_path):
-    """The Pirate, no call live, its turn file in `tmp_path`."""
+    """The Alpha, no call live, its turn file in `tmp_path`."""
     from routines.weekly_restart import runner
 
-    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Pirate"))
+    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Alpha", restart_order=()))
     monkeypatch.setattr(restart, "GO", tmp_path / "restart-go")
 
     async def no_call(conn):
         return None
 
     monkeypatch.setattr(runner.call, "in_progress", no_call)
-    monkeypatch.setattr(restart, "user", lambda: "pirate")
+    monkeypatch.setattr(restart, "user", lambda: "alpha")
     return SimpleNamespace(runner=runner)
 
 
 def turn(dsn, shell, *, update=True, until=None, secret=lambda ref: PASSWORD, **kw):
-    """The Pirate's routine fired once with its turn given (`update=None`: none given)."""
+    """The Alpha's routine fired once with its turn given (`update=None`: none given)."""
     from routines.weekly_restart import runner
 
     if update is not None:
@@ -236,14 +238,14 @@ def test_a_mac_whose_setup_is_not_done_is_skipped_with_what_to_do(fresh, mac):
     shell = Mac(fresh, refuse="authrestart")
     assert turn(fresh, shell).summary.startswith("not set up: sudo asks for a password")
     (ended,) = ends(fresh)
-    assert ended["outcome"] == "not set up" and restart.SUDOERS.format(user="pirate") in ended["reason"]
+    assert ended["outcome"] == "not set up" and restart.SUDOERS.format(user="alpha") in ended["reason"]
     assert (
         shell.calls == [(SETUP, None)] and typed(run(rows(fresh, restart.STREAM)), "restart.requested") == []
     )
     turn(fresh, Mac(fresh), secret=lambda ref: None)
     assert ends(fresh)[-1] == {"request_id": None, "outcome": "not set up",
                                "reason": "its login password is not in 1Password as "
-                               "op://Valor env/Mac login - Valor the Pirate/password"}  # fmt: skip
+                               "op://Valor env/Mac login - Valor the Alpha/password"}  # fmt: skip
 
 
 def test_an_update_of_this_release_is_downloaded_before_the_hold_then_installed_with_the_password_on_stdin(
@@ -258,7 +260,7 @@ def test_an_update_of_this_release_is_downloaded_before_the_hold_then_installed_
     assert shell.requested_at_download == 0  # downloaded before the request held anything
     argv, stdin = shell.calls[-1]
     assert argv == ["/usr/bin/sudo", "-n", restart.SOFTWAREUPDATE, "--install", label, "--restart",
-                    "--user", "pirate", "--stdinpass"]  # fmt: skip
+                    "--user", "alpha", "--stdinpass"]  # fmt: skip
     assert stdin == f"{PASSWORD}\n".encode()
 
 
@@ -270,7 +272,7 @@ def test_a_turn_with_no_time_for_an_update_reads_none_and_authrestarts_with_the_
     assert not any(restart.SOFTWAREUPDATE in a for a, _ in shell.calls)
     argv, stdin = shell.calls[-1]
     assert argv == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
-    assert plistlib.loads(stdin) == {"Username": "pirate", "Password": PASSWORD}
+    assert plistlib.loads(stdin) == {"Username": "alpha", "Password": PASSWORD}
     for a, _ in shell.calls:
         assert PASSWORD not in " ".join(a)
     written = ledger.render(run(rows(fresh, restart.STREAM)))
@@ -302,7 +304,7 @@ def test_an_update_that_does_not_download_still_restarts_with_authrestart_and_he
     (req,) = typed(run(rows(fresh, restart.STREAM)), "restart.requested")
     assert req["update"] == []  # held and drained as a plain restart
     argv, stdin = shell.calls[-1]
-    assert argv == AUTHRESTART and plistlib.loads(stdin) == {"Username": "pirate", "Password": PASSWORD}
+    assert argv == AUTHRESTART and plistlib.loads(stdin) == {"Username": "alpha", "Password": PASSWORD}
     assert not any("--install" in a for a, _ in shell.calls)
     (went,) = typed(run(rows(fresh, restart.STREAM)), "restart.restarting")
     assert went["not_updated"] == {"labels": [LABEL], "step": "download",
@@ -327,7 +329,7 @@ def test_an_install_that_exits_is_followed_by_authrestart_in_the_same_held_reque
     install, authrestart = shell.calls[-2:]
     assert "--install" in install[0] and install[1] == f"{PASSWORD}\n".encode()
     assert authrestart[0] == AUTHRESTART
-    assert plistlib.loads(authrestart[1]) == {"Username": "pirate", "Password": PASSWORD}
+    assert plistlib.loads(authrestart[1]) == {"Username": "alpha", "Password": PASSWORD}
     (req,) = typed(run(rows(fresh, restart.STREAM)), "restart.requested")
     assert req["update"] == [LABEL] and run(opened(fresh))["request_id"] == req["request_id"]  # still held
     first, second = typed(run(rows(fresh, restart.STREAM)), "restart.restarting")
@@ -385,7 +387,7 @@ def test_the_routine_fires_every_five_minutes_under_a_new_name_so_updates_replac
     assert "restart" not in routines.names()
 
 
-# -- the Cowboy's walk of the slot ------------------------------------------------------------
+# -- the Delta's walk of the slot ------------------------------------------------------------
 
 
 def slot(answer, start=NOW - timedelta(minutes=1), minutes=45):
@@ -397,13 +399,13 @@ def slot(answer, start=NOW - timedelta(minutes=1), minutes=45):
 
 
 class Macs:
-    """Stand-in ssh to the Pirate, the Bald and the Captain: each one's
+    """Stand-in ssh to the Alpha, the Bravo and the Charlie: each one's
     health (None: unreachable), and every command sent."""
 
     def __init__(self):
         old = (NOW - timedelta(days=9)).isoformat()
         self.health = {h: {"restart": {"booted": old}, "needs": []} for h in
-                       ("valor-the-pirate", "valor-the-bald", "valor-the-captain")}  # fmt: skip
+                       ("valor-the-alpha", "valor-the-bravo", "valor-the-charlie")}  # fmt: skip
         self.sent: list[str] = []
         self.refused: set[str] = set()  # reachable for health, but the turn's ssh fails
 
@@ -424,10 +426,10 @@ class Macs:
 
 
 @pytest.fixture
-def cowboy(monkeypatch, tmp_path):
+def delta(monkeypatch, tmp_path):
     from routines.weekly_restart import runner
 
-    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Cowboy",
+    monkeypatch.setattr(runner, "settings", replace(settings, machine="Valor the Delta", restart_order=ORDER,
                                                     operator_email=("tom@example.com",)))  # fmt: skip
     monkeypatch.setattr(restart, "GO", tmp_path / "restart-go")
     monkeypatch.setattr(restart, "boot_time", lambda: NOW - timedelta(days=9))
@@ -456,82 +458,98 @@ def walk(dsn, objective, macs, items, now, shell=None):
 
 
 @pytest.mark.parametrize("answer", ["needsAction", "declined", "tentative", None])
-def test_a_week_tom_has_not_accepted_restarts_nothing(fresh, cowboy, answer):
+def test_a_week_tom_has_not_accepted_restarts_nothing(fresh, delta, answer):
     macs = Macs()
     items = slot(answer) if answer else []
     did = walk(fresh, run(new_task(fresh)), macs, items, NOW)
     assert did.outcome == "nothing_due" and macs.sent == []
 
 
-def test_an_accepted_week_restarts_one_mac_at_a_time_the_cowboy_last(fresh, cowboy):
+def test_a_mac_with_no_order_walks_nothing_in_an_accepted_slot(fresh, delta, monkeypatch):
+    """`VALOR_RESTART_ORDER` unset (every Mac but the walker): no Mac is given a turn."""
+    monkeypatch.setattr(delta.runner, "settings", replace(delta.runner.settings, restart_order=()))
+    macs = Macs()
+    did = walk(fresh, run(new_task(fresh)), macs, slot("accepted"), NOW)
+    assert did.outcome == "nothing_due" and macs.sent == []
+
+
+def test_a_mac_not_in_the_order_is_never_given_a_turn(fresh, delta, monkeypatch):
+    order = ("Valor the Alpha", "Valor the Delta")
+    monkeypatch.setattr(delta.runner, "settings", replace(delta.runner.settings, restart_order=order))
+    objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
+    hosts = fire(fresh, objective, macs, items, 4, set(), Mac(fresh))
+    assert hosts == list(order) and "valor-the-bravo" not in macs.sent
+
+
+def test_an_accepted_week_restarts_one_mac_at_a_time_the_delta_last(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
     walk(fresh, objective, macs, items, NOW)
-    assert macs.sent == ["valor-the-pirate"]
-    macs.health["valor-the-pirate"] = None  # restarting
+    assert macs.sent == ["valor-the-alpha"]
+    macs.health["valor-the-alpha"] = None  # restarting
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
-    assert macs.sent == ["valor-the-pirate"]  # the next waits
-    macs.back("valor-the-pirate", NOW + timedelta(minutes=6))
+    assert macs.sent == ["valor-the-alpha"]  # the next waits
+    macs.back("valor-the-alpha", NOW + timedelta(minutes=6))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo"]
     (back,) = typed(run(rows(fresh, objective)), "restart.back")
-    assert back["host"] == "Valor the Pirate" and back["needs"] == ["Google Chrome is not open"]
-    walk(fresh, objective, macs, items, NOW + timedelta(minutes=11))  # Bald draining: reachable, not ended
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
-    macs.ended("valor-the-bald", "skipped", NOW + timedelta(minutes=12))  # a call was live there
+    assert back["host"] == "Valor the Alpha" and back["needs"] == ["Google Chrome is not open"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=11))  # Bravo draining: reachable, not ended
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo"]
+    macs.ended("valor-the-bravo", "skipped", NOW + timedelta(minutes=12))  # a call was live there
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))
-    assert macs.sent[-1] == "valor-the-captain"
-    macs.back("valor-the-captain", NOW + timedelta(minutes=20))
+    assert macs.sent[-1] == "valor-the-charlie"
+    macs.back("valor-the-charlie", NOW + timedelta(minutes=20))
     shell = Mac(fresh)
     did = walk(fresh, objective, macs, items, NOW + timedelta(minutes=24), shell)
     assert did.summary == "restarting" and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo", "valor-the-charlie"]
     sent = typed(run(rows(fresh, objective)), "restart.sent")
-    # 44 min left at the Pirate's turn: it may install; 20 at the Cowboy's: it may not, and still goes.
-    assert sent[0]["update"] and sent[-1]["host"] == "Valor the Cowboy" and not sent[-1]["update"]
+    # 44 min left at the Alpha's turn: it may install; 20 at the Delta's: it may not, and still goes.
+    assert sent[0]["update"] and sent[-1]["host"] == "Valor the Delta" and not sent[-1]["update"]
 
 
-def test_a_mac_not_back_is_reported_once_and_the_next_goes_on(fresh, cowboy):
+def test_a_mac_not_back_is_reported_once_and_the_next_goes_on(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
     walk(fresh, objective, macs, items, NOW)
-    macs.health["valor-the-pirate"] = None
+    macs.health["valor-the-alpha"] = None
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=49))  # it may be installing an update
-    assert macs.sent == ["valor-the-pirate"] and cowboy.told == []
+    assert macs.sent == ["valor-the-alpha"] and delta.told == []
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=51))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=52))
-    assert cowboy.told == ["not-back:ev_1:Valor the Pirate"] and macs.sent == [
-        "valor-the-pirate",
-        "valor-the-bald",
+    assert delta.told == ["not-back:ev_1:Valor the Alpha"] and macs.sent == [
+        "valor-the-alpha",
+        "valor-the-bravo",
     ]
 
 
-def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_once_every_mac_had_a_turn(fresh, cowboy):
+def test_a_mac_not_set_up_lets_the_next_go_and_is_tried_again_once_every_mac_had_a_turn(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
     walk(fresh, objective, macs, items, NOW)
-    macs.ended("valor-the-pirate", "not set up", NOW + timedelta(minutes=1))
+    macs.ended("valor-the-alpha", "not set up", NOW + timedelta(minutes=1))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=2))
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald"]
-    walk(fresh, objective, macs, items, NOW + timedelta(minutes=8))  # Bald still on its turn
-    assert macs.sent[-1] == "valor-the-bald"
-    macs.back("valor-the-bald", NOW + timedelta(minutes=9))
-    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))  # the Captain, never tried, first
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain"]
-    macs.back("valor-the-captain", NOW + timedelta(minutes=11))
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=8))  # Bravo still on its turn
+    assert macs.sent[-1] == "valor-the-bravo"
+    macs.back("valor-the-bravo", NOW + timedelta(minutes=9))
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=10))  # the Charlie, never tried, first
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo", "valor-the-charlie"]
+    macs.back("valor-the-charlie", NOW + timedelta(minutes=11))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=12), Mac(fresh, refuse="authrestart"))
-    walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))  # the Cowboy had its turn: the retry
-    assert macs.sent == ["valor-the-pirate", "valor-the-bald", "valor-the-captain", "valor-the-pirate"]
+    walk(fresh, objective, macs, items, NOW + timedelta(minutes=13))  # the Delta had its turn: the retry
+    assert macs.sent == ["valor-the-alpha", "valor-the-bravo", "valor-the-charlie", "valor-the-alpha"]
     hosts = [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")]
-    assert hosts[3:] == ["Valor the Cowboy", "Valor the Pirate"]
+    assert hosts[3:] == ["Valor the Delta", "Valor the Alpha"]
 
 
-def fire(fresh, objective, macs, items, firings, not_set_up, cowboy_shell):
+def fire(fresh, objective, macs, items, firings, not_set_up, delta_shell):
     """The slot at the routine's real cadence (a firing every 5 min 10 s): each Mac in
-    `not_set_up` ends its turn so 10 s after it; the Captain, set up, is back 8 min after
+    `not_set_up` ends its turn so 10 s after it; the Charlie, set up, is back 8 min after
     its turn. The hosts given a turn, in order."""
     start = datetime.fromisoformat(items[0]["start"]["dateTime"])
     for k in range(firings):
         at = start + timedelta(seconds=23 + 310 * k)
         before = len(macs.sent)
-        walk(fresh, objective, macs, items, at, cowboy_shell)
+        walk(fresh, objective, macs, items, at, delta_shell)
         for host in macs.sent[before:]:
             if host in not_set_up:
                 macs.ended(host, "not set up", at + timedelta(seconds=10))
@@ -540,114 +558,110 @@ def fire(fresh, objective, macs, items, firings, not_set_up, cowboy_shell):
     return [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")]
 
 
-def test_the_2026_12_03_slot_replayed_with_two_macs_not_set_up_first_gives_all_four_a_turn(fresh, cowboy):
-    """On 2026-12-03 the Pirate, not set up, took every firing for 73 min and neither the
-    Bald nor the Captain was given a turn."""
+def test_the_2026_12_03_slot_replayed_with_two_macs_not_set_up_first_gives_all_four_a_turn(fresh, delta):
+    """On 2026-12-03 the Alpha, not set up, took every firing for 73 min and neither the
+    Bravo nor the Charlie was given a turn."""
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
-    hosts = fire(fresh, objective, macs, items, 5, {"valor-the-pirate", "valor-the-bald"}, Mac(fresh))
-    assert hosts == ["Valor the Pirate", "Valor the Bald", "Valor the Captain", "Valor the Cowboy"]
+    hosts = fire(fresh, objective, macs, items, 5, {"valor-the-alpha", "valor-the-bravo"}, Mac(fresh))
+    assert hosts == ["Valor the Alpha", "Valor the Bravo", "Valor the Charlie", "Valor the Delta"]
 
 
-def test_with_every_mac_not_set_up_each_has_its_nth_turn_before_any_has_another(fresh, cowboy):
+def test_with_every_mac_not_set_up_each_has_its_nth_turn_before_any_has_another(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
-    every = {"valor-the-pirate", "valor-the-bald", "valor-the-captain"}
+    every = {"valor-the-alpha", "valor-the-bravo", "valor-the-charlie"}
     hosts = fire(fresh, objective, macs, items, 10, every, Mac(fresh, refuse="authrestart"))
-    assert hosts[:8] == [*restart.ORDER, *restart.ORDER]
+    assert hosts[:8] == [*ORDER, *ORDER]
 
 
-def test_a_mac_not_set_up_is_tried_again_5_minutes_after_its_turn_on_the_cowboys_clock(
-    fresh, cowboy, monkeypatch
+def test_a_mac_not_set_up_is_tried_again_5_minutes_after_its_turn_on_the_deltas_clock(
+    fresh, delta, monkeypatch
 ):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
-    monkeypatch.setattr(restart, "boot_time", lambda: NOW)  # the Cowboy is back
-    for host in ("valor-the-bald", "valor-the-captain"):
+    monkeypatch.setattr(restart, "boot_time", lambda: NOW)  # the Delta is back
+    for host in ("valor-the-bravo", "valor-the-charlie"):
         macs.back(host, NOW - timedelta(seconds=30))
     walk(fresh, objective, macs, items, NOW)
-    macs.ended("valor-the-pirate", "not set up", NOW + timedelta(seconds=10))
+    macs.ended("valor-the-alpha", "not set up", NOW + timedelta(seconds=10))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=4, seconds=59))
-    assert macs.sent == ["valor-the-pirate"]
+    assert macs.sent == ["valor-the-alpha"]
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
-    assert macs.sent == ["valor-the-pirate", "valor-the-pirate"]
+    assert macs.sent == ["valor-the-alpha", "valor-the-alpha"]
 
 
-def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, cowboy):
+def test_a_mac_the_slot_has_no_time_for_waits_for_the_next_accepted_week(fresh, delta):
     objective, macs = run(new_task(fresh)), Macs()
     items = slot("accepted", start=NOW - timedelta(minutes=39))  # 6 minutes left: none fits
     did = walk(fresh, objective, macs, items, NOW)
     assert macs.sent == [] and did.summary.endswith(
-        "Valor the Pirate, Valor the Bald, Valor the Captain, Valor the Cowboy wait for the next accepted week"
+        "Valor the Alpha, Valor the Bravo, Valor the Charlie, Valor the Delta wait for the next accepted week"
     )
 
 
-def test_with_10_minutes_left_an_earlier_mac_due_waits_and_the_cowboy_still_goes(fresh, cowboy):
+def test_with_10_minutes_left_an_earlier_mac_due_waits_and_the_delta_still_goes(fresh, delta):
     objective, macs = run(new_task(fresh)), Macs()
-    macs.back("valor-the-pirate", NOW - timedelta(minutes=20))
-    items = slot("accepted", start=NOW - timedelta(minutes=35))  # 10 minutes left: the Bald is due
+    macs.back("valor-the-alpha", NOW - timedelta(minutes=20))
+    items = slot("accepted", start=NOW - timedelta(minutes=35))  # 10 minutes left: the Bravo is due
     shell = Mac(fresh)
     assert walk(fresh, objective, macs, items, NOW, shell).summary == "restarting"
     assert macs.sent == [] and shell.calls[-1][0] == ["/usr/bin/sudo", "-n", *restart.FDESETUP]
-    assert [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")] == ["Valor the Cowboy"]
+    assert [s["host"] for s in typed(run(rows(fresh, objective)), "restart.sent")] == ["Valor the Delta"]
 
 
-def test_a_mac_offline_at_its_turn_is_reported_once_as_unreachable_and_the_next_goes_on(fresh, cowboy):
+def test_a_mac_offline_at_its_turn_is_reported_once_as_unreachable_and_the_next_goes_on(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
-    macs.health["valor-the-pirate"] = None
+    macs.health["valor-the-alpha"] = None
     walk(fresh, objective, macs, items, NOW)
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=1))
-    assert macs.sent == ["valor-the-bald"] and cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
-    assert not any(
-        s["host"] == "Valor the Pirate" for s in typed(run(rows(fresh, objective)), "restart.sent")
-    )
+    assert macs.sent == ["valor-the-bravo"] and delta.told == ["unreachable:ev_1:Valor the Alpha"]
+    assert not any(s["host"] == "Valor the Alpha" for s in typed(run(rows(fresh, objective)), "restart.sent"))
 
 
-def test_a_turn_command_that_fails_on_a_reachable_mac_is_reported_once_and_the_bald_goes(fresh, cowboy):
+def test_a_turn_command_that_fails_on_a_reachable_mac_is_reported_once_and_the_bravo_goes(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted", minutes=90)
-    macs.refused.add("valor-the-pirate")  # its health reads; its turn command fails
+    macs.refused.add("valor-the-alpha")  # its health reads; its turn command fails
     did = walk(fresh, objective, macs, items, NOW)
-    assert "Valor the Pirate could not be given its turn" in did.summary and macs.sent == ["valor-the-bald"]
-    assert cowboy.told == ["unreachable:ev_1:Valor the Pirate"]
+    assert "Valor the Alpha could not be given its turn" in did.summary and macs.sent == ["valor-the-bravo"]
+    assert delta.told == ["unreachable:ev_1:Valor the Alpha"]
     (gone,) = typed(run(rows(fresh, objective)), "restart.unreachable")
     assert "Operation timed out" in gone["error"]
-    macs.back("valor-the-bald", NOW + timedelta(minutes=4))
+    macs.back("valor-the-bravo", NOW + timedelta(minutes=4))
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=5))
     assert (
-        macs.sent == ["valor-the-bald", "valor-the-captain"] and len(cowboy.told) == 1
-    )  # the Pirate is not retried
-    assert not any(
-        s["host"] == "Valor the Pirate" for s in typed(run(rows(fresh, objective)), "restart.sent")
-    )
+        macs.sent == ["valor-the-bravo", "valor-the-charlie"] and len(delta.told) == 1
+    )  # the Alpha is not retried
+    assert not any(s["host"] == "Valor the Alpha" for s in typed(run(rows(fresh, objective)), "restart.sent"))
 
 
-def test_a_turn_given_near_the_end_and_never_back_is_still_reported_after_the_slot(fresh, cowboy):
+def test_a_turn_given_near_the_end_and_never_back_is_still_reported_after_the_slot(fresh, delta):
     objective, macs = run(new_task(fresh)), Macs()
-    for h in ("valor-the-pirate", "valor-the-bald"):
+    for h in ("valor-the-alpha", "valor-the-bravo"):
         macs.back(h, NOW - timedelta(minutes=10))
     items = slot("accepted", start=NOW - timedelta(minutes=29))  # 16 minutes left
     walk(fresh, objective, macs, items, NOW)
-    assert macs.sent == ["valor-the-captain"]
-    macs.health["valor-the-captain"] = None
+    assert macs.sent == ["valor-the-charlie"]
+    macs.health["valor-the-charlie"] = None
     for m in (5, 15, 19):
         walk(fresh, objective, macs, items, NOW + timedelta(minutes=m))
-    assert cowboy.told == []
+    assert delta.told == []
     did = walk(fresh, objective, macs, items, NOW + timedelta(minutes=21))  # 5 minutes past the end
-    assert cowboy.told == ["not-back:ev_1:Valor the Captain"] and did.summary.endswith("the slot has ended")
-    assert macs.sent == ["valor-the-captain"]  # no turn past the end, the Cowboy's included
+    assert delta.told == ["not-back:ev_1:Valor the Charlie"] and did.summary.endswith("the slot has ended")
+    assert macs.sent == ["valor-the-charlie"]  # no turn past the end, the Delta's included
 
 
-def test_a_reachable_mac_that_neither_restarts_nor_ends_its_turn_is_reported_and_the_next_goes(fresh, cowboy):
+def test_a_reachable_mac_that_neither_restarts_nor_ends_its_turn_is_reported_and_the_next_goes(fresh, delta):
     objective, macs, items = run(new_task(fresh)), Macs(), slot("accepted")
-    walk(fresh, objective, macs, items, NOW)  # the Pirate given its turn, may update: 50 min
+    walk(fresh, objective, macs, items, NOW)  # the Alpha given its turn, may update: 50 min
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=30))
-    assert macs.sent == ["valor-the-pirate"] and cowboy.told == []
+    assert macs.sent == ["valor-the-alpha"] and delta.told == []
     restart_sent = typed(run(rows(fresh, objective)), "restart.sent")
     assert restart_sent[0]["update"]
     objective, macs = run(new_task(fresh)), Macs()
     items = slot("accepted", start=NOW - timedelta(minutes=6))  # 39 left: no update, so 20 min
     walk(fresh, objective, macs, items, NOW)
     walk(fresh, objective, macs, items, NOW + timedelta(minutes=21))
-    assert cowboy.told == ["not-back:ev_1:Valor the Pirate"] and macs.sent == [
-        "valor-the-pirate",
-        "valor-the-bald",
+    assert delta.told == ["not-back:ev_1:Valor the Alpha"] and macs.sent == [
+        "valor-the-alpha",
+        "valor-the-bravo",
     ]
 
 
@@ -774,14 +788,14 @@ def test_chromes_grants_are_its_own_rows_not_valors(tmp_path, monkeypatch):
     found = health.grants()
     assert found["Google Chrome"] == {"Microphone": True, "Screen & System Audio Recording": None}
     assert found["Valor"]["Screen & System Audio Recording"] is True
-    # No per-user database (the Captain, 2026-12-01): a missing row is unknown, not refused.
+    # No per-user database (the Charlie, 2026-12-01): a missing row is unknown, not refused.
     monkeypatch.setattr(permissions, "DATABASES", (system, tmp_path / "absent.db"))
     found = health.grants()
     assert (
         found["Google Chrome"]["Microphone"] == health.UNKNOWN and found["Valor"]["Full Disk Access"] is True
     )
     assert health.needs({"logged_in": True, "grants": {"current": True, "grants": found}}) == []
-    # The system database will not open: Valor.app lacks Full Disk Access (the Pirate, 2026-12-01).
+    # The system database will not open: Valor.app lacks Full Disk Access (the Alpha, 2026-12-01).
     monkeypatch.setattr(permissions, "DATABASES", (tmp_path / "absent.db", user))
     assert health.grants()["Valor"]["Full Disk Access"] is False
 
@@ -844,7 +858,7 @@ def heard(monkeypatch):
     monkeypatch.setattr(w.intake, "operator_session", operator)
     monkeypatch.setattr(w.intake, "operator_chat", lambda: session[0] and ("telegram", "1"))
     # This Mac's own disk is read for real; under `DISK_LOW_GB` its report
-    # joined what these tests hear (the Cowboy at 13 GB, 2026-12-03).
+    # joined what these tests hear (the Delta at 13 GB, 2026-12-03).
     monkeypatch.setattr(w.shutil, "disk_usage", lambda _: SimpleNamespace(free=80e9))
     return SimpleNamespace(told=told, session=session, started=started)
 
@@ -906,14 +920,14 @@ def test_a_mac_no_session_hears_reports_no_needs_and_a_peer_with_only_needs_is_n
     heard.session[0] = "s"
     good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80,
             "needs": ["Google Chrome is not open: at the Mac, open Google Chrome"]}  # fmt: skip
-    peers = Peers(pirate=good)
+    peers = Peers(alpha=good)
 
     async def nothing():
         return {}
 
-    watch(fresh, objective, peers, nothing, targets=("pirate",))
+    watch(fresh, objective, peers, nothing, targets=("alpha",))
     assert [t["text"] for t in heard.told] == [
-        "pirate needs a hand: Google Chrome is not open: at the Mac, open Google Chrome."
+        "alpha needs a hand: Google Chrome is not open: at the Mac, open Google Chrome."
     ]
     assert not any("touch" in c for _, c in peers.commands)
 
@@ -961,8 +975,8 @@ def report(dsn, monkeypatch, tmp_path):
 def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_otherwise(
     fresh, mac, monkeypatch, tmp_path
 ):
-    """A Mac's own notice no session hears (the Pirate, the Bald, the Captain):
-    its health carries it as a need, which the Cowboy's watch reports."""
+    """A Mac's own notice no session hears (the Alpha, the Bravo, the Charlie):
+    its health carries it as a need, which the Delta's watch reports."""
     turn(fresh, Mac(fresh), secret=lambda ref: None)
     monkeypatch.setattr(health, "services", lambda agents: {})
     monkeypatch.setattr(health, "logged_in", lambda: True)
@@ -974,7 +988,7 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
     (need,) = h["needs"]
     assert (
         need.startswith("its weekly restart was skipped, not set up: ")
-        and "Mac login - Valor the Pirate" in need
+        and "Mac login - Valor the Alpha" in need
     )
 
     async def ended(outcome):
@@ -985,3 +999,19 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
     assert run(health.report(fresh, agents=tmp_path))["needs"][0] == "its weekly restart failed: exit 1"
     run(ended("done"))
     assert run(health.report(fresh, agents=tmp_path))["needs"] == []
+
+
+def test_the_restart_job_carries_the_order_and_settings_reads_it_walker_last(monkeypatch):
+    """docs/rollout.md: the main Mac's `weekly_restart` job is printed with
+    `VALOR_RESTART_ORDER`; blanks and spaces around a name are dropped."""
+    import plistlib
+
+    from core import routines
+    from core.settings import Settings
+
+    monkeypatch.setenv("VALOR_RESTART_ORDER", " Valor the Alpha, ,Valor the Delta ")
+    assert Settings().restart_order == ("Valor the Alpha", "Valor the Delta")
+    job = plistlib.loads(routines.plist(routines.load("weekly_restart")))
+    assert job["EnvironmentVariables"]["VALOR_RESTART_ORDER"] == " Valor the Alpha, ,Valor the Delta "
+    monkeypatch.setenv("VALOR_RESTART_ORDER", "")
+    assert Settings().restart_order == ()

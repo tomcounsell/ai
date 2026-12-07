@@ -1,8 +1,8 @@
 """Ported from yudame/skills tests/check_research.py at c906f00ea (docs/plans/researcher.md).
 
-research/run.py calls Cuttlefish's functions in the order and with the arguments its
-episode wrappers use, and renders their output as the report. Every Cuttlefish function
-is a stand-in here, so no network, keys or Cuttlefish checkout is needed.
+research/run.py calls the research service's functions in the order and with the arguments
+its episode wrappers use, and renders their output as the report. Every service function
+is a stand-in here, so no network, keys or checkout is needed.
 """
 
 import contextlib
@@ -82,7 +82,7 @@ BRIEFING = Model(
 )
 
 
-def fake_cuttlefish(calls, tools=None, refute=None):
+def fake_service(calls, tools=None, refute=None):
     def record(name, out):
         def fn(*args, **kwargs):
             calls.setdefault(name, []).append((args, kwargs))
@@ -178,13 +178,18 @@ def fake_cuttlefish(calls, tools=None, refute=None):
 
 
 @pytest.fixture(autouse=True)
-def no_cuttlefish_dir(monkeypatch):
-    monkeypatch.delenv("CUTTLEFISH_DIR", raising=False)
+def no_service_dir(monkeypatch, tmp_path_factory):
+    monkeypatch.delenv("VALOR_RESEARCH_DIR", raising=False)
+    monkeypatch.setattr(run, "CACHE", tmp_path_factory.mktemp("cache"))
 
 
-def test_glue_matches_cuttlefish_wrappers():
+# The research service's names, made up (`VALOR_RESEARCH_REPO`, `VALOR_RESEARCH_SERVICE`).
+SERVICE_ENV = {"VALOR_RESEARCH_REPO": "acme/research", "VALOR_RESEARCH_SERVICE": "research"}
+
+
+def test_glue_matches_the_services_wrappers():
     calls = {}
-    result = run.research("Q?", "my notes", fake_cuttlefish(calls), ALL_KEYS)
+    result = run.research("Q?", "my notes", fake_service(calls), ALL_KEYS)
     cv_kwargs = calls["cross_validate"][0][1]
     wb_kwargs = calls["write_briefing"][0][1]
     gaps = "## Unresolved Questions\n- u1\n\n## Partially Addressed Questions\n- p1"
@@ -207,13 +212,13 @@ def test_glue_matches_cuttlefish_wrappers():
 
 def test_tiers_without_context_are_empty_but_passed():
     calls = {}
-    run.research("Q?", "", fake_cuttlefish(calls), ALL_KEYS)
+    run.research("Q?", "", fake_service(calls), ALL_KEYS)
     assert calls["cross_validate"][0][1]["source_tiers"] == {}
 
 
 def test_each_tool_gets_its_own_prompt_and_time():
     calls = {}
-    run.research("Q?", "", fake_cuttlefish(calls), ALL_KEYS)
+    run.research("Q?", "", fake_service(calls), ALL_KEYS)
     sent = {name: (prompt, kwargs) for name, prompt, kwargs in calls["tool"]}
     for name, field in (
         ("chatgpt", "gpt"),
@@ -235,7 +240,7 @@ def test_each_tool_gets_its_own_prompt_and_time():
 
 def test_failing_and_silent_tools_are_skipped_with_reason():
     calls = {}
-    cf = fake_cuttlefish(calls)
+    cf = fake_service(calls)
 
     def boom(**kw):
         raise TimeoutError("read timed out")
@@ -261,7 +266,7 @@ def test_no_perplexity_still_crafts_targeted_prompts():
     calls = {}
     env = dict(ALL_KEYS)
     del env["PERPLEXITY_API_KEY"]
-    result = run.research("Q?", "", fake_cuttlefish(calls), env)
+    result = run.research("Q?", "", fake_service(calls), env)
     assert calls["craft_targeted_prompts"][0][1]["question_discovery"] == ""
     assert "classify_question_resolution" not in calls and result["question_gaps"] is None
 
@@ -272,7 +277,7 @@ def test_failing_rebuttal_does_not_stop_the_report():
     def refute(**kw):
         raise RuntimeError("quota")
 
-    result = run.research("Q?", "", fake_cuttlefish(calls, refute=refute), ALL_KEYS)
+    result = run.research("Q?", "", fake_service(calls, refute=refute), ALL_KEYS)
     assert result["refutation"]["state"] == "skipped"
     assert calls["write_briefing"][0][1]["refutation_dispositions"] == []
     assert "Rebuttal pass skipped: RuntimeError: quota" in run.render(result)
@@ -280,7 +285,7 @@ def test_failing_rebuttal_does_not_stop_the_report():
 
 def test_report_shape_and_costs():
     calls = {}
-    result = run.research("Q?", "", fake_cuttlefish(calls), ALL_KEYS)
+    result = run.research("Q?", "", fake_service(calls), ALL_KEYS)
     report = run.render(result)
     order = [
         "## Summary",
@@ -333,7 +338,7 @@ def test_report_shape_and_costs():
 
 def test_tool_cost_comes_from_its_own_metadata_reader():
     calls = {}
-    cf = fake_cuttlefish(calls)
+    cf = fake_service(calls)
     cf.tools["claude"] = lambda **kw: (TEXT, {"usage": {"tokens": 10}})
     cf.tool_meta = {
         "claude": lambda response: {
@@ -349,26 +354,26 @@ def test_tool_cost_comes_from_its_own_metadata_reader():
 def test_long_question_gets_a_short_title():
     calls = {}
     result = run.research(
-        "Review the system. Then go deeper on each book.", "", fake_cuttlefish(calls), ALL_KEYS
+        "Review the system. Then go deeper on each book.", "", fake_service(calls), ALL_KEYS
     )
     lines = run.render(result).splitlines()
     assert (
         lines[0] == "# Review the system"
         and lines[2] == "**Question.** Review the system. Then go deeper on each book."
     )
-    assert run.render(run.research("Is X true?", "", fake_cuttlefish({}), ALL_KEYS)).splitlines()[:2] == [
+    assert run.render(run.research("Is X true?", "", fake_service({}), ALL_KEYS)).splitlines()[:2] == [
         "# Is X true?",
         "",
     ]
     titled = dict(result, title="A short title")
     assert run.render(titled).splitlines()[0] == "# A short title"
-    long = run.render(run.research("word " * 40 + "end", "", fake_cuttlefish({}), ALL_KEYS)).splitlines()[0]
+    long = run.render(run.research("word " * 40 + "end", "", fake_service({}), ALL_KEYS)).splitlines()[0]
     assert len(long) <= 105 and long.endswith("word..."), long
 
 
 def test_tool_without_cost_is_named_uncounted():
     calls = {}
-    cf = fake_cuttlefish(calls)
+    cf = fake_service(calls)
     cf.tools["gemini"] = lambda **kw: (TEXT, {})
     cf.tools["perplexity"] = lambda **kw: (TEXT, {"cost": {"total": 0.0}})
     report = run.render(run.research("Q?", "", cf, ALL_KEYS))
@@ -381,7 +386,7 @@ def test_tool_without_cost_is_named_uncounted():
 def test_one_tool_means_no_cross_check():
     calls = {}
     env = {"PERPLEXITY_API_KEY": "k", "ANTHROPIC_API_KEY": "k"}
-    cf = fake_cuttlefish(calls)
+    cf = fake_service(calls)
     cf.tools["claude"] = lambda **kw: (None, {})
     report = run.render(run.research("Q?", "", cf, env))
     assert "Only one research tool returned" in report
@@ -403,7 +408,7 @@ def test_key_resolution():
     )
 
 
-def test_cuttlefish_location():
+def test_service_location_and_names_come_from_the_environment():
     ran = []
 
     def fake(cmd, **kw):
@@ -411,23 +416,25 @@ def test_cuttlefish_location():
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     assert (
-        run.find_cuttlefish({"CUTTLEFISH_DIR": "/somewhere"}, run=fake) == Path("/somewhere") and not ran
+        run.find_service({"VALOR_RESEARCH_DIR": "/somewhere"}, run=fake) == Path("/somewhere") and not ran
     ), "never pulls a checkout it did not clone"
+    with pytest.raises(RuntimeError, match="no VALOR_RESEARCH_REPO"):
+        run.find_service({}, run=fake)
+    assert not ran
     with tempfile.TemporaryDirectory() as home:
-        run.MANAGED, saved = Path(home) / "cuttlefish", run.MANAGED
+        run.CACHE, saved = Path(home), run.CACHE
+        managed = Path(home) / "acme" / "research"
         try:
-            assert run.find_cuttlefish({}, run=fake) == run.MANAGED and ran[-1][:3] == ["gh", "repo", "clone"]
-            (run.MANAGED / ".git").mkdir(parents=True)
-            run.find_cuttlefish({}, run=fake)
-            assert ran[-1][:4] == ["git", "-C", str(run.MANAGED), "pull"]
+            assert run.find_service(SERVICE_ENV, run=fake) == managed and ran[-1][:4] == [
+                "gh", "repo", "clone", "acme/research"]
+            (managed / ".git").mkdir(parents=True)
+            run.find_service(SERVICE_ENV, run=fake)
+            assert ran[-1][:4] == ["git", "-C", str(managed), "pull"]
             fail = lambda cmd, **kw: SimpleNamespace(returncode=1, stdout="", stderr="no access")
-            try:
-                run.find_cuttlefish({}, run=fail)
-                raise AssertionError("an unreachable Cuttlefish fails")
-            except RuntimeError as exc:
-                assert "no access" in str(exc)
+            with pytest.raises(RuntimeError, match="no access"):
+                run.find_service(SERVICE_ENV, run=fail)
         finally:
-            run.MANAGED = saved
+            run.CACHE = saved
 
 
 def test_detached_run_returns_at_once_and_reports_status():
@@ -470,8 +477,8 @@ def test_detached_run_returns_at_once_and_reports_status():
                 assert status["report"].endswith("report.md")
 
 
-class FakeCuttlefish:
-    """Production Cuttlefish as run.publish sees it: its `episode` verbs (with their
+class FakeService:
+    """The research service in production as run.publish sees it: its `episode` verbs (with their
     arguments), `claude -p /research-workflow`, the Render env group, the
     pending-audio list and the local audio worker. `states` is the workflow's
     (current_step, status, blocked_on) after the research workflow, one per poll."""
@@ -489,9 +496,9 @@ class FakeCuttlefish:
         if cmd[0] == "claude":
             self.current = (self.workflow_stops_at, "running", "")
             return SimpleNamespace(returncode=0, stdout="Research workflow complete.", stderr="")
-        if cmd[:3] == ["git", "-C", str(run.MANAGED)] or cmd[:2] == ["gh", "repo"]:
+        if cmd[:2] == ["git", "-C"] or cmd[:2] == ["gh", "repo"]:
             return SimpleNamespace(returncode=0, stdout="", stderr="")
-        if "shell" in cmd:  # queuing Cuttlefish's audio task
+        if "shell" in cmd:  # queuing the service's audio task
             self.queued = cmd[-1]
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         verb, args = cmd[cmd.index("episode") + 1], cmd[cmd.index("episode") + 2 :]
@@ -518,12 +525,12 @@ class FakeCuttlefish:
     def get(self, url, headers):
         self.gets.append((url, headers))
         if url.endswith("/env-groups?limit=100"):
-            return [{"envGroup": {"id": "evg-x", "name": "other"}}, {"envGroup": {"id": "evg-cf", "name": "cuttlefish"}}]
+            return [{"envGroup": {"id": "evg-x", "name": "other"}}, {"envGroup": {"id": "evg-cf", "name": "research"}}]
         if url.endswith("/env-groups/evg-cf"):
-            return {"id": "evg-cf", "name": "cuttlefish", "envVars": [
+            return {"id": "evg-cf", "name": "research", "envVars": [
                 {"key": "DATABASE_URL", "value": self.SECRET}, {"key": "LOCAL_WORKER_API_KEY", "value": "group-key"}]}
-        if url.endswith("/services?name=cuttlefish&type=web_service"):
-            return [{"service": {"id": "srv-cf", "name": "cuttlefish"}}]
+        if url.endswith("/services?name=research&type=web_service"):
+            return [{"service": {"id": "srv-cf", "name": "research"}}]
         if url.endswith("/services/srv-cf/env-vars?limit=100"):  # the service's own variable wins, as on Render
             return [{"envVar": {"key": "LOCAL_WORKER_API_KEY", "value": "worker-key"}, "cursor": "c"}]
         assert url == "https://yudame.ai/api/podcast/pending-audio/", url
@@ -562,7 +569,7 @@ def finished_run(tmp, state="done"):
 
 def publish(d, cf, podcast="yudame-staff", **kw):
     clock = kw.pop("clock", iter(range(0, 10**6, 60)).__next__)
-    return run.publish(d, podcast, None, {"RENDER_API_KEY": "render-key", "PATH": "/bin"}, run=cf.run, get=cf.get,
+    return run.publish(d, podcast, None, {"RENDER_API_KEY": "render-key", "PATH": "/bin", **SERVICE_ENV}, run=cf.run, get=cf.get,
                        popen=cf.popen, sleep=lambda s: None, clock=clock, read=lambda ref: None, **kw)
 
 
@@ -572,10 +579,10 @@ def failure(d, cf, **kw):
     return str(exc.value)
 
 
-def test_publish_makes_the_episode_through_cuttlefish_and_ends_published(tmp_path):
-    """docs/plans/research-podcast.md: create, attach, setup, Cuttlefish's
+def test_publish_makes_the_episode_through_the_service_and_ends_published(tmp_path):
+    """docs/plans/research-podcast.md: create, attach, setup, the service's
     research workflow, its audio worker on the expected audio pause, published_at as done."""
-    cf = FakeCuttlefish(PUBLISHED_PATH)
+    cf = FakeService(PUBLISHED_PATH)
     d = finished_run(tmp_path)
     result = publish(d, cf, podcast="yudame-staff")
     verbs = cf.verbs()
@@ -599,7 +606,7 @@ def test_publish_makes_the_episode_through_cuttlefish_and_ends_published(tmp_pat
 
 
 def test_publish_routes_to_the_podcast_given(tmp_path):
-    cf = FakeCuttlefish(PUBLISHED_PATH)
+    cf = FakeService(PUBLISHED_PATH)
     d = finished_run(tmp_path)
     (d / "title.txt").write_text("X against Y")
     result = publish(d, cf, podcast="yudame-research")
@@ -611,21 +618,21 @@ def test_publish_routes_to_the_podcast_given(tmp_path):
 
 def test_publish_waits_for_the_report_and_stops_on_a_failed_one(tmp_path):
     d = finished_run(tmp_path, state="running")
-    cf = FakeCuttlefish(PUBLISHED_PATH)
+    cf = FakeService(PUBLISHED_PATH)
     sleeps = []
 
     def sleep(s):
         if not sleeps:
-            assert not cf.calls, "nothing reaches Cuttlefish before the report is done"
+            assert not cf.calls, "nothing reaches the service before the report is done"
             run.write_status(d, state="done")
         sleeps.append(s)
 
-    run.publish(d, "yudame-staff", None, {"RENDER_API_KEY": "k"}, run=cf.run, get=cf.get, popen=cf.popen,
+    run.publish(d, "yudame-staff", None, {"RENDER_API_KEY": "k", **SERVICE_ENV}, run=cf.run, get=cf.get, popen=cf.popen,
                 sleep=sleep, clock=lambda: 0, read=lambda ref: None)
     assert sleeps and json.loads((d / "episode.json").read_text())["state"] == "published"
     combined = finished_run(tmp_path / "combined", state="failed")
-    assert publish(combined, FakeCuttlefish(PUBLISHED_PATH))["state"] == "published", "a combined report.md is published"
-    cf = FakeCuttlefish(PUBLISHED_PATH)
+    assert publish(combined, FakeService(PUBLISHED_PATH))["state"] == "published", "a combined report.md is published"
+    cf = FakeService(PUBLISHED_PATH)
     lost = finished_run(tmp_path / "lost", state="failed")
     (lost / "report.md").unlink()
     assert "the research failed: RuntimeError: boom" in failure(lost, cf)
@@ -634,21 +641,21 @@ def test_publish_waits_for_the_report_and_stops_on_a_failed_one(tmp_path):
 
 def test_publish_stops_with_the_reason(tmp_path):
     d = finished_run(tmp_path)
-    cf = FakeCuttlefish([("Audio Generation", "paused_for_human", "anchor_review")])
-    assert "Cuttlefish stopped at Audio Generation (paused_for_human), blocked on 'anchor_review'" in failure(d, cf)
-    cf = FakeCuttlefish([], workflow_stops_at="Synthesis")
+    cf = FakeService([("Audio Generation", "paused_for_human", "anchor_review")])
+    assert "the research service stopped at Audio Generation (paused_for_human), blocked on 'anchor_review'" in failure(d, cf)
+    cf = FakeService([], workflow_stops_at="Synthesis")
     assert "research workflow stopped at Synthesis" in failure(d, cf)
-    cf = FakeCuttlefish([AUDIO_PAUSE] * 3, worker_exits=1)
+    cf = FakeService([AUDIO_PAUSE] * 3, worker_exits=1)
     assert failure(d, cf).startswith("notebooklm auth expired")
-    cf = FakeCuttlefish([("Audio Generation", "running", "")] * 400)
+    cf = FakeService([("Audio Generation", "running", "")] * 400)
     assert "timeout: not published after 4 hours, at Audio Generation (running)" in failure(d, cf)
 
 
 def test_audio_worker_is_not_started_while_other_episodes_wait(tmp_path):
     d = finished_run(tmp_path)
-    cf = FakeCuttlefish([AUDIO_PAUSE], pending=[[3, 7, 5]])
+    cf = FakeService([AUDIO_PAUSE], pending=[[3, 7, 5]])
     assert "other episodes are waiting for audio ([3, 5])" in failure(d, cf) and not cf.workers
-    cf = FakeCuttlefish(PUBLISHED_PATH, pending=[[7], [7, 9]])
+    cf = FakeService(PUBLISHED_PATH, pending=[[7], [7, 9]])
     publish(d, cf)
     assert json.loads((d / "episode.json").read_text())["others_waiting_for_audio"] == [9], (
         "an episode that joins the queue while the worker runs is named")
@@ -656,7 +663,7 @@ def test_audio_worker_is_not_started_while_other_episodes_wait(tmp_path):
 
 def test_research_never_waits_on_publishing(tmp_path, monkeypatch):
     """Tom, 2026-11-02: "full research and report generation shouldn't delay"."""
-    monkeypatch.setattr(run, "load_cuttlefish", lambda: None)
+    monkeypatch.setattr(run, "load_service", lambda: None)
     monkeypatch.setattr(run, "research", lambda *a, **kw: {})
     monkeypatch.setattr(run, "render", lambda result: "# report")
     monkeypatch.setattr(run, "publish", lambda *a, **kw: pytest.fail("the research run publishes nothing"))
