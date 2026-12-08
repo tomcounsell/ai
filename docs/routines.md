@@ -485,10 +485,12 @@ Nothing a routine finds is pushed to Tom unless it needs a decision.
 
 ## Findings: how a routine starts a fix
 
-A finding is a defect a routine measured in Valor's own work. One shared
-function, `core/findings.py` `start_fix`, starts one ordinary task for it
-on the routine's project and branch, a child of the run, at the routine's
-ceiling and model, in the background. The task goes through the pipeline
+A finding is a defect a routine measured. One shared function,
+`core/findings.py` `start_fix`, starts one ordinary task for it on the
+routine's project and branch, a child of the run, at the routine's
+ceiling and model, in the background. A caller may name another project
+and parent instead (the `security` and `dependencies` reviews, below):
+the task then runs on that project's own branch. The task goes through the pipeline
 like any other: the loop adds no merge path and no gate.
 
 - **Keys.** Each finding carries dedupe keys. A task started with a key

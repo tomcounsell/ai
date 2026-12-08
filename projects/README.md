@@ -177,6 +177,12 @@ it (they come from settings), and loading a spec names the folder.
   no other project's ([tools/README.md](../tools/README.md), Accessory
   tools). Read live each turn, so a running chat session gets an edit at
   its next turn.
+- `audit_day` is the weekday (`monday`..`sunday`, the Mac's local date)
+  the weekly `security` and `dependencies` reviews look at the project's
+  repository, or `off` for none (a notes vault, say); absent is
+  `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Set it
+  only once every Mac runs the code that reads it: older code refuses a
+  spec with an unknown key ([docs/rollout.md](../docs/rollout.md)).
 - `{port}` and `{passfile}` in `env` become the task's Postgres port and its
   password file.
 
