@@ -72,9 +72,11 @@ A quiet repository (under 10 default-branch commits in 30 days) with no
 change since its last review may end at once with nothing new (its
 instruction says what counts as a change for each review).
 The review task reports and changes no code. Its note lists what is new,
-fixed, still open with its age, and not readable, then a `FIX <key>
-<now|week>` line per finding a task should work and a `FIXED <key>` line
-per held one now gone.
+fixed, still open with its age, and not readable, then a `FIX
+<key>[,<key>...] <now|week>` line per fix a task should make (findings one
+change fixes share a line, and one task holds all their keys) and a
+`FIXED <key>` line per held one now gone. Dependency vulnerabilities are
+the dependencies review's alone.
 
 A routine is deleted by deleting its directory. Every update's check of
 the Mac's setup (`core.permissions.ensure`) then boots out the routine's
@@ -528,7 +530,9 @@ like any other: the loop adds no merge path and no gate.
   `secret:<detector>:<path>:<commit>`, `code:<rule>:<path>`,
   `config:<item>`). Each fix starts on the review's project, as a child of
   the project's dev room's session (its `board`, else its first `engineer`
-  chat), else of the objective. Reviews and fixes are given goals, with the
+  chat), else of the objective. Its reports wake that session, which tells
+  its room what was found and done; under the objective they are a
+  routine's quiet result (`core/notices.py`). Reviews and fixes are given goals, with the
   cadence table as reference, not steps (Tom, 2026-12-08). How a finding
   is raised and whether a fix is pushed or merged unattended follow the
   project's own practice (its CLAUDE.md and CONTRIBUTING, past fixes, dev

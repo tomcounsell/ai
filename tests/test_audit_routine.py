@@ -227,7 +227,7 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
     assert "not urgent" in fixes[1]["instruction"] and "at once" not in fixes[1]["instruction"]
     for f in fixes:
         assert "follow the project's own practice" in f["instruction"] and "lands by push" in f["instruction"]
-        assert "rather than push" in f["instruction"]
+        assert "rather than push" in f["instruction"] and "dev room hears" in f["instruction"]
     # Read once: the next firing starts nothing more.
     fire(fresh, "dependencies", WED, s, hour=14)
     assert len(s.fixes()) == 2
@@ -302,3 +302,22 @@ def test_every_fix_line_a_note_writes_starts_its_task(fresh, here):
     ran = fire(fresh, "dependencies", WED, s, hour=13)
     assert [c["marker"]["finding"]["keys"][0][len(p) :] for c in s.fixes()] == keys
     assert "fixes started 6, held 0" in ran["summary"]
+
+
+def test_a_fix_line_with_several_keys_starts_one_task_holding_them_all(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    p = "dependencies:acme/app:"
+    a, b, c = f"{p}pkg:pypi/a", f"{p}pkg:pypi/b", f"{p}config:cooldown"
+    note = f"Done:\nFIX {a},{b} week remove two unused packages\nFIX {c},security:acme/app:x week mixed prefixes\n"
+    end(fresh, s.reviews()[0]["task"], note)
+    fire(fresh, "dependencies", WED, s, hour=13)
+    (fix,) = s.fixes()
+    assert fix["marker"]["finding"]["keys"] == [a, b] and f"found {a}, {b}" in fix["instruction"]
+    assert holder(fresh, a) == holder(fresh, b) == fix["task"] and holder(fresh, c) is None
+    # A week on, one of the two listed alone is still held: nothing restarts.
+    fire(fresh, "dependencies", WED_LATER, s)
+    end(fresh, s.reviews()[-1]["task"], f"Done:\nFIX {b} week still unused\n")
+    fire(fresh, "dependencies", WED_LATER, s, hour=13)
+    assert len(s.fixes()) == 1

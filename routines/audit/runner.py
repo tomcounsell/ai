@@ -5,14 +5,18 @@ Each firing harvests, then starts.
 
 Harvest: every review task of the routine that ended with a `Done:` note
 (`task.ended` `decided`) and that no `audit.harvested` row on the objective
-names yet. Its note's `FIX <key> <now|week> <text>` lines start fix tasks
-through `findings.start_fix`, so a finding a task still holds starts none,
-week after week; its `FIXED <key>` lines clear held keys. Only keys under
-the task's own prefix, `<routine>:<owner/repo>:`, count. A fix task is a
+names yet. Its note's `FIX <key>[,<key>...] <now|week> <text>` lines
+start one fix task each through `findings.start_fix`, holding every key on
+the line (one change that fixes several findings is one task), so a
+finding a task still holds starts none, week after week; its `FIXED <key>`
+lines clear held keys. Only keys under the task's own prefix,
+`<routine>:<owner/repo>:`, count; a line with any other key starts
+nothing. A fix task is a
 child of the project's dev room's session (`board`, else its first
-`engineer` chat), else of the objective, whose report the operator chat
-hears. A task that ended merged, stopped or failed wrote no note: nothing
-starts, nothing clears.
+`engineer` chat), whose room hears its reports (`core/notices.py`), else
+of the objective, whose report the operator chat holds quietly. A task
+that ended merged, stopped or failed wrote no note: nothing starts,
+nothing clears.
 
 Start: from 12:00 UTC on each project placed here whose `audit_day` is
 today's UTC date (Tom, 2026-12-08), one review task per GitHub repository not started today, the first spec
@@ -48,10 +52,12 @@ FIX = re.compile(r"^\s*FIX\s+(\S+)\s+(now|week)\b[ \t]*(.*)$", re.MULTILINE)
 FIXED = re.compile(r"^\s*FIXED\s+(\S+)", re.MULTILINE)
 FIX_GOAL = (
     "The {routine} review of {repo} found {key}. Goal: this finding resolved the way this project resolves "
-    "things. How it is raised (an issue, a post in its dev room, a pull request) and whether a fix is pushed "
+    "things. How it is raised (an issue, a pull request, or your note alone) and whether a fix is pushed "
     "or merged without a person follow the project's own practice: its repository's CLAUDE.md and "
     "CONTRIBUTING, how its past fixes landed, its dev room, and its merge setting ({merge}). Where that "
-    "practice is unclear, report what you found and the fix you would make, with `stop.md`, rather than push."
+    "practice is unclear, report what you found and the fix you would make, with `stop.md`, rather than push. "
+    "Your end note is what the project's dev room hears of this finding: what was found, what it risks, and "
+    "what you did or would do, in that room's terms."
 )
 NOW = (
     " It is a live secret or an actively exploited vulnerability: act on it at once, and get it to a person "
@@ -186,17 +192,22 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
     run, cleared, started, held = None, [], 0, 0
     for review, audit, note in notes:
         prefix = f"{r.name}:{audit['repo']}:"
-        fixes = [m for m in FIX.finditer(note or "") if m.group(1).startswith(prefix)]
+        lines = [
+            (tuple(k for k in m.group(1).split(",") if k), m.group(2), m.group(3))
+            for m in FIX.finditer(note or "")
+        ]
+        fixes = [x for x in lines if all(k.startswith(prefix) for k in x[0])]
         made, kept = [], []
         if fixes:
             spec = workspace.Spec.load(audit["project"])
             parent = await dev_room(ctx.conn, spec) or ctx.objective
-            for m in fixes:
-                key, when, said = m.groups()
-                text = FIX_GOAL.format(routine=r.name, repo=audit["repo"], key=key, merge=MERGES[spec.merge])
+            for keys, when, said in fixes:
+                text = FIX_GOAL.format(
+                    routine=r.name, repo=audit["repo"], key=", ".join(keys), merge=MERGES[spec.merge]
+                )
                 text += NOW if when == "now" else WEEK
                 task, new = await findings.start_fix(
-                    ctx.conn, findings.Finding(keys=(key,), text=text, evidence=findings.head(said)),
+                    ctx.conn, findings.Finding(keys=keys, text=text, evidence=findings.head(said)),
                     parent=parent, routine=r, start_project=ctx.start_project, project=spec.name,
                 )  # fmt: skip
                 (made if new else kept).append(task)
