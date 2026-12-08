@@ -439,3 +439,33 @@ def test_a_base_whose_setup_failed_charges_mains_red_tests_to_the_head():
     }
     lists = checks.compare(base, head, lambda tid: False)
     assert lists["failures"] == ["t::red"] and lists["failing_at_base"] == []
+
+
+def _ran(passed=(), errored=()):
+    return {
+        "cause": None,
+        "exit": 1 if errored else 0,
+        "tests": {"passed": list(passed), "failed": [], "errored": list(errored), "skipped": []},
+    }
+
+
+def test_a_head_that_ran_no_tests_is_pre_existing_when_base_ran_none_either():
+    """Collection broken at base: head's subset of base's errors is not the candidate's failure."""
+    lists = checks.compare(
+        _ran(errored=["m.a", "m.b", "m.c", "m.d"]), _ran(errored=["m.b", "m.c", "m.d"]), lambda tid: False
+    )
+    assert lists["failures"] == []
+    assert lists["failing_at_base"] == [checks.NO_TESTS_BOTH, "m.b", "m.c", "m.d"]
+
+
+def test_a_new_collection_error_still_fails_when_neither_side_ran_tests():
+    lists = checks.compare(_ran(errored=["m.a"]), _ran(errored=["m.a", "m.new"]), lambda tid: False)
+    assert lists["failures"] == ["m.new"]
+    assert checks.NO_TESTS_BOTH in lists["failing_at_base"]
+
+
+@pytest.mark.parametrize("base", [_ran(passed=["t::a"]), {"cause": "commit", "exit": 1, "tests": None}])
+def test_a_head_that_ran_no_tests_fails_where_base_ran_some_or_has_no_report(base):
+    lists = checks.compare(base, _ran(errored=["m.a"]), lambda tid: False)
+    assert checks.NO_TESTS in lists["failures"]
+    assert checks.NO_TESTS_BOTH not in lists["failing_at_base"]

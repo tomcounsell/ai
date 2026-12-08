@@ -50,6 +50,7 @@ SUITE = "suite.ran"
 JUNIT = "tmp/junit.xml"
 _DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_DIRECTORY
 NO_TESTS = "the suite ran no tests at head"
+NO_TESTS_BOTH = "the suite ran no tests at base or at head"
 BOTH_FAIL = "the whole suite fails at base and at head, with no per-test results to tell them apart"
 # Files at a commit's top level that pin what setup installs.
 LOCKFILES = (
@@ -509,11 +510,13 @@ def compare(
       and every id that passed at base and is absent or skipped at head,
       unless the diff removes its definition; a head run the commit broke
       (`cause: commit`) is a failure itself, and so is a head whose report
-      has no passed, failed or skipped test (`NO_TESTS`: nothing ran, or collection errored); with no per-test result on
+      has no passed, failed or skipped test (`NO_TESTS`: nothing ran, or collection errored) unless base's report
+      has none either; with no per-test result on
       either side, a head that fails while the base passes;
     - `deleted_at_head`: ids passing at base, absent at head, whose
       definition the diff removes;
-    - `failing_at_base`: ids failing or erroring at base and at head, or,
+    - `failing_at_base`: ids failing or erroring at base and at head, the
+      note `NO_TESTS_BOTH` when neither report has a test that ran, or,
       with no per-test result on either side, the note `BOTH_FAIL` when the
       suite fails at both: a base already red is not the candidate's
       failure."""
@@ -528,6 +531,7 @@ def compare(
         if _fails(head) and not failures and not both:
             failures.append(f"the suite exited {head.get('exit')} at head and {base.get('exit')} at base")
         return {"failures": failures, "deleted_at_head": [], "failing_at_base": [BOTH_FAIL] if both else []}
+    base_reported = bt is not None
     bt = bt or {"passed": [], "failed": [], "errored": [], "skipped": []}
     base_pass = set(bt["passed"])
     base_fail = set(bt["failed"]) | set(bt["errored"])
@@ -538,11 +542,14 @@ def compare(
             failures.append(f"the suite exited {head.get('exit')} at head with no per-test results")
     else:
         if not (ht["passed"] or ht["failed"] or ht["skipped"]):
-            failures.append(NO_TESTS)
+            if base_reported and not (bt["passed"] or bt["failed"] or bt["skipped"]):
+                failing_at_base.append(NO_TESTS_BOTH)
+            else:
+                failures.append(NO_TESTS)
         head_pass = set(ht["passed"])
         head_fail = set(ht["failed"]) | set(ht["errored"])
     failures += sorted(head_fail - base_fail)
-    failing_at_base = sorted(head_fail & base_fail)
+    failing_at_base += sorted(head_fail & base_fail)
     present = head_pass | head_fail | (set(ht["skipped"]) if ht else set())
     for tid in sorted(base_pass - head_pass - head_fail):
         if tid not in present and deleted(tid):

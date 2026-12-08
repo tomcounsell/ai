@@ -37,7 +37,9 @@ a suite that fails at head and passes at base is `red`; one that fails at
 both is not counted against the candidate and is listed under
 `failing_at_base` as the whole suite failing at base and at head. A head whose report has no passed, failed or skipped test (the
 suite collected nothing, pytest exits 5, or collection errored, exit 2) is
-`red` too, never `pass`.
+`red` too, never `pass`, unless base's report has no such test either: then
+the suite running nothing is pre-existing, listed under `failing_at_base`,
+and only head errors that base lacks count.
 
 **Why.** Mission item 1 ("testing actual use"). On a library project's #633 the clarify
 arm broke a bound in an existing test and was accepted anyway
