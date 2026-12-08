@@ -42,7 +42,9 @@ Status: **in use**.
   file of its own holding one `Authorization` header scoped to that URL,
   removed when git exits, with redirects and proxies pinned off in the file
   and on the command line. GitHub's refusal of the token fails the merge
-  saying to rotate it ([machine.md](machine.md), Keychain). A merge may
+  saying to rotate it, or to add the `workflow` scope when GitHub refused
+  a change to `.github/workflows` for want of it ([machine.md](machine.md),
+  Keychain). A merge may
   land on the remote's default branch: landing work there is Valor's own
   call, and the ledger's record of the merge is what makes it safe
   (docs/business.md, constraint "The record is the safety mechanism"). A

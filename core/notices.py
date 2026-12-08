@@ -371,9 +371,11 @@ async def credential(conn, task_id: str, sha: str, *, missing: bool, said: str =
     set up from one GitHub refused, and `said` (the push's error) one that
     lacks the `workflow` scope, since each fix differs. The merge is tried
     again on its own once the credential is in place."""
+    from tools.push_branch import WORKFLOW_SCOPE
+
     if missing:
         why = "no GitHub push token is set up on this machine."
-    elif "without `workflow` scope" in said:  # GitHub's words (`tools/push_branch.WORKFLOW_SCOPE`)
+    elif WORKFLOW_SCOPE in said:
         why = (
             "the change touches .github/workflows, and GitHub refuses that from the push token on this "
             "machine, which lacks the `workflow` scope. Tom can add the scope to the token."
