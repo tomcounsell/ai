@@ -38,7 +38,7 @@ which holds the database, starts their fix tasks through `start_fix`.
    `_routine_runners`. Each firing, for the routine `R` (security or
    dependencies):
    - **Start.** For each `Spec.here()` not `off` whose audit day is today
-     (Bangkok date), grouped by repo URL (first spec by name stands for the
+     (UTC date, from 12:00 UTC), grouped by repo URL (first spec by name stands for the
      repo): skip a repo already started today (marker `audit.day`); skip one
      whose GitHub dependency-graph SBOM lists no package but the repo itself
      (a failed read, 403/404 or graph off, starts the review anyway and is
@@ -100,7 +100,7 @@ which holds the database, starts their fix tasks through `start_fix`.
 ## Out of scope
 
 The nightly sentry routine and the review stage, any check that blocks a
-merge, posts beyond the fix task's one question, dashboards, new stores,
+merge, posts beyond what the project's own practice calls for, dashboards, new stores,
 paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
 
 ## Tests
@@ -115,7 +115,8 @@ paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
   first audit day, not May's, not April 8+; a spec on another Mac starts
   nothing; harvest starts one fix per FIX key in the dev room's session with
   the spec's project; a key still held next week starts none; a `now` key's
-  instruction asks first and a `week` one says never ask; the same FIX key
+  instruction acts at once and a `week` one is not urgent, both following the
+  project's practice; a note starts at most 2 new fixes, every `now` one; the same FIX key
   two weeks running starts one task; a `nothing new` note clears nothing; an
   unlisted, unfixed held key stays held; a `FIXED` key is cleared
   (`findings.holder(key)` is None afterwards, and a recurrence starts a new

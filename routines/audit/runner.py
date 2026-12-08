@@ -170,7 +170,7 @@ async def dev_room(conn, spec: workspace.Spec) -> str | None:
     return await intake.session_for(conn, channel, chat_id, spec)
 
 
-async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
+async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int, int]:
     """(the latest-started review task whose note cleared a key, the keys
     cleared, fixes started, fixes held, fixes left for a later week). A note
     starts at most `FIXES` new fix tasks, `now` ones first and always; the

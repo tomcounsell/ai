@@ -171,7 +171,7 @@ class Spec:
     summary, the prefix and its digits link to the URL plus the digits
     (`call.linked`).
 
-    `audit_day` is the weekday (`monday`..`sunday`, the Mac's local date)
+    `audit_day` is the weekday (`monday`..`sunday`, the UTC date, from 12:00 UTC)
     the weekly security and dependency reviews look at its repository, or
     `off` for none (a notes vault, say); absent is `wednesday` (Tom,
     2026-12-08; `routines/audit`)."""
