@@ -279,7 +279,9 @@ lowest class its job needs.
 
 **Attention.** A routine spends Tom's attention only through a question, which wakes the session it
 reports to, and each is ledgered against the run (Mission item 6). Its result is a quiet report: it
-wakes no turn and is shown at the session's next one as "A routine result, held in the record". A
+wakes no turn and is shown at the session's next one as "A routine result, held in the record",
+unless the task was started as a child of the chat session that hears it (a
+weekly review's fix task under its project's dev room), whose turn it wakes. A
 routine's attention is counted on the same footing as its money when the
 ninety-day review below asks whether it earned its place.
 
@@ -484,7 +486,8 @@ rule. Workspace reclaim, which removes things, is not; it is work.
 - **Attention.** A question from a routine reaches its session, which asks
   Tom, as any task's question does, and is ledgered with its answer and
   provenance. Its result is a quiet report on that session (`quiet`,
-  `core/notices.py`): no turn.
+  `core/notices.py`): no turn, unless the task is that session's own child
+  (a weekly review's fix task under its dev room), whose end wakes it.
 
 Nothing a routine finds is pushed to Tom unless it needs a decision.
 
