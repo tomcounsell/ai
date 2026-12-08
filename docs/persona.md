@@ -73,7 +73,8 @@ its own words (`core/notices.py`). No task, routine or part of the kernel
 sends: only a chat session's turn holds the send types. A root task that
 is no session (one started from the CLI or a routine) reports to the
 operator chat's session; a routine's result is held in the record and
-wakes no one. In Tom's own chat his exact `stop` stops at once the task
+wakes no one, unless its task is a child of the chat session that hears it
+(a weekly review's fix task under its project's dev room), which it wakes. In Tom's own chat his exact `stop` stops at once the task
 whose post it replies to, else every task reporting to the session.
 
 ## Voice
