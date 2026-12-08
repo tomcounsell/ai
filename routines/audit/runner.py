@@ -45,16 +45,19 @@ SECURITY = "security"
 HARVESTED = "audit.harvested"
 FIX = re.compile(r"^\s*FIX\s+(\S+)\s+(now|week)\b[ \t]*(.*)$", re.MULTILINE)
 FIXED = re.compile(r"^\s*FIXED\s+(\S+)", re.MULTILINE)
+FIX_GOAL = (
+    "The {routine} review of {repo} found {key}. Goal: this finding resolved the way this project resolves "
+    "things. How it is raised (an issue, a post in its dev room, a pull request) and whether a fix is pushed "
+    "or merged without a person follow the project's own practice: its repository's CLAUDE.md and "
+    "CONTRIBUTING, how its past fixes landed, its dev room, and its merge setting ({merge}). Where that "
+    "practice is unclear, report what you found and the fix you would make, with `stop.md`, rather than push."
+)
 NOW = (
-    "The {routine} review of {repo} found a live secret or a vulnerability on CISA's actively exploited "
-    "list ({key}). Your first turn asks in this room, in `.valor/question.md`, for the key to be rotated "
-    "or the fix shipped, naming the mitigation when no fixed version exists. That is the only post."
+    " It is a live secret or an actively exploited vulnerability: act on it at once, and get it to a person "
+    "who can rotate the key or ship the fix, naming the mitigation when no fixed version exists."
 )
-WEEK = (
-    "The {routine} review of {repo} found {key}. Fix it in the project's repository, grouped with what the "
-    "same upgrade covers, and deliver it as the project delivers. Ask no question: blocked, stop with "
-    "`stop.md` naming the blocker."
-)
+WEEK = " It is not urgent: group it with what the same fix covers."
+MERGES = {"pr": "lands by pull request", None: "lands by push to its branch"}
 
 
 class Unread(Exception):
@@ -114,7 +117,10 @@ def instruction(r: str, base: str, repo: str, spec: workspace.Spec, day: date, a
     lines = [
         base.strip(),
         "",
-        f"Repository: {repo} (project {spec.name}). Today, {day}, the tiers due are: {', '.join(tiers(day))}.",
+        (
+            f"Repository: {repo} (project {spec.name}, which {MERGES[spec.merge]}). "
+            f"Today, {day}, the tiers due are: {', '.join(tiers(day))}."
+        ),
         activity,
         f"Every FIX and FIXED key starts `{r}:{repo}:`.",
         *why,
@@ -186,7 +192,8 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
             parent = await dev_room(ctx.conn, spec) or ctx.objective
             for m in fixes:
                 key, when, said = m.groups()
-                text = (NOW if when == "now" else WEEK).format(routine=r.name, repo=audit["repo"], key=key)
+                text = FIX_GOAL.format(routine=r.name, repo=audit["repo"], key=key, merge=MERGES[spec.merge])
+                text += NOW if when == "now" else WEEK
                 task, new = await findings.start_fix(
                     ctx.conn, findings.Finding(keys=(key,), text=text, evidence=findings.head(said)),
                     parent=parent, routine=r, start_project=ctx.start_project, project=spec.name,

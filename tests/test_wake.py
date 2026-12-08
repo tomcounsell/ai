@@ -202,7 +202,9 @@ def test_a_chat_session_sets_a_wake_is_woken_by_it_and_spends_it(dsn, tmp_path):
     assert "lunch?" in woken
     (one, two) = [r["payload"] for r in rows if r["type"] == "turn.collected"]
     assert (
-        two["woke"] == [f"{one['turn_id']}/ask.json"] and session.wakes(rows) == [] and not session.wake_due(rows)
+        two["woke"] == [f"{one['turn_id']}/ask.json"]
+        and session.wakes(rows) == []
+        and not session.wake_due(rows)
     )
 
 

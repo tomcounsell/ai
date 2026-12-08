@@ -62,10 +62,9 @@ which holds the database, starts their fix tasks through `start_fix`.
      through `start_fix` with project = that spec and parent = the dev
      room's session (`intake.session_for` on `board`, else the first chat
      whose role is `engineer`), else the run's objective (the operator chat
-     hears it). A `now` fix's first turn asks in that room to rotate the key
-     or ship the fix (the mitigation when no fix exists): the one post. A
-     `week` fix never asks; blocked, it stops with `stop.md` naming the
-     blocker, a quiet routine result. `cleared` = the FIXED keys that
+     hears it). Each fix gets a goal; how it is raised and landed follows
+     the project's own practice, and where that is unclear it reports
+     rather than pushes (Tom, 2026-12-08 05:51). A `now` fix acts at once. `cleared` = the FIXED keys that
      `held_ended(R:<repo>:)` holds, so a `nothing new` note, or a week an
      item did not run, clears nothing (findings.py: the run saw it gone).
      `_cleared_after` counts a clear only from a `routine.ran` whose `run`

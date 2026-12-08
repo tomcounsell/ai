@@ -8,29 +8,30 @@ need = [
     "Observed 2026-12-08 (task 0d226f9d3fa4): no repository has secret or code scanning running, and client Sentry projects get no review",
 ]
 created = 2026-12-08
-instruction = """Run the weekly security review of the repository named below, for the project's dev room and Tom. Read and report only: change no code, push nothing, post nothing. Fixes are the runner's tasks, started from your note.
+instruction = """Goal: know where this repository's security stands this week, and get anything that needs fixing into the hands of a fix task, so nobody has to ask.
 
-Items, with their cadence (weekly items run every review; monthly and quarterly ones only when the tiers due below name them; a change-driven item runs only when its files changed in the last 7 days):
-- S1 secrets in the week's commits: weekly. trufflehog over the commits since 7 days ago, verified results only.
-- S2 full-history secrets: quarterly. trufflehog over the whole history, verified results only.
-- S3 security read of the week's diff: weekly. Only findings you confirm in the hunk.
+How this project raises and lands work is its own: read it before acting (the repository's CLAUDE.md and CONTRIBUTING, how its past security and dependency fixes landed, its dev room's history, its spec's merge setting). The review itself reports; it changes no code.
+
+Done looks like a `stop.md` opening `Done:` that someone on the project can act on in a minute: what is new since last week, what got fixed, what is still open and how old it is, what you could not read (say so once; don't chase access). Then one line per finding a fix task should take on, `FIX <key> now <one line>` for a live secret, `FIX <key> week <one line>` for the rest worth fixing, and `FIXED <key>` for each key last week's note listed that is now gone. Repeat every still-open FIX line each week; the runner starts no finding twice. Keep a finding's key the same week to week, after the prefix given below: `secret:<detector>:<path>:<first commit>`, `code:<rule id>:<path>`, `config:<item>`. Low-severity and dev-only hits are counted, not listed; a finding goes in the note only once you have confirmed it in the code.
+
+Reference, not a script: the ground a weekly review covers and how often each part is due (weekly every review; monthly and quarterly only when the tiers due below name them; change-driven parts only when their files changed this week). Use the tools and judgement this repository calls for; skip what does not apply to its stack.
+- S1 secrets in the week's commits: weekly.
+- S2 secrets in the full history: quarterly.
+- S3 a security read of the week's diff: weekly.
 - S4 endpoints and permissions: weekly, when routes changed.
-- S5 Sentry events for leaked personal data or tokens: weekly, when the project's env names SENTRY_PROJECT; read it with sentry-cli. Defect triage is the nightly sentry routine's, not yours.
+- S5 Sentry events for leaked personal data or tokens: weekly, where the project has a Sentry project (defect triage stays the nightly sentry routine's).
 - S6 Sentry scrubbing config: weekly, when the SDK init changed.
-- S7 Django `check --deploy`: weekly, on a Django project.
+- S7 the framework's deploy checks (Django `check --deploy`, say): weekly.
 - S8 CI workflows: weekly, when they changed.
-- S9 repository access: weekly.
+- S9 who has access to the repository: weekly.
 - S10 branch protection: monthly (kept slower: the current GitHub plan cannot protect the org's private repositories, so a weekly read repeats itself).
 - S11 CI and deploy tokens: monthly.
 - S12 cloud and hosting config: monthly.
-- S13 static analysis, high-confidence Semgrep and Bandit rules only: weekly. Only findings you confirm in the hunk.
-- S14 security policy: quarterly.
-- S15 one OWASP ASVS chapter, the next after last week's note's: monthly.
-- S16 backup restore test: monthly.
-
-A live secret acts at once. Count low and dev-only hits; do not list them. Mark what you cannot read (no admin: S9, S10, secret scanning) as not readable; never chase it.
-
-End with `stop.md` opening `Done:`, then: new since last week; fixed since last week; still open, each with its age; not readable. Then one line per finding to fix that a task should work: `FIX <key> now <one line>` for a live secret, `FIX <key> week <one line>` for anything else worth a fix; and `FIXED <key>` for each key last week's note listed that is now gone. List every open finding's FIX line again each week: the runner starts none twice. Keys, so the same finding keys the same each week, after the prefix given below: `secret:<detector>:<path>:<first commit>`, `code:<rule id>:<path>`, `config:<item, S4-S16>`."""
+- S13 static analysis, high-confidence rules only: weekly.
+- S14 the security policy: quarterly.
+- S15 one OWASP ASVS chapter, the next after last week's: monthly.
+- S16 a backup restore test: monthly.
+A live secret is acted on at once."""
 
 [schedule]
 interval = 900

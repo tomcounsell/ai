@@ -525,8 +525,12 @@ like any other: the loop adds no merge path and no gate.
   `secret:<detector>:<path>:<commit>`, `code:<rule>:<path>`,
   `config:<item>`). Each fix starts on the review's project, as a child of
   the project's dev room's session (its `board`, else its first `engineer`
-  chat), else of the objective. A `now` fix (a live secret, a KEV hit) asks
-  in that room first, the reviews' one post. A `week` fix asks nothing.
+  chat), else of the objective. Reviews and fixes are given goals, with the
+  cadence table as reference, not steps (Tom, 2026-12-08). How a finding
+  is raised and whether a fix is pushed or merged unattended follow the
+  project's own practice (its CLAUDE.md and CONTRIBUTING, past fixes, dev
+  room, `merge` setting). Where that is unclear, the fix task reports
+  rather than pushes. A `now` fix (a live secret, a KEV hit) acts at once.
   Only a `FIXED` line clears a key. The firing that clears names as its
   `run` the review whose note cleared it. An `audit.harvested` row on the
   objective marks each note read. Fix tasks sit outside the objective's

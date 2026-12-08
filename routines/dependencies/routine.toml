@@ -8,31 +8,29 @@ need = [
     "Observed 2026-12-08 (task ba373e6e4817): 1,302 open vulnerability alerts across 8 repositories, 37 critical, one on CISA's KEV list open since June, unworked",
 ]
 created = 2026-12-08
-instruction = """Run the weekly dependency review of the repository named below, for the project's dev room and Tom. Read and report only: change no code, push nothing, post nothing. Fixes are the runner's tasks, started from your note.
+instruction = """Goal: know where this repository's dependencies stand this week (known vulnerabilities, exploited ones first, and the health of what it depends on), and get anything that needs fixing into the hands of a fix task, so nobody has to ask.
 
-Tools per stack: `uv audit` (Python/uv), `pnpm audit` or `npm audit`, `cargo audit`, `osv-scanner` for the rest, and the repository's Dependabot alerts (`gh api repos/<repo>/dependabot/alerts`) where readable. Check every CVE against CISA's KEV feed.
+How this project raises and lands work is its own: read it before acting (the repository's CLAUDE.md and CONTRIBUTING, how its past security and dependency fixes landed, its dev room's history, its spec's merge setting). The review itself reports; it changes no code.
 
-Items, with their cadence (weekly items run every review; monthly ones only when the tiers due below name them; a change-driven item runs only when its files changed in the last 7 days):
+Done looks like a `stop.md` opening `Done:` that someone on the project can act on in a minute: what is new since last week, what got fixed, what is still open and how old it is, what you could not read (say so once; don't chase access). Then one line per finding a fix task should take on, `FIX <key> now <one line>` for a vulnerability on CISA's actively exploited (KEV) list, naming the mitigation when no fixed version exists, `FIX <key> week <one line>` for the rest worth fixing, and `FIXED <key>` for each key last week's note listed that is now gone. Repeat every still-open FIX line each week; the runner starts no finding twice. Keep a finding's key the same week to week, after the prefix given below: `vuln:<GHSA or CVE id>`, `pkg:<ecosystem>/<name>`, `config:<item>`. Low-severity and dev-only hits are counted, not listed; a finding goes in the note only once you have confirmed it in the code. A quiet repository with no new alert and no lockfile change since last week's note may stop at once with `Done: nothing new`.
+
+Reference, not a script: the ground a weekly review covers and how often each part is due (weekly every review; monthly only when the tiers due below name them; change-driven parts only when their files changed this week). Use the audit tools this repository's stack has; skip what does not apply.
 - D1 known vulnerabilities: weekly.
-- D2 on CISA's KEV list: first, and acts at once.
+- D2 anything on CISA's KEV list: first, and acted on at once.
 - D3 a grouped fix per package to the lowest fixing version: weekly.
-- D4 abandoned or yanked packages: weekly, and act weekly.
-- D5 the lockfile present, committed and in step with the manifest: weekly.
-- D6 new dependencies this week (name, maintainers, age): weekly, when the manifest changed.
+- D4 abandoned or yanked packages: weekly.
+- D5 the lockfile present, committed and in step: weekly.
+- D6 new dependencies: weekly, when the manifest changed.
 - D7 install scripts of new or changed packages: weekly, when the lockfile changed.
-- D8 a release cooldown of about 3 days in the update tool's config: once; run it only when last week's note has no `D8 done` line, and write `D8 done` when it is.
+- D8 a release cooldown of about 3 days in the update tool: once; when last week's note has no `D8 done` line, and write `D8 done` once it is.
 - D9 maintainer changes: weekly.
 - D10 outdated packages: weekly.
 - D11 licences: weekly.
-- D12 an update tool (Dependabot or Renovate) configured: weekly.
+- D12 an update tool configured: weekly.
 - D13 pinning in CI and container images: weekly.
 - D14 provenance: monthly.
 - D15 an SBOM: on a release or on request.
-A quiet repository runs D1-D5 only, weekly. A quiet repository with no new alert and no lockfile change since last week's note stops at once with `Done: nothing new`.
-
-A KEV hit acts at once. Count low and dev-only hits; do not list them. Mark what you cannot read (no admin: alerts off or hidden) as not readable; never chase it.
-
-End with `stop.md` opening `Done:`, then: new since last week; fixed since last week; still open, each with its age; not readable. Then one line per finding to fix that a task should work: `FIX <key> now <one line>` for a KEV hit (naming the mitigation when no fixed version exists), `FIX <key> week <one line>` for anything else worth a fix; and `FIXED <key>` for each key last week's note listed that is now gone. List every open finding's FIX line again each week: the runner starts none twice. Keys, so the same finding keys the same each week, after the prefix given below: `vuln:<GHSA or CVE id>`, `pkg:<ecosystem>/<name>` (abandoned, yanked, outdated, licence, new dependency), `config:<item, D5-D15>`."""
+A quiet repository (under 10 commits in 30 days) needs D1-D5 only, weekly."""
 
 [schedule]
 interval = 900

@@ -135,7 +135,9 @@ def test_ensure_takes_a_deleted_routines_job_off_the_mac_and_keeps_every_other(e
         argv = [str(exe), "/bin/true"]
         (agents / f"{label}.plist").write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": argv}))
     monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(held)))
-    up = set(labels) - {"com.valor.routine.invoices", "com.valor.routine.update-old"} | {permissions.CHROME_JOB}
+    up = set(labels) - {"com.valor.routine.invoices", "com.valor.routine.update-old"} | {
+        permissions.CHROME_JOB
+    }
     reloaded, booted = [], []
 
     def ensure():

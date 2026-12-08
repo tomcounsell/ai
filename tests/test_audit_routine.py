@@ -116,6 +116,10 @@ def test_both_routines_load_with_the_audit_runner_and_carry_their_cadence_tables
     assert all(f"S{n} " in sec.instruction for n in range(1, 17))
     assert all(f"D{n} " in dep.instruction for n in range(1, 16))
     assert "S10 branch protection: monthly" in sec.instruction and "D1-D5 only, weekly" in dep.instruction
+    # Goal first, the table as reference; how work lands is the project's own practice.
+    for r in (sec, dep):
+        assert r.instruction.startswith("Goal:") and "Reference, not a script" in r.instruction
+        assert "How this project raises and lands work is its own" in r.instruction
 
 
 def test_tiers_monthly_on_the_first_audit_day_quarterly_in_its_quarter_month():
@@ -215,8 +219,11 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
     assert all(c["project"] == "alpha" for c in fixes) and "fixes started 2" in ran["summary"]
     (parent,) = {c["parent"] for c in fixes}
     assert asyncio.run(_chat_of(fresh, parent)) == ROOM
-    assert "first turn asks in this room" in fixes[0]["instruction"] and "on KEV" in fixes[0]["instruction"]
-    assert "Ask no question" in fixes[1]["instruction"] and "first turn asks" not in fixes[1]["instruction"]
+    assert "act on it at once" in fixes[0]["instruction"] and "on KEV" in fixes[0]["instruction"]
+    assert "not urgent" in fixes[1]["instruction"] and "at once" not in fixes[1]["instruction"]
+    for f in fixes:
+        assert "follow the project's own practice" in f["instruction"] and "lands by push" in f["instruction"]
+        assert "rather than push" in f["instruction"]
     # Read once: the next firing starts nothing more.
     fire(fresh, "dependencies", WED, s, hour=11)
     assert len(s.fixes()) == 2
