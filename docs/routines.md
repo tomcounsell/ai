@@ -69,7 +69,8 @@ one review task per GitHub repository not reviewed today. Every repository
 gets both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"),
 except that dependencies skips one whose dependency graph lists no package.
 A quiet repository (under 10 default-branch commits in 30 days) with no
-change since its last review ends at once with nothing new.
+change since its last review may end at once with nothing new (its
+instruction says what counts as a change for each review).
 The review task reports and changes no code. Its note lists what is new,
 fixed, still open with its age, and not readable, then a `FIX <key>
 <now|week>` line per finding a task should work and a `FIXED <key>` line
