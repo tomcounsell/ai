@@ -128,18 +128,24 @@ StartProject = Callable[..., Awaitable[str]]
 
 
 async def start_fix(
-    conn, finding: Finding, *, parent: str, routine: routines.Routine, start_project: StartProject
+    conn,
+    finding: Finding,
+    *,
+    parent: str,
+    routine: routines.Routine,
+    start_project: StartProject,
+    project: str | None = None,
 ) -> tuple[str, bool]:
     """(task id, started). Under the session locks `finding:<key>` for each
     key, taken in sorted order and held through provisioning to
     `task.started`: if a task holds any of the keys, its id comes back with
-    started False. Otherwise one task starts on the routine's project and
-    branch, a child of `parent`, at the routine's ceiling and model, with
+    started False. Otherwise one task starts on `project` (its spec's branch;
+    `routines/audit`), else the routine's project and branch, a child of `parent`, at the routine's ceiling and model, with
     `Brief.routine` set (background work) and the marker
     `{"sdlc": 1, "finding": {"keys", "source"}}`."""
     if not finding.keys:
         raise ValueError("a finding has at least one key")
-    if not routine.project:
+    if not (project or routine.project):
         raise routines.Refused(f"routine {routine.name} names no project for its findings")
     keys = sorted(set(finding.keys))
     locked: list[str] = []
@@ -159,8 +165,8 @@ async def start_fix(
             routine=routine.name,
             ceiling=routine.ceiling,
             model=routine.model,
-            project=routine.project,
-            branch=routine.branch,
+            project=project or routine.project,
+            branch=None if project else routine.branch,
             marker=marker,
         )
         return task_id, True

@@ -74,6 +74,8 @@ from core.settings import settings
 
 KINDS = ("python-uv", "django", "node", "plain")
 SERVICES = ("postgres", "redis")
+# `Spec.audit_day`: Python's weekday order (`date.weekday()`), then none.
+AUDIT_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "off")
 HOME = Path.home()
 # The businesses' knowledge bases, one folder each, under the user's home.
 VAULT = "work-vault"
@@ -167,7 +169,12 @@ class Spec:
     `links` maps a reference prefix to its URL prefix (`{"ENG-" =
     "https://linear.app/<workspace>/issue/ENG-"}`): in a call's saved
     summary, the prefix and its digits link to the URL plus the digits
-    (`call.linked`)."""
+    (`call.linked`).
+
+    `audit_day` is the weekday (`monday`..`sunday`, the Mac's local date)
+    the weekly security and dependency reviews look at its repository, or
+    `off` for none (a notes vault, say); absent is `wednesday` (Tom,
+    2026-12-08; `routines/audit`)."""
 
     name: str
     repo: str
@@ -201,6 +208,7 @@ class Spec:
     links: dict[str, str] = field(default_factory=dict)
     google: str | None = None
     tools: dict[str, dict[str, str]] = field(default_factory=dict)
+    audit_day: str = "wednesday"
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Spec:
@@ -342,6 +350,9 @@ class Spec:
         for name in tools:
             if not (TOOLS_DIR / name / "mcp.json").is_file():
                 raise Refused(f"tools names {name!r}, which is no tools/<name>/mcp.json")
+        audit_day = raw.get("audit_day", "wednesday")
+        if audit_day not in AUDIT_DAYS:
+            raise Refused(f"audit_day is one of {', '.join(AUDIT_DAYS)}")
         return cls(
             name=raw["name"],
             repo=raw["repo"],
@@ -375,6 +386,7 @@ class Spec:
             links=dict(links),
             google=google.strip().lower() if google else None,
             tools={k: dict(v) for k, v in tools.items()},
+            audit_day=audit_day,
         )
 
     def takes(self, chat: str, kind: str | None = None) -> str | None:
@@ -438,6 +450,12 @@ class Spec:
         except tomllib.TOMLDecodeError as exc:
             raise Refused(f"{path}: {exc}") from None
         return cls.from_dict(raw)
+
+
+def github_repo(url: str | None) -> str | None:
+    """`owner/name` of a GitHub repository URL, https or ssh; None for any other."""
+    found = re.match(r"(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", url or "")
+    return found.group(1) if found else None
 
 
 # -- paths --------------------------------------------------------------------------
@@ -831,9 +849,9 @@ def harness_env(
     }
     # The workspace's origin is the task's local bare copy, so `gh` is told
     # which GitHub repository it is working in.
-    found = re.match(r"(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", spec.repo or "")
+    found = github_repo(spec.repo)
     if found:
-        env["GH_REPO"] = found.group(1)
+        env["GH_REPO"] = found
     if "postgres" in spec.services:
         port = ports["postgres"]
         env.update(

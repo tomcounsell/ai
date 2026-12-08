@@ -382,6 +382,16 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
 A Mac with no Telegram session or mailbox can run with only the local
 chat bridge ([bridges/local.md](bridges/local.md)).
 
+## The weekly security and dependency reviews
+
+On each Mac that holds projects: `brew install trufflehog osv-scanner`.
+`uv audit`, `pnpm audit`, `npm audit` and `cargo audit` come with each
+stack (`cargo install cargo-audit` where a Rust project is placed). The
+routines install themselves at the next update. No spec sets `audit_day`
+until all four Macs run the merge that added it: a Mac on older code
+refuses a spec with an unknown key. The default, Wednesday, needs no spec
+change.
+
 ## The weekly restart: once at each Mac
 
 The Macs restart with Tom in the room, in the slot of the weekly event

@@ -60,6 +60,19 @@ each month, 07:00: the private memory measurement re-run,
 [memory.md](memory.md), Measuring recall) another. A run's result is held in the
 record and wakes no session.
 
+The `audit` runner (`routines/audit`) runs the weekly `security` and
+`dependencies` reviews (Tom, 2026-12-08). Every fifteen minutes on each Mac
+it reads the `Done:` notes of the reviews that ended since and starts their
+fixes (Findings, below). Then, on each project placed here whose
+`audit_day` (`Spec`; default Wednesday, `off` for none) is today, it starts
+one review task per GitHub repository not reviewed today. Security goes
+only to repositories with 10 or more default-branch commits in 30 days;
+dependencies goes to every one whose dependency graph lists a package.
+The review task reports and changes no code. Its note lists what is new,
+fixed, still open with its age, and not readable, then a `FIX <key>
+<now|week>` line per finding a task should work and a `FIXED <key>` line
+per held one now gone.
+
 A routine is deleted by deleting its directory. Every update's check of
 the Mac's setup (`core.permissions.ensure`) then boots out the routine's
 launchd job and deletes its plist, so it leaves every Mac's schedule as
@@ -505,6 +518,18 @@ like any other: the loop adds no merge path and no gate.
   use one key each, named `backlog:<item>`. No run clears a `backlog:`
   key, so it stays held after its task ends or is stopped; the lead
   starts the item again under a new key.
+- **`security` and `dependencies`.** Keys are `<routine>:<owner/repo>:`
+  then the finding (`vuln:<GHSA or CVE>`, `pkg:<ecosystem>/<name>`,
+  `secret:<detector>:<path>:<commit>`, `code:<rule>:<path>`,
+  `config:<item>`). Each fix starts on the review's project, as a child of
+  the project's dev room's session (its `board`, else its first `engineer`
+  chat), else of the objective. A `now` fix (a live secret, a KEV hit) asks
+  in that room first, the reviews' one post. A `week` fix asks nothing.
+  Only a `FIXED` line clears a key. The firing that clears names as its
+  `run` the review whose note cleared it. An `audit.harvested` row on the
+  objective marks each note read. Fix tasks sit outside the objective's
+  tree, so their spending is read by their marker (`finding.source` = the
+  routine), not by `python -m core routines`.
 
 ## When a routine exists and when it is deleted
 

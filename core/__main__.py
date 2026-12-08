@@ -802,6 +802,7 @@ async def _routine_project(
 
 
 def _routine_runners() -> dict:
+    from routines.audit import runner as audit
     from routines.conditions import runner as conditions
     from routines.hours import runner as hours
     from routines.invites import runner as invites
@@ -816,6 +817,7 @@ def _routine_runners() -> dict:
     # private repository that account can read is read.
     return {
         routines.EXPIRY_RUNNER: routines.expiry_runner,
+        "audit": audit.runner(),
         "conditions": conditions.runner({}, credential=settings.github_keyfile),
         "verify": verify.run,
         "hours": hours.runner(),

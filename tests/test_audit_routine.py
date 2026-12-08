@@ -1,0 +1,270 @@
+"""The weekly `security` and `dependencies` reviews (`routines/audit`):
+which repositories each starts on which day, and the fix tasks their notes
+start, once per finding across weeks. GitHub is a stub; tasks start on the
+test database, unprovisioned. Live spend: none."""
+
+import asyncio
+import pathlib
+from datetime import date, datetime
+
+import pytest
+
+from core import db, findings, ledger, routines, tasks, workspace
+from core.record import TZ
+from core.settings import settings
+from routines.audit import runner as audit
+from tests import bridges
+
+pytestmark = pytest.mark.spend(usd=0)
+
+WED, WED_LATER, FRI = "2026-12-02", "2026-12-09", "2026-12-11"  # 12-02 is the month's first Wednesday
+
+
+class GitHub:
+    """Packages and commits per repository; a repository in `unread` fails."""
+
+    def __init__(self, packages=None, commits=None, unread=()):
+        self.p, self.c, self.unread = packages or {}, commits or {}, set(unread)
+
+    def packages(self, repo):
+        if repo in self.unread:
+            raise audit.Unread("HTTP 404: Not Found")
+        return self.p.get(repo, 5)
+
+    def commits(self, repo, since):
+        return self.c.get(repo, 10)
+
+
+@pytest.fixture
+def here(tmp_path):
+    with bridges.operator(tmp_path):
+        yield pathlib.Path(settings.projects_dir)
+
+
+def spec(d, name, repo="acme/app", more=""):
+    (d / f"{name}.toml").write_text(
+        f'name = "{name}"\nrepo = "https://github.com/{repo}"\nkind = "plain"\nsuite = "true"\n{more}'
+    )
+
+
+class Started:
+    """The composition root's start, as a plain child task on the database."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def __call__(self, conn, *, parent, instruction, routine, ceiling, model, project, branch, marker):
+        task = await tasks.start_child(conn, parent, ceiling=ceiling, marker=marker, by="routine", via="test",
+                                       instruction=instruction, routine=routine, project={"name": project})  # fmt: skip
+        self.calls.append({"task": task, "parent": parent, "instruction": instruction, "project": project,
+                           "marker": marker})  # fmt: skip
+        return task
+
+    def reviews(self):
+        return [c for c in self.calls if "audit" in c["marker"]]
+
+    def fixes(self):
+        return [c for c in self.calls if "finding" in c["marker"]]
+
+
+def fire(dsn, name, day, started, gh=None, hour=9):
+    now = datetime.fromisoformat(f"{day}T{hour:02d}:00").replace(tzinfo=TZ)
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            await routines.run(conn, name, {"audit": audit.runner(github=gh or GitHub())}, now=now,
+                               start_project=started)  # fmt: skip
+            objective = (await routines.registrations(conn, name))[-1]["objective"]
+            return (await routines.runs(conn, [objective]))[-1]
+
+    return asyncio.run(go())
+
+
+def end(dsn, task, note=None, kind="decided"):
+    async def go():
+        async with await db.connect(dsn) as conn:
+            await ledger.append(conn, task, "task.ended", {"kind": kind, "by": "valor", "turn_id": "t",
+                                                           **({"text": note} if note else {})})  # fmt: skip
+
+    asyncio.run(go())
+
+
+def holder(dsn, key):
+    async def go():
+        async with await db.connect(dsn) as conn:
+            return await findings.holder(conn, key)
+
+    return asyncio.run(go())
+
+
+# -- the spec --------------------------------------------------------------------------
+
+
+def test_audit_day_parses_each_weekday_and_off_refuses_the_rest_and_defaults_to_wednesday():
+    base = {"name": "p", "repo": "r", "kind": "plain", "suite": "true"}
+    assert workspace.Spec.from_dict(base).audit_day == "wednesday"
+    for day in workspace.AUDIT_DAYS:
+        assert workspace.Spec.from_dict({**base, "audit_day": day}).audit_day == day
+    for bad in ("Friday", "", "weds", 3, None):
+        with pytest.raises(workspace.Refused, match="audit_day"):
+            workspace.Spec.from_dict({**base, "audit_day": bad})
+
+
+def test_both_routines_load_with_the_audit_runner_and_carry_their_cadence_tables():
+    sec, dep = routines.load("security"), routines.load("dependencies")
+    assert sec.runner == dep.runner == "audit" and sec.ceiling == dep.ceiling == "act"
+    assert all(f"S{n} " in sec.instruction for n in range(1, 17))
+    assert all(f"D{n} " in dep.instruction for n in range(1, 16))
+    assert "S10 branch protection: monthly" in sec.instruction and "D1-D5 only, weekly" in dep.instruction
+
+
+def test_tiers_monthly_on_the_first_audit_day_quarterly_in_its_quarter_month():
+    assert audit.tiers(date(2026, 12, 2)) == ["weekly", "monthly"]
+    assert audit.tiers(date(2026, 12, 9)) == ["weekly"]
+    assert audit.tiers(date(2027, 4, 7)) == ["weekly", "monthly", "quarterly"]
+    assert audit.tiers(date(2027, 4, 14)) == ["weekly"]
+    assert audit.tiers(date(2027, 5, 5)) == ["weekly", "monthly"]
+
+
+# -- starting reviews ------------------------------------------------------------------
+
+
+def test_a_non_audit_day_starts_nothing_and_a_specs_own_day_starts_it(fresh, here):
+    spec(here, "alpha", "acme/app")
+    spec(here, "beta", "acme/api", 'audit_day = "friday"')
+    s = Started()
+    assert fire(fresh, "dependencies", "2026-12-08", s)["outcome"] == "nothing_due" and not s.calls
+    fire(fresh, "dependencies", WED, s)
+    assert [c["project"] for c in s.reviews()] == ["alpha"]
+    fire(fresh, "dependencies", FRI, s)
+    assert [c["project"] for c in s.reviews()] == ["alpha", "beta"]
+    assert "the tiers due are: weekly, monthly." in s.calls[0]["instruction"]
+    assert "the tiers due are: weekly." in s.calls[1]["instruction"]
+
+
+def test_specs_sharing_a_repo_start_one_task_and_off_starts_none(fresh, here):
+    spec(here, "beta", "acme/app")
+    spec(here, "alpha", "acme/app")
+    spec(here, "vault", "acme/notes", 'audit_day = "off"')
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    assert [(c["project"], c["marker"]["audit"]["repo"]) for c in s.reviews()] == [("alpha", "acme/app")]
+
+
+def test_a_quiet_repo_gets_the_dependency_review_only_and_one_with_no_manifest_none(fresh, here):
+    spec(here, "busy", "acme/busy")
+    spec(here, "quiet", "acme/quiet")
+    spec(here, "docs", "acme/docs")
+    gh = GitHub(packages={"acme/docs": 0}, commits={"acme/quiet": 9})
+    sec, dep = Started(), Started()
+    fire(fresh, "security", WED, sec, gh)
+    fire(fresh, "dependencies", WED, dep, gh)
+    assert [c["project"] for c in sec.reviews()] == ["busy"]
+    assert [(c["project"], c["marker"]["audit"]["active"]) for c in dep.reviews()] == [
+        ("busy", True),
+        ("quiet", False),
+    ]
+    assert "It is quiet" in dep.reviews()[1]["instruction"]
+    assert "Every FIX and FIXED key starts `dependencies:acme/quiet:`" in dep.reviews()[1]["instruction"]
+
+
+def test_an_unreadable_dependency_graph_still_starts_the_review_and_is_named(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    ran = fire(fresh, "dependencies", WED, s, GitHub(unread={"acme/app"}))
+    assert len(s.reviews()) == 1 and "dependency graph could not be read" in s.calls[0]["instruction"]
+    assert "not read: acme/app: dependency graph: HTTP 404" in ran["summary"]
+
+
+def test_a_second_firing_the_same_day_starts_nothing(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    fire(fresh, "dependencies", WED, s, hour=10)
+    assert len(s.reviews()) == 1
+
+
+def test_a_project_placed_on_another_mac_starts_nothing(fresh, here):
+    spec(here, "alpha", "acme/app", 'machine = "elsewhere"')
+    s = Started()
+    assert fire(fresh, "dependencies", WED, s)["outcome"] == "nothing_due" and not s.calls
+
+
+# -- harvesting notes ------------------------------------------------------------------
+
+
+ROOM = "T0ABC/CDEV"
+CVE, PKG = "dependencies:acme/app:vuln:CVE-2026-48710", "dependencies:acme/app:pkg:pypi/left-pad"
+NOTE = (
+    "Done: 2 new\n"
+    f"FIX {CVE} now starlette 0.40, on KEV\n"
+    f"FIX {PKG} week abandoned\n"
+    "FIX dependencies:acme/other:vuln:CVE-1 week another repo's key\n"
+    "FIX security:acme/app:secret:aws:x:abc now another routine's key\n"
+)
+
+
+def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across_weeks(fresh, here):
+    spec(here, "alpha", "acme/app", f'chats = ["slack:{ROOM}"]\nboard = "slack:{ROOM}"')
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    end(fresh, s.reviews()[0]["task"], NOTE)
+    ran = fire(fresh, "dependencies", WED, s, hour=10)
+    fixes = s.fixes()
+    assert [c["marker"]["finding"]["keys"] for c in fixes] == [[CVE], [PKG]]
+    assert all(c["project"] == "alpha" for c in fixes) and "fixes started 2" in ran["summary"]
+    (parent,) = {c["parent"] for c in fixes}
+    assert asyncio.run(_chat_of(fresh, parent)) == ROOM
+    assert "first turn asks in this room" in fixes[0]["instruction"] and "on KEV" in fixes[0]["instruction"]
+    assert "Ask no question" in fixes[1]["instruction"] and "first turn asks" not in fixes[1]["instruction"]
+    # Read once: the next firing starts nothing more.
+    fire(fresh, "dependencies", WED, s, hour=11)
+    assert len(s.fixes()) == 2
+    # A week on, one fix ended and both still listed: neither restarts.
+    end(fresh, fixes[1]["task"], "Done: blocked")
+    fire(fresh, "dependencies", WED_LATER, s)
+    end(fresh, s.reviews()[-1]["task"], NOTE)
+    fire(fresh, "dependencies", WED_LATER, s, hour=10)
+    assert len(s.fixes()) == 2 and holder(fresh, PKG) == fixes[1]["task"]
+
+
+def test_only_a_fixed_line_clears_and_a_cleared_finding_that_returns_starts_again(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    end(fresh, s.reviews()[0]["task"], NOTE)
+    fire(fresh, "dependencies", WED, s, hour=10)
+    (cve_fix, pkg_fix) = [c["task"] for c in s.fixes()]
+    assert {c["parent"] for c in s.fixes()} == {s.reviews()[0]["parent"]}  # no dev room: the objective
+    end(fresh, cve_fix, "Done: shipped")
+    end(fresh, pkg_fix, "Done: blocked")
+    # A nothing-new note and a note that omits a held key clear nothing.
+    fire(fresh, "dependencies", WED_LATER, s)
+    end(fresh, s.reviews()[-1]["task"], "Done: nothing new")
+    ran = fire(fresh, "dependencies", WED_LATER, s, hour=10)
+    assert holder(fresh, CVE) == cve_fix and holder(fresh, PKG) == pkg_fix and "cleared" not in ran
+    # A FIXED line clears that key alone; the finding coming back starts a new task.
+    fire(fresh, "dependencies", "2026-12-16", s)
+    end(fresh, s.reviews()[-1]["task"], f"Done: fixed 1\nFIXED {CVE}\nFIXED dependencies:acme/other:x\n")
+    ran = fire(fresh, "dependencies", "2026-12-16", s, hour=10)
+    assert ran["cleared"] == [CVE] and ran["run"] == s.reviews()[-1]["task"]
+    assert holder(fresh, CVE) is None and holder(fresh, PKG) == pkg_fix
+    fire(fresh, "dependencies", "2026-12-23", s)
+    end(fresh, s.reviews()[-1]["task"], NOTE)
+    fire(fresh, "dependencies", "2026-12-23", s, hour=10)
+    assert [c["marker"]["finding"]["keys"] for c in s.fixes()[2:]] == [[CVE]]
+
+
+def test_a_review_that_ended_without_a_note_starts_and_clears_nothing(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    end(fresh, s.reviews()[0]["task"], kind="stopped")
+    ran = fire(fresh, "dependencies", WED, s, hour=10)
+    assert not s.fixes() and ran["outcome"] == "nothing_due"
+
+
+async def _chat_of(dsn, task):
+    async with await db.connect(dsn) as conn:
+        b = await tasks.brief(conn, task)
+    return b.chat["chat_id"] if b.chat else None
