@@ -5,12 +5,11 @@ test database, unprovisioned. Live spend: none."""
 
 import asyncio
 import pathlib
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
 from core import db, findings, ledger, routines, tasks, workspace
-from core.record import TZ
 from core.settings import settings
 from routines.audit import runner as audit
 from tests import bridges
@@ -67,8 +66,9 @@ class Started:
         return [c for c in self.calls if "finding" in c["marker"]]
 
 
-def fire(dsn, name, day, started, gh=None, hour=9):
-    now = datetime.fromisoformat(f"{day}T{hour:02d}:00").replace(tzinfo=TZ)
+def fire(dsn, name, day, started, gh=None, hour=12):
+    """A firing at `hour`:00 UTC on `day`."""
+    now = datetime.fromisoformat(f"{day}T{hour:02d}:00").replace(tzinfo=UTC)
 
     async def go():
         async with await db.connect(dsn) as conn:
@@ -184,7 +184,7 @@ def test_a_second_firing_the_same_day_starts_nothing(fresh, here):
     spec(here, "alpha", "acme/app")
     s = Started()
     fire(fresh, "dependencies", WED, s)
-    fire(fresh, "dependencies", WED, s, hour=10)
+    fire(fresh, "dependencies", WED, s, hour=13)
     assert len(s.reviews()) == 1
 
 
@@ -213,7 +213,7 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
     s = Started()
     fire(fresh, "dependencies", WED, s)
     end(fresh, s.reviews()[0]["task"], NOTE)
-    ran = fire(fresh, "dependencies", WED, s, hour=10)
+    ran = fire(fresh, "dependencies", WED, s, hour=13)
     fixes = s.fixes()
     assert [c["marker"]["finding"]["keys"] for c in fixes] == [[CVE], [PKG]]
     assert all(c["project"] == "alpha" for c in fixes) and "fixes started 2" in ran["summary"]
@@ -225,13 +225,13 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
         assert "follow the project's own practice" in f["instruction"] and "lands by push" in f["instruction"]
         assert "rather than push" in f["instruction"]
     # Read once: the next firing starts nothing more.
-    fire(fresh, "dependencies", WED, s, hour=11)
+    fire(fresh, "dependencies", WED, s, hour=14)
     assert len(s.fixes()) == 2
     # A week on, one fix ended and both still listed: neither restarts.
     end(fresh, fixes[1]["task"], "Done: blocked")
     fire(fresh, "dependencies", WED_LATER, s)
     end(fresh, s.reviews()[-1]["task"], NOTE)
-    fire(fresh, "dependencies", WED_LATER, s, hour=10)
+    fire(fresh, "dependencies", WED_LATER, s, hour=13)
     assert len(s.fixes()) == 2 and holder(fresh, PKG) == fixes[1]["task"]
 
 
@@ -240,7 +240,7 @@ def test_only_a_fixed_line_clears_and_a_cleared_finding_that_returns_starts_agai
     s = Started()
     fire(fresh, "dependencies", WED, s)
     end(fresh, s.reviews()[0]["task"], NOTE)
-    fire(fresh, "dependencies", WED, s, hour=10)
+    fire(fresh, "dependencies", WED, s, hour=13)
     (cve_fix, pkg_fix) = [c["task"] for c in s.fixes()]
     assert {c["parent"] for c in s.fixes()} == {s.reviews()[0]["parent"]}  # no dev room: the objective
     end(fresh, cve_fix, "Done: shipped")
@@ -248,17 +248,17 @@ def test_only_a_fixed_line_clears_and_a_cleared_finding_that_returns_starts_agai
     # A nothing-new note and a note that omits a held key clear nothing.
     fire(fresh, "dependencies", WED_LATER, s)
     end(fresh, s.reviews()[-1]["task"], "Done: nothing new")
-    ran = fire(fresh, "dependencies", WED_LATER, s, hour=10)
+    ran = fire(fresh, "dependencies", WED_LATER, s, hour=13)
     assert holder(fresh, CVE) == cve_fix and holder(fresh, PKG) == pkg_fix and "cleared" not in ran
     # A FIXED line clears that key alone; the finding coming back starts a new task.
     fire(fresh, "dependencies", "2026-12-16", s)
     end(fresh, s.reviews()[-1]["task"], f"Done: fixed 1\nFIXED {CVE}\nFIXED dependencies:acme/other:x\n")
-    ran = fire(fresh, "dependencies", "2026-12-16", s, hour=10)
+    ran = fire(fresh, "dependencies", "2026-12-16", s, hour=13)
     assert ran["cleared"] == [CVE] and ran["run"] == s.reviews()[-1]["task"]
     assert holder(fresh, CVE) is None and holder(fresh, PKG) == pkg_fix
     fire(fresh, "dependencies", "2026-12-23", s)
     end(fresh, s.reviews()[-1]["task"], NOTE)
-    fire(fresh, "dependencies", "2026-12-23", s, hour=10)
+    fire(fresh, "dependencies", "2026-12-23", s, hour=13)
     assert [c["marker"]["finding"]["keys"] for c in s.fixes()[2:]] == [[CVE]]
 
 
@@ -267,7 +267,7 @@ def test_a_review_that_ended_without_a_note_starts_and_clears_nothing(fresh, her
     s = Started()
     fire(fresh, "dependencies", WED, s)
     end(fresh, s.reviews()[0]["task"], kind="stopped")
-    ran = fire(fresh, "dependencies", WED, s, hour=10)
+    ran = fire(fresh, "dependencies", WED, s, hour=13)
     assert not s.fixes() and ran["outcome"] == "nothing_due"
 
 
@@ -275,3 +275,35 @@ async def _chat_of(dsn, task):
     async with await db.connect(dsn) as conn:
         b = await tasks.brief(conn, task)
     return b.chat["chat_id"] if b.chat else None
+
+
+def test_reviews_start_from_noon_utc_on_the_audit_days_utc_date(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", "2026-12-01", s, hour=23)  # Wednesday 06:00 in Bangkok, Tuesday in UTC
+    fire(fresh, "dependencies", WED, s, hour=11)
+    assert not s.calls
+    fire(fresh, "dependencies", WED, s, hour=12)
+    assert len(s.reviews()) == 1
+
+
+def test_a_note_starts_at_most_two_new_fixes_urgent_first_and_every_now_one(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s)
+    p = "dependencies:acme/app:"
+    note = "Done:\n" + "".join(f"FIX {p}pkg:npm/w{i} week x\n" for i in range(3))
+    note += f"FIX {p}vuln:CVE-1 now kev\nFIX {p}vuln:CVE-2 now kev\nFIX {p}vuln:CVE-3 now kev\n"
+    end(fresh, s.reviews()[0]["task"], note)
+    ran = fire(fresh, "dependencies", WED, s, hour=13)
+    assert [c["marker"]["finding"]["keys"][0][len(p):] for c in s.fixes()] == [
+        "vuln:CVE-1", "vuln:CVE-2", "vuln:CVE-3"]  # fmt: skip
+    assert "left for a later week 3" in ran["summary"]
+    # Next week, the three urgent fixes still held, two of the waiting ones start.
+    fire(fresh, "dependencies", WED_LATER, s)
+    end(fresh, s.reviews()[-1]["task"], note)
+    fire(fresh, "dependencies", WED_LATER, s, hour=13)
+    assert [c["marker"]["finding"]["keys"][0][len(p) :] for c in s.fixes()[3:]] == [
+        "pkg:npm/w0",
+        "pkg:npm/w1",
+    ]
