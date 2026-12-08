@@ -1,0 +1,100 @@
+# P-058: weekly security and dependency reviews
+
+Tom, #valor-product 2026-12-08 03:28/04:03/04:05 UTC: a weekly security
+review and a weekly dependency review of every software repo in active
+work, Wednesdays unless a project says otherwise, every default cadence one
+step faster. Mission item: Tom's ask (rule 2). No governance: the reviews
+report and start ordinary tasks; nothing blocks a merge.
+
+## Two premises in the pitch that the code does not hold
+
+- `valor-record act start` is a chat session's alone (`chat_tasks.performers`
+  returns none for a task with no chat), and its `--key` dedupes within one
+  turn (`<turn>/act/<key>`), not across weeks.
+- The one mechanism that starts a routine's fix task deduped across runs is
+  `core/findings.py` (`start_fix`, `holder`, `cleared`). Rule 4: use it.
+
+So the review task lists its findings in its `Done:` note, and the runner,
+which holds the database, starts their fix tasks through `start_fix`.
+
+## What is built
+
+1. **`audit_day` on `Spec`** (`core/workspace.py`, docstring): `monday`..
+   `sunday` or `off`, any other value refused, absent = `wednesday`. No
+   private spec sets it until all four Macs run the merge (older Macs refuse
+   unknown keys); the rollout note says so.
+2. **`routines/security/routine.toml`, `routines/dependencies/routine.toml`**,
+   runner `audit`, ceiling `act`, model `frontier`, mission item and need as
+   above. Each instruction carries its cadence table from the pitch verbatim
+   (S1-S16, D1-D15, quiet repos D1-D5), the per-stack tools (uv audit,
+   pnpm/npm audit, cargo audit, trufflehog, osv-scanner, Semgrep/Bandit high
+   confidence, `sentry-cli` on the spec's `SENTRY_PROJECT` for S5 only),
+   change-driven items run only when their files changed, low and dev-only
+   hits counted not listed, unreadable items (no admin) marked so, and the
+   note's form (below). Schedule `interval = 900`, not daily 03:00: fix
+   tasks start when a review ends, so a KEV or live secret waits minutes,
+   not a day.
+3. **`routines/audit/runner.py`**, registered as `audit` in
+   `_routine_runners`. Each firing, for the routine `R` (security or
+   dependencies):
+   - **Start.** For each `Spec.here()` not `off` whose audit day is today
+     (Bangkok date), grouped by repo URL (first spec by name stands for the
+     repo): skip a repo already started today (marker `audit.day`); skip one
+     whose GitHub dependency-graph SBOM lists no package but the repo itself;
+     count default-branch commits in 30 days (`gh api`, Valor's token).
+     Security starts only on active repos (10+), dependencies on all. One
+     SDLC task per repo through `ctx.start_project`, parent the objective,
+     marker `{"sdlc": 1, "audit": {"repo", "day", "active"}}`, instruction =
+     the routine's, plus the tiers due (weekly; monthly when the date is the
+     month's first audit day, day ≤ 7; quarterly on that day in
+     Jan/Apr/Jul/Oct), active or quiet, and last week's note for that repo
+     (the latest ended audit task's `task.ended` text) quoted as data.
+   - **Harvest.** Each of this routine's audit tasks whose `task.ended` row
+     is newer than the last `routine.ran`: parse its note's lines
+     `FIX <key> <now|week> <text>` (key prefixed `R:<owner/repo>:`, others
+     ignored); `start_fix` each, project = that spec, parent = the dev
+     room's session (`intake.session_for` on `board`, else the first chat
+     whose role is `engineer`), else the run's objective (operator chat
+     hears it). A `now` finding's instruction opens: its first turn asks in
+     this room to rotate the key or ship the fix (the mitigation when no fix
+     exists). `cleared` = `held_ended(R:<repo>:)` less the keys the note
+     listed.
+   - `Ran`: `started`/`finished`/`nothing_due` with counts.
+   `start_fix` gains `project` and `parent` arguments (default the
+   routine's), so `verify` is unchanged. `findings.instruction` is reused.
+4. **The note**, which the instruction asks for: `Done:` then new since
+   last week, fixed, still open with age, tasks started (the FIX lines),
+   not readable; a quiet repo with no new alert and no lockfile change
+   stops at once with `Done: nothing new`.
+5. **Docs**: `routines/README.md`, `docs/routines.md`, `docs/rollout.md`
+   (`brew install trufflehog osv-scanner`; audit_day after all four Macs).
+
+## Out of scope
+
+The nightly sentry routine and the review stage, any check that blocks a
+merge, posts beyond the fix task's one question, dashboards, new stores,
+paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
+
+## Tests
+
+- `tests/test_workspace*`: audit_day each weekday and `off` parse; `Friday`,
+  `""`, `3` refused; absent = wednesday.
+- `tests/test_audit_routine.py` (fake gh, fake `start_project`, real DB as
+  `test_verify_routine.py`): non-audit day starts nothing; a spec's own day
+  starts; two specs on one repo start one task; `off` starts none; quiet repo
+  gets dependencies only; empty SBOM gets none; second firing the same day
+  starts nothing; monthly tier on day ≤ 7, not on day 8; quarterly in April's
+  first audit day, not May's, not April 8+; a spec on another Mac starts
+  nothing; harvest starts one fix per FIX key in the dev room's session with
+  the spec's project; a key still held next week starts none; a `now` key's
+  instruction asks first; a held-ended key missing from the note is cleared,
+  one still listed is not; a foreign-prefix line is ignored; no board and no
+  engineer chat falls back to the objective.
+- `tests/test_verify_routine.py` still passes; `tests/test_bloat.py` passes;
+  both routine.toml files load (`routines.load`).
+
+## Done
+
+Tom acts on a note or fix task from a real run (date recorded). Review 14
+days after the first Wednesday: new findings surfaced, fix tasks landed,
+no posts beyond KEV and secrets.
