@@ -90,6 +90,8 @@ class PushBranch:
 
 
 ROTATE = "GitHub refused the credential; rotate it"
+# GitHub's words refusing a push that changes .github/workflows to a token without that scope.
+WORKFLOW_SCOPE = "without `workflow` scope"
 # Git's own phrases for a refused credential, never a bare status code: a
 # rejected push prints full SHAs, and a SHA can hold "401" or "403".
 _REFUSED = (
@@ -98,6 +100,7 @@ _REFUSED = (
     "could not read Username",
     "Authentication failed",
     "Invalid username or password",
+    WORKFLOW_SCOPE,
 )
 
 

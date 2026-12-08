@@ -365,17 +365,24 @@ def ended_text(f: machine.Fold, head: str | None, said: dict[str, Any] | None = 
     return "\n\n".join(x for x in parts if x)
 
 
-async def credential(conn, task_id: str, sha: str, *, missing: bool) -> str | None:
+async def credential(conn, task_id: str, sha: str, *, missing: bool, said: str = "") -> str | None:
     """Report the push credential a merge needs, once per candidate: the
     one merge failure only Tom can resolve, which wakes the session. `missing` tells a token not
-    set up from one GitHub refused, since the fix differs. The merge is
-    tried again on its own once the credential is in place."""
-    why = (
-        "no GitHub push token is set up on this machine."
-        if missing
-        else "GitHub refused the push token on this machine; it may have expired or lost access to "
-        "this repository."
-    )
+    set up from one GitHub refused, and `said` (the push's error) one that
+    lacks the `workflow` scope, since each fix differs. The merge is tried
+    again on its own once the credential is in place."""
+    if missing:
+        why = "no GitHub push token is set up on this machine."
+    elif "without `workflow` scope" in said:  # GitHub's words (`tools/push_branch.WORKFLOW_SCOPE`)
+        why = (
+            "the change touches .github/workflows, and GitHub refuses that from the push token on this "
+            "machine, which lacks the `workflow` scope. Tom can add the scope to the token."
+        )
+    else:
+        why = (
+            "GitHub refused the push token on this machine; it may have expired or lost access to "
+            "this repository."
+        )
     text = "\n\n".join(
         [
             lead(await headline(conn, task_id), f"it is ready to merge, but I cannot push it: {why}"),

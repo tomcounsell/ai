@@ -518,7 +518,11 @@ async def ensure_merge(
                 return None
         if why == "credential":
             await notices.credential(
-                conn, task_id, f.candidate.sha, missing=credentials.GITHUB_KEY in last.reason
+                conn,
+                task_id,
+                f.candidate.sha,
+                missing=credentials.GITHUB_KEY in last.reason,
+                said=last.reason,
             )
         delay = {"credential": CREDENTIAL_RETRY_S, "waiting": MERGE_BACKOFF_S}.get(why) or _backoff(
             len(transient)

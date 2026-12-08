@@ -411,3 +411,42 @@ def test_a_waiting_merge_spends_no_try_and_ends_after_its_cap(dsn, tmp_path, mon
     assert f.state is State.ENDED and ended[-1]["why"] == "waiting" and "BLOCKED" in ended[-1]["reason"]
     tries = [r for r in rows if r["type"] == "effect.outcome"]
     assert len(tries) > verdicts.MERGE_TRIES
+
+
+def test_a_push_refused_for_the_workflow_scope_takes_the_credential_path_and_says_so(
+    dsn, monkeypatch, tmp_path
+):
+    """Observed 2026-12-08 (a weekly review's fix pinning a client's
+    GitHub Actions): GitHub refused the push of .github/workflows to a
+    token without `workflow` scope; read as transient, the task would end
+    on git's first line, a grafts hint. It is the credential Tom fixes."""
+    said = (
+        "git push ... hint: Support for <GIT_DIR>/info/grafts is deprecated\n"
+        " ! [remote rejected]   174493c15c -> main (refusing to allow a Personal Access Token to create "
+        "or update workflow `.github/workflows/black.yml` without `workflow` scope)"
+    )
+
+    def refused(*a, **kw):
+        raise gitlib.GitError(said)
+
+    monkeypatch.setattr(push_branch.git, "push", refused)
+    merge = push_branch.Merge(
+        tmp_path, url=str(tmp_path / "origin.git"), branch="main", credential=tmp_path / "key"
+    )
+    with pytest.raises(gitlib.GitError) as raised:
+        merge._perform(
+            broker.Action("merge", "main", {"url": merge.url, "target_branch": "main", "head_sha": "a" * 40})
+        )
+    assert fail(str(raised.value)) == "credential"
+    assert fail(said.replace("without `workflow` scope", "without a reason")) == "transient"
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            from core import notices, tasks
+
+            task = await tasks.start(conn, tasks.Brief(instruction="pin the actions"))
+            await notices.credential(conn, task, "abc", missing=False, said=str(raised.value))
+            return await ledger.read(conn, await notices.hears(conn, task, "credential") or task)
+
+    (row,) = [r for r in asyncio.run(go()) if r["type"] == "child.reported"]
+    assert "lacks the `workflow` scope" in row["payload"]["text"]
