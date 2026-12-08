@@ -40,7 +40,9 @@ which holds the database, starts their fix tasks through `start_fix`.
    - **Start.** For each `Spec.here()` not `off` whose audit day is today
      (Bangkok date), grouped by repo URL (first spec by name stands for the
      repo): skip a repo already started today (marker `audit.day`); skip one
-     whose GitHub dependency-graph SBOM lists no package but the repo itself;
+     whose GitHub dependency-graph SBOM lists no package but the repo itself
+     (a failed read, 403/404 or graph off, starts the review anyway and is
+     named in `Ran`'s summary);
      count default-branch commits in 30 days (`gh api`, Valor's token).
      Security starts only on active repos (10+), dependencies on all. One
      SDLC task per repo through `ctx.start_project`, parent the objective,
@@ -49,23 +51,37 @@ which holds the database, starts their fix tasks through `start_fix`.
      month's first audit day, day ≤ 7; quarterly on that day in
      Jan/Apr/Jul/Oct), active or quiet, and last week's note for that repo
      (the latest ended audit task's `task.ended` text) quoted as data.
-   - **Harvest.** Each of this routine's audit tasks whose `task.ended` row
-     is newer than the last `routine.ran`: parse its note's lines
-     `FIX <key> <now|week> <text>` (key prefixed `R:<owner/repo>:`, others
-     ignored); `start_fix` each, project = that spec, parent = the dev
+   - **Harvest.** Each of this routine's audit tasks whose `task.ended`
+     `decided` note is newer than the last `routine.ran` (a task that ended
+     merged, stopped or failed has no note: nothing starts, nothing clears).
+     Lines `FIX <key> <now|week> <text>` start fixes; lines `FIXED <key>`
+     clear. Keys not prefixed `R:<owner/repo>:` are ignored. Each FIX goes
+     through `start_fix` with project = that spec and parent = the dev
      room's session (`intake.session_for` on `board`, else the first chat
-     whose role is `engineer`), else the run's objective (operator chat
-     hears it). A `now` finding's instruction opens: its first turn asks in
-     this room to rotate the key or ship the fix (the mitigation when no fix
-     exists). `cleared` = `held_ended(R:<repo>:)` less the keys the note
-     listed.
+     whose role is `engineer`), else the run's objective (the operator chat
+     hears it). A `now` fix's first turn asks in that room to rotate the key
+     or ship the fix (the mitigation when no fix exists): the one post. A
+     `week` fix never asks; blocked, it stops with `stop.md` naming the
+     blocker, a quiet routine result. `cleared` = the FIXED keys that
+     `held_ended(R:<repo>:)` holds, so a `nothing new` note, or a week an
+     item did not run, clears nothing (findings.py: the run saw it gone).
    - `Ran`: `started`/`finished`/`nothing_due` with counts.
-   `start_fix` gains `project` and `parent` arguments (default the
-   routine's), so `verify` is unchanged. `findings.instruction` is reused.
-4. **The note**, which the instruction asks for: `Done:` then new since
-   last week, fixed, still open with age, tasks started (the FIX lines),
-   not readable; a quiet repo with no new alert and no lockfile change
-   stops at once with `Done: nothing new`.
+   `start_fix` gains `project` and `parent` arguments; a given `project`
+   replaces the routine's, so the `routine.project` refusal applies only
+   when none is given, and `verify` is unchanged. `findings.instruction` is
+   reused.
+4. **The note**, which the instruction asks for. The review task changes
+   no code: it reports, and fixes are the runner's tasks. `Done:` then new
+   since last week, fixed, still open with age, not readable, then one line
+   per finding to fix (`FIX`) and per held finding now gone (`FIXED`). Key
+   grammar, so the same finding keys the same each week:
+   `R:<owner/repo>:vuln:<GHSA or CVE id>`, `R:<repo>:pkg:<ecosystem>/<name>`
+   (abandoned, yanked, outdated, licence, new dependency),
+   `R:<repo>:secret:<detector>:<path>:<first commit>`,
+   `R:<repo>:code:<rule id>:<path>` (S3, S13), `R:<repo>:config:<item>`
+   (S4-S16 by item number). A quiet repo with no new alert and no lockfile
+   change stops at once with `Done: nothing new`. Once-only items (D8) run
+   when last week's note has no `D8 done` line.
 5. **Docs**: `routines/README.md`, `docs/routines.md`, `docs/rollout.md`
    (`brew install trufflehog osv-scanner`; audit_day after all four Macs).
 
@@ -87,9 +103,13 @@ paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
   first audit day, not May's, not April 8+; a spec on another Mac starts
   nothing; harvest starts one fix per FIX key in the dev room's session with
   the spec's project; a key still held next week starts none; a `now` key's
-  instruction asks first; a held-ended key missing from the note is cleared,
-  one still listed is not; a foreign-prefix line is ignored; no board and no
-  engineer chat falls back to the objective.
+  instruction asks first and a `week` one says never ask; the same FIX key
+  two weeks running starts one task; a `nothing new` note clears nothing; an
+  unlisted, unfixed held key stays held; a `FIXED` key is cleared; a task
+  ended merged or stopped (no note) starts and clears nothing; a failed
+  SBOM read starts the review and is named in the summary; a foreign-prefix
+  line is ignored; no board and no engineer chat falls back to the
+  objective; `start_fix` with a project and a routine with none starts.
 - `tests/test_verify_routine.py` still passes; `tests/test_bloat.py` passes;
   both routine.toml files load (`routines.load`).
 
