@@ -12,7 +12,7 @@ All 65 are runtime, in `uv.lock`, from three packages, each a minor or patch bum
 
 | Package | Locked | Fix | Alerts |
 |---|---|---|---|
-| filelock | 4.2.0 | 4.3.0 (covers 4.2.1, 4.2.12) | 49 (1 high) |
+| filelock | 4.2.0 | 4.3.0 (covers 4.2.1, 4.2.12) | 44 (1 high) |
 | aiohttp | 3.14.3 | 3.14.4 | 17 (11 high) |
 | pyasn1 | 0.6.4 | 0.6.5 | 4 (4 high) |
 
