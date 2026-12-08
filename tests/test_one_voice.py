@@ -400,3 +400,25 @@ def test_a_watch_repair_ends_quietly_and_only_its_question_for_tom_reaches_the_o
     assert (by[mended["charlie"]]["kind"], by[mended["charlie"]].get("quiet")) == ("ended", True)
     assert by[mended["bravo"]]["kind"] == "question" and not by[mended["bravo"]].get("quiet")
     assert not [p for p in by.values() if p["about_key"].startswith("update:")]
+
+
+def test_a_routine_task_started_under_a_chat_session_reports_to_it_aloud(dsn, dm):
+    """A weekly review's fix task is a child of its project's dev room session
+    (`routines/audit`); its end wakes that session, which tells the room. A
+    run under its objective stays quiet."""
+
+    async def go():
+        room = (await tom_says(dsn, dm, "hello", at(1)))["task_id"]
+        fix = await new_task(dsn, parent_id=room, routine="security", project={"name": "valor"},
+                             max_effect_class="act", instruction="fix the cookie flags")  # fmt: skip
+        await end(dsn, fix, "Done: set the Secure flag on both cookies.")
+        nightly = await routine_run(dsn, instruction="nightly review")
+        await end(dsn, nightly, "Done: nothing new.")
+        return fix, nightly, await bridges.rows(dsn, room)
+
+    fix, nightly, rows_ = run(go())
+    heard = {p["from"]: p for p in bridges.typed(rows_, "child.reported")}
+    assert not heard[fix].get("quiet") and heard[nightly]["quiet"]
+    (row,) = [r for r in rows_ if r["type"] == "child.reported" and r["payload"]["from"] == fix]
+    assert not ledger.quiet(row)  # it wakes the room's session
+    assert f"Your task {fix} reports (ended)" in session.chat_prompt(rows_)

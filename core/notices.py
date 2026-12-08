@@ -28,7 +28,10 @@ binding, rollout, update, disk, send in doubt) carry none.
 A routine's result (`RESULTS` from background work, `tasks.routine_of`) is
 `quiet`: it wakes no turn and is shown at the session's next one as a
 routine result held in the record. A routine's
-question wakes the session, as everything else does.
+question wakes the session, as everything else does, and so does the
+result of a routine's task started as a child of the session that hears it
+(a weekly review's fix task under its project's dev room,
+`routines/audit`): that room is where its findings go.
 
 `owe(conn, task_id)` writes the reports a task's fold owes: its open
 question (`question:<id>`; none to its project's board session, whose board
@@ -85,7 +88,9 @@ async def request(
     }
     if b is None:
         payload["stream"] = True
-    if hearer is None or (b is not None and kind in RESULTS and await _routine_result(conn, task_id)):
+    if hearer is None or (
+        b is not None and kind in RESULTS and b.parent_id != hearer and await _routine_result(conn, task_id)
+    ):
         payload["quiet"] = True
     try:
         async with conn.transaction():
