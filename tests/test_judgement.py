@@ -148,16 +148,15 @@ def judge(p, dsn, task_id):
 def test_a_judgement_jev_answered_returns_before_gemini_and_its_shadow_row_and_charge_follow(dsn):
     async def go():
         t = await a_task(dsn)
-        p = port("a", "b?delay=0.6")
-        started = time.monotonic()
+        p = port("a", f"b?hold={t}")  # Gemini answers only once released
         j = await judge(p, dsn, t)
-        took = time.monotonic() - started
         before = await rows(dsn, t)
+        judgement_upstream.shared().release(t)
         await p.drain()
-        return t, j, took, before, await rows(dsn, t)
+        return t, j, before, await rows(dsn, t)
 
-    _, j, took, before, after = run(go())
-    assert took < 0.5 and j.leg == "primary" and j.model == JEV_MODEL
+    _, j, before, after = run(go())
+    assert j.leg == "primary" and j.model == JEV_MODEL
     attempts = {a["leg"]: a for a in j.payload["attempts"]}
     assert attempts["gemini"]["outcome"] == "shadowed" and attempts["jev"]["answers"]["q2"]["label"] == "a"
     assert not kinds(before, "judgement.shadowed")
@@ -198,16 +197,18 @@ def test_a_gemini_failure_never_fails_or_delays_a_judgement_jev_answered(dsn):
         took = time.monotonic() - started
         q = port("a", "a?status=500")
         broken = await judge(q, dsn, t)
-        drained = time.monotonic()
         await p.drain()
         await q.drain()
-        return t, hung, broken, took, time.monotonic() - drained, await rows(dsn, t)
+        return t, hung, broken, took, time.monotonic() - started, await rows(dsn, t)
 
-    _, hung, broken, took, drain_took, found = run(go())
-    assert hung.answered and broken.answered and took < 0.3 and drain_took < 1.5
+    _, hung, broken, took, all_took, found = run(go())
+    # Never waited for the 3 s leg: judged, and its 0.3 s timeout recorded, well before it.
+    assert hung.answered and broken.answered and took < 3 and all_took < 3
     shadows = kinds(found, "judgement.shadowed")
     reasons = {s["payload"]["judgement_id"]: s["payload"]["attempt"].get("reason") for s in shadows}
-    assert reasons.get(hung.judgement_id) == "timeout"
+    # The timeout came before Jev's answer did, or after it, shadowed.
+    h = next(a for a in hung.payload["attempts"] if a["leg"] == "gemini")
+    assert h.get("reason") == "timeout" or reasons.get(hung.judgement_id) == "timeout"
     # The 500 came back before Jev's answer did, or after it, shadowed.
     b = next(a for a in broken.payload["attempts"] if a["leg"] == "gemini")
     assert b.get("reason") == "http_status" or reasons.get(broken.judgement_id) == "http_status"

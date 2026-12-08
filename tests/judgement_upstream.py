@@ -6,8 +6,9 @@ ones in `tests/fixtures/judgement_*.json`, on its own thread and loop.
 0.95 on one label: `precise`/`thin` (`one_line_ask`), `true`/`false`, or a
 comma list where each question takes the first it has, else its last label;
 `even` splits a question evenly (an abstain), as the whole answer or in the list. The query may add
-`delay` (seconds before answering), `status` (an error status instead), and
-`refuse=1` (the leg's own over-the-limit refusal).
+`delay` (seconds before answering), `hold=<name>` (no answer until the test
+calls `release(name)`), `status` (an error status instead), and `refuse=1`
+(the leg's own over-the-limit refusal).
 """
 
 import asyncio
@@ -61,6 +62,7 @@ class Upstream:
         self._ready = threading.Event()
         self.loop = asyncio.new_event_loop()
         self._failed: BaseException | None = None
+        self._holds: dict[str, asyncio.Event] = {}
         threading.Thread(target=self._serve, daemon=True).start()
         self._ready.wait()
         if self._failed is not None:
@@ -98,10 +100,17 @@ class Upstream:
         legs = {"jev": jev, "gemini": GeminiDecisions(g_url, LOOPBACK_KEY, timeout_s=gemini_timeout_s)}
         return DrainingPort(legs) if gemini is None else JudgementPort(legs)
 
+    def release(self, name: str) -> None:
+        """Let the request held as `hold=<name>` answer, even one not yet sent."""
+        self.loop.call_soon_threadsafe(lambda: self._holds.setdefault(name, asyncio.Event()).set())
+
     async def handle(self, request: web.Request) -> web.Response:
         leg, q = request.match_info["leg"], request.query
         raw = await request.read()
         await asyncio.sleep(float(q.get("delay", 0)))
+        if "hold" in q:
+            await self._holds.setdefault(q["hold"], asyncio.Event()).wait()
+            self._holds.pop(q["hold"], None)
         if "status" in q:
             return web.json_response({"error": {"message": "scripted"}}, status=int(q["status"]))
         if q.get("refuse"):
