@@ -63,13 +63,13 @@ record and wakes no session.
 The `audit` runner (`routines/audit`) runs the weekly `security` and
 `dependencies` reviews (Tom, 2026-12-08). Every fifteen minutes on each Mac
 it reads the `Done:` notes of the reviews that ended since and starts their
-fixes (Findings, below), at most two new ones per repository per note,
-every `now` one first and always, the rest left for a later week's note
-(Tom, 2026-12-08). Then, from 12:00 UTC on each project placed here whose
+fixes (Findings, below). Then, from 12:00 UTC on each project placed here whose
 `audit_day` (`Spec`; default Wednesday, `off` for none) is that UTC date, it starts
-one review task per GitHub repository not reviewed today. Security goes
-only to repositories with 10 or more default-branch commits in 30 days;
-dependencies goes to every one whose dependency graph lists a package.
+one review task per GitHub repository not reviewed today. Every repository
+gets both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"),
+except that dependencies skips one whose dependency graph lists no package.
+A quiet repository (under 10 default-branch commits in 30 days) with no
+change since its last review ends at once with nothing new.
 The review task reports and changes no code. Its note lists what is new,
 fixed, still open with its age, and not readable, then a `FIX <key>
 <now|week>` line per finding a task should work and a `FIXED <key>` line

@@ -155,7 +155,7 @@ def test_specs_sharing_a_repo_start_one_task_and_off_starts_none(fresh, here):
     assert [(c["project"], c["marker"]["audit"]["repo"]) for c in s.reviews()] == [("alpha", "acme/app")]
 
 
-def test_a_quiet_repo_gets_the_dependency_review_only_and_one_with_no_manifest_none(fresh, here):
+def test_every_repo_gets_both_reviews_and_one_with_no_manifest_the_security_one_only(fresh, here):
     spec(here, "busy", "acme/busy")
     spec(here, "quiet", "acme/quiet")
     spec(here, "docs", "acme/docs")
@@ -163,7 +163,11 @@ def test_a_quiet_repo_gets_the_dependency_review_only_and_one_with_no_manifest_n
     sec, dep = Started(), Started()
     fire(fresh, "security", WED, sec, gh)
     fire(fresh, "dependencies", WED, dep, gh)
-    assert [c["project"] for c in sec.reviews()] == ["busy"]
+    assert [(c["project"], c["marker"]["audit"]["active"]) for c in sec.reviews()] == [
+        ("busy", True),
+        ("docs", True),
+        ("quiet", False),
+    ]
     assert [(c["project"], c["marker"]["audit"]["active"]) for c in dep.reviews()] == [
         ("busy", True),
         ("quiet", False),
@@ -287,23 +291,14 @@ def test_reviews_start_from_noon_utc_on_the_audit_days_utc_date(fresh, here):
     assert len(s.reviews()) == 1
 
 
-def test_a_note_starts_at_most_two_new_fixes_urgent_first_and_every_now_one(fresh, here):
+def test_every_fix_line_a_note_writes_starts_its_task(fresh, here):
     spec(here, "alpha", "acme/app")
     s = Started()
     fire(fresh, "dependencies", WED, s)
     p = "dependencies:acme/app:"
-    note = "Done:\n" + "".join(f"FIX {p}pkg:npm/w{i} week x\n" for i in range(3))
-    note += f"FIX {p}vuln:CVE-1 now kev\nFIX {p}vuln:CVE-2 now kev\nFIX {p}vuln:CVE-3 now kev\n"
+    keys = [f"pkg:npm/w{i}" for i in range(3)] + [f"vuln:CVE-{i}" for i in range(3)]
+    note = "Done:\n" + "".join(f"FIX {p}{k} {'now' if 'CVE' in k else 'week'} x\n" for k in keys)
     end(fresh, s.reviews()[0]["task"], note)
     ran = fire(fresh, "dependencies", WED, s, hour=13)
-    assert [c["marker"]["finding"]["keys"][0][len(p):] for c in s.fixes()] == [
-        "vuln:CVE-1", "vuln:CVE-2", "vuln:CVE-3"]  # fmt: skip
-    assert "left for a later week 3" in ran["summary"]
-    # Next week, the three urgent fixes still held, two of the waiting ones start.
-    fire(fresh, "dependencies", WED_LATER, s)
-    end(fresh, s.reviews()[-1]["task"], note)
-    fire(fresh, "dependencies", WED_LATER, s, hour=13)
-    assert [c["marker"]["finding"]["keys"][0][len(p) :] for c in s.fixes()[3:]] == [
-        "pkg:npm/w0",
-        "pkg:npm/w1",
-    ]
+    assert [c["marker"]["finding"]["keys"][0][len(p) :] for c in s.fixes()] == keys
+    assert "fixes started 6, held 0" in ran["summary"]

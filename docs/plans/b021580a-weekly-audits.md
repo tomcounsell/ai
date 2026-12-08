@@ -39,12 +39,13 @@ which holds the database, starts their fix tasks through `start_fix`.
    dependencies):
    - **Start.** For each `Spec.here()` not `off` whose audit day is today
      (UTC date, from 12:00 UTC), grouped by repo URL (first spec by name stands for the
-     repo): skip a repo already started today (marker `audit.day`); skip one
+     repo): skip a repo already started today (marker `audit.day`); dependencies skips one
      whose GitHub dependency-graph SBOM lists no package but the repo itself
      (a failed read, 403/404 or graph off, starts the review anyway and is
      named in `Ran`'s summary);
      count default-branch commits in 30 days (`gh api`, Valor's token).
-     Security starts only on active repos (10+), dependencies on all. One
+     Both reviews start on every repo (Tom, 2026-12-08 14:27: "2 per repo
+     means 2 separate scans"); only dependencies skips an empty graph. One
      SDLC task per repo through `ctx.start_project`, parent the objective,
      marker `{"sdlc": 1, "audit": {"repo", "day", "active"}}`, instruction =
      the routine's, plus the tiers due (weekly; monthly when the date is the
@@ -110,13 +111,13 @@ paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
 - `tests/test_audit_routine.py` (fake gh, fake `start_project`, real DB as
   `test_verify_routine.py`): non-audit day starts nothing; a spec's own day
   starts; two specs on one repo start one task; `off` starts none; quiet repo
-  gets dependencies only; empty SBOM gets none; second firing the same day
+  gets both; empty SBOM gets security only; second firing the same day
   starts nothing; monthly tier on day ≤ 7, not on day 8; quarterly in April's
   first audit day, not May's, not April 8+; a spec on another Mac starts
   nothing; harvest starts one fix per FIX key in the dev room's session with
   the spec's project; a key still held next week starts none; a `now` key's
   instruction acts at once and a `week` one is not urgent, both following the
-  project's practice; a note starts at most 2 new fixes, every `now` one; the same FIX key
+  project's practice; every FIX line starts its task; the same FIX key
   two weeks running starts one task; a `nothing new` note clears nothing; an
   unlisted, unfixed held key stays held; a `FIXED` key is cleared
   (`findings.holder(key)` is None afterwards, and a recurrence starts a new

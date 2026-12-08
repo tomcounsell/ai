@@ -16,11 +16,12 @@ starts, nothing clears.
 
 Start: from 12:00 UTC on each project placed here whose `audit_day` is
 today's UTC date (Tom, 2026-12-08), one review task per GitHub repository not started today, the first spec
-by name standing for a repository several share. A repository whose
-dependency graph lists no package but itself gets none; one whose graph
-cannot be read gets one, the failure named. Ten or more commits on the
-default branch in thirty days is active; `security` starts only on active
-repositories, `dependencies` on all. The instruction names the tiers due:
+by name standing for a repository several share. Every repository gets
+both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"), but
+`dependencies` none when its dependency graph lists no package but the
+repository itself; a graph that cannot be read starts it anyway, the
+failure named. Ten or more commits on the default branch in thirty days is
+active, else quiet, which the instruction says. The instruction names the tiers due:
 weekly; monthly on the month's first audit day (date 1-7); quarterly on
 that day in January, April, July and October.
 """
@@ -39,10 +40,9 @@ from core.routines import Context, Ran
 from core.settings import settings
 
 START_UTC = 12  # reviews start from this hour, UTC, on the audit day (Tom, 2026-12-08)
-FIXES = 2  # new fix tasks a review's note starts per repository; `now` ones always start (Tom, 2026-12-08)
 ACTIVE = 10  # commits on the default branch in `WINDOW` days
 WINDOW = 30
-SECURITY = "security"
+DEPENDENCIES = "dependencies"
 HARVESTED = "audit.harvested"
 FIX = re.compile(r"^\s*FIX\s+(\S+)\s+(now|week)\b[ \t]*(.*)$", re.MULTILINE)
 FIXED = re.compile(r"^\s*FIXED\s+(\S+)", re.MULTILINE)
@@ -170,11 +170,9 @@ async def dev_room(conn, spec: workspace.Spec) -> str | None:
     return await intake.session_for(conn, channel, chat_id, spec)
 
 
-async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int, int]:
+async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
     """(the latest-started review task whose note cleared a key, the keys
-    cleared, fixes started, fixes held, fixes left for a later week). A note
-    starts at most `FIXES` new fix tasks, `now` ones first and always; the
-    rest wait for the next week's note, which lists them again."""
+    cleared, fixes started, fixes held)."""
     r = ctx.routine
     notes = await _rows(
         ctx.conn,
@@ -185,21 +183,16 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int, int]:
         ") ORDER BY s.id",
         (r.name, ctx.objective, HARVESTED),
     )
-    run, cleared, started, held, deferred = None, [], 0, 0, 0
+    run, cleared, started, held = None, [], 0, 0
     for review, audit, note in notes:
         prefix = f"{r.name}:{audit['repo']}:"
         fixes = [m for m in FIX.finditer(note or "") if m.group(1).startswith(prefix)]
-        fixes.sort(key=lambda m: m.group(2) != "now")  # the urgent first; note order otherwise
-        made, kept, later = [], [], []
+        made, kept = [], []
         if fixes:
             spec = workspace.Spec.load(audit["project"])
             parent = await dev_room(ctx.conn, spec) or ctx.objective
             for m in fixes:
                 key, when, said = m.groups()
-                if when == "week" and len(made) >= FIXES:
-                    found = await findings.holder(ctx.conn, key)
-                    (kept if found else later).append(found or key)
-                    continue
                 text = FIX_GOAL.format(routine=r.name, repo=audit["repo"], key=key, merge=MERGES[spec.merge])
                 text += NOW if when == "now" else WEEK
                 task, new = await findings.start_fix(
@@ -211,10 +204,10 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int, int]:
         if gone:
             run = review
             cleared += sorted(gone)
-        started, held, deferred = started + len(made), held + len(kept), deferred + len(later)
-        await ledger.append(ctx.conn, ctx.objective, HARVESTED, {"review": review, "started": made, "held": kept,
-                                                                 "later": later, "cleared": sorted(gone)})  # fmt: skip
-    return run, cleared, started, held, deferred
+        started, held = started + len(made), held + len(kept)
+        await ledger.append(ctx.conn, ctx.objective, HARVESTED,
+                            {"review": review, "started": made, "held": kept, "cleared": sorted(gone)})  # fmt: skip
+    return run, cleared, started, held
 
 
 def runner(
@@ -227,7 +220,7 @@ def runner(
     async def run(ctx: Context) -> Ran:
         r = ctx.routine
         gh = github or GitHub(settings.github_keyfile)
-        cleared_by, cleared, fixed, held, deferred = await harvest(ctx)
+        cleared_by, cleared, fixed, held = await harvest(ctx)
         now = ctx.now.astimezone(UTC)
         day = now.date()
         today = workspace.AUDIT_DAYS[day.weekday()]
@@ -240,20 +233,19 @@ def runner(
         started, unread = [], []
         for repo, spec in repos.items():
             why = []
-            try:
-                if await asyncio.to_thread(gh.packages, repo) == 0:
-                    continue
-            except Unread as exc:
-                unread.append(f"{repo}: dependency graph: {exc}")
-                why.append(f"GitHub's dependency graph could not be read: {exc}")
+            if r.name == DEPENDENCIES:
+                try:
+                    if await asyncio.to_thread(gh.packages, repo) == 0:
+                        continue
+                except Unread as exc:
+                    unread.append(f"{repo}: dependency graph: {exc}")
+                    why.append(f"GitHub's dependency graph could not be read: {exc}")
             try:
                 since = ctx.now - timedelta(days=WINDOW)
                 active: bool | None = await asyncio.to_thread(gh.commits, repo, since) >= ACTIVE
             except Unread as exc:
                 unread.append(f"{repo}: commits: {exc}")
                 active = None
-            if r.name == SECURITY and not active:
-                continue
             last = await _last_note(ctx.conn, r.name, repo)
             marker = {
                 "routine": r.name,
@@ -278,9 +270,7 @@ def runner(
             x
             for x in (
                 f"started {len(started)} reviews" if started else "",
-                f"fixes started {fixed}, held {held}, left for a later week {deferred}"
-                if fixed or held or deferred
-                else "",
+                f"fixes started {fixed}, held {held}" if fixed or held else "",
                 f"cleared {', '.join(cleared)}" if cleared else "",
                 *(f"not read: {u}" for u in unread),
             )
@@ -288,7 +278,7 @@ def runner(
         )
         if started:
             return Ran(cleared_by or started[0], "started", summary, cleared)
-        if cleared_by or fixed or held or deferred:
+        if cleared_by or fixed or held:
             return Ran(cleared_by, "finished", summary, cleared)
         return Ran(None, "nothing_due", summary or f"no review due on {day}")
 
