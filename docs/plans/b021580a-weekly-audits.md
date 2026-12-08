@@ -51,9 +51,12 @@ which holds the database, starts their fix tasks through `start_fix`.
      month's first audit day, day ≤ 7; quarterly on that day in
      Jan/Apr/Jul/Oct), active or quiet, and last week's note for that repo
      (the latest ended audit task's `task.ended` text) quoted as data.
-   - **Harvest.** Each of this routine's audit tasks whose `task.ended`
-     `decided` note is newer than the last `routine.ran` (a task that ended
-     merged, stopped or failed has no note: nothing starts, nothing clears).
+   - **Harvest.** Every audit task of this routine (marker `audit`) that
+     ended with a `decided` note and has no `audit.harvested` row; the row
+     is written on it once its fixes are started, so a note ending during a
+     firing is read by the next one, and a re-read is harmless (`start_fix`
+     returns the holder). A task that ended merged, stopped or failed has
+     no note: nothing starts, nothing clears.
      Lines `FIX <key> <now|week> <text>` start fixes; lines `FIXED <key>`
      clear. Keys not prefixed `R:<owner/repo>:` are ignored. Each FIX goes
      through `start_fix` with project = that spec and parent = the dev
@@ -65,6 +68,11 @@ which holds the database, starts their fix tasks through `start_fix`.
      blocker, a quiet routine result. `cleared` = the FIXED keys that
      `held_ended(R:<repo>:)` holds, so a `nothing new` note, or a week an
      item did not run, clears nothing (findings.py: the run saw it gone).
+     `_cleared_after` counts a clear only from a `routine.ran` whose `run`
+     started after the fix task, so a firing that clears names as its
+     `run` the latest-started review task whose note it harvested (a week
+     after any fix it clears); otherwise its `run` is the first task it
+     started, or None.
    - `Ran`: `started`/`finished`/`nothing_due` with counts.
    `start_fix` gains `project` and `parent` arguments; a given `project`
    replaces the routine's, so the `routine.project` refusal applies only
@@ -82,7 +90,12 @@ which holds the database, starts their fix tasks through `start_fix`.
    (S4-S16 by item number). A quiet repo with no new alert and no lockfile
    change stops at once with `Done: nothing new`. Once-only items (D8) run
    when last week's note has no `D8 done` line.
-5. **Docs**: `routines/README.md`, `docs/routines.md`, `docs/rollout.md`
+5. **Spend.** `routines.report` rolls up the objective tree: the review
+   tasks. Fix tasks sit under the dev room's session, so their spend is
+   read by their marker (`finding.source` = the routine) with
+   `tasks.tree_spending`; `docs/routines.md` says so, for the 4-Wednesday
+   revert signal.
+6. **Docs**: `routines/README.md`, `docs/routines.md`, `docs/rollout.md`
    (`brew install trufflehog osv-scanner`; audit_day after all four Macs).
 
 ## Out of scope
@@ -105,7 +118,10 @@ paid GitHub features, any spec field but `audit_day`, P-057's catch-up.
   the spec's project; a key still held next week starts none; a `now` key's
   instruction asks first and a `week` one says never ask; the same FIX key
   two weeks running starts one task; a `nothing new` note clears nothing; an
-  unlisted, unfixed held key stays held; a `FIXED` key is cleared; a task
+  unlisted, unfixed held key stays held; a `FIXED` key is cleared
+  (`findings.holder(key)` is None afterwards, and a recurrence starts a new
+  task); a note ending after one firing's read is harvested by the next,
+  and a harvested note is not read twice; a task
   ended merged or stopped (no note) starts and clears nothing; a failed
   SBOM read starts the review and is named in the summary; a foreign-prefix
   line is ignored; no board and no engineer chat falls back to the
