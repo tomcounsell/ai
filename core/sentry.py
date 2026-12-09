@@ -7,7 +7,8 @@ bridge's `run`, and the voice tool's `run`. Uncaught exceptions and
 kernel's own handlers, which print and go on, call
 `sentry_sdk.capture_exception`, a no-op when `init` did not run. Nothing
 reports without the DSN file or in a turn, whose sandbox
-cannot read the kernel key directory.
+cannot read the kernel key directory. Events carry no local variables:
+a frame's locals hold the chat message being handled, sender and text.
 """
 
 import subprocess
@@ -37,6 +38,7 @@ def init(component: str) -> bool:
         release=head.stdout.strip() or None,
         server_name=settings.machine,
         environment="production",
+        include_local_variables=False,
     )
     sentry_sdk.set_tag("component", component)
     return True

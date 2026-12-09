@@ -4,6 +4,8 @@ captured once."""
 
 import asyncio
 import dataclasses
+import json
+import uuid
 
 import pytest
 import sentry_sdk
@@ -44,7 +46,43 @@ def test_init_with_a_dsn_passes_it_and_tags_the_component(monkeypatch, tmp_path)
     assert sentry.init("voice") is True
     assert calls[0]["dsn"] == "https://key@example.invalid/1"
     assert calls[0]["server_name"] == settings.machine
+    assert calls[0]["include_local_variables"] is False
     assert tags == {"component": "voice"}
+
+
+def test_an_event_carries_frames_but_not_the_message_a_frame_held(monkeypatch, tmp_path):
+    keyfile(monkeypatch, tmp_path, "https://key@example.invalid/1\n")
+    envelopes = []
+
+    class Collect(sentry_sdk.transport.Transport):
+        def capture_envelope(self, envelope):
+            envelopes.append(envelope)
+
+    real = sentry_sdk.init
+    monkeypatch.setattr(
+        sentry_sdk, "init", lambda **kw: real(**kw, transport=Collect, default_integrations=False)
+    )
+    marker = uuid.uuid4().hex
+
+    def handle(text):
+        raise ValueError("the bridge failed")
+
+    try:
+        assert sentry.init("whatsapp") is True
+        try:
+            handle(marker)
+        except ValueError as e:
+            sentry_sdk.capture_exception(e)
+        sentry_sdk.flush()
+    finally:
+        sentry_sdk.get_client().close()
+        sentry_sdk.get_global_scope().set_client(None)
+
+    [event] = [item.payload.json for env in envelopes for item in env.items if item.type == "event"]
+    frames = event["exception"]["values"][0]["stacktrace"]["frames"]
+    assert [f["function"] for f in frames][-1] == "handle"
+    assert not any("vars" in f for f in frames)
+    assert marker not in json.dumps(event)
 
 
 def test_a_step_that_raises_in_the_kernel_is_captured_once(fresh, monkeypatch):
