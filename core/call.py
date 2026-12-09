@@ -776,13 +776,28 @@ ASKING = re.compile(
     r"hold on|actually|isn'?t|i thought)\b",
     re.IGNORECASE,
 )
-GREETING = re.compile(
-    r"\W*(?:hi|hello|hey|hiya|good morning|morning)\b", re.IGNORECASE
-)  # "Hello?" asks nothing
-# Cut from the start of an answer after an `ACKS` line: 8 answers opened with a second "Got it" or
-# "Understood" after one was said, though the mind is told not to (`ACKED`).
+# A greeting, a goodbye or a wait gets no clip: "Ok." to hello, "Right." to "Good evening", "Right." and
+# "Sure." to both byes, "Hmm, so…" to "hold on" (call 5acb588089e0, 2026-12-09).
+GREETING = re.compile(r"\W*(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|morning|evening)\b", re.IGNORECASE)
+GOODBYE = re.compile(
+    r"(?:\W*(?:ok(?:ay)?|alright|all right|right|great|thanks|thank you|cheers)\b)*\W*"
+    r"(?:bye|good ?bye|see (?:you|ya)|talk soon|speak soon)\b",
+    re.IGNORECASE,
+)
+WAITS = re.compile(
+    r"(?:\W*(?:hold on|hang on|one sec(?:ond)?|just a (?:sec(?:ond)?|moment|minute)|wait)"
+    r"(?: a (?:sec(?:ond)?|moment|minute))?)+\W*",
+    re.IGNORECASE,
+)
+# Cut from the start of an answer after a clip, a thinking lead-in too: 8 answers opened with a second
+# "Got it" or "Understood" after one was said, though the mind is told not to (`ACKED`); then "That makes
+# sense, and…", "That's really helpful context." and, after "Hmm, let me think…", "Got it:" (call
+# 5acb588089e0, 2026-12-09).
 ACK_LEAD = re.compile(
-    r"^(?:ok(?:ay)?|got it|understood|sure|right|alright|all right|noted)\s*[,.!;:—–-]+\s*", re.IGNORECASE
+    r"^(?:ok(?:ay)?|got it|understood|sure|right|alright|all right|noted|(?:that )?makes (?:complete |perfect "
+    r"|total |a lot of )?sense|that(?:'s| is) (?:really |very )?helpful(?: context)?|(?:good|great|fair) "
+    r"(?:point|question))(?:\s*[,.!;:—–-]+\s*(?:(?:and|so)\s+)?|\s+(?:and|so)\s+)",
+    re.IGNORECASE,
 )
 # Said once in a turn whose answer has still not begun `HOLD_AFTER_S` after its acknowledgement was
 # over: four waits of 10-24.5 s after the "ok" in that call, each a model round after a lookup.
@@ -792,12 +807,14 @@ HOLD_AFTER_S = 6.0
 
 def ack_kind(line: str) -> str | None:
     """Which short lines fit what was said: `thinks` for a question or a
-    challenge, none for a bare filler, else `acks`."""
+    challenge; none for a bare filler, a greeting, a goodbye or a wait;
+    else `acks`."""
     line = line.strip()
-    if FILLER.fullmatch(line):
+    if (
+        FILLER.fullmatch(line) or WAITS.fullmatch(line) or GOODBYE.match(line)
+        or (GREETING.match(line) and len(line.split()) <= 4)
+    ):  # fmt: skip
         return None
-    if GREETING.match(line) and len(line.split()) <= 3:
-        return "acks"
     return "thinks" if line.endswith("?") or ASKING.match(line) else "acks"
 
 
@@ -2185,7 +2202,7 @@ class Call:
         Nothing more is said once it was cut off."""
         if t.typed or t.reply.dropped:
             return
-        if not as_is and not t.reply.text and t.acked in ACKS:  # no second acknowledgement after one
+        if not as_is and not t.reply.text and t.acked:  # no second acknowledgement after a clip
             if ACK_LEAD.sub("", sentence + " ").strip() == "":
                 t.lone = sentence
                 return

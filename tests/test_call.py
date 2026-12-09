@@ -2125,8 +2125,9 @@ def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_nex
 ):
     """The 03:55 moment again, the cut landing while the mind still writes:
     the round goes on unsaid, so the `settle` written after the words is
-    done and its `leave` is not, and "Hold on, hold on" gets its thinking
-    lead-in and its answer without waiting for that round to end."""
+    done and its `leave` is not, and "Hold on, hold on" gets its answer
+    without waiting for that round to end (and, a wait, no clip: call
+    5acb588089e0)."""
 
     async def go():
         page = alone()
@@ -2157,7 +2158,7 @@ def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_nex
     assert answered_while_writing and not left
     assert [d["decision"] for d in c.the.decided] == ["It stays on stage."]
     assert "Bye for now." not in c.gemini.spoken
-    assert said_texts(done_)[-2:] == ["Hmm…", "Sure, go ahead."]
+    assert said_texts(done_)[-1] == "Sure, go ahead." and "Hmm…" not in said_texts(done_)
 
 
 def test_a_decision_is_read_back_first_and_settled_after_the_words(dsn, team, quick):
@@ -4925,17 +4926,23 @@ def test_the_person_going_on_cuts_the_acknowledgement_and_drops_the_turn(dsn, te
 @pytest.mark.parametrize(
     "line,kind",
     [("What's that sheet?", "thinks"), ("Anything left hanging?", "thinks"),
-     ("I thought we already have this in production.", "thinks"), ("Hold on, hold on.", "thinks"),
+     ("I thought we already have this in production.", "thinks"), ("Hold on, why is that?", "thinks"),
      ("Um, what about the logo", "thinks"), ("But the designer owns that.", "thinks"),
+     ("Wait, that's not right.", "thinks"), ("Hi Valor, what's on the list today?", "thinks"),
      ("Um.", None), ("Uh, um...", None), ("Hmm.", None),
+     ("Hello, there.", None), ("Good evening.", None), ("Hello?", None), ("Hey Valor.", None),
+     ("Okay, bye.", None), ("Bye.", None), ("Thanks, see you.", None),
+     ("Hold on. Hold on a second.", None), ("Hold on, hold on.", None), ("Hang on.", None),
      ("No, Thursday.", "acks"), ("Do it Friday.", "acks"), ("Let's go with A.", "acks"),
-     ("The slides are nearly ready.", "acks"), ("Hello?", "acks"), ("Hey Valor.", "acks")],
+     ("The slides are nearly ready.", "acks"), ("Completely agree.", "acks")],
 )  # fmt: skip
 def test_the_acknowledgement_is_picked_by_what_was_said(line, kind):
     """Call 329141fe28bd (2026-12-08): "Sure." to "what's that sheet?", "Ok." to "anything left hanging?"
     and to "I thought we already have this in production", "One sec." to a bare "Um.", in made-up
     words: a question or a challenge gets a thinking lead-in, a bare filler nothing, a decision or a
-    statement an "Ok."."""
+    statement an "Ok.". Call 5acb588089e0 (2026-12-09): "Ok." to hello, "Right." to "Good evening",
+    "Right." and "Sure." to both byes, "Hmm, so…" to "hold on": a greeting, a goodbye or a wait gets
+    none."""
     assert call.ack_kind(line) == kind
 
 
@@ -4961,13 +4968,17 @@ def test_a_question_gets_a_thinking_lead_in_and_a_bare_filler_gets_nothing(dsn, 
      ("Let's go with A.", "Understood. A it is.", ["Ok.", "A it is."]),
      ("Let's go with A.", "Got it.", ["Ok.", "Got it."]),
      ("Let's go with A.", "Right now it ships Monday.", ["Ok.", "Right now it ships Monday."]),
+     ("Let's go with A.", "That makes sense, and A ships Monday.", ["Ok.", "A ships Monday."]),
+     ("Let's go with A.", "That's really helpful context. A ships Monday.", ["Ok.", "A ships Monday."]),
+     ("Let's go with A.", "That makes complete sense. A ships Monday.", ["Ok.", "A ships Monday."]),
+     ("Which model then?", "Got it: the larger one.", ["Hmm…", "The larger one."]),
      ("Can you send it to me?", "Sure.", ["Hmm…", "Sure."])],
 )  # fmt: skip
 def test_an_answer_after_an_ok_does_not_open_with_a_second_one(dsn, team, quick, acks, line, answer, said):
     """8 answers opened with "Got it" or "Understood" after one was said (call 329141fe28bd,
-    2026-12-08), though the mind is told not to (`ACKED`): after an `ACKS` line it is cut from the
-    answer's start; an answer that is only that is said; after a thinking lead-in, "Sure." is the
-    answer."""
+    2026-12-08), though the mind is told not to (`ACKED`): after a clip it is cut from the answer's
+    start; an answer that is only that is said. Call 5acb588089e0 (2026-12-09): "That makes sense,
+    and…", "That's really helpful context." and, after a thinking lead-in, "Got it:" are cut too."""
 
     async def go():
         c = await in_call(dsn, team, alone())
@@ -5109,8 +5120,9 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
     dsn, team, quick, acks, monkeypatch
 ):
     """26 s with no sound over four hellos, each turn dropped as he went on (call e83c4ef76ce2): each
-    hello followed by more than `ACK_AFTER_S` of quiet is now acknowledged then, with the lines made as
-    the call starts, and no silence of his outlasts it by more than ~0.1 s (scaled)."""
+    line followed by more than `ACK_AFTER_S` of quiet is now acknowledged then, with the lines made as
+    the call starts, and no silence of his outlasts it by more than ~0.1 s (scaled). A greeting itself
+    gets no clip since "Ok." answered a hello (call 5acb588089e0), so the lines here are statements."""
     for name, value in (("ACK_AFTER_S", 2.0), ("BARGE_S", 0.4)):
         monkeypatch.setattr(call, name, value * SCALE)
     monkeypatch.setattr(call, "ACKS", ("Ok.", "Sure.", "Right.", "Got it.", "Alright."))
@@ -5124,7 +5136,7 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
         gemini.minds.append(["Hi Tom, good to hear you."])
         ends = []
         for gap in OPENING_GAPS:
-            ends.append(await says(c, TOMS, "Hello?", 0.6 * SCALE, quiet=1.4 * SCALE))
+            ends.append(await says(c, TOMS, "Testing, testing.", 0.6 * SCALE, quiet=1.4 * SCALE))
             if gap is not None:
                 await asyncio.sleep(max(0.0, ends[-1] + gap * SCALE - asyncio.get_running_loop().time()))
         await settle(c.the, 8)
@@ -5142,7 +5154,7 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
             assert began - end <= due + 0.1 + 0.15, (end, began)
 
 
-def test_a_hello_said_while_the_acknowledgement_plays_drops_the_turn_and_the_next_is_acknowledged(
+def test_a_line_said_while_the_acknowledgement_plays_drops_the_turn_and_the_next_is_acknowledged(
     dsn, team, quick, acks
 ):
     async def go():
@@ -5152,9 +5164,9 @@ def test_a_hello_said_while_the_acknowledgement_plays_drops_the_turn_and_the_nex
         assert await until(lambda: len(c.the.shorts["acks"]) == 2)
         c.gemini.think_s = 1.5
         c.gemini.minds.append(["Hello Tom."])
-        await says(c, TOMS, "Hello?")
+        await says(c, TOMS, "Testing.")
         assert await until(lambda: c.the.out is not None)
-        hello = await says(c, TOMS, "Hello?", 0.2)  # under `BARGE_S`, so it plays on
+        hello = await says(c, TOMS, "Testing again.", 0.2)  # under `BARGE_S`, so it plays on
         await settle(c.the, 6)
         await finish(c)
         return page, hello, await effects(dsn, c.the.id)
