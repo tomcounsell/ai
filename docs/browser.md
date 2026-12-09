@@ -42,14 +42,18 @@ and byob allows five `browser_eval` calls a minute in one tab.
 **Which profile.** byob's extension runs in each Chrome profile it is added
 to, with a bridge of its own, and byob's MCP server refuses every call
 when more than one is live and `BYOB_DEVICE_ID` names none. So every turn
-(`core/__main__.py` `_browser_env`) gets `BYOB_DEVICE_ID`: the live bridge
+(`core/__main__.py` `_browser_env`, through `core/signin.py` `device`) gets
+`BYOB_DEVICE_ID`: the live bridge
 of the profile signed in as its project's Google account (the spec's
 `google`), else as Valor's own. Chrome's `Local State` gives each
 profile's account; byob's `~/.byob/bridges.json` the live bridges; the
 device id stored in a profile's extension storage, which bridge is its.
 Neither profile running, the turn gets none and byob takes its only
 bridge. A client's profile whose window is closed is no bridge, so its
-project's turns get Valor's own profile until it is opened. Codex clears
+project's turns get Valor's own profile until it is opened. `python -m core
+google-sign-in` uses the same lookup but never falls back: it opens the
+account's closed profile itself and waits up to 30 s for its bridge, else
+stops and says so. Codex clears
 an MCP server's environment, so a Codex turn gets no choice.
 
 **A login form refuses the debugger.** On a page with a login form, the
