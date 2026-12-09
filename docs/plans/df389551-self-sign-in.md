@@ -56,7 +56,9 @@ waits on a fingerprint, for Google and GitHub alike. A capability Tom asked for 
 5. **Docs:** machine.md (gcloud and ADC beside gws, the clients, the headless finding), rollout.md step 6
    (the flag in every byob profile; signing in afresh is this command), browser.md (the recipe).
 6. **Last:** once the Captain's client account renews, hand on to the client project's room that its
-   Google Cloud access is back (not retyped).
+   Google Cloud access is back (not retyped), and report the time: if before 08:00 UTC, Tom's
+   fallback sign-in at that Mac comes off his list (answer of 2026-12-09). The report names the
+   client's OAuth client ID for the optional admin clicks. No password change (same answer).
 
 **Out of scope.** Workspace admin settings and Tom's accounts (named in the report). Unlocking 1Password
 or its passkey prompt: needs Valor's 1Password password stored, Tom's call. A routine renewing ahead of
