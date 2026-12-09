@@ -52,6 +52,9 @@ needs the phone runs in the suite.
 iPhone, opens WhatsApp > Linked devices, and relinks the main Mac from a fresh `pair --qr`, then Tom messages
 Valor on WhatsApp and gets a reply. Recorded here with the date.
 
-**Open questions (Tom).**
-1. Does the phone have a passcode, and may it stay unlocked on Pirate's desk (Auto-Lock: Never)?
-2. Which Apple ID signs Xcode in to the Yudame team on Pirate: Valor's own, or yours?
+**Tom's answers, 2026-12-09.** Developer Mode is on and the phone restarted (`devicectl`: "Enabled", unlocked
+since boot). The phone has a passcode. It is kept on Pirate in the kernel key directory, `iphone-passcode`
+(mode 600), never in the repo, so a turn can unlock the phone from its keypad after a restart. Signing is by the
+phone's main Apple ID, valor.engels@pm.me, which only Tom can sign in to: Tom signs Xcode on Pirate in to it
+once (Xcode > Settings > Accounts). If that account is not on the Yudame team, its personal team signs WDA,
+and the build documents the 7-day re-signing that comes with a personal team.
