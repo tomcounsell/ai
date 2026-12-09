@@ -20,17 +20,19 @@ live transcriber `gemini-3.5-transcribe-live` opens with it accepted).
 ## What will be built
 
 1. **The leave rule, reworded** (`INSTRUCTIONS` and the `leave` tool's
-   description, one rule in both): leave only when someone plainly asks you to
-   go ("Valor, you can drop off") or plainly ends the call after it has talked
-   ("that's all for today, thanks, bye"). A greeting, a line of a word or two,
-   or a "bye" as someone arrives or before anything was discussed is no
-   goodbye: a short line may be your name misheard ("Hey, bye" for "Hey,
-   Valor"); answer it as a greeting, or say you did not catch it. Wording
-   only, no new branch in code.
+   description, one rule in both), by timing, not length: leave when someone
+   plainly asks you to go ("Valor, you can drop off"), or says goodbye after
+   the call has talked: then a short "Bye." or "Bye Valor." is a goodbye. A
+   greeting, or a "bye" as someone arrives or before anything has been
+   discussed, is no goodbye and may be your name misheard ("Hey, bye" for
+   "Hey, Valor"): answer it as a greeting, or say you did not catch it.
+   Wording only, no new branch in code.
 2. **The name as a transcriber hint**: `Gemini.hear` passes
    `custom_vocabulary` with Valor's name (`settings` name already used for
    `named`) and "Yudame"; one line in the config.
-3. **Docs**: `docs/bridges/meet.md`'s leave paragraph says the same.
+3. **Docs**: one sentence in `docs/bridges/meet.md`'s goodbye paragraph
+   (lines 268-272, "Valor, leave" from Tom / the mind's leave) says the same;
+   the cut-off goodbye at 180-182 stays.
 
 ## Out of scope
 
@@ -46,11 +48,14 @@ as they are ("bye" is a real word and does not join the name family).
   line → no `leave` call, and a spoken reply that is not a goodbye. Same for
   a bare "Bye." as his first line. The rule's other side, so it is not
   made deaf to real goodbyes: after a short exchange, "Okay that's all for
-  today, thanks, bye." → `leave` ("wrapped up"); "Valor, you can drop off
-  now." → `leave` ("asked"). Each run three times in the build to see it
-  holds, not once.
-- `tests/test_call.py` (offline): `Gemini.hear`'s config carries the name in
-  `custom_vocabulary`.
+  today, thanks, bye." → `leave` ("wrapped up"); a bare "Bye." and
+  "Bye Valor." → `leave` ("wrapped up"), so short real goodbyes still end
+  it; "Valor, you can drop off now." → `leave` ("asked"). Each run three
+  times in the build to see it holds, not once.
+- `tests/test_call.py` (offline): `Gemini.hear` builds the real
+  `google.genai` `types.LiveConnectConfig` (only `live.connect` is stubbed),
+  and its `input_audio_transcription.custom_vocabulary` holds the name, so a
+  renamed or missing field fails the suite.
 - `tests/test_live_ears.py` (live): "Hey, Valor" spoken by the call's own
   voice model and streamed to the transcriber with the hint comes back with
   "Valor" (or a `MISHEARD` form), so the hint is shown to be honoured, not
