@@ -331,7 +331,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    VALOR_SNAPSHOT_DIR=... .venv/bin/python -m core routine update --plist >
    ~/Library/LaunchAgents/com.valor.routine.update.plist`, keeping the
    job's other settings, then bootout and bootstrap), beside the work
-   vault's clone at `~/work-vault`; what it leaves out is
+   vault's clone at `~/work-vault`; what it leaves out is the secret name
+   patterns in `core/snapshot.py`'s `SECRETS` and
    `~/Desktop/Valor/snapshot-exclude.txt`, edited in the folder. Without
    that list nothing is copied.
    Meet calls (docs/plans/meet.md), and Zoom meetings as a guest with no
