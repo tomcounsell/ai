@@ -856,37 +856,40 @@ READ_UP = (
     "in the order to ask them. Name each decision once, under one label."
 )
 # The call's one live state, updated after every exchange (P-041, Tom, 2026-11-25: "I'd rather the
-# interaction be slow than have to repeat myself"); the depth on what is coming (P-038, 2026-11-17).
+# interaction be slow than have to repeat myself"); the depth on what is coming (P-038, 2026-11-17) is the
+# worker's reading's (`READ_UP`) and its answers' (`ask`): written by the worker, updates took 12-93 s
+# (median 22 s), an `ask` stopped them, and the voice asked a question 32 s after "what do you think?"
+# from a note scripting it (call 5acb588089e0, 2026-12-09), so the call's own model writes them, adding
+# no case of its own.
 UPDATE = (
     "Update the state of this call; nothing you write is posted: it reaches Valor's voice as its one note on "
-    "the meeting, replacing the last. Write the topics: every topic of the call, from the notes before it, "
+    "the meeting, replacing the last. Write the topics: every topic of the call, from the reading before it, "
     "the state now and the call so far, each once under the label the call uses, in the order they matter "
     "now. For each, its state (open; decided, only as the decided list or your `Decided:` lines below have it; "
-    "parked) and what it touches; where a decision in this "
-    "call changes it, `changed:` and how. Everything decided in this call is decided under any name, even "
-    "where it adds work: never open again and no catch on it, since Valor raising it reopens it. "
-    "A topic holds one question for the person: an item with several is split into topics, in the order to "
-    "ask them. Then, for the next open topic the call has not reached: what it is and what it changes, in the "
-    "person's terms; whether it only carries out what was already decided (status, no question) or needs "
-    "their answer (a departure, a real choice or a risk); its case (what happened, when, where it is "
-    "recorded; observed, reported or assumed), the numbers, and the two or three follow-ups likely asked, "
-    "each answered a level below the last (an example, the mechanism, the step). Name each decision once, "
-    "under the label the call uses. Then, for each decision someone made in the numbered lines below that is "
+    "parked) and what it touches; where a decision in this call changes it, `changed:` and how. Everything "
+    "decided in this call is decided under any name, even where it adds work: never open again and no catch "
+    "on it, since Valor raising it reopens it. An open topic holds one question for the person, with Valor's "
+    "recommendation as its default; once Valor has asked it, mark it `asked`: it is never asked again, and "
+    "left unanswered Valor goes ahead on the default. Write for each topic what it is and what it changes, in "
+    "the person's terms, whether it only carries out what was already decided (status, no question) or needs their "
+    "answer, and keep the reading's cases and numbers on it as they are; add none of your own, and "
+    "write no line for Valor to say (drop any the state now has). Name each decision once, under the label the "
+    "call uses. Then, for each decision someone made in the numbered lines below that is "
     "not in the decided list, one line `Decided: #n: the read-back`, `#n` the line it was said in: a "
-    "decision is what a person there said is decided, chose, or said no to, never a suggestion or your own "
-    "reading. Answer only `no change` when nothing needs changing.\n\n"
+    "decision is what a person there said is decided, chose, or said no to, never a suggestion, a question, "
+    "Valor's own recommendation or your reading. Answer only `no change` when nothing needs changing.\n\n"
     "Decided in this call (each stays decided, under any name):\n{decided}\n\n"
-    "The state now:\n{topics}\n\nThe notes before the call:\n{prep}\n\nThe call since the last update, "
-    "each line numbered:\n{so_far}"
+    "The state now:\n{topics}\n\nThe reading before the call:\n{reading}\n\nThe notes before the call:\n"
+    "{prep}\n\nThe call since the last update, each line numbered:\n{so_far}"
 )
 # An update's decision: the line it was said in, and its read-back; that line's speaker.
+UPDATE_LINES = 20  # lines heard since the last update kept that ask for one
 DECIDED = re.compile(r"^[ \t*-]*Decided: #(\d+):[ \t]*(.+)$\n?", re.MULTILINE)
 SPEAKER = re.compile(r"\[([^\]]*)\] (.+?) \((?:spoke|typed)")
-UPDATE_LINES = 20  # lines heard since the last update kept that ask for one
 STATE = (
     "The meeting now (replaces every earlier note on the meeting, the notes before the call included; say "
     "nothing about this note).\nDecided in this call (each is decided: never ask it again, under any name):\n"
-    "{decided}\n\nTopics:\n{topics}"
+    "{decided}\n\nTopics, as of {at} (what the call said after that is newer, and wins):\n{topics}"
 )
 # Kept for every turn (`Call.told`), the newest within a quarter of `CALL_SO_FAR`; one Valor has said is
 # marked so, or it opened four replies in a row (the live Meet test, 2026-11-25).
@@ -923,7 +926,6 @@ NOW_VIEW = (
     "in one to three short spoken sentences."
 )
 LEAVES = {"asked": "Valor was asked to leave", "wrapped up": "everyone wrapped up and said goodbye"}
-PREP = object()  # a prep turn on the worker's lane (`Call.prepare`)
 READ_NONE = "(Your reading for this call did not come back; `ask` your worker for what you need.)"
 # Offered when the call's project has a backlog Sheet (Tom, 2026-11-13).
 BACKLOG_LINE = (
@@ -1171,6 +1173,19 @@ class Gemini:
             for extra in [got, *[asked] * (HEDGE - 1)]:
                 yield {"usage": extra}
             return
+
+    async def update(self, prompt: str) -> tuple[str, dict[str, Any]]:
+        """The call's state rewritten (`Call._update`) by `settings.call_mind_model`, with its usage.
+        Replayed on a call's 24 updates (2026-12-09): a median 4.3 s against the worker's 21.9 s, and no
+        suggestion written as a decision."""
+        from google.genai import types
+
+        got = await self.client.aio.models.generate_content(
+            model=settings.call_mind_model, contents=prompt,
+            config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level="low")),
+        )  # fmt: skip
+        usage = got.usage_metadata.model_dump(mode="json", exclude_none=True) if got.usage_metadata else {}
+        return got.text or "", usage
 
     async def speak(self, text: str):
         """`text` in Valor's voice (`settings.call_voice` on
@@ -1570,7 +1585,6 @@ class Call:
         worker: Callable[[str], Awaitable[str]],
         worker_ready: Callable[[], Awaitable[bool]],
         reader: Callable[[], Awaitable[str]] | None = None,
-        preparer: Callable[[str], Awaitable[str]] | None = None,
         project: str | None = None,
         socket=None,
         clock: Callable[[], float] = time.monotonic,
@@ -1589,13 +1603,15 @@ class Call:
         # A call asked for in a chat joins first; its worker's first turn reads up (`_read_up`).
         self.reader = reader if not info.get("starts") else None
         self.reading = self.reader is not None
-        self.preparer, self.prep_queued = preparer, False
         # The call's one live state (P-041): what it decided, each the moment it was (`settle`), and the
         # worker's topics (`_update`), read by every turn of the mind (`prompt`).
         self.decided: list[dict[str, Any]] = []
         self.topics = ""
         self.upto = 0  # the call's lines the last update kept had read
         self.taking = 0  # the call's lines the update last begun reads
+        self.reading_notes = ""  # the worker's reading (`_read_up`), given to every update
+        self.topics_at = ""  # when the topics were written, on the call's clock
+        self.due = asyncio.Event()  # an update asked for (`prepare`)
         self.cited: set[int] = set()  # lines (numbered from 1) a decision was recorded from
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
@@ -2184,7 +2200,7 @@ class Call:
             if t.typed and written.strip() and not [n for n, _ in t.held if n == "post"]:
                 self.posts.put_nowait(Post(t.id, written.strip(), True))
             if written.strip():
-                self.prepare()  # an exchange: the worker updates the state (P-041)
+                self.prepare()  # an exchange: the state is updated (P-041)
             elif t.ack is not None:  # told it had acknowledged, it still wrote nothing
                 _log(f"call {self.id}: turn {t.id} said {t.acked!r} and then nothing")
         except asyncio.CancelledError:
@@ -2737,20 +2753,13 @@ class Call:
     async def work(self) -> None:
         """The worker's questions, one at a time; an answer is posted
         naming its question and noted to the session, or after leaving goes
-        in the call's report. A call asked for in a chat reads up first.
-        Between questions, the state updates `prepare` asks for."""
+        in the call's report. A call asked for in a chat reads up first."""
         if self.reader is not None:
             await self._read_up()
-        self.prepare()
+        else:
+            self.prepare()
         while True:
             question = await self.questions.get()
-            if question is PREP:
-                if not self.questions.empty():  # a question asked meanwhile goes first
-                    self.questions.put_nowait(PREP)
-                    continue
-                self.prep_queued = False
-                if (question := await self._update_unless_asked()) is None:
-                    continue
             self.asking.append(question)
             try:
                 answer = await self.worker(
@@ -2779,36 +2788,13 @@ class Call:
                     Post(None, text, True, answer=(question, answer), aloud=key in self.aloud)
                 )
 
-    async def _update_unless_asked(self) -> str | None:
-        """An update of the state, unless a question comes while it runs:
-        then the update is stopped and asked again after it, and the
-        question is returned, so a lookup never waits on an update."""
-        update, again, taken = asyncio.create_task(self._update()), False, False
-        try:
-            while not update.done():
-                got = asyncio.create_task(self.questions.get())
-                await asyncio.wait({update, got}, return_when=asyncio.FIRST_COMPLETED)
-                if not got.done():
-                    got.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await got
-                elif (question := got.result()) is PREP:
-                    taken = True  # an update asked meanwhile, taken off the queue: it runs after this one
-                else:
-                    again = again or not update.done()
-                    return question
-            return None
-        finally:
-            if not update.done():
-                update.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await update
-            # One PREP queued at most: `work` puts a PREP back while the queue is not empty, so two
-            # would spin it forever (review, 2026-11-25). Only the one taken here is no longer queued.
-            if taken:
-                self.prep_queued = False
-            if again or taken:
-                self.prepare()
+    async def notes(self) -> None:
+        """The state's updates (`_update`), one at a time on a lane of their own, so a lookup and an
+        update never wait on or stop each other; asks while one runs are one more after it."""
+        while True:
+            await self.due.wait()
+            self.due.clear()
+            await self._update()
 
     async def _read_up(self) -> None:
         """The worker's reading for a call asked in a chat, done while Valor
@@ -2822,46 +2808,51 @@ class Call:
         except Exception as exc:  # noqa: BLE001  a reading that fails leaves the chat's notes
             _log(f"call {self.id}: the worker's reading failed: {exc!r}")
             notes = ""
-        self.topics = notes or f"{self.info.get('prep') or ''}\n{READ_NONE}".strip()
+        self.reading_notes = notes or READ_NONE
+        if not self.topics:
+            self.topics = notes or f"{self.info.get('prep') or ''}\n{READ_NONE}".strip()
         self.reading = False
+        self.prepare()
 
     def prepare(self) -> None:
-        """Ask for an update of the state: after the reading (or as an
-        invited call starts), after each of Valor's turns that spoke, each
-        time the voice moves through the queue (`settle`, `backlog`,
+        """Ask for an update of the state (`notes`): as the call starts,
+        after the reading, after each of Valor's turns that spoke, each time
+        the voice moves through the queue (`settle`, `backlog`,
         `open_decisions`), and once `UPDATE_LINES` lines have come since the
         last update kept (31 minutes with no update while Valor was silent,
-        call 601475057f23, 2026-11-30); never on a timer. Asks while one
-        waits are one."""
-        if self.preparer is not None and not self.prep_queued:
-            self.prep_queued = True
-            self.questions.put_nowait(PREP)
+        call 601475057f23, 2026-11-30); never on a timer, and never on each
+        line: one written before Valor answered recorded a decision his
+        `settle` then recorded again. Asks while one runs are one."""
+        self.due.set()
 
     def state(self) -> str:
         """The meeting now, as the voice is told it: what the call decided,
-        then the worker's topics, or the notes before the call until there
-        are any (a settle before the first update left the voice with none)."""
+        then the topics and when they were written, or the notes before the
+        call until there are any (a settle before the first update left the
+        voice with none)."""
         decided = [
             f"- {d['decision']}" + (f" ({', '.join(d['by'])}, {d['at']})" if d["by"] else f" ({d['at']})")
             for d in self.decided
         ]
         return STATE.format(
             decided="\n".join(decided) or "(nothing yet)",
+            at=self.topics_at or "before the call",
             topics=self.topics or self.info.get("prep") or "(nothing yet)",
         )
 
     async def _update(self) -> None:
-        """The worker's state of the meeting (P-041): the topics rewritten
-        from the decisions, the state now, the notes before the call and
-        the call's lines since the last update kept, numbered, then shown;
-        never posted. Each `Decided: #n:` line it writes is a decision of
-        the call when line n is a person's that no decision came from
-        (`DECIDED`): what the call said without Valor's name was never
-        recorded, and the worker's prose had "decided" what nobody had
-        (call 601475057f23, 2026-11-30). "no change" changes nothing, and
-        an update written before a settle is dropped whole: the settle asked
-        for another, over the same lines (2026-11-25: notes written before
-        Tom's no relisted the item, and it was asked again)."""
+        """The state of the meeting (P-041), written by the call's own model
+        (`Gemini.update`, `UPDATE`): the topics rewritten from the decisions,
+        the state now, the worker's reading, the notes before the call and
+        the call's lines since the last update kept, numbered; never posted.
+        Each `Decided: #n:` line it writes is a decision of the call when
+        line n is a person's that no decision came from (`DECIDED`): what
+        the call said without Valor's name was never recorded, and the
+        worker's prose had "decided" what nobody had (call 601475057f23,
+        2026-11-30). "no change" changes nothing, and an update written
+        before a settle is dropped whole: the settle asked for another, over
+        the same lines (2026-11-25: notes written before Tom's no relisted
+        the item, and it was asked again)."""
         if self.left:
             return
         decided, start, end = len(self.decided), self.upto, len(self.lines)
@@ -2872,18 +2863,22 @@ class Call:
         prompt = UPDATE.format(
             decided="\n".join(f"- {d['decision']}" for d in self.decided) or "(nothing yet)",
             topics=self.topics or "(nothing yet)",
+            reading=self.reading_notes or "(none)",
             prep=self.info.get("prep") or "(none)",
             so_far="\n".join(lines) or "(nothing yet)",
         )
-        began = time.monotonic()
+        model, usage, began = settings.call_mind_model, [], time.monotonic()
+        if (call_id := await self._open("update", model, len(prompt) // 4)) is None:
+            return
         try:
-            got = (await self.preparer(prompt)).strip()
-        except tasks.TaskStopped:
-            return
+            got, used = await self.gemini.update(prompt)
+            usage.append(used)
         except Exception as exc:  # noqa: BLE001  an update that fails leaves the state as it was
-            _log(f"call {self.id}: the worker's update failed: {exc!r}")
+            _log(f"call {self.id}: the state's update failed: {exc!r}")
             return
-        _log(f"call {self.id}: the worker's update took {time.monotonic() - began:.1f} s")
+        finally:
+            await self._charge(call_id, model, usage, len(prompt))
+        _log(f"call {self.id}: the state's update took {time.monotonic() - began:.1f} s over lines {start + 1}-{end}")
         if len(self.decided) != decided or self.left:
             return
         self.upto = end
@@ -2894,9 +2889,10 @@ class Call:
                 continue
             self.cited.add(n)
             self._decide(None, readback.strip(), [who[2]], [], f"said at {who[1]}")
-        topics = DECIDED.sub("", got).strip()
+            _log(f"call {self.id}: a decision said at {who[1]} is in the state at {_clock(self.now())}")
+        topics = DECIDED.sub("", got.strip()).strip()
         if topics and "no change" not in topics.lower()[:40]:
-            self.topics = topics
+            self.topics, self.topics_at = topics, _clock(self.now())
 
     async def _record(self, decision: dict[str, Any]) -> None:
         """A decision as a fact of the project the moment it is made, with
@@ -3407,7 +3403,7 @@ class Call:
         """The call, from joining to its end; the reason it ended."""
         lanes = []
         try:
-            lanes = [self._lane(c) for c in (self.orders(), self.posts_lane(), self.work())]
+            lanes = [self._lane(c) for c in (self.orders(), self.posts_lane(), self.work(), self.notes())]
             await self.page.open(self.info["url"], self.socket.port if self.socket else 0)
             why = await self.joined()
             if why is not None:
@@ -3447,8 +3443,7 @@ class Call:
                 await asyncio.sleep(0.2)
         unanswered = [*self.asking, *self.dropped]
         while not self.questions.empty():
-            if (q := self.questions.get_nowait()) is not PREP:
-                unanswered.append(q)
+            unanswered.append(self.questions.get_nowait())
         jobs = [*lanes, *self.jobs]
         for job in jobs:
             job.cancel()

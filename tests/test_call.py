@@ -177,6 +177,8 @@ class Gemini:
         self.kinds: list[str] = []  # the platform each summary was asked for
         self.preps: list[str] = []
         self.recorded: list[str] = []
+        self.updates: list[str] = []  # each state update's prompt
+        self.updater = None  # writes the state's updates, when set
 
     @contextlib.asynccontextmanager
     async def hear(self):
@@ -231,6 +233,12 @@ class Gemini:
         await asyncio.sleep(self.voice_delay)
         yield b"\x01\x00" * int(self.voice_s * call.OUT_RATE)
         yield {"usage": VOICE_USAGE}
+
+    async def update(self, prompt):
+        """The state's update: `updater`'s answer when set (as the worker's was), else "no change"."""
+        self.updates.append(prompt)
+        text = await self.updater(prompt) if self.updater is not None else "no change"
+        return text, MIND_USAGE
 
     async def summarise(self, audio, transcript, prep, recorded="", kind="Meet"):
         self.kinds.append(kind)
@@ -307,8 +315,9 @@ async def a_call_of(
         info = await call.marker(conn, session_id)
     if starts:
         info["starts"] = starts
+    gemini.updater = preparer or gemini.updater  # the state's updates, the call's model's
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
-                    worker_ready=ready_now, reader=reader, preparer=preparer, project=team.project, store=str(team.profile.parent / "store" / "Meetings"), judge=judge)  # fmt: skip
+                    worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"), judge=judge)  # fmt: skip
     return brief, the
 
 
@@ -1870,9 +1879,9 @@ def test_each_turn_ear_and_voice_is_opened_then_charged_by_modality(dsn, team, q
         await says(c, TOMS, "Hm.")  # a turn that says nothing is billed too
         await settle(c.the)
         await finish(c)
-        return await bridges.rows(dsn, c.the.id)
+        return await bridges.rows(dsn, c.the.id), len(c.gemini.updates)
 
-    rows = run(go())
+    rows, updates = run(go())
     opened = {r["payload"]["call_id"]: r["payload"] for r in rows if r["type"] == "gateway.opened"
               and r["payload"]["route"] == "gemini"}  # fmt: skip
     charged = [
@@ -1883,11 +1892,12 @@ def test_each_turn_ear_and_voice_is_opened_then_charged_by_modality(dsn, team, q
         by.setdefault(c["model"], []).append(c["usd_micros"])
     mind, voice, ears = (spending.gemini_price(m) for m in ("gemini-3.8-flash", "gemini-3.8-flash-tts",
                                                             "gemini-3.5-transcribe-live"))  # fmt: skip
-    assert by["gemini-3.8-flash"] == [spending.gemini_cost(MIND_USAGE, mind)] * 2
+    # Two turns, and the state's updates on the same model (as the call starts, after "Hi.").
+    assert updates == 2 and by["gemini-3.8-flash"] == [spending.gemini_cost(MIND_USAGE, mind)] * 4
     assert by["gemini-3.8-flash-tts"] == [spending.gemini_cost(VOICE_USAGE, voice)]
     assert by["gemini-3.5-transcribe-live"] == [spending.gemini_cost(EARS_USAGE, ears)]
     assert all(not o["unpriced"] for o in opened.values())
-    first = next(o for o in opened.values() if o["model"] == "gemini-3.8-flash")
+    first = next(o for o in opened.values() if o["model"] == "gemini-3.8-flash" and o["turn_id"] != "update")
     assert first["holder"] is None or first["holder"].startswith("run:")
     assert first["estimate_usd_micros"] == spending.gemini_worst_case(
         mind, call.CALL_CONTEXT, call.MIND_OUT_MOST
@@ -4490,18 +4500,18 @@ def test_a_stakeholder_is_asked_only_what_is_theirs_once_and_after_it_is_explain
         "When the call so far already answered it, give what that answer lacked (an example, another"
         in source
     )
-    assert "never the same answer" in source and "preparer=turn" in source
+    assert "never the same answer" in source and "preparer" not in source
     worker = " ".join((Path(__file__).parent.parent / "skills/sdlc/call.md").read_text().split())
     assert (
-        "A turn that asks you to update the state of the call is not a question" in worker
-        and "never posted" in worker
+        "This asks for Valor's view" in call.VIEW and "deeper work" in worker
+        and "no turn of yours writes it" in worker
     )
 
 
 def test_the_worker_prepares_after_the_reading_as_a_note_never_posted(dsn, team, quick):
-    """P-038: the depth is ready before the call reaches it: the first prep
-    follows the reading on the one worker lane, reaches the voice as a note
-    asking no reply, and is never posted."""
+    """P-038: the depth is ready before the call reaches it: the first
+    update follows the reading, reaches the voice as a note asking no
+    reply, and is never posted."""
     order = []
 
     async def reader():
@@ -4510,8 +4520,8 @@ def test_the_worker_prepares_after_the_reading_as_a_note_never_posted(dsn, team,
 
     async def preparer(prompt):
         order.append("prep")
-        assert "the next open topic" in prompt and "each line numbered:" in prompt
-        assert "A topic holds one question for the person" in prompt
+        assert "each line numbered:" in prompt and "An open topic holds one question for the person" in prompt
+        assert "Two items: the import error" in prompt  # the reading, given to every update
         return "Dossiers: 14 people recorded, 3 internal (ledger, 2026-11-16)."
 
     async def go():
@@ -4583,49 +4593,6 @@ def test_the_state_updates_on_the_queue_moving_and_a_settle_overtakes_one_under_
     assert not [p for p in c.page.posts if "0.4 percent" in p or "no change" in p]
 
 
-def test_an_update_asked_while_a_stopped_one_winds_down_is_one_update_and_the_call_runs_on(dsn, team, quick):
-    """Review, 2026-11-25: a worker turn takes a while to stop (its process
-    killed and reaped). A `prepare()` while it does, after a question
-    stopped it, queued a second update beside the first, and `work` spun on
-    the two forever, freezing the call. It is one update, run after the
-    answer, and the call goes on."""
-    order, first = [], asyncio.Event()
-
-    async def preparer(prompt):
-        order.append("prep")
-        if len(order) == 1:
-            first.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                await asyncio.sleep(0.2)  # a slow stop
-                order.append("stopped")
-                raise
-        return f"Topics {len(order)}."
-
-    async def worker(question):
-        order.append(question)
-        return "Tuesday."
-
-    async def go():
-        starts = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
-        c = await in_call(dsn, team, worker=worker, preparer=preparer, starts=starts)
-        assert await until(lambda: first.is_set())
-        c.gemini.minds += [[("ask", {"question": "When did the import ship?"})], []]
-        await says(c, LOGAN, "Valor, when did the import ship?")
-        await asyncio.sleep(0.05)
-        c.the.prepare()  # Valor's "I'll check" turn ends while the update stops
-        assert await until(lambda: "Topics" in c.the.topics)
-        await asyncio.sleep(0.3)
-        queued = [q for q in list(c.the.questions._queue) if q is call.PREP]
-        await settle(c.the)
-        await finish(c)
-        return queued
-
-    queued = run(go())
-    assert order == ["prep", "stopped", "When did the import ship?", "prep"] and queued == []
-
-
 def test_a_decision_before_any_topics_keeps_the_notes_before_the_call_in_the_state(dsn, team, quick):
     """Review, 2026-11-25: a settle before the first update rendered a state
     with no topics, which replaces the notes before the call, so the voice
@@ -4644,22 +4611,20 @@ def test_a_decision_before_any_topics_keeps_the_notes_before_the_call_in_the_sta
     assert "- Ship Monday." in text and c.the.info["prep"] in text and "(nothing yet)" not in text
 
 
-def test_a_question_stops_an_update_under_way_and_the_update_runs_after_its_answer(dsn, team, quick):
-    """A lookup never waits on an update (P-041): asked while one runs, the
-    update is stopped, the question answered, posted and noted, and the
-    update asked again after it."""
-    order, first = [], asyncio.Event()
+def test_an_update_and_a_lookup_run_at_once_and_neither_stops_or_waits_on_the_other(dsn, team, quick):
+    """Call 5acb588089e0 (2026-12-09): updates on the worker's one lane
+    took a median 22 s, up to 93 s, and a question stopped one under way;
+    the voice followed a stale note for 32 s. The call's own model writes
+    them on a lane of their own: a lookup is answered while an update runs,
+    the update is kept, and asks while it runs are one more after it."""
+    order, first, gate = [], asyncio.Event(), asyncio.Event()
 
     async def preparer(prompt):
         order.append("prep")
         if len(order) == 1:
             first.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                order.append("stopped")
-                raise
-        return "Topics after the answer."
+            await gate.wait()
+        return f"Topics {len(order)}."
 
     async def worker(question):
         order.append(question)
@@ -4671,15 +4636,20 @@ def test_a_question_stops_an_update_under_way_and_the_update_runs_after_its_answ
         assert await until(lambda: first.is_set())
         c.gemini.minds += [[("ask", {"question": "When did the import ship?"})], []]
         await says(c, LOGAN, "Valor, when did the import ship?")
-        assert await until(lambda: "after the answer" in c.the.topics)
+        assert await until(lambda: any("Tuesday." in p for p in c.page.posts))  # the update still running
+        answered_during = order[:2] == ["prep", "When did the import ship?"]
+        for _ in range(3):
+            c.the.prepare()
+        gate.set()
+        assert await until(lambda: c.the.topics == "Topics 3.")  # the first, kept, then one more
         await settle(c.the)
         await finish(c)
-        return c
+        return c, answered_during
 
-    c = run(go())
-    assert order == ["prep", "stopped", "When did the import ship?", "prep"]
-    assert any("Tuesday." in p for p in c.page.posts)
+    c, answered_during = run(go())
+    assert answered_during and order == ["prep", "When did the import ship?", "prep"]
     assert c.the.say_next == [("When did the import ship?", "Tuesday.")]  # asked aloud: for the next reply
+    assert "Topics, as of " in c.the.state() and "what the call said after that is newer, and wins" in c.the.state()
 
 
 # -- the mind's rounds, hedged and asked again -----------------------------------------

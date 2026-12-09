@@ -651,7 +651,7 @@ async def _call(session_id: str) -> str:
 
         the = call.Call(
             session_id, info, _page(info), dsn=dsn, gemini=call.Gemini(key),
-            worker=worker, worker_ready=ready, reader=read_up, preparer=turn, project=(b.project or {}).get("name"), held=held,
+            worker=worker, worker_ready=ready, reader=read_up, project=(b.project or {}).get("name"), held=held,
             judge=judge,
         )  # fmt: skip
         socket = Socket(the.hear, the.chat, the.people)
