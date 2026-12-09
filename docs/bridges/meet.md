@@ -101,7 +101,7 @@ against a new Meet with a second device of Valor's account
   is what the call decided, each decision the moment it is settled, then
   the worker's topics: each once under the label the call uses, open,
   decided or parked, what it touches and what a decision changed, with
-  depth on the next two (`Call.state`); the mind speaks on a topic from it,
+  depth on the next one, one question to a topic (`Call.state`); the mind speaks on a topic from it,
   in any order, and never asks a decided one again. For a call asked for
   in a chat, the worker's reading is the state's first topics, never added
   to the notes before the call (until it is in, each turn is told Valor is
