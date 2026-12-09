@@ -469,3 +469,44 @@ def test_a_head_that_ran_no_tests_fails_where_base_ran_some_or_has_no_report(bas
     lists = checks.compare(base, _ran(errored=["m.a"]), lambda tid: False)
     assert checks.NO_TESTS in lists["failures"]
     assert checks.NO_TESTS_BOTH not in lists["failing_at_base"]
+
+
+def test_a_suite_gets_the_change_and_says_what_cannot_run_on_this_mac(made):
+    """Task 4cf8265e804b (2026-12-09): a Rust workspace whose crates/runner
+    builds only on Linux failed every check from a Mac. A suite scopes itself
+    to the change from `{base}` and `{head}`, as its CI does, and exits 77
+    for what this Mac cannot run: not the commit's failure."""
+    lay, sha = made
+    ran = suite(lay, sha, "echo change {base}..{head}; echo 'runner: Linux only'; exit 77")
+    assert ran["command"] == f"echo change {sha}..{sha}; echo 'runner: Linux only'; exit 77"
+    assert ran["exit"] == checks.NOT_HERE and ran["cause"] is None and ran["why"] == "runner: Linux only"
+    lists = checks.compare(ran, ran, lambda tid: False)
+    assert lists["failures"] == [] and lists["failing_at_base"] == ["not run on this Mac: runner: Linux only"]
+
+
+def test_what_ran_beside_what_could_not_is_still_compared():
+    here = {"exit": checks.NOT_HERE, "why": "runner: Linux only"}
+    base = {**_ran(passed=["t::a", "t::b"]), **here}
+    head = {
+        "cause": None,
+        **here,
+        "tests": {"passed": ["t::a"], "failed": ["t::b"], "errored": [], "skipped": []},
+    }
+    lists = checks.compare(base, head, lambda tid: False)
+    assert lists["failures"] == ["t::b"] and lists["failing_at_base"] == [
+        "not run on this Mac: runner: Linux only"
+    ]
+    empty = {"cause": None, **here, "tests": {"passed": [], "failed": [], "errored": [], "skipped": []}}
+    assert checks.compare(base | {"tests": None}, empty, lambda tid: False)["failures"] == []
+    # A head that cannot run where base ran tests has lost them.
+    assert (
+        "t::a"
+        in checks.compare(_ran(passed=["t::a"]), {**here, "tests": None}, lambda tid: False)["failures"]
+    )
+
+
+def test_a_base_run_is_reused_only_for_the_same_change():
+    rows = [{"type": checks.SUITE, "id": 1, "payload": {
+        "commit": "b", "role": "base", "command": checks.command_for("s {base} {head}", "b", "h1"), "digest": "d"}}]  # fmt: skip
+    assert checks.reusable(rows, "b", checks.command_for("s {base} {head}", "b", "h1"), "d", "base")
+    assert not checks.reusable(rows, "b", checks.command_for("s {base} {head}", "b", "h2"), "d", "base")

@@ -36,6 +36,14 @@ it (they come from settings), and loading a spec names the folder.
   ports, services or environment; its `setup`, `suite` and `lint` are read
   again at each test check and review, and `email_cc`, `links` and `merge`
   are read live (below).
+- The suite command's `{junit}` is where its JUnit report goes; `{base}`
+  and `{head}` are the two commits the check compares, the same in both
+  runs, so the suite can run what the project's own CI runs for that change
+  (a scoping script that reads GitHub's pull request merge, for one). A
+  suite that exits 77 says what follows cannot run on this Mac (a crate
+  that builds only on Linux): the check records the last line it printed
+  and is not failed for it, and the tests its report holds are compared as
+  usual.
 - Without `merge_url` the merge lands on the task's own bare origin. With
   it, the merge lands on that URL; the kernel records it, and the target
   branch, in the task's Brief at start, and no turn changes either. The

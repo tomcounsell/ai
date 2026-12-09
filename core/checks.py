@@ -23,6 +23,14 @@ not start) is recorded nowhere and the runner returns `failed`, so the
 branch reruns; `cause: "commit"` (setup failed, or no JUnit report and an exit code saying the runner itself failed) is the
 commit's own fault.
 
+The suite command's `{base}` and `{head}` are the two commits compared, the
+same in both runs, so a project scopes its suite to the change as its own
+CI does for a pull request; the run's `command` holds them, so a base run
+is reused only for the same change. A suite that exits `NOT_HERE` (77)
+says it cannot run, whole or in part, on this Mac (a crate that builds only
+on Linux): no failure for that, the tests its report holds compared as
+usual, and the last line it printed kept as the verdict's note.
+
 The kernel compares the two runs by test id (`compare`) and records
 `test.decided` with leg `kernel` (`verdicts.record_check`), which computes
 the verdict.
@@ -52,6 +60,7 @@ _DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_DIRECTORY
 NO_TESTS = "the suite ran no tests at head"
 NO_TESTS_BOTH = "the suite ran no tests at base or at head"
 BOTH_FAIL = "the whole suite fails at base and at head, with no per-test results to tell them apart"
+NOT_HERE = 77
 # Files at a commit's top level that pin what setup installs.
 LOCKFILES = (
     "uv.lock",
@@ -498,7 +507,13 @@ def _module_files(node: ast.Import | ast.ImportFrom, here: str) -> set[str]:
 
 
 def _fails(run: dict[str, Any]) -> bool:
-    return bool(run.get("cause")) or run.get("exit") != 0
+    return bool(run.get("cause")) or run.get("exit") not in (0, NOT_HERE)
+
+
+def command_for(command: str, base: str, head: str) -> str:
+    """The suite command with the change's commits in place of `{base}` and
+    `{head}`; `{junit}` stays for the run to fill."""
+    return command.replace("{base}", base).replace("{head}", head)
 
 
 def compare(
@@ -519,18 +534,21 @@ def compare(
       note `NO_TESTS_BOTH` when neither report has a test that ran, or,
       with no per-test result on either side, the note `BOTH_FAIL` when the
       suite fails at both: a base already red is not the candidate's
-      failure."""
+      failure; and a head that exits `NOT_HERE` adds its `why`, what could
+      not run on this Mac."""
     failures: list[str] = []
     deleted_at_head: list[str] = []
     failing_at_base: list[str] = []
     bt, ht = base.get("tests"), head.get("tests")
+    here = [f"not run on this Mac: {head.get('why')}"] if head.get("exit") == NOT_HERE else []
     if head.get("cause") == "commit":
         failures.append(head.get("why") or "the suite could not run at head")
     if bt is None and ht is None:
         both = _fails(head) and _fails(base)
         if _fails(head) and not failures and not both:
             failures.append(f"the suite exited {head.get('exit')} at head and {base.get('exit')} at base")
-        return {"failures": failures, "deleted_at_head": [], "failing_at_base": [BOTH_FAIL] if both else []}
+        noted = [BOTH_FAIL] if both else []
+        return {"failures": failures, "deleted_at_head": [], "failing_at_base": noted + here}
     base_reported = bt is not None
     bt = bt or {"passed": [], "failed": [], "errored": [], "skipped": []}
     base_pass = set(bt["passed"])
@@ -544,7 +562,7 @@ def compare(
         if not (ht["passed"] or ht["failed"] or ht["skipped"]):
             if base_reported and not (bt["passed"] or bt["failed"] or bt["skipped"]):
                 failing_at_base.append(NO_TESTS_BOTH)
-            else:
+            elif not here:
                 failures.append(NO_TESTS)
         head_pass = set(ht["passed"])
         head_fail = set(ht["failed"]) | set(ht["errored"])
@@ -556,7 +574,11 @@ def compare(
             deleted_at_head.append(tid)
         else:
             failures.append(tid)
-    return {"failures": failures, "deleted_at_head": deleted_at_head, "failing_at_base": failing_at_base}
+    return {
+        "failures": failures,
+        "deleted_at_head": deleted_at_head,
+        "failing_at_base": failing_at_base + here,
+    }
 
 
 # -- one suite run ------------------------------------------------------------------------
@@ -731,14 +753,15 @@ def _lint_file(path: Path) -> list[dict[str, Any]]:
 
 
 async def suite(ctx, lay: workspace.Layout, b: tasks.Brief, sha: str, role: str, stop: asyncio.Task,
-                *, digest: str, lint: bool = False) -> dict[str, Any]:  # fmt: skip
-    """One run at `sha`: checkout, fresh services, setup,
+                *, digest: str, lint: bool = False, change: tuple[str, str] | None = None) -> dict[str, Any]:  # fmt: skip
+    """One run at `sha` of the change `change` (base, head; `sha` alone by
+    default): checkout, fresh services, setup,
     the suite, and with `lint` the spec's lint after it in the same
     checkout (`lint` in the payload: None when the spec has none, or when
     setup failed and nothing ran). Returns the `suite.ran` payload. Raises
     `_Stopped` on a stop."""
     project = b.project or {}
-    command = project.get("suite") or "true"
+    command = command_for(project.get("suite") or "true", *(change or (sha, sha)))
     started = time.monotonic()
     name = f"test-{role}-{sha[:12]}"
     # An earlier run's report at this commit is never read as this run's.
@@ -814,7 +837,9 @@ async def suite(ctx, lay: workspace.Layout, b: tasks.Brief, sha: str, role: str,
         tests, why = await asyncio.to_thread(read_junit, lay.checks, check_dir.name)
         cause = None
         reason = None
-        if tests is None and code not in (0, 1):
+        if code == NOT_HERE:
+            reason = next((line for line in reversed(tail.splitlines()) if line.strip()), "no reason given")
+        elif tests is None and code not in (0, 1):
             cause, reason = "commit", f"no JUnit report ({why}) and the suite exited {code} at {role}"
         return done(
             exit=code, tests=tests, junit=why, tail=tail, peak_footprint=peak, cause=cause, why=reason
@@ -854,13 +879,14 @@ async def base_and_head(ctx, lay: workspace.Layout, b: tasks.Brief, stop: asynci
             rows = await ledger.read(conn, ctx.task_id)
             if await tasks.is_stopped(conn, ctx.task_id):
                 return {"status": "stopped"}
-        kept = reusable(rows, sha, command, digest, role)
+        kept = reusable(rows, sha, command_for(command, base, head), digest, role)
         if kept is not None:
             ran[key] = kept
             continue
         if not await ctx.alive():
             return {"status": "lock lost"}
-        payload = await suite(ctx, lay, b, sha, role, stop, digest=digest, lint=lint and key == "head")
+        payload = await suite(ctx, lay, b, sha, role, stop, digest=digest, lint=lint and key == "head",
+                              change=(base, head))  # fmt: skip
         if payload["cause"] == "kernel":
             return {"status": "failed", "turn": {"result": payload["why"]}}
         if not await ctx.alive():
