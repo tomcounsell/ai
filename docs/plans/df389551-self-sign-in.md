@@ -40,7 +40,7 @@ waits on a fingerprint, for Google and GitHub alike. A capability Tom asked for 
    writes the URL to a file (gcloud keeps its localhost listener; gws exports to plain
    `credentials.json` as rollout step 6), drives the browser half (3), waits for the tool and prints
    renewed, or the tool's error, or the Google page it stopped on. One tool per run, so a code is
-   never asked twice in a run. `--item GitHub` drives GitHub's web sign-in the same way.
+   never asked twice in a run.
 3. **The browser half, in the real Chrome, through byob.**
    - *Which profile:* `_browser_env`'s lookup (`core/__main__.py:339`) becomes `device(account)`,
      used by both: the live bridge of the profile whose `Local State` account is `--account`. When
@@ -63,9 +63,18 @@ waits on a fingerprint, for Google and GitHub alike. A capability Tom asked for 
      visible yet → wait (`renew`'s stuck counter ends it). The page side is one fixed file,
      `bridges/meet/google_page.js`: `read()` returns path and visible fields and buttons; `act(step,
      secretUrl)` fills or clicks only what the step names. Python decides, the file acts.
+   - *The extension tab:* the command reads byob's extension id from the chosen profile's
+     `Secure Preferences` (else `Preferences`), the `extensions.settings` entry whose `path` is under
+     `~/.byob/packages/extension` (the id differs per Mac, browser.md), and opens
+     `chrome-extension://<id>/manifest.json` in that profile with `browser_navigate` when no tab of it
+     is open. Not found, it stops and says so.
    - *Secrets:* `secret(field, account)` as today, served once by a one-request server on
-     127.0.0.1 (random port and path, 60 s) that the extension tab fetches inside `act`, so no value
-     is in any tool call, byob's eval audit log, a transcript, or a log.
+     127.0.0.1 (random port and path, 60 s). The extension tab's own `browser_eval` code fetches it
+     (an extension page may; the sign-in page may not, CSP and Private Network Access: a fetch from
+     that page hung at 04:08 UTC, the extension tab's worked at 04:09) and hands the value to
+     `chrome.scripting.executeScript` as `args`, in the ISOLATED world, so Google's page scripts never
+     see the variable and nothing of it is in a tool call, byob's eval audit log, a transcript or a
+     log. `google_page.js` makes no network request.
    `persona/turn.md` gets one line: a lapsed Google sign-in (gcloud reauth, gws `invalid_grant`) is
    renewed with that command, then the work goes on.
 4. **Each Mac:** the byob flag set in every profile running byob; gcloud configurations and ADC moved to
@@ -78,7 +87,8 @@ waits on a fingerprint, for Google and GitHub alike. A capability Tom asked for 
    fallback sign-in at that Mac comes off his list (answer of 2026-12-09). The report names the
    client's OAuth client ID for the optional admin clicks. No password change (same answer).
 
-**Out of scope.** Workspace admin settings and Tom's accounts (named in the report). Unlocking 1Password
+**Out of scope.** GitHub's web sign-in (no lapse recorded; `gh` uses its token; its password and
+code are in `m-valor` for a later task, named in the report). Workspace admin settings and Tom's accounts (named in the report). Unlocking 1Password
 or its passkey prompt: needs Valor's 1Password password stored, Tom's call. A routine renewing ahead of
 the lapse. No client name in any commit.
 
@@ -90,6 +100,8 @@ unchanged. `google_page.js` in Playwright against fake Google pages (routed `acc
 paths): the email page drawing its field late gets the email only once it shows, never in another
 field; the password goes only into `Passwd`; consent clicks Allow. `device()`: the account's live
 bridge chosen over Valor's; no bridge opens that profile; still none stops, never another profile.
-The secret server answers once, only on its path, then exits, and times out unanswered. Live: the
+The secret server answers once, only on its path, then exits, and times out unanswered;
+`google_page.js` run in Playwright makes no request of its own (requests recorded). The extension id
+read from a fake `Secure Preferences`, `Preferences` as fallback, and none found stops. Live: the
 ADC token from 04:13 still refreshes after 16 h; one renewal per Mac per account, the Captain's client
 account with its window closed first.
