@@ -155,7 +155,6 @@ def test_specs_sharing_a_repo_start_one_task_and_off_starts_none(fresh, here):
     assert [(c["project"], c["marker"]["audit"]["repo"]) for c in s.reviews()] == [("alpha", "acme/app")]
 
 
-
 def test_a_repo_specs_share_across_macs_is_reviewed_only_on_its_first_specs_mac_and_day(fresh, here):
     spec(here, "alpha", "acme/vault", 'machine = "elsewhere"')
     spec(here, "beta", "acme/vault")
@@ -166,6 +165,7 @@ def test_a_repo_specs_share_across_macs_is_reviewed_only_on_its_first_specs_mac_
     s = Started()
     fire(fresh, "dependencies", WED, s)
     assert [(c["project"], c["marker"]["audit"]["repo"]) for c in s.reviews()] == [("gamma", "acme/app")]
+
 
 def test_every_repo_gets_both_reviews_and_one_with_no_manifest_the_security_one_only(fresh, here):
     spec(here, "busy", "acme/busy")
