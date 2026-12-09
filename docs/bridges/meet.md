@@ -270,7 +270,11 @@ against a new Meet with a second device of Valor's account
   call 23 minutes after the goodbyes, call 601475057f23, 2026-11-30). "Valor, leave" from Tom
   is matched in what was heard; anyone else asking, or everyone saying
   goodbye, is the mind's `leave`, whose reason says which ("Valor was
-  asked to leave" or "everyone wrapped up and said goodbye"). A call that
+  asked to leave" or "everyone wrapped up and said goodbye"). A greeting,
+  or a "bye" as someone arrives or before anything was discussed, is no
+  goodbye: it may be the name misheard, and the transcriber is told the
+  name (`Gemini.hear`) since "Hey, Valor" came back "Hey, bye." and ended a
+  call (call 6e20beed4f17, 2026-12-09). A call that
   fails, or any of its lanes (the mixer, the transcriber, the posts), ends
   and writes its traceback to `meet.log`. A restart of the database is not
   a failure (the main Mac, 2026-11-13): the call's connections wait up to

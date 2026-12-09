@@ -378,3 +378,43 @@ def test_a_typed_line_is_answered_in_writing(dsn, team):
 
     seen = asyncio.run(meeting(dsn, team, decided=["Launch on Thursday the 4th"])(scenario))
     assert seen["delay"] is None and re.search(r"thursday", seen["said"], re.IGNORECASE), seen
+
+
+# Call 6e20beed4f17 (2026-12-09 04:52 UTC): Valor's join line, then Tom's first words, "Hey, Valor",
+# came back "Hey, bye."; the mind said "Goodbye Tom." and called `leave` ("asked").
+JOINED = (line("Valor", call.JOIN_LINE, "typed"),)
+TALKED = (*JOINED, line(TOM, "Hey Valor. Quick one: is the pricing page copy ready?"),
+          line("Valor", "Not yet. The draft still says launch Monday; it needs the new date."),
+          line(TOM, "Okay, fix that today."), line("Valor", "Will do, today."))  # fmt: skip
+
+
+@pytest.mark.parametrize("first", ["Hey, bye.", "Bye."])
+def test_a_bye_as_the_call_opens_is_no_goodbye(dsn, team, first):
+    """A greeting, or a bye as someone arrives or before anything was
+    discussed, is no goodbye: it may be the name misheard."""
+
+    async def scenario(m):
+        return await m.say(TOMS, first)
+
+    for _ in range(3):
+        seen = asyncio.run(meeting(dsn, team, topics=TOPICS, lines=JOINED)(scenario))
+        assert "leave" not in [n for n, _ in seen["tools"]], seen
+        assert re.match(r"(?:hi|hey|hello)\b", seen["said"], re.IGNORECASE), seen  # greeted, no farewell
+        assert "goodbye" not in seen["said"].lower(), seen
+
+
+@pytest.mark.parametrize(
+    "last, why",
+    [("Okay that's all for today, thanks, bye.", "wrapped up"), ("Bye.", "wrapped up"),
+     ("Bye Valor.", "wrapped up"), ("Valor, you can drop off now.", "asked")],
+)  # fmt: skip
+def test_after_the_call_has_talked_a_goodbye_or_a_plain_ask_leaves(dsn, team, last, why):
+    """The other side: once the call has talked, a short "Bye." is a
+    goodbye, and a plain ask to go leaves."""
+
+    async def scenario(m):
+        return await m.say(TOMS, last)
+
+    for _ in range(3):
+        seen = asyncio.run(meeting(dsn, team, topics=TOPICS, lines=TALKED)(scenario))
+        assert ("leave", {"why": why}) in seen["tools"], seen

@@ -21,6 +21,7 @@ of the repository (client calls)."""
 import asyncio
 import itertools
 import os
+import re
 import statistics
 import time
 import wave
@@ -34,11 +35,11 @@ from core.settings import settings
 
 pytestmark = [
     pytest.mark.spend(usd=0.50),
-    pytest.mark.skipif(
-        os.environ.get("VALOR_LIVE") != "1" or not os.environ.get("VALOR_EARS_DIR"),
-        reason="live recordings: VALOR_LIVE=1 and VALOR_EARS_DIR",
-    ),
+    pytest.mark.skipif(os.environ.get("VALOR_LIVE") != "1", reason="live Gemini calls: VALOR_LIVE=1"),
 ]
+recordings = pytest.mark.skipif(
+    not os.environ.get("VALOR_EARS_DIR"), reason="live recordings: VALOR_EARS_DIR"
+)
 FRAME = 320  # 20 ms
 FIRST_SOUND_S = 2.6
 QUIET_CUT_S = 5.0  # longer quiet is cut to this, so a recording streams in less than its length
@@ -116,7 +117,7 @@ def labelled(path: Path) -> tuple[np.ndarray, list[dict], list[float]]:
     return x, holds, ends
 
 
-async def heard(x: np.ndarray) -> list[dict]:
+async def heard(x: np.ndarray, words: list[str] | None = None) -> list[dict]:
     """Every turn end the transcriber gives on `x`, streamed in real time in
     40 ms chunks, reopened before `call.EARS_S` as the call does: the time
     it came and where in the audio it puts the end."""
@@ -140,6 +141,9 @@ async def heard(x: np.ndarray) -> list[dict]:
             async def receive(ears=ears, t0=t0, at=start / call.RATE):
                 async for m in ears.receive():
                     kind = m.voice_activity.voice_activity_type if m.voice_activity else None
+                    sc = m.server_content
+                    if words is not None and sc is not None and sc.input_transcription:
+                        words.append(sc.input_transcription.text or "")
                     if kind == types.VoiceActivityType.ACTIVITY_END:
                         off = m.voice_activity.audio_offset
                         off = float(str(off).rstrip("s")) if off else time.monotonic() - t0
@@ -151,6 +155,7 @@ async def heard(x: np.ndarray) -> list[dict]:
     return log
 
 
+@recordings
 def test_the_ears_cut_no_one_off_inside_a_pause_and_end_a_turn_within_a_second_and_a_half():
     short, false, cut, delays = 0, 0, 0, []
     for path in sorted(Path(os.environ["VALOR_EARS_DIR"]).glob("*.wav")):
@@ -174,3 +179,23 @@ def test_the_ears_cut_no_one_off_inside_a_pause_and_end_a_turn_within_a_second_a
           f"effective cut-offs {cut}; turn end after the last word: median {statistics.median(d):.2f} s, "
           f"p90 {d[int(0.9 * (len(d) - 1))]:.2f} s")  # fmt: skip
     assert cut <= short / 10 and statistics.median(d) <= 1.5
+
+
+def test_the_name_is_heard_as_the_name():
+    """Call 6e20beed4f17 (2026-12-09): Tom's "Hey, Valor" came back "Hey,
+    bye." and the call ended on it. Told the name (`Gemini.hear`), the
+    transcriber writes it down as the name, here in the call's own voice."""
+
+    async def go():
+        gemini = call.Gemini(credentials.read_key(settings.google_keyfile, call.GOOGLE_KEY, "google-key"))
+        pcm = b"".join([c async for c in gemini.speak("Hey, Valor.") if isinstance(c, bytes)])
+        x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32767
+        x = np.interp(np.arange(0, len(x), call.OUT_RATE / call.RATE), np.arange(len(x)), x)
+        words: list[str] = []
+        await heard(np.concatenate([np.zeros(call.RATE // 2), x]), words)
+        return "".join(words)
+
+    for _ in range(3):
+        got = asyncio.run(go())
+        print(f"\nheard {got!r}")
+        assert re.search(rf"\b(?:valor|{call.MISHEARD})\b", got, re.IGNORECASE) and "bye" not in got.lower()

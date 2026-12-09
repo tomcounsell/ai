@@ -691,10 +691,10 @@ INSTRUCTIONS = (
     "decision about a client "
     "relationship (pricing, terms, hiring or pay) is one line: it is for Tom.\n"
     "- Call `post` only for what the room should read (a link, a figure, a list), never for a read-back.\n"
-    '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone has wrapped up '
-    'and said goodbye (`why` "wrapped up"), in the lines you answer; say goodbye. A question, a challenge, a '
-    "pause or your own sense that the call is done is no goodbye. Never leave because the meeting's "
-    "scheduled time has passed.\n\n"
+    '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone says goodbye '
+    'after talking (`why` "wrapped up"); say goodbye. An opening bye may be your name misheard: greet them. '
+    "A question, a challenge, a pause or your own sense that the call is done is no goodbye. Never leave "
+    "because the meeting's scheduled time has passed.\n\n"
     "How you work, from your persona:\n\n{conduct}\n\n{process}"
 )
 TURN = "{here}\n\n{state}\n\n{kept}{reading}The call so far:\n{so_far}\n\nNow: {now}"
@@ -748,8 +748,10 @@ TOOLS = [
      'delivered). With "everyone", the project\'s people, its own team first, with role and organisation.',
      "parameters": {"type": "object", "properties": {"about": {"type": "string"}},
      "required": ["about"]}},
-    {"name": "leave", "description": "Leave the call once your reply is said: when someone asks you to, or "
-     "everyone has said goodbye.", "parameters": {"type": "object", "properties": {
+    {"name": "leave", "description": "Leave the call once your reply is said: when someone plainly asks you "
+     "to, or everyone has said goodbye after the call has talked. A greeting, or a bye as someone arrives or "
+     "before anything was discussed, is no goodbye: it may be your name misheard.",
+     "parameters": {"type": "object", "properties": {
          "why": {"type": "string", "enum": ["asked", "wrapped up"]}}, "required": ["why"]}},
 ]  # fmt: skip
 # What a turn does in the world (`settle`, `ask`, `post`, `leave`) waits until it is said (its first
@@ -1057,7 +1059,9 @@ class Gemini:
         self.client = genai.Client(api_key=key)
 
     def hear(self):
-        """A transcriber session (`settings.call_ears_model`): English, its
+        """A transcriber session (`settings.call_ears_model`): English, told
+        Valor's name and Yudame's (untold, Tom's "Hey, Valor" came back "Hey,
+        bye." and the call ended on it, call 6e20beed4f17, 2026-12-09), its
         own end of turn at high end-of-speech sensitivity (the step-1 test,
         2026-11-25: it waits about a second of quiet either way, and cut no
         one off). It streams for ten minutes at most (`Call.listen`)."""
@@ -1065,7 +1069,10 @@ class Gemini:
 
         config = types.LiveConnectConfig(
             response_modalities=["TEXT"],
-            input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
+            input_audio_transcription=types.AudioTranscriptionConfig(
+                language_codes=["en-US"],
+                custom_vocabulary=[persona.identity(settings.persona_dir)["name"].split()[0], "Yudame"],
+            ),
             realtime_input_config=types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH

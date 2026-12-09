@@ -1462,7 +1462,13 @@ def test_the_mind_is_told_valors_tools_how_to_answer_and_when_to_leave():
         and "Asked what was decided, answer from the meeting now, with no tool" in text
     )
     # Tom, 2026-11-12: anyone may ask Valor to leave, goodbyes all round end it, a scheduled end does not.
-    assert "Call `leave` only when anyone in the call asks you to leave" in text and "said goodbye" in text
+    assert "Call `leave` only when anyone in the call asks you to leave" in text and "says goodbye" in text
+    # Call 6e20beed4f17 (2026-12-09 04:52 UTC): "Hey, Valor" heard as "Hey, bye." ended the call.
+    assert "goodbye after talking" in text and "An opening bye may be your name misheard" in text
+    assert (
+        "before anything was discussed, is no goodbye"
+        in next(t for t in call.TOOLS if t["name"] == "leave")["description"]
+    )
     assert "Never leave because the meeting's scheduled time has passed" in text
     # Call 329141fe28bd (2026-12-08 03:55 UTC): `leave` called on a challenge.
     assert "A question, a challenge, a pause or your own sense that the call is done is no goodbye" in text
@@ -1510,10 +1516,15 @@ def test_the_call_speaks_by_the_personas_in_a_call_section_and_in_english(tmp_pa
         assert gone not in call.INSTRUCTIONS
 
 
-def test_what_valor_hears_is_transcribed_as_english_at_the_transcribers_quick_end_of_turn(monkeypatch):
+def test_what_valor_hears_is_transcribed_as_english_told_his_name_at_the_transcribers_quick_end_of_turn(
+    monkeypatch,
+):
     """The step-1 test (2026-11-25): the transcriber's own end of turn at
     high end-of-speech sensitivity cut no one off in a pause of 1.5 s or
-    less, and ended a turn 1.3 s after the last word."""
+    less, and ended a turn 1.3 s after the last word. It is told Valor's
+    name: untold, Tom's "Hey, Valor" came back "Hey, bye." and ended the
+    call (call 6e20beed4f17, 2026-12-09). The config is the SDK's own, so a
+    renamed field fails here."""
     got = {}
 
     class Live:
@@ -1526,6 +1537,8 @@ def test_what_valor_hears_is_transcribed_as_english_at_the_transcribers_quick_en
     config = got["config"]
     assert got["model"] == "gemini-3.5-transcribe-live" and config.response_modalities == ["TEXT"]
     assert config.input_audio_transcription.language_codes == ["en-US"]
+    name = persona.identity(settings.persona_dir)["name"].split()[0]
+    assert config.input_audio_transcription.custom_vocabulary == [name, "Yudame"]
     detect = config.realtime_input_config.automatic_activity_detection
     assert detect.end_of_speech_sensitivity == types.EndSensitivity.END_SENSITIVITY_HIGH
 
