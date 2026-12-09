@@ -837,6 +837,7 @@ ACK_AFTER_S = 2.0
 ACTS = ("settle", "ask", "post", "leave")  # the tools whose effects wait for the turn's first sound
 ASKED = "asked: the answer will be posted in the chat and given to you"
 POSTING = "posting in the chat"
+LEAVING = "leaving once your reply is said"
 MIND_ROUNDS = 4  # rounds of tool calls in one turn
 MIND_OUT_MOST = 2_000  # tokens a turn is taken to write at most, for its estimate
 # A call asked for in a chat joins first and reads up after (P-033, Tom, 2026-11-16).
@@ -2137,6 +2138,21 @@ class Call:
                 # (the live tests, 2026-11-25).
                 if not calls or (wrote.strip() and all(name in ACTS for name, _ in calls)) or reply.dropped:
                     break
+                # Only `leave`, or in a 1:1 only `settle`, and no words: a goodbye or the read-back is said
+                # now, not written a round later (13 s from Tom's "Okay, bye" to Valor's, and three read-backs
+                # 4.8-6.1 s, call 5acb588089e0, 2026-12-09; each read-back was said word for word). In a
+                # group a decision between others may be settled in silence; a read-back matching no open
+                # decision goes back to the mind, which says so.
+                acts = {name for name, _ in calls}
+                if not wrote.strip() and not t.typed and all(r in ("recorded", LEAVING) for r in results) and (
+                    acts == {"leave"} or (acts <= {"settle", "leave"} and len(self.present) == 1)
+                ):
+                    if words := " ".join(
+                        a["readback"] if name == "settle" else self._goodbye() for name, a in t.held[held:]
+                    ):
+                        await self._sentence(t, words, as_is=True)
+                        written = words
+                        break
                 contents += [{"role": "model", "parts": parts}, {"role": "user", "parts": [
                     {"function_response": {"name": n, "response": {"result": r}}}
                     for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
@@ -2304,7 +2320,7 @@ class Call:
             return "recorded"
         if name == "leave":
             t.held.append((name, {"why": text["why"]}))
-            return "leaving once your reply is said"
+            return LEAVING
         if name == "backlog" and self.sheet:
             self.prepare()  # the call is moving through its queue
             return await self._backlog(text["about"])
@@ -2347,6 +2363,12 @@ class Call:
             self.prepare()
         elif name == "leave":
             self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
+
+    def _goodbye(self) -> str:
+        """Valor's goodbye: to the one other person by their first name, else to everyone."""
+        if len(self.present) == 1:
+            return f"Goodbye, {self.names.get(next(iter(self.present)), 'everyone').split()[0]}."
+        return "Goodbye, everyone."
 
     def _decide(self, turn: str | None, readback: str, by: list[str], settles: list, said: str) -> None:
         """A decision of the call: in the state at once, a fact of the

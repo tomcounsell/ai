@@ -1027,13 +1027,14 @@ def test_what_the_chat_failed_said_aloud_stops_for_anyone(dsn, team, quick):
 def test_a_call_repeated_in_a_turn_is_done_once_and_its_last_round_writes_words(dsn, team, quick):
     """Flash-Lite called `settle` round after round, recorded it each time
     and said nothing (the live tests, 2026-11-25): one call twice in a turn
-    is done once, and the turn's last round is for words only."""
+    is done once, and the turn's last round is for words only. (In a group,
+    where a settle may be silent; in a 1:1 its read-back is said at once.)"""
     settle_ = ("settle", {"readback": "Ship Monday."})
 
     async def go():
-        c = await in_call(dsn, team, alone())
+        c = await in_call(dsn, team)
         c.gemini.minds += [[settle_]] * (call.MIND_ROUNDS - 1) + [[settle_, "Ship Monday, then."]]
-        await says(c, TOMS, "Ship it Monday.")
+        await says(c, TOMS, "Valor, ship it Monday.")
         await settle(c.the)
         await finish(c)
         return c, await effects(dsn, c.the.id)
@@ -1043,8 +1044,7 @@ def test_a_call_repeated_in_a_turn_is_done_once_and_its_last_round_writes_words(
     assert [r for _, r in c.gemini.results][1:] == ["done already: now write your reply"] * (
         call.MIND_ROUNDS - 2
     )
-    # Then the 1:1's lead turn (`call.NOW_LEAD`), a round of its own.
-    assert c.gemini.words_only[: call.MIND_ROUNDS] == [False] * (call.MIND_ROUNDS - 1) + [True]
+    assert c.gemini.words_only == [False] * (call.MIND_ROUNDS - 1) + [True]
     assert said_texts(done_) == ["Ship Monday, then."]
 
 
@@ -1516,7 +1516,7 @@ def test_a_settle_with_no_ids_or_no_board_still_posts_its_readback_and_records_n
 
     async def go():
         c = await in_call(dsn, team, alone())
-        c.gemini.minds += [[("settle", {"readback": "Keep it weekly."})], ["Noted."],
+        c.gemini.minds += [[("settle", {"readback": "Keep it weekly."})], [],  # said as it is; the lead turn
                            [("settle", {"ids": ["q9"], "readback": "No to IE."})], ["Noted."]]  # fmt: skip
         await says(c, TOMS, "Keep it weekly.")
         await settle(c.the)
@@ -1532,7 +1532,9 @@ def test_a_settle_with_no_ids_or_no_board_still_posts_its_readback_and_records_n
         ("Keep it weekly.", []),
         ("No to IE.", []),
     ]
-    assert c.gemini.results[0][1] == "recorded" and "no open decision is q9" in c.gemini.results[1][1]
+    ((name, result),) = c.gemini.results  # a read-back matching nothing goes back to the mind
+    assert name == "settle" and "no open decision is q9" in result
+    assert said_texts(done_) == ["Keep it weekly.", "Noted."]
 
 
 def test_each_tool_answers_what_the_mind_needs_to_say(dsn, team, quick):
@@ -2081,14 +2083,39 @@ def test_valor_leaves_once_his_goodbye_is_said_and_the_reason_says_why(dsn, team
         page = Page()
         page.ahead = 0.5
         c = await in_call(dsn, team, page)
-        c.gemini.minds += [[("leave", {"why": why} if why else {})], ["Bye, everyone!"]]
+        c.gemini.minds += [[("leave", {"why": why} if why else {})], ["Never written."]]
         await says(c, LOGAN, "Thanks everyone, that's all for today. Bye, Valor!")
         reason_ = await asyncio.wait_for(c.running, 10)
         return reason_, await effects(dsn, c.the.id)
 
     got, done_ = run(go())
-    assert got == reason and said_texts(done_) == ["Bye, everyone!"]
+    assert got == reason and said_texts(done_) == ["Goodbye, everyone."]  # said at once (call 5acb588089e0)
 
+
+
+def test_in_a_one_to_one_a_round_that_only_settles_or_leaves_says_the_read_back_or_goodbye_at_once(
+    dsn, team, quick
+):
+    """Call 5acb588089e0 (2026-12-09): the mind called `leave` with no words
+    and wrote "Goodbye, Tom!" a model round later, 13 s after Tom's "Okay,
+    bye", and three read-backs waited a round the same way (4.8-6.1 s). Now
+    the read-back, as written, and a goodbye are said from that round."""
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        c.gemini.minds += [[("settle", {"readback": "We ship Monday."})], [],  # then the lead turn, silent
+                           [("leave", {"why": "wrapped up"})], ["Never written."]]  # fmt: skip
+        await says(c, TOMS, "Ship it Monday.")
+        await settle(c.the)
+        rounds = len(c.gemini.words_only)
+        await says(c, TOMS, "Okay, bye.")
+        reason = await asyncio.wait_for(c.running, 10)
+        return c, rounds, reason, await effects(dsn, c.the.id)
+
+    c, rounds, reason, done_ = run(go())
+    assert said_texts(done_) == ["We ship Monday.", "Goodbye, Tom."]
+    assert rounds == 2 and len(c.gemini.words_only) == 3  # one round each, and the lead turn's
+    assert [d["decision"] for d in c.the.decided] == ["We ship Monday."] and reason == call.LEAVES["wrapped up"]
 
 def test_a_goodbye_the_person_cuts_off_does_not_leave_and_what_they_said_is_answered(dsn, team, quick):
     """Call 329141fe28bd (2026-12-08 03:55 UTC): the mind called `settle` and
@@ -5144,7 +5171,7 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
         return page, ends, await effects(dsn, c.the.id)
 
     page, ends, done_ = run(go())
-    said = said_texts(done_)
+    said = [t for t in said_texts(done_) if t]  # a clip a loaded loop began as the answer came is stopped unheard
     assert said[-1] == "Hi Tom, good to hear you." and len(said) == 6  # five acknowledged, then answered
     assert len(set(said[:-1])) == 5
     due = call.ACK_AFTER_S
