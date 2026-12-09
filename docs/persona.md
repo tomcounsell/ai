@@ -539,7 +539,8 @@ So **Lead a 1:1; wait in a group**: with one other person, the next item
 is opened once one is settled, never asking which; with more, it ends at
 the read-back ("Short and plain" no longer says not to steer). And **More
 detail means more** quotes the present skill's teaching lines, drawing on
-the depth the call's worker prepares ahead in the call's state (`Call.prepare`, P-041).
+the depth the call's worker reads ahead, kept in the call's state (`Call.state`, P-041; the
+call's own model writes the state's updates since 2026-12-09).
 Tom, 2026-12-08: replies that read a decision back and opened the next
 item, and notes that bundled several asks, ran questions together. So the
 read-back ends its reply, the next item comes as a short turn of its own,
