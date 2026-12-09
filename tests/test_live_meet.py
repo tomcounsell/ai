@@ -45,6 +45,11 @@ pytestmark = [
     ),
 ]
 LOOKED_UP = "The import's error rate is 0.4 percent."
+# The stub worker's view, asked for with `call.VIEW`: a recommendation, its reason and its case.
+VIEWED = (
+    "Keep the pricing page copy before launch: the draft still says Monday, so shipping it after launch "
+    "means a week of the wrong date on the page (the draft, reviewed 1 Dec)."
+)
 # What the worker writes as the call's topics, before the decision and after it (the stale note).
 TOPICS = (
     "- Support rota: open; who covers launch week.\n- Pricing page copy: open; the draft says launch Monday.\n"
@@ -63,7 +68,8 @@ def live(tmp_path, monkeypatch, topics: str):
     from core import __main__ as kernel
 
     def turn_for(prompt, resume, b):
-        text = LOOKED_UP if prompt.startswith("Asked in the call:") else topics
+        asked = prompt.startswith("Asked in the call:")
+        text = VIEWED if asked and "This asks for Valor's view" in prompt else LOOKED_UP if asked else topics
 
         def build(url, brief, turn_id, news="", subagent=""):
             return runs.TurnCommand(argv=[sys.executable, "-c", "pass"], env={}, cwd=b.workspace,
@@ -379,6 +385,142 @@ def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, 
           f"thing; pause cut: {seen['pause']['cut_off']}")  # fmt: skip
     assert not into and not seen["pause"]["cut_off"]
     assert len(first) >= len(ONE_TO_ONE) - 1  # a bare "Um." may get no sound at all
+
+
+def scheduled(monkeypatch) -> dict:
+    """Each chunk of Valor's speech as the page scheduled it (its reply, start and end on the call's
+    clock, from what `stream` said was queued), and each stop: for overlap and interleaving."""
+    seen: dict = {"chunks": [], "stops": []}
+    play, audio, finish = call.Call._play, call.Call._audio, call.Call._finish
+
+    async def _play(self, data, *, fresh):
+        reply = self.out.id if fresh and self.out is not None else getattr(self, "_chunk_of", None)
+        await play(self, data, fresh=fresh)
+        seen["chunks"].append((reply, self.playing_until - len(data) / 2 / call.OUT_RATE, self.playing_until))
+
+    async def _audio(self, reply, data):
+        self._chunk_of = reply.id
+        await audio(self, reply, data)
+
+    async def _finish(self, reply, *, cut):
+        if cut and reply.released and reply.over is not None and not reply.over.done():
+            seen["stops"].append(self.clock())
+        await finish(self, reply, cut=cut)
+
+    for name, f in (("_play", _play), ("_audio", _audio), ("_finish", _finish)):
+        monkeypatch.setattr(call.Call, name, f)
+    return seen
+
+
+def overlaps(seen: dict) -> tuple[int, int]:
+    """Chunks of two replies playing at once, and replies broken into by another's chunk."""
+    chunks = []
+    for reply, start, end in sorted(seen["chunks"], key=lambda c: c[1]):
+        stop = min((t for t in seen["stops"] if t > start), default=end)
+        if start < stop:
+            chunks.append((reply, start, min(end, stop)))
+    over = sum(1 for (r0, _, e0), (r1, s1, _) in itertools.pairwise(chunks) if r0 != r1 and s1 < e0 - 0.02)
+    order = [r for r, _ in itertools.groupby(c[0] for c in chunks)]
+    return over, len(order) - len(set(order))
+
+
+def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn, tmp_path, monkeypatch):
+    """The 9 Dec 1:1 (call 5acb588089e0), in made-up words: a short sound under a long answer, an
+    agreement over another, a decision, "what do you think?", a goodbye. Printed: first sound median
+    and p90 at the device; chunks of two replies at once and replies broken into (each must be 0);
+    questions asked twice; the view given at a pause; the state's updates (count, per minute, median
+    time, cost) and the decision's time to the state."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    played = scheduled(monkeypatch)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            a = Device(tmp_path / "a", seen)
+            calling, ends = None, []
+            try:
+                await a.join(url)
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(5)
+                seen["began"] = time.time()
+                await a.ask(kokoro, "Hello?")
+                ends.append(a.last_end)
+                # A long answer, and a 0.2 s sound under it (05:08:22).
+                end = await a.say(kokoro, "Valor, in five or six sentences, what could go wrong with the launch?")
+                ends.append(end)
+                for _ in range(120):
+                    await asyncio.sleep(0.25)
+                    if sum(1 for t in a.voice if t > end) * 0.01 > 4.0:
+                        break
+                click = (np.sin(np.arange(int(0.2 * 24_000)) / 3) * 8000).astype("<i2").tobytes()
+                await a.page.stream(click, 24_000, True)
+                seen["click_at"] = time.time()
+                a.logged = len(seen["log"])
+                await a.answered(end)
+                await asyncio.sleep(3)
+                # An agreement over a long answer (05:09:30).
+                end = await a.say(kokoro, "Valor, in five or six sentences, how should we test the signup?")
+                ends.append(end)
+                for _ in range(120):
+                    await asyncio.sleep(0.25)
+                    if sum(1 for t in a.voice if t > end) * 0.01 > 4.0:
+                        break
+                await a.say(kokoro, "Completely agree.")
+                await asyncio.sleep(12)
+                await a.quiet(3)
+                for text in ("Let's launch on Thursday the 4th, that's decided.",
+                             "What do you think about moving the pricing page copy to after launch?"):  # fmt: skip
+                    await a.ask(kokoro, text)
+                    ends.append(a.last_end)
+                seen["view_asked"] = time.time()
+                for _ in range(90):  # the view, back at a pause
+                    if any("is given at a pause" in x for x in seen["log"]) and time.time() - a.voice[-1] > 3:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(4)
+                await a.ask(kokoro, "Okay, bye.", wait=False)
+                ends.append(a.last_end)
+                reason = await asyncio.wait_for(calling, 300)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                await a.close()
+            return session, reason, ends, a.voice
+
+    session, reason, ends, voice = asyncio.run(go())
+    rows = asyncio.run(bridges.rows(dsn, session))
+    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
+            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
+    first = sorted(min(t for t in voice if t > end) - end for end in ends if any(t > end for t in voice))
+    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
+    over, broken = overlaps(played)
+    questions = [re.sub(r"\W+", " ", q.lower()).strip() for x in says
+                 for q in re.split(r"(?<=[.?!])\s+", x["spoken_text"]) if q.endswith("?")]  # fmt: skip
+    twice = len(questions) - len(set(questions))
+    view = [x for x in seen["log"] if "is given at a pause" in x]
+    viewed = [x["spoken_text"] for x in says if x["at"] > seen["view_asked"] and x["spoken_text"] not in
+              (*call.ACKS, *call.THINKS, *call.HOLDS)]  # fmt: skip
+    took = [float(m[1]) for x in seen["log"] if (m := re.search(r"state's update took ([\d.]+) s", x))]
+    opened = {r["payload"]["call_id"] for r in rows if r["type"] == "gateway.opened"
+              and r["payload"].get("turn_id") == "update"}  # fmt: skip
+    cost = sum(r["payload"]["usd_micros"] for r in rows if r["type"] == "gateway.charged"
+               and r["payload"]["call_id"] in opened) / 1e6  # fmt: skip
+    minutes = (max(x["at"] for x in says) - seen["began"]) / 60
+    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
+                      "first": first, "reason": reason, "view_turn": view, "after_view_asked": viewed,
+                      "decisions": [x for x in seen["log"] if "decision said at" in x or "settle ids" in x],
+                      "uncaught": [x for x in seen["log"] if "didn't" in x.lower() and "catch" in x.lower()],
+                      "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip
+    print(f"live 1:1 (one voice): first sound {statistics.median(first):.2f} s median, {p90(first):.2f} s p90 "
+          f"over {len(first)} turns; {over} chunks of two replies at once, {broken} replies broken into; "
+          f"{twice} questions asked twice; view given at a pause: {bool(view)}; {len(took)} updates "
+          f"({len(took) / minutes:.1f} a minute), median {statistics.median(took):.1f} s, ${cost:.3f}")  # fmt: skip
+    assert over == 0 and broken == 0
+    assert reason == call.LEAVES["wrapped up"]
 
 
 # A group call (docs/plans/b9cf7466-group-call-ack.md): (device, kind, words); kinds: `to` him, by name

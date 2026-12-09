@@ -2174,15 +2174,14 @@ class Call:
                 # group a decision between others may be settled in silence; a read-back matching no open
                 # decision goes back to the mind, which says so.
                 acts = {name for name, _ in calls}
-                if not wrote.strip() and not t.typed and all(r in ("recorded", LEAVING) for r in results) and (
+                plain = all(r in ("recorded", LEAVING) for r in results) and (
                     acts == {"leave"} or (acts <= {"settle", "leave"} and len(self.present) == 1)
-                ):
-                    if words := " ".join(
-                        a["readback"] if name == "settle" else self._goodbye() for name, a in t.held[held:]
-                    ):
-                        await self._sentence(t, words, as_is=True)
-                        written = words
-                        break
+                )
+                words = " ".join(a["readback"] if n == "settle" else self._goodbye() for n, a in t.held[held:])
+                if plain and words and not wrote.strip() and not t.typed:
+                    await self._sentence(t, words, as_is=True)
+                    written = words
+                    break
                 contents += [{"role": "model", "parts": parts}, {"role": "user", "parts": [
                     {"function_response": {"name": n, "response": {"result": r}}}
                     for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
@@ -2461,6 +2460,7 @@ class Call:
         ):  # fmt: skip
             return
         who = next(iter(self.present))
+        _log(f"call {self.id}: the worker's view on {answer[0][:60]!r} is given at a pause")
         self._answer(NOW_VIEW.format(name=self.names.get(who, "someone")), who)
 
     async def _say_unposted(self) -> None:

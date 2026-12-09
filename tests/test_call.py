@@ -1156,9 +1156,9 @@ def test_valors_answer_is_never_stopped_or_broken_into_by_his_own_next_reply(dsn
         c.gemini.speak_gate.set()  # the rest of the answer, voiced late
         await settle(c.the, 8)
         await finish(c)
-        return c, answer, waiting, held, await effects(dsn, c.the.id)
+        return c, waiting, held, await effects(dsn, c.the.id)
 
-    c, answer, waiting, held, done_ = run(go())
+    c, waiting, held, done_ = run(go())
     assert held and waiting.dropped
     assert not any(call.NOW_UNCAUGHT.format(name=TOM) in p for p in c.gemini.prompts)
     says_ = [e for e in done_ if e["type"] == "meet.say"]
