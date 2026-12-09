@@ -21,15 +21,18 @@ scrubber would be a second mechanism, and no case calls for one.
    - extend `test_init_with_a_dsn_passes_it_and_tags_the_component` to
      assert `include_local_variables is False`;
    - add a test that runs the real `sentry.init` (DSN set to a dummy
-     `https://key@example.invalid/1`, `sentry_sdk.init` wrapped to add a
-     transport that collects envelopes instead of sending). It captures an
-     exception raised in a function holding a local `text = "a chat
-     message"`. The test asserts the event still has its stack frames but
-     no frame has `vars`, and the message text appears nowhere in the
-     serialized event. Tear the client down afterwards
-     (`sentry_sdk.get_global_scope().set_client(None)` or the 2.x
-     equivalent) so later tests see no live client and nothing reaches
-     production Sentry (ai#3687's failure).
+     `https://key@example.invalid/1`, `sentry_sdk.init` wrapped to add
+     `default_integrations=False` and a transport that collects envelopes
+     instead of sending). It captures an exception raised in a function
+     holding a local built at runtime (`uuid4().hex`), kept out of the
+     exception message: source context puts the test's own source lines in
+     each frame, so a literal would show up regardless of the setting. The
+     test asserts the event still has its stack frames, no frame has
+     `vars`, and the runtime marker appears nowhere in the serialized
+     event. Teardown closes the client and sets it to None, so later tests
+     see no live client and nothing reaches production Sentry (ai#3687's
+     failure). With default integrations off, nothing process-wide stays
+     installed.
 3. Delete the stored issue VALOR-PG (id 7890505674) and its one event:
    `DELETE https://sentry.io/api/0/organizations/<org>/issues/7890505674/`
    with the token and org from `~/.sentryclirc`. Before deleting, re-read
