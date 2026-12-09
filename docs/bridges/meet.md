@@ -52,8 +52,9 @@ against a new Meet with a second device of Valor's account
   "Ideally the voice always comes from a single speaker"): Gemini's live
   transcriber hears, one text model writes every word, and Gemini's voice
   says it. Everyone's audio is mixed to 16 kHz and streamed to the
-  transcriber (`settings.call_ears_model`, English, its own end of turn at
-  high end-of-speech sensitivity; the key in `google-key`). Each person's
+  transcriber (`settings.call_ears_model`, English, told the names "Valor"
+  and "Yudame", its own end of turn at high end-of-speech sensitivity; the
+  key in `google-key`). Each person's
   sound reaches it only while they speak (`call.mixed`: from a frame over
   `SPEAKING` until `HOLD_S` after their last): faint talk under it from the
   others, summed in, kept an end of turn from ever coming (2026-11-18).
