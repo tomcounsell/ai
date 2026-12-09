@@ -11,8 +11,8 @@ the profile, join it: one asks aloud and in the chat, the other talks over
 the call as a third person would. The gap from the end of each spoken
 question to Valor's first sound at the asking device is measured and
 printed, each reply's: the delay per reply. The worker is a stub turn;
-its reading and every update of the call's state list the launch date as
-open, as a note written before the decision would.
+its reading lists the launch date as open, as a note written before the
+decision would; the state's updates are the call's own model's.
 """
 
 import asyncio
@@ -61,7 +61,7 @@ ASK = "Valor, what did we decide on the launch date, and does it change anything
 
 def live(tmp_path, monkeypatch, topics: str):
     """The kernel's call path with a stub worker (its lookups `LOOKED_UP`,
-    its topics `topics`), Valor's Gemini key, and Kokoro for the other
+    its reading `topics`, its view `VIEWED`), Valor's Gemini key, and Kokoro for the other
     devices' voices; what the call logs is kept in `seen["log"]`."""
     from kokoro_onnx import Kokoro
 
@@ -180,7 +180,7 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
                 gaps["pricing"] = await ask("pricing", "Hold that. Where is the pricing page copy?")
                 gaps["decide"] = await ask("decide", DECIDE)
                 seen["decide_at"] = time.time()
-                await asyncio.sleep(3)  # the worker's update, listing the launch date as open, lands
+                await asyncio.sleep(3)  # the state's update lands
                 gaps["next"] = await ask("next", "Okay. What's next?")
                 seen["asked_at"] = time.time()
                 gaps["asked"] = await ask("asked", ASK)

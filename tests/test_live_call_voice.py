@@ -160,7 +160,7 @@ def test_topics_out_of_order_a_decision_is_recorded_before_the_reply_kept_and_ch
         out = [await m.say(TOMS, "Let's take the support rota first.")]
         out.append(await m.say(TOMS, "Hold that. Where is the pricing page copy?"))
         out.append(await m.say(TOMS, DECIDE))
-        m.the.topics = TOPICS  # the worker's update, written before the decision, lands now
+        m.the.topics = TOPICS  # an update, written before the decision, lands now
         out.append(await m.say(TOMS, "Okay. What's next?"))
         out.append(await m.say(TOMS, ASK))
         return m.the, out

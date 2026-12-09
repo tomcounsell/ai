@@ -315,7 +315,8 @@ async def a_call_of(
         info = await call.marker(conn, session_id)
     if starts:
         info["starts"] = starts
-    gemini.updater = preparer or gemini.updater  # the state's updates, the call's model's
+    if preparer is not None:  # the state's updates, the call's model's
+        gemini.updater = preparer
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
                     worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"), judge=judge)  # fmt: skip
     return brief, the
