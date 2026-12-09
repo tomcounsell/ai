@@ -233,6 +233,7 @@ def test_in_a_one_to_one_a_settled_item_opens_the_next(dsn, team, confirm):
 
     async def scenario(m):
         back = await m.say(TOMS, confirm)
+        m.the.lead = None  # the lead turn is asked here, not by the call's own wait for quiet
         return back, await m.turn(call.NOW_LEAD.format(name=TOM), TOMS)
 
     for _ in range(2):
