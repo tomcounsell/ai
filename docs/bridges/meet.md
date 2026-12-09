@@ -92,7 +92,9 @@ against a new Meet with a second device of Valor's account
   answers no one: "He's back" after it was answered, then the greeting
   that named him too, call 601475057f23, 2026-11-30), or the rest of a
   turn its person went on from; words the
-  transcriber did not catch from the only person here are asked for again.
+  transcriber did not catch from the only person here are asked for again,
+  unless Valor is speaking (a 0.2 s sound under his answer came back
+  empty, and the ask stopped the answer, call 5acb588089e0, 2026-12-09).
   The mind is told, each turn, who is here, the call's one live state
   (P-041; Tom, 2026-11-25: "I'd rather the interaction be slow than have to
   repeat myself"), the notes kept for it (the worker's answers and the
@@ -100,15 +102,26 @@ against a new Meet with a second device of Valor's account
   and what to answer; its standing instruction is `call.system` with the
   persona's "In a call" and "How product decisions are made". The state
   is what the call decided, each decision the moment it is settled, then
-  the worker's topics: each once under the label the call uses, open,
-  decided or parked, what it touches and what a decision changed, with
-  depth on the next one, one question to a topic (`Call.state`); the mind speaks on a topic from it,
+  the topics and when they were written (what the call said after is
+  newer): each once under the label the call uses, open, decided or
+  parked, what it touches and what a decision changed, the reading's cases
+  kept as they are, one question to a topic with Valor's recommendation
+  as its default, marked once asked, and no line scripted for Valor to say
+  (`Call.state`); the mind speaks on a topic from it,
   in any order, and never asks a decided one again. For a call asked for
   in a chat, the worker's reading is the state's first topics, never added
   to the notes before the call (until it is in, each turn is told Valor is
   still reading up); until the state has topics it carries those notes,
-  and a reading that fails keeps them. The worker updates the topics
-  (`UPDATE`) after the reading (or as an invited call starts), after each
+  and a reading that fails keeps them. The call's own model
+  (`settings.call_mind_model`, `Gemini.update`, metered as a turn) updates
+  the topics (`UPDATE`) on a lane of its own beside the worker, which only
+  answers questions: on the worker's lane updates took a median 22 s, up
+  to 93 s, a lookup stopped them, and the voice asked a question 32 s
+  after "what do you think?" from a note scripting it (call 5acb588089e0,
+  2026-12-09); replayed on that call's 24 updates, 4.3 s median with no
+  suggestion written as a decision, and 2.0 s median live. It adds no case
+  of its own: the depth is the worker's reading and its answers. It runs
+  after the reading (or as an invited call starts), after each
   turn Valor spoke, after each `settle`, `backlog` or
   `open_decisions`, and once `UPDATE_LINES` (20) lines have been heard
   since the last update kept or begun (31 minutes of talk went into none while
@@ -122,7 +135,9 @@ against a new Meet with a second device of Valor's account
   one under way when a decision is settled is dropped for the one that
   settle queues (2026-11-25: notes written before Tom's no relisted the
   item, and Valor asked it three more times); a question asked while one
-  runs stops it, is answered, and the update runs again after.
+  runs is answered beside it. Updates are not asked for on each line: one
+  written before Valor answered recorded a decision his `settle` then
+  recorded again.
   The mind settles every decision made since its last reply, not only
   the answered person's (Tom decided to the room, then asked Valor by
   name, and nothing was recorded, the same call). The mind's tools ask the worker (a fresh `call` turn in the session's
@@ -163,7 +178,11 @@ against a new Meet with a second device of Valor's account
   the words: settling first took a median 6.2 s to the first sentence
   against 3.4 s without (call 329141fe28bd, 2026-12-08); a decision turn's
   first sound went from 5.1 s to 4.1 s median over 12 live turns each
-  (2026-12-09). A `settle` the mind forgets is still recorded from the
+  (2026-12-09). A round that only calls `leave`, or in a 1:1 only
+  `settle` with each read-back recorded, and writes no words, says the
+  goodbye ("Goodbye, Tom.") or the read-back as written at once, with no
+  round more: 13 s from Tom's "Okay, bye" to Valor's goodbye, and three
+  read-backs at 4.8-6.1 s (call 5acb588089e0, 2026-12-09). A `settle` the mind forgets is still recorded from the
   state's update (`Decided: #n`). The read-back ends its reply; with one
   other person, the next topic comes as a turn of its own (`NOW_LEAD`,
   P-038) once they are quiet `ACK_AFTER_S` after a reply of Valor's said
@@ -182,12 +201,20 @@ against a new Meet with a second device of Valor's account
   waits for the goodbye to be said, and a goodbye the person cut off does
   not leave (Valor left on "hold on, hold on", call 329141fe28bd,
   2026-12-08). A newer turn drops one not yet said,
-  and waits out one that is. An empty reply is silence.
+  and waits out whatever of Valor's is playing, whatever turn came
+  between: one voice plays one reply at a time (a "didn't catch that"
+  after a dropped turn did not wait, and stopped an 18 s answer Tom was
+  listening to, call 5acb588089e0, 2026-12-09); its quiet wait counts from
+  then. Only a clip for a turn since dropped is stopped for it. A fresh
+  turn on the page keeps what is still queued, so a stop reaches all of
+  it. An empty reply is silence.
   A turn Valor answers is acknowledged while the mind writes (Tom,
   2026-11-27: "During the 7s of “thinking time” can we get a spoken “ok”
   at least?"), picked by what was said (`call.ack_kind`): a question or a
   challenge gets one of `THINKS` ("Hmm, let me think…", "Hmm, so…"), a
-  bare filler ("Um.") none, the rest one of `ACKS` ("Ok.", "Got it.",
+  bare filler ("Um."), a greeting, a goodbye or a wait ("hold on") none
+  ("Ok." to hello, "Right." to a bye, "Hmm, so…" to "hold on", call
+  5acb588089e0, 2026-12-09), the rest one of `ACKS` ("Ok.", "Got it.",
   "Right.", "Sure."); a blind rotation said "Ok." to two questions and
   "One sec." to a bare "Um." (call 329141fe28bd, 2026-12-08). Each set is
   taken in turn so the same one never comes twice running, all made at once in his voice as the call starts (a hello in
@@ -217,9 +244,11 @@ against a new Meet with a second device of Valor's account
   10-24.5 s after the "ok", call e83c4ef76ce2). Neither is said once the
   mind is done with nothing to say (a failed round said "Ok.", "Still on
   it." and then nothing, the review, 2026-12-03). The mind is told one may
-  have been said, so it answers and says none again; after one of `ACKS`,
-  an answer opening "Got it," or "Understood." has it cut (8 answers opened
-  with a second one, 2026-12-08), and one that is only that is said. The
+  have been said, so it answers and says none again; after a clip, a
+  thinking lead-in too, an answer opening "Got it," "Understood.", "That
+  makes sense," or "That's really helpful context." has it cut (8 answers
+  opened with a second one, 2026-12-08; 4 more, 2026-12-09), and one that
+  is only that is said. The
   answer's first sound waits for one playing. Cut by the person going on, it drops the
   turn. Neither is kept in the call so far the mind reads, only in the
   call's transcript: taken there as an answer of his, the next words to
@@ -249,7 +278,13 @@ against a new Meet with a second device of Valor's account
   A worker's answer to an `ask` made aloud is posted and, once it is in the
   chat, given by the next reply, opening it, never as a turn of its own
   (said at a pause, it spoke over Tom answering Valor's own question,
-  2026-11-19), then kept marked as said (unmarked, it opened four replies
+  2026-11-19), but for a view: asked what he thinks, Valor says a holding
+  line and calls `ask` with `view` (Tom, 2026-12-09: "an opinion should be
+  thought out, not improvised"; "what do you think?" got the same question
+  back, call 5acb588089e0), the worker thinks it through (`VIEW`: one
+  recommendation, its reason and its case), and in a 1:1 it is a turn of
+  its own at the next quiet moment (`NOW_VIEW`), unless Valor's own last
+  question is unanswered; then kept marked as said (unmarked, it opened four replies
   in the live Meet test, 2026-11-25); one asked in the chat is posted and kept; one the chat fails
   is given the mind to retell in one to three sentences, once, never read
   out whole (37.6 s in a group call, call 601475057f23, 2026-11-30). A steer of the call is posted in its chat and
@@ -357,7 +392,7 @@ against a new Meet with a second device of Valor's account
   for the asking session to take, hand on or decline; with no summary, the
   report asks the session to say so, and why the call ended, in one line
   (a summary Google refused the key for says that, with ai.studio/spend),
-  and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out); the recorded ones and the others are the decisions in `notes.md`, `summary.json` and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
+  and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out, as is one in a recorded one's words: it copied 9 of a call's 11 word for word, call 5acb588089e0, 2026-12-09; a recorded one a later decision reversed or corrected is named in `superseded` and left out of the notes, its fact kept); the recorded ones and the others are the decisions in `notes.md`, `summary.json` and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
 
 ## Setup per Mac
 
