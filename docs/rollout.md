@@ -267,7 +267,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    and compare the two after.
    Every job's `PATH` includes `/opt/homebrew/bin`: the `core serve` and
    `core routine` plists print it (`routines.launchd_path`: the system
-   directories, then those of `claude`, `git`, Postgres and `uv`), and the
+   directories, then those of `claude`, `git`, Postgres and `uv`, and
+   rustup's `$CARGO_HOME/bin` when it holds `cargo`), and the
    `tools.voice` plist adds ffmpeg's; add it by hand to the others. A
    rollout restarts the bridges, and `com.valor.voice` when its diff
    reaches `tools/voice.py` or the `core/` it imports. A plist edited on disk takes effect only after
