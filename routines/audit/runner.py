@@ -18,9 +18,11 @@ of the objective, whose report the operator chat holds quietly. A task
 that ended merged, stopped or failed wrote no note: nothing starts,
 nothing clears.
 
-Start: from 12:00 UTC on each project placed here whose `audit_day` is
-today's UTC date (Tom, 2026-12-08), one review task per GitHub repository not started today, the first spec
-by name standing for a repository several share. Every repository gets
+Start: from 12:00 UTC, one review task per GitHub repository not started
+today whose owner is placed here and has `audit_day` today's UTC date (Tom,
+2026-12-08). A repository's owner is the first spec by name that names it,
+across every Mac, so a repository several specs share is reviewed once, on
+one Mac (work-vault, 2026-12-09, was reviewed on two). Every repository gets
 both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"), but
 `dependencies` none when its dependency graph lists no package but the
 repository itself; a graph that cannot be read starts it anyway, the
@@ -223,7 +225,7 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
 
 def runner(
     *,
-    projects: Callable[[], list[workspace.Spec]] = workspace.Spec.here,
+    projects: Callable[[], list[workspace.Spec]] = workspace.Spec.all,
     github: GitHub | None = None,
 ):
     """The `audit` runner. `github` defaults to Valor's account; tests give theirs."""
@@ -236,11 +238,15 @@ def runner(
         day = now.date()
         today = workspace.AUDIT_DAYS[day.weekday()]
         done = await _started_today(ctx.conn, r.name, day)
-        repos: dict[str, workspace.Spec] = {}
+        owners: dict[str, workspace.Spec] = {}
         for spec in sorted(projects(), key=lambda s: s.name) if now.hour >= START_UTC else ():
-            repo = workspace.github_repo(spec.repo)
-            if spec.audit_day == today and repo and repo not in done:
-                repos.setdefault(repo, spec)
+            if repo := workspace.github_repo(spec.repo):
+                owners.setdefault(repo, spec)
+        repos = {
+            repo: spec
+            for repo, spec in owners.items()
+            if spec.placed_here and spec.audit_day == today and repo not in done
+        }
         started, unread = [], []
         for repo, spec in repos.items():
             why = []

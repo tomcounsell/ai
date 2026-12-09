@@ -63,9 +63,12 @@ record and wakes no session.
 The `audit` runner (`routines/audit`) runs the weekly `security` and
 `dependencies` reviews (Tom, 2026-12-08). Every fifteen minutes on each Mac
 it reads the `Done:` notes of the reviews that ended since and starts their
-fixes (Findings, below). Then, from 12:00 UTC on each project placed here whose
-`audit_day` (`Spec`; default Wednesday, `off` for none) is that UTC date, it starts
-one review task per GitHub repository not reviewed today. Every repository
+fixes (Findings, below). Then, from 12:00 UTC, it starts one review task per
+GitHub repository not reviewed today whose owner is placed here and has
+`audit_day` (`Spec`; default Wednesday, `off` for none) that UTC date. The owner
+is the first spec by name naming the repository, across all Macs: it alone sets
+the Mac and the day, so its `off` silences the repository everywhere, and a new
+spec sorting before it moves the review to that spec's Mac. Every repository
 gets both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"),
 except that dependencies skips one whose dependency graph lists no package.
 A quiet repository (under 10 default-branch commits in 30 days) with no
