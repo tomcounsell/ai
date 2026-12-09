@@ -760,11 +760,42 @@ TOOLS = [
 # 7s of “thinking time” can we get a spoken “ok” at least?"), in his voice, made as the call starts;
 # taken in turn, so the same one never comes twice running (36 turns of one "ok" otherwise, call
 # e83c4ef76ce2, 2026-12-02).
-ACKS = ("Ok.", "Sure.", "Right.", "Got it.", "One sec.", "Let me see.")
+# Picked by what was said (`ack_kind`), each set in turn (call 329141fe28bd, 2026-12-08: a blind
+# rotation said "Ok." to two questions, pitch falling to a stop, and "One sec." to a bare "Um."; "One
+# sec." and "Let me see." came 8 times, once before a lookup). A question or a challenge gets a thinking
+# lead-in that runs on into the answer (`THINKS`, made with `THINK_STYLE`); a bare filler, nothing.
+ACKS = ("Ok.", "Got it.", "Right.", "Sure.")
+THINKS = ("Hmm, let me think…", "Hmm…", "Let me think about that…")
+THINK_STYLE = "Say this slowly, trailing off as if still thinking, the voice not falling to a stop"
+FILLER = re.compile(r"(?:\W*\b(?:u+m+|u+h+|h+m+|m+h*m+|e+r+|e+h+|a+h+)\b)+\W*", re.IGNORECASE)
+ASKING = re.compile(
+    r"(?:(?:u+m+|u+h+|so|and|oh|well|okay|ok)\W+)*(?:what|why|how|when|where|who|whom|which|whose|but|wait|"
+    r"hold on|actually|isn'?t|i thought)\b",
+    re.IGNORECASE,
+)
+GREETING = re.compile(r"\W*(?:hi|hello|hey|hiya|good morning|morning)\b", re.IGNORECASE)  # "Hello?" asks nothing
+# Cut from the start of an answer after an `ACKS` line: 8 answers opened with a second "Got it" or
+# "Understood" after one was said, though the mind is told not to (`ACKED`).
+ACK_LEAD = re.compile(
+    r"^(?:ok(?:ay)?|got it|understood|sure|right|alright|all right|noted)\s*[,.!;:—–-]+\s*", re.IGNORECASE
+)
 # Said once in a turn whose answer has still not begun `HOLD_AFTER_S` after its acknowledgement was
 # over: four waits of 10-24.5 s after the "ok" in that call, each a model round after a lookup.
 HOLDS = ("Still on it.", "Nearly there.", "Bear with me.")
 HOLD_AFTER_S = 6.0
+
+
+def ack_kind(line: str) -> str | None:
+    """Which short lines fit what was said: `thinks` for a question or a
+    challenge, none for a bare filler, else `acks`."""
+    line = line.strip()
+    if FILLER.fullmatch(line):
+        return None
+    if GREETING.match(line) and len(line.split()) <= 3:
+        return "acks"
+    return "thinks" if line.endswith("?") or ASKING.match(line) else "acks"
+
+
 ACKED = (
     " A short acknowledgement (such as “Ok.” or “Still on it.”) may already have been said aloud for you: "
     "do not say one again; answer it."
@@ -1098,9 +1129,10 @@ class Gemini:
                 yield {"usage": extra}
             return
 
-    async def speak(self, text: str):
+    async def speak(self, text: str, style: str | None = None):
         """`text` in Valor's voice (`settings.call_voice` on
-        `settings.call_voice_model`): 16-bit PCM at `OUT_RATE` as it comes,
+        `settings.call_voice_model`), said as `style` asks when given (the
+        model's "style: text" form): 16-bit PCM at `OUT_RATE` as it comes,
         then `{"usage"}`. Only the text sent is respelled (`SAYS`)."""
         from google.genai import types
 
@@ -1115,7 +1147,8 @@ class Gemini:
         usage = None
         async for got in await self.client.aio.models.generate_content_stream(
             model=settings.call_voice_model,
-            contents=SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
+            contents=(f"{style}: " if style else "")
+            + SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
             config=config,
         ):
             usage = got.usage_metadata or usage
@@ -1404,7 +1437,7 @@ class Reply:
     seconds: float = 0.0  # of audio received
     started: float | None = None  # on the recording's clock
     generated: bool = False
-    ack: bool = False  # one of `ACKS`
+    ack: bool = False  # one of `ACKS`, `THINKS` or `HOLDS`
     to: str | None = None  # whose words it answers; none for what the chat failed to post
     over: asyncio.Future | None = None
     said: asyncio.Task | None = None
@@ -1426,8 +1459,10 @@ class Turn:
     committed: bool = False
     dropped: bool = False
     task: asyncio.Task | None = None
-    ack: Reply | None = None  # the last short line said for it (`ACKS`, then `HOLDS`)
+    ack: Reply | None = None  # the last short line said for it (`ACKS` or `THINKS`, then `HOLDS`)
     acked: str = ""  # its acknowledgement, as said
+    line: str = ""  # what it answers, as heard: its acknowledgement is picked by it (`ack_kind`)
+    lone: str = ""  # an answer's opening "Got it." after an `ACKS` line, said only if nothing follows
     ok: bool = False  # an acknowledgement due (`_ok`): in a group, said once judged to him or on a tool call
     lines_at: int = 0  # the call's lines its prompt held
     quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
@@ -1570,9 +1605,9 @@ class Call:
         self.answering: str | None = None  # whose words the reply playing answers
         self.went_on: str | None = None  # who went on speaking before Valor's first sound, dropping his turn
         self.spoke_to: str | None = None  # whose words Valor's last spoken line answered
-        # `ACKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said, for the next.
-        self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "holds": []}
-        self.said_short = {"acks": 0, "holds": 0}
+        # `ACKS`, `THINKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said.
+        self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "thinks": [], "holds": []}
+        self.said_short = {"acks": 0, "thinks": 0, "holds": 0}
         self.lead = False  # a decision read back in a 1:1, the next topic not yet opened (`NOW_LEAD`)
         self.barge = 0.0
         self.playing_until = 0.0
@@ -1753,13 +1788,15 @@ class Call:
         if alone:
             # With one person, every turn is acknowledged once they are quiet, not only one whose mind
             # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).
-            self._answer(NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead else ""), who, ack=True)
+            self._answer(
+                NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead else ""), who, ack=True, line=text
+            )
             self._ok(self.turn)
         elif self.named.search(text) or follows:
             # Acknowledged as in a 1:1 once judged said to him (`_judged`), or once the mind looks
             # something up first: his name alone, or following his answer, is not enough ("Sure." then
             # nothing on "Logan, lunch after?", the tests, 2026-11-27; P-049's defect 5).
-            self._answer(NOW_GROUP.format(name=name), who, ack=True)
+            self._answer(NOW_GROUP.format(name=name), who, ack=True, line=text)
             if self.judge is not None:
                 self._spawn(self._judged(self.turn, f"{name}: {text}", self.lines[-7:-1]))
 
@@ -1875,13 +1912,15 @@ class Call:
 
     # -- the mind --
 
-    def _answer(self, now: str, who: str | None, *, typed: bool = False, ack: bool = False) -> None:
+    def _answer(
+        self, now: str, who: str | None, *, typed: bool = False, ack: bool = False, line: str = ""
+    ) -> None:
         """A turn of the mind answering `now`, with an acknowledgement said at
         once when `ack` (`_acknowledge`); a turn before it not yet said is
         dropped, what it held with it: the newer has all it heard."""
         if self.turn is not None and not self.turn.committed and not self.turn.dropped:
             self._drop(self.turn, "a newer turn")
-        t = Turn(ledger.new_id(), now, typed, who, after=self.turn)
+        t = Turn(ledger.new_id(), now, typed, who, after=self.turn, line=line)
         t.reply = Reply(t.id, to=who)
         t.quiet_from, t.times["turn end"] = self.last_voice, self.now() - self.last_voice
         self.turn = t
@@ -1934,9 +1973,9 @@ class Call:
             self._spawn(self._ack_when_quiet(t))
 
     async def _ack_when_quiet(self, t: Turn) -> None:
-        spoke = t.quiet_from
+        spoke, kind = t.quiet_from, ack_kind(t.line)
         await asyncio.sleep(max(0.0, spoke + ACK_AFTER_S - self.now()))
-        if not await self._short(t, "acks", self.last_voice > spoke):
+        if kind is None or not await self._short(t, kind, self.last_voice > spoke):
             return
         t.acked, t.times["acknowledgement"] = t.ack.text, self.now() - spoke
         await t.ack.over
@@ -1946,7 +1985,7 @@ class Call:
         await self._short(t, "holds", self.now() - self.last_voice < ACK_AFTER_S)
 
     async def _short(self, t: Turn, which: str, spoken: bool) -> bool:
-        """The next of `which` (`acks` or `holds`) said for `t`, unless someone has `spoken`,
+        """The next of `which` (`acks`, `thinks` or `holds`) said for `t`, unless someone has `spoken`,
         Valor is speaking, the reply before is not over, the answer's
         first sentence is written (its sound is due: "Yes." needs no "Sure."
         before it), or the mind is done with nothing to say (a round that
@@ -1966,13 +2005,14 @@ class Call:
         return True
 
     async def _voice_acks(self) -> None:
-        """`ACKS`, then `HOLDS`, in Valor's voice, made as the call starts,
-        each set at once: a hello in its first seconds is acknowledged too."""
+        """`ACKS`, `THINKS` and `HOLDS` in Valor's voice, made as the call
+        starts, each set at once: a hello in its first seconds is
+        acknowledged too."""
 
-        async def one(text: str) -> tuple[str, bytes]:
+        async def one(text: str, style: str | None) -> tuple[str, bytes]:
             pcm = b""
             try:
-                async for got in self.gemini.speak(text):
+                async for got in self.gemini.speak(text, style):
                     if isinstance(got, dict):
                         await self._meter(settings.call_voice_model, got["usage"])
                     else:
@@ -1981,8 +2021,12 @@ class Call:
                 _log(f"call {self.id}: the short line {text!r} was not made: {exc!r}")
             return text, pcm
 
-        for which, texts in (("acks", ACKS), ("holds", HOLDS)):
-            self.shorts[which] = [m for m in await asyncio.gather(*map(one, texts)) if m[1]]
+        sets = (("acks", ACKS, None), ("thinks", THINKS, THINK_STYLE), ("holds", HOLDS, None))
+        made = await asyncio.gather(
+            *(asyncio.gather(*(one(x, style) for x in texts)) for _, texts, style in sets)
+        )
+        for (which, _, _), lines in zip(sets, made, strict=True):
+            self.shorts[which] = [m for m in lines if m[1]]
 
     def _drop(self, t: Turn, why: str) -> None:
         """A turn not yet said, dropped with what it held; the person's next
@@ -2065,6 +2109,8 @@ class Call:
                 contents += [*([{"role": "model", "parts": parts}] if parts else []),
                              {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.acked)}]}]  # fmt: skip
                 written = (await self._write(t, contents, tools, usage, words_only=True))[2]
+            if t.lone:  # "Got it." and nothing after it: the answer itself
+                await self._sentence(t, t.lone, as_is=True)
             _log(
                 f"call {self.id}: turn {t.id} written in {self.clock() - began:.1f} s: {written.strip()[:80]!r}"
             )
@@ -2116,11 +2162,18 @@ class Call:
             await self._sentence(t, left.strip())
         return parts, calls, wrote
 
-    async def _sentence(self, t: Turn, sentence: str) -> None:
+    async def _sentence(self, t: Turn, sentence: str, *, as_is: bool = False) -> None:
         """One sentence in Valor's voice: its first sound commits the turn.
         Nothing more is said once it was cut off."""
         if t.typed or t.reply.dropped:
             return
+        if not as_is and not t.reply.text and t.acked in ACKS:  # no second acknowledgement after one
+            if ACK_LEAD.sub("", sentence + " ").strip() == "":
+                t.lone = sentence
+                return
+            if (trimmed := ACK_LEAD.sub("", sentence)) != sentence:
+                sentence = trimmed[:1].upper() + trimmed[1:]
+        t.lone = ""
         t.times.setdefault("mind's first sentence", self.now() - t.quiet_from)
         t.reply.text = f"{t.reply.text} {sentence}".strip()
         async for got in self.gemini.speak(sentence):

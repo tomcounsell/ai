@@ -228,7 +228,12 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
         w = seen[step]
         w["cut"] = any(x["cut"] for x in says if w["over"] <= x["at"] <= w["over"] + 6)
     said = lambda after: next(
-        (x["spoken_text"] for x in says if x["at"] > after and x["spoken_text"] not in call.ACKS), ""
+        (
+            x["spoken_text"]
+            for x in says
+            if x["at"] > after and x["spoken_text"] not in (*call.ACKS, *getattr(call, "THINKS", ()))
+        ),
+        "",
     )
     gaps = seen["gaps"]
     print(json.dumps({"gaps": gaps, "pauses": seen["pauses"], "both": seen["both"], "typed": seen["typed"],
@@ -237,7 +242,10 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
                       "dropped": [x for x in seen["log"] if "dropped before its first sound" in x]}, indent=1))  # fmt: skip
     # The spoken acknowledgement (Tom, 2026-11-27): when it began and when the answer did, after each
     # question; and any said while others talked to each other.
-    starts = [(x["at"] - x["played_s"], x["spoken_text"] in call.ACKS) for x in says]
+    starts = [
+        (x["at"] - x["played_s"], x["spoken_text"] in (*call.ACKS, *getattr(call, "THINKS", ())))
+        for x in says
+    ]
     timing = {}
     for key, end in seen["ends"].items():
         acked = min((t for t, ack in starts if ack and t > end), default=None)
@@ -289,26 +297,36 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     assert "Gemini's summary of the call is" in report
 
 
-# A 1:1 as Tom's call e83c4ef76ce2 went (2026-12-02): a hello, questions answered from the call's
-# notes and ones that look something up, a statement, and a thought with a pause in it.
+# A 1:1 as Tom's calls e83c4ef76ce2 (2026-12-02) and 329141fe28bd (2026-12-08) went, in made-up words:
+# a hello, questions answered from the call's notes and ones that look something up, a challenge, a
+# bare "um", two decisions, statements, and a thought with a pause in it.
 ONE_TO_ONE = (
     "Hello?",
     "Valor, what's open for us today?",
     "Okay. Let's take the support rota first. Who covers launch week?",
-    "Fine, we'll keep the rota as it is.",
+    "Fine, we'll keep the rota as it is. That's decided.",
+    "Um.",
     "What do you know about Logan?",
+    "I thought the pricing page copy was already finished.",
+    "Let's launch on Thursday the 4th, that's decided.",
+    "Great.",
     "Where is the pricing page copy?",
     "Can you have your worker look up the import's error rate?",
+    "The slides are nearly ready.",
     "Thanks.",
 )
+SHORTS = lambda: {"acks": call.ACKS, "thinks": getattr(call, "THINKS", ()), "holds": call.HOLDS}
 
 
 def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, tmp_path, monkeypatch):
     """Tom's 1:1 (call e83c4ef76ce2) had a median 5.3 s (p90 7.5 s) from his last word to Valor's
-    first sound. Printed: that, from this device's own audio; the answer's start; and how many short
-    lines (`call.ACKS`, `HOLDS`) began while the device was speaking."""
+    first sound. Printed: that, from this device's own audio; the answer's start; how many short
+    lines (`call.ACKS`, `THINKS`, `HOLDS`) were said, by set, and began while the device was speaking;
+    each thinking lead-in's length; and the replies asking more than one thing (call 329141fe28bd,
+    2026-12-08). Run on main for the before."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    shorts = (*call.ACKS, *call.HOLDS)
+    sets = SHORTS()
+    shorts = tuple(x for lines in sets.values() for x in lines)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
@@ -349,15 +367,21 @@ def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, 
                     if any(not short and t > end for t, short in starts))  # fmt: skip
     into = [t for t, short in starts if short and any(s0 <= t <= s1 for s0, s1 in spans)]
     p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
+    by_set = {k: sum(1 for x in says if x["spoken_text"] in lines) for k, lines in sets.items()}
+    thinks = [x["played_s"] for x in says if x["spoken_text"] in sets["thinks"]]
+    asking = [
+        x["spoken_text"] for x in says if x["spoken_text"] not in shorts and x["spoken_text"].count("?") > 1
+    ]
     print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
                       "pause": seen["pause"], "first": first, "answer": answer, "reason": reason,
                       "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip
     print(f"live 1:1: first sound {statistics.median(first):.2f} s median, {p90(first):.2f} s p90 over "
           f"{len(first)} turns; answer {statistics.median(answer):.2f} s median, {p90(answer):.2f} s p90; "
-          f"{sum(1 for _, s in starts if s)} short lines, {len(into)} begun while the device spoke; pause cut: "
-          f"{seen['pause']['cut_off']}")  # fmt: skip
+          f"short lines {by_set}, {len(into)} begun while the device spoke; thinking lead-ins {thinks} s long; "
+          f"{len(asking)} of {sum(1 for x in says if x['spoken_text'] not in shorts)} replies asked more than one "
+          f"thing; pause cut: {seen['pause']['cut_off']}")  # fmt: skip
     assert not into and not seen["pause"]["cut_off"]
-    assert len(first) == len(ONE_TO_ONE)
+    assert len(first) >= len(ONE_TO_ONE) - 1  # a bare "Um." may get no sound at all
 
 
 # A group call (docs/plans/b9cf7466-group-call-ack.md): (device, kind, words); kinds: `to` him, by name
@@ -387,7 +411,7 @@ def test_a_group_call_acknowledges_turns_to_valor_once_quiet_and_nothing_else(ds
     and p90; short lines (`call.ACKS`, `HOLDS`) begun in the 10 s after a turn not to him; short lines
     begun while a device spoke. Run on main for the before."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    shorts = (*call.ACKS, *call.HOLDS)
+    shorts = (*call.ACKS, *getattr(call, "THINKS", ()), *call.HOLDS)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
@@ -680,7 +704,10 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     assert call.JOIN_LINE in seen["chat"]
     # One reply to the greeting, before "Vala".
     replies = [
-        x for x in says if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in call.ACKS
+        x
+        for x in says
+        if out["greet_at"] < x["at"] < out["vala_at"]
+        and x["spoken_text"] not in (*call.ACKS, *getattr(call, "THINKS", ()))
     ]
     assert len(replies) == 1, replies
     # "Vala" answered.
@@ -692,7 +719,7 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     assert not [x for x in says if out["aside_at"] < x["at"] - x["played_s"] < out["aside_end"]]
     # Every ok was followed by an answer.
     for x in says:
-        if x["spoken_text"] in call.ACKS:
+        if x["spoken_text"] in (*call.ACKS, *getattr(call, "THINKS", ())):
             assert [y for y in says if y["at"] > x["at"] and y["spoken_text"] not in call.ACKS], x
     # The decision said to the room recorded, its read-back posted.
     assert [t for t, _ in posts if re.search(r"thursday", t, re.IGNORECASE)], posts

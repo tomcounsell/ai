@@ -162,6 +162,7 @@ class Gemini:
         self.tools: list[list[str]] = []
         self.results: list[tuple[str, str]] = []  # each tool's answer, as the mind was given it
         self.spoken: list[str] = []
+        self.styles: list[str | None] = []  # each `speak`'s style
         self.words_only: list[bool] = []  # each round's
         self.asked_again: list[str] = []  # what a turn's mind was asked after a round, in words
         self.voice_s = 0.5
@@ -222,8 +223,9 @@ class Gemini:
             await asyncio.sleep(0)
         yield {"usage": MIND_USAGE}
 
-    async def speak(self, text):
+    async def speak(self, text, style=None):
         self.spoken.append(text)
+        self.styles.append(style)
         if self.voice_error is not None:
             raise self.voice_error
         if self.speak_gate is not None and (self.held_sentences is None or text in self.held_sentences):
@@ -264,6 +266,7 @@ def quick(monkeypatch):
     monkeypatch.setattr(call, "STATE_S", 0.05)
     monkeypatch.setattr(call, "MIX_S", 0.02)
     monkeypatch.setattr(call, "ACKS", ())  # the acknowledgement's own tests set them
+    monkeypatch.setattr(call, "THINKS", ())
     monkeypatch.setattr(call, "HOLDS", ())
     monkeypatch.setattr(call, "ACK_AFTER_S", 0.3)  # the quiet a first sound and an ok wait for
     monkeypatch.setattr(call, "QUIET_WAIT_S", 2.0)
@@ -1990,17 +1993,18 @@ def test_a_goodbye_the_person_cuts_off_does_not_leave_and_what_they_said_is_answ
 
 
 def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_next_turn_waits_on_none_of_it(
-    dsn, team, quick
+    dsn, team, quick, acks
 ):
     """The 03:55 moment again, the cut landing while the mind still writes:
     the round goes on unsaid, so the `settle` written after the words is
-    done and its `leave` is not, and the answer to "Hold on, hold on" is
-    said without waiting for that round to end."""
+    done and its `leave` is not, and "Hold on, hold on" gets its thinking
+    lead-in and its answer without waiting for that round to end."""
 
     async def go():
         page = alone()
         page.ahead, page.played = 30.0, 0.5
         c = await in_call(dsn, team, page)
+        assert await until(lambda: len(c.the.shorts["thinks"]) == 2)
         c.gemini.voice_s = 1.0
         still = asyncio.Event()
         c.gemini.minds += [["It stayed on stage. ", "Thanks for the time. ", still,
@@ -2011,7 +2015,7 @@ def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_nex
         assert await until(lambda: c.the.out is not None and "Thanks for the time." in c.gemini.spoken)
         old = c.the.turn
         await talk(c.the, TOMS, 0.6)  # "hold on, hold on", over the reply
-        page.ahead = 0.0
+        page.ahead, c.gemini.think_s = 0.0, 1.0
         await says(c, TOMS, "Hold on, hold on.")
         assert await until(lambda: "Sure, go ahead." in c.gemini.spoken)
         answered_while_writing = not old.task.done()
@@ -2025,7 +2029,7 @@ def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_nex
     assert answered_while_writing and not left
     assert [d["decision"] for d in c.the.decided] == ["It stays on stage."]
     assert "Bye for now." not in c.gemini.spoken
-    assert said_texts(done_)[-1] == "Sure, go ahead."
+    assert said_texts(done_)[-2:] == ["Hmm…", "Sure, go ahead."]
 
 
 def test_a_decision_is_read_back_first_and_settled_after_the_words(dsn, team, quick):
@@ -4561,6 +4565,7 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
 @pytest.fixture
 def acks(monkeypatch):
     monkeypatch.setattr(call, "ACKS", ("Ok.", "Sure."))
+    monkeypatch.setattr(call, "THINKS", ("Hmm…", "Let me think…"))
     monkeypatch.setattr(call, "ACK_AFTER_S", 0.4)
 
 
@@ -4590,7 +4595,7 @@ def test_a_turn_whose_mind_looks_something_up_first_is_acknowledged_once_all_are
 
     c, (streams, prompts), done_ = run(go())
     assert streams == 1  # said while the mind was still writing
-    assert said_texts(done_) == ["Ok.", "Monday.", "Noted."]
+    assert said_texts(done_) == ["Hmm…", "Monday.", "Noted."]
     assert prompts[0].endswith(call.ACKED)
     assert c.gemini.spoken[:2] == ["Ok.", "Sure."]  # made once, as the call started
 
@@ -4647,8 +4652,8 @@ def test_an_acknowledgement_said_is_followed_by_a_line_when_the_mind_wrote_nothi
         return c, await effects(dsn, c.the.id)
 
     c, done_ = run(go())
-    assert said_texts(done_)[:2] == ["Ok.", "I thought I was asked; I'll leave it to you."]
-    assert c.gemini.asked_again == [call.AFTER_ACK.format(ack="Ok.")]
+    assert said_texts(done_)[:2] == ["Hmm…", "I thought I was asked; I'll leave it to you."]
+    assert c.gemini.asked_again == [call.AFTER_ACK.format(ack="Hmm…")]
     assert c.gemini.words_only[2] is True
 
 
@@ -4699,6 +4704,85 @@ def test_the_person_going_on_cuts_the_acknowledgement_and_drops_the_turn(dsn, te
     assert c.page.stops == 1 and c.the.turn.dropped
 
 
+@pytest.mark.parametrize(
+    "line,kind",
+    [("What's that sheet?", "thinks"), ("Anything left hanging?", "thinks"),
+     ("I thought we already have this in production.", "thinks"), ("Hold on, hold on.", "thinks"),
+     ("Um, what about the logo", "thinks"), ("But the designer owns that.", "thinks"),
+     ("Um.", None), ("Uh, um...", None), ("Hmm.", None),
+     ("No, Thursday.", "acks"), ("Do it Friday.", "acks"), ("Let's go with A.", "acks"),
+     ("The slides are nearly ready.", "acks"), ("Hello?", "acks"), ("Hey Valor.", "acks")],
+)  # fmt: skip
+def test_the_acknowledgement_is_picked_by_what_was_said(line, kind):
+    """Call 329141fe28bd (2026-12-08): "Sure." to "what's that sheet?", "Ok." to "anything left hanging?"
+    and to "I thought we already have this in production", "One sec." to a bare "Um.", in made-up
+    words: a question or a challenge gets a thinking lead-in, a bare filler nothing, a decision or a
+    statement an "Ok."."""
+    assert call.ack_kind(line) == kind
+
+
+def test_a_question_gets_a_thinking_lead_in_made_to_trail_off_and_a_bare_filler_gets_nothing(
+    dsn, team, quick, acks
+):
+    async def go():
+        c = await in_call(dsn, team, alone())
+        assert await until(lambda: len(c.the.shorts["thinks"]) == 2)
+        c.gemini.think_s = 1.0  # past when an acknowledgement is due
+        c.gemini.minds += [["It's the backlog."], ["Take your time."], ["Noted."]]
+        for line in ("What's that sheet?", "Um.", "The slides are nearly ready."):
+            await says(c, TOMS, line)
+            await settle(c.the, 6)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == ["Hmm…", "It's the backlog.", "Take your time.", "Ok.", "Noted."]
+    made = dict(zip(c.gemini.spoken, c.gemini.styles, strict=True))
+    assert made["Hmm…"] == made["Let me think…"] == call.THINK_STYLE and made["Ok."] is None
+    assert made["It's the backlog."] is None
+
+
+@pytest.mark.parametrize(
+    "line,answer,said",
+    [("Let's go with A.", "Got it. A it is.", ["Ok.", "A it is."]),
+     ("Let's go with A.", "Got it, A it is.", ["Ok.", "A it is."]),
+     ("Let's go with A.", "Understood. A it is.", ["Ok.", "A it is."]),
+     ("Let's go with A.", "Got it.", ["Ok.", "Got it."]),
+     ("Let's go with A.", "Right now it ships Monday.", ["Ok.", "Right now it ships Monday."]),
+     ("Can you send it to me?", "Sure.", ["Hmm…", "Sure."])],
+)  # fmt: skip
+def test_an_answer_after_an_ok_does_not_open_with_a_second_one(dsn, team, quick, acks, line, answer, said):
+    """8 answers opened with "Got it" or "Understood" after one was said (call 329141fe28bd,
+    2026-12-08), though the mind is told not to (`ACKED`): after an `ACKS` line it is cut from the
+    answer's start; an answer that is only that is said; after a thinking lead-in, "Sure." is the
+    answer."""
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        assert await until(lambda: len(c.the.shorts["thinks"]) == 2)
+        c.gemini.think_s = 1.0
+        c.gemini.minds += [[answer]]
+        await says(c, TOMS, line)
+        await settle(c.the, 6)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == said
+
+
+def test_an_answer_with_no_acknowledgement_before_it_is_said_as_written(dsn, team, quick, acks):
+    async def go():
+        c = await in_call(dsn, team, alone())
+        assert await until(lambda: len(c.the.shorts["acks"]) == 2)
+        c.gemini.minds += [["Got it. A it is."]]  # back before one is due
+        await says(c, TOMS, "Let's go with A.")
+        await settle(c.the, 6)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == ["Got it. A it is."]
+
+
 class Timed(Page):
     """A page noting when each reply began on the loop's clock (a fresh stream)."""
 
@@ -4746,7 +4830,7 @@ def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_
         return asked, heard_at, await effects(dsn, c.the.id)
 
     asked, heard_at, done_ = run(go())
-    assert said_texts(done_) == ["Ok.", "Monday.", "Sure.", "Tuesday.", "Ok.", "Wednesday."]
+    assert said_texts(done_) == ["Hmm…", "Monday.", "Let me think…", "Tuesday.", "Hmm…", "Wednesday."]
     for heard, asked_at in zip(heard_at, asked, strict=True):
         assert call.ACK_AFTER_S - 0.1 <= asked_at - heard <= call.ACK_AFTER_S + 0.3
 
@@ -4798,7 +4882,7 @@ def test_with_one_person_a_pause_inside_their_turn_is_not_acknowledged(dsn, team
         return page, went_on, await effects(dsn, c.the.id)
 
     page, went_on, done_ = run(go())
-    assert said_texts(done_) == ["Ok.", "Monday."]
+    assert said_texts(done_) == ["Hmm…", "Monday."]
     assert page.began[0] - went_on >= call.ACK_AFTER_S - 0.15
 
 
@@ -4817,7 +4901,7 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
     the call starts, and no silence of his outlasts it by more than ~0.1 s (scaled)."""
     for name, value in (("ACK_AFTER_S", 2.0), ("BARGE_S", 0.4)):
         monkeypatch.setattr(call, name, value * SCALE)
-    monkeypatch.setattr(call, "ACKS", ("Ok.", "Sure.", "Right.", "Got it.", "One sec.", "Let me see."))
+    monkeypatch.setattr(call, "ACKS", ("Ok.", "Sure.", "Right.", "Got it.", "Alright."))
 
     async def go():
         gemini = Gemini()
@@ -4909,12 +4993,12 @@ def test_an_answer_not_begun_well_after_the_acknowledgement_gets_one_holding_lin
         return await effects(dsn, c.the.id)
 
     assert said_texts(run(go())) == [
-        "Ok.",
+        "Hmm…",
         "Still on it.",
         "Monday.",
-        "Sure.",
+        "Let me think…",
         "Tuesday.",
-        "Ok.",
+        "Hmm…",
         "Wednesday.",
     ]
 
@@ -4936,7 +5020,7 @@ def test_no_holding_line_once_the_minds_round_has_failed(dsn, team, quick, acks,
         await finish(c)
         return await effects(dsn, c.the.id)
 
-    assert said_texts(run(go())) == ["Ok."]
+    assert said_texts(run(go())) == ["Hmm…"]
 
 
 def test_in_a_group_the_holding_line_follows_only_an_acknowledgement_and_never_over_others(
@@ -4970,7 +5054,7 @@ def test_in_a_group_the_holding_line_follows_only_an_acknowledgement_and_never_o
         await finish(c)
         return await effects(dsn, c.the.id)
 
-    assert said_texts(run(go())) == ["Ok.", "Still on it.", "Monday.", "Sure.", "Tuesday.", "Noted."]
+    assert said_texts(run(go())) == ["Hmm…", "Still on it.", "Monday.", "Let me think…", "Tuesday.", "Noted."]
 
 
 # -- a group's acknowledgement, judged said to him (Tom, 2026-12-03) -------------------------------
@@ -5032,7 +5116,7 @@ def test_in_a_group_bala_judged_to_him_is_acknowledged_once_quiet_and_the_lines_
         return page.began, stopped, await effects(dsn, c.the.id)
 
     began, stopped, done_ = run(go())
-    assert said_texts(done_) == ["Ok.", "Hi, I'm here."]
+    assert said_texts(done_) == ["Hmm…", "Hi, I'm here."]
     assert call.ACK_AFTER_S - 0.1 <= began[0] - stopped <= call.ACK_AFTER_S + 0.4
     assert [a["line"] for _, a in judge.asked] == [
         f"Logan: {to}", "Logan: I think Vala joined before me.", "Logan: We kept it here so Valer can be in it.",
@@ -5068,7 +5152,7 @@ def test_in_a_group_p049s_cases_are_acknowledged_only_when_judged_to_him_or_take
 
     c, done_ = run(go())
     assert said_texts(done_) == [
-        "Ok.", "Signups were 212.", "Sure.", "Forty of them.", "Noted.", "Ok.", "Thursday is free.",
+        "Hmm…", "Signups were 212.", "Let me think…", "Forty of them.", "Noted.", "Hmm…", "Thursday is free.",
     ]  # fmt: skip
     # Each turn that may be acknowledged is told so, before the line is judged.
     assert all(p.endswith(call.ACKED) for p in c.gemini.prompts)
@@ -5107,7 +5191,7 @@ def test_in_a_group_a_late_unsure_or_failed_judgement_and_the_holding_line(dsn, 
 
     late, done_ = run(go())
     assert said_texts(done_) == [
-        "Ok.", "Sam has it.", "Under plan.", "Sure.", "Friday.", "Ok.", "Still on it.", "Sent.",
+        "Hmm…", "Sam has it.", "Under plan.", "Let me think…", "Friday.", "Hmm…", "Still on it.", "Sent.",
     ]  # fmt: skip
     assert call.ACK_AFTER_S + 0.4 <= late <= call.ACK_AFTER_S + 0.9
 
