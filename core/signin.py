@@ -441,7 +441,10 @@ def sign_in(
     except Stopped as e:
         say(str(e))
         return 1
-    if _run(check(account, what), account.env if what == "gws" else {}).returncode != 0:
+    if (
+        _run(check(account, what), {"GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND": "file", **account.env}).returncode
+        != 0
+    ):
         say(f"{what} signed in as {account.email}, but {' '.join(check(account, what)[:4])} still fails")
         return 1
     say(
