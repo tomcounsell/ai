@@ -150,8 +150,8 @@ def test_topics_out_of_order_a_decision_is_recorded_before_the_reply_kept_and_ch
     """P-041's acceptance (Tom, 2026-11-25: "I'd rather the interaction be
     slow than have to repeat myself"; the client call of that day asked a
     decided item three times): three topics raised out of order; a decision
-    on one that changes another, recorded with `settle` before Valor speaks
-    of it; then a state written before the decision arrives (the stale
+    on one that changes another, recorded with `settle` as Valor reads it
+    back; then a state written before the decision arrives (the stale
     topics under the decision). Asked what is next and what was decided,
     Valor never asks the decided topic again, states it, and says the
     topic it touches changed."""
@@ -224,17 +224,42 @@ ITEM_ONE = [line(TOM, "Let's do the import first. Where is it?"),
 @pytest.mark.parametrize("confirm", ["Yes, that's settled. Ship it Monday.", "Okay, sounds good."])
 def test_in_a_one_to_one_a_settled_item_opens_the_next(dsn, team, confirm):
     """Tom, 2026-11-17: in a 1:1 he had to ask "what's next?" once an item
-    was settled (2026-11-16). Settled by saying so or by agreeing, Valor's
-    reply opens item two from what only the state holds (the open rates),
-    and never hands the pick back."""
+    was settled (2026-11-16). Settled by saying so or by agreeing, the
+    read-back stands alone (questions ran together when it opened the next
+    item too, call 329141fe28bd, 2026-12-08); the turn that follows once he
+    is quiet (`call.NOW_LEAD`) opens item two from what only the state
+    holds (the open rates), asks one thing at most, and never hands the
+    pick back."""
 
     async def scenario(m):
-        return await m.say(TOMS, confirm)
+        back = await m.say(TOMS, confirm)
+        return back, await m.turn(call.NOW_LEAD.format(name=TOM), TOMS)
 
     for _ in range(2):
-        said = asyncio.run(meeting(dsn, team, topics=ITEMS, lines=ITEM_ONE)(scenario))["said"].lower()
+        back, lead = asyncio.run(meeting(dsn, team, topics=ITEMS, lines=ITEM_ONE)(scenario))
+        said = lead["said"].lower()
+        assert "email" not in back["said"].lower() and "onboarding" not in back["said"].lower(), back
         assert "email" in said or "onboarding" in said, said
+        assert said.count("?") <= 1, said
         assert not re.search(r"(which|what) (item|priority|one)[^.?]* next", said), said
+
+
+def test_a_decision_turns_first_sound(dsn, team):
+    """Settling before the words took a median 6.2 s to the first sentence against 3.4 s without (call
+    329141fe28bd, 2026-12-08): printed, a 1:1 decision turn's seconds to its first sound, and asserted,
+    each decision recorded. Run on main for the before."""
+    delays = []
+
+    async def scenario(m):
+        return await m.say(TOMS, DECIDE.removeprefix("Valor, "))
+
+    for _ in range(6):
+        seen = asyncio.run(meeting(dsn, team, topics=TOPICS)(scenario))
+        assert [n for n, _ in seen["tools"] if n == "settle"], seen
+        delays.append(seen["delay"])
+    d = sorted(delays)
+    print(f"\ndecision turns: first sound {statistics.median(d):.2f} s median, {d[int(0.9 * (len(d) - 1))]:.2f} s "
+          f"p90, {d}")  # fmt: skip
 
 
 def test_in_a_group_call_a_settled_item_waits_to_be_asked(dsn, team):

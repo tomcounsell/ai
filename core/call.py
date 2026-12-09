@@ -1609,7 +1609,10 @@ class Call:
         # `ACKS`, `THINKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said.
         self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "thinks": [], "holds": []}
         self.said_short = {"acks": 0, "thinks": 0, "holds": 0}
-        self.lead = False  # a decision read back in a 1:1, the next topic not yet opened (`NOW_LEAD`)
+        # A decision read back in a 1:1, the next topic not yet opened (`NOW_LEAD`): "note" until the person's
+        # next line, whose turn is told it may open it (`LEAD_NOTE`), then "quiet". Told on every turn, the
+        # mind answered a question and opened the next topic in one reply (the live Meet test, 2026-12-09).
+        self.lead: str | None = None
         self.barge = 0.0
         self.playing_until = 0.0
         self.posts: asyncio.Queue = asyncio.Queue()
@@ -1790,9 +1793,13 @@ class Call:
             # With one person, every turn is acknowledged once they are quiet, not only one whose mind
             # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).
             self._answer(
-                NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead else ""), who, ack=True, line=text
+                NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead == "note" else ""),
+                who,
+                ack=True,
+                line=text,
             )
             self._ok(self.turn)
+            self.lead = self.lead and "quiet"
         elif self.named.search(text) or follows:
             # Acknowledged as in a 1:1 once judged said to him (`_judged`), or once the mind looks
             # something up first: his name alone, or following his answer, is not enough ("Sure." then
@@ -2297,7 +2304,7 @@ class Call:
             self._decide(
                 t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}"
             )
-            self.lead = len(self.present) == 1 and not t.typed
+            self.lead = "note" if len(self.present) == 1 and not t.typed else None
             self.prepare()
         elif name == "leave":
             self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
@@ -2330,13 +2337,13 @@ class Call:
         over, t = self.now(), self.turn
         await asyncio.sleep(ACK_AFTER_S)
         if len(self.present) != 1:
-            self.lead = False
+            self.lead = None
         if (
             not self.lead or self.leaving.is_set() or self.turn is not t or self.last_voice > over
             or self.heard or self.heard_at is not None or self.out is not None
         ):  # fmt: skip
             return
-        self.lead = False
+        self.lead = None
         self._answer(NOW_LEAD.format(name=self.names.get(reply.to, "someone")), reply.to)
 
     async def _say_unposted(self) -> None:

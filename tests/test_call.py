@@ -2140,6 +2140,32 @@ def test_in_a_one_to_one_a_line_after_a_read_back_may_open_the_next_topic_and_qu
     assert said_texts(done_)[-1] == "Next is QA. Who runs it?" and not c.the.lead
 
 
+def test_only_the_first_line_after_a_read_back_is_told_it_may_open_the_next_topic(
+    dsn, team, quick, monkeypatch
+):
+    """Told on every turn while the next topic waited, the mind answered "What do you know about Logan?"
+    and opened the next topic in one reply (the live Meet test, 2026-12-09)."""
+    monkeypatch.setattr(call, "ACK_AFTER_S", 1.0)  # they speak inside the quiet the lead waits for
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        c.gemini.minds += [["Thursday it is. ", ("settle", {"readback": "We ship Thursday.", "by": [TOM]})],
+                           ["QA starts Monday."], ["Logan runs it."]]  # fmt: skip
+        await says(c, TOMS, "We ship Thursday, that's decided.")
+        for after, line in (
+            ("Thursday it is.", "When does QA start?"),
+            ("QA starts Monday.", "Who runs it?"),
+        ):
+            assert await until(lambda a=after: any(x.endswith(f"Valor (spoke): {a}") for x in c.the.lines))
+            await says(c, TOMS, line, 0.2)
+        await settle(c.the, 8)
+        await finish(c)
+        return c
+
+    nows = [now_of(p) for p in run(go()).gemini.prompts]
+    assert nows[1:3] == [call.NOW_SPOKEN.format(name=TOM) + call.LEAD_NOTE, call.NOW_SPOKEN.format(name=TOM)]
+
+
 @pytest.mark.parametrize("case", ["cut off", "a group", "no decision"])
 def test_no_lead_turn_after_a_read_back_cut_off_in_a_group_or_with_nothing_decided(dsn, team, quick, case):
     async def go():

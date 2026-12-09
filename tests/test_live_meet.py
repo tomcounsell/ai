@@ -231,7 +231,7 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
         (
             x["spoken_text"]
             for x in says
-            if x["at"] > after and x["spoken_text"] not in (*call.ACKS, *getattr(call, "THINKS", ()))
+            if x["at"] > after and x["spoken_text"] not in (*call.ACKS, *call.THINKS)
         ),
         "",
     )
@@ -242,10 +242,7 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
                       "dropped": [x for x in seen["log"] if "dropped before its first sound" in x]}, indent=1))  # fmt: skip
     # The spoken acknowledgement (Tom, 2026-11-27): when it began and when the answer did, after each
     # question; and any said while others talked to each other.
-    starts = [
-        (x["at"] - x["played_s"], x["spoken_text"] in (*call.ACKS, *getattr(call, "THINKS", ())))
-        for x in says
-    ]
+    starts = [(x["at"] - x["played_s"], x["spoken_text"] in (*call.ACKS, *call.THINKS)) for x in says]
     timing = {}
     for key, end in seen["ends"].items():
         acked = min((t for t, ack in starts if ack and t > end), default=None)
@@ -315,7 +312,7 @@ ONE_TO_ONE = (
     "The slides are nearly ready.",
     "Thanks.",
 )
-SHORTS = lambda: {"acks": call.ACKS, "thinks": getattr(call, "THINKS", ()), "holds": call.HOLDS}
+SHORTS = lambda: {"acks": call.ACKS, "thinks": call.THINKS, "holds": call.HOLDS}
 
 
 def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, tmp_path, monkeypatch):
@@ -411,7 +408,7 @@ def test_a_group_call_acknowledges_turns_to_valor_once_quiet_and_nothing_else(ds
     and p90; short lines (`call.ACKS`, `HOLDS`) begun in the 10 s after a turn not to him; short lines
     begun while a device spoke. Run on main for the before."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    shorts = (*call.ACKS, *getattr(call, "THINKS", ()), *call.HOLDS)
+    shorts = (*call.ACKS, *call.THINKS, *call.HOLDS)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
@@ -706,8 +703,7 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     replies = [
         x
         for x in says
-        if out["greet_at"] < x["at"] < out["vala_at"]
-        and x["spoken_text"] not in (*call.ACKS, *getattr(call, "THINKS", ()))
+        if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in (*call.ACKS, *call.THINKS)
     ]
     assert len(replies) == 1, replies
     # "Vala" answered.
@@ -719,7 +715,7 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     assert not [x for x in says if out["aside_at"] < x["at"] - x["played_s"] < out["aside_end"]]
     # Every ok was followed by an answer.
     for x in says:
-        if x["spoken_text"] in (*call.ACKS, *getattr(call, "THINKS", ())):
+        if x["spoken_text"] in (*call.ACKS, *call.THINKS):
             assert [y for y in says if y["at"] > x["at"] and y["spoken_text"] not in call.ACKS], x
     # The decision said to the room recorded, its read-back posted.
     assert [t for t, _ in posts if re.search(r"thursday", t, re.IGNORECASE)], posts
