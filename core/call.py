@@ -1781,7 +1781,9 @@ class Call:
         who = max(energy, key=energy.get) if energy else next(iter(self.present)) if alone else None
         name = self.names.get(who, "someone") if who else "someone"
         if not text:
-            if alone and energy and not self.leaving.is_set():
+            # Not while Valor speaks: a 0.2 s sound under his answer came back empty, and "didn't catch
+            # that" stopped the answer Tom was listening to (call 5acb588089e0, 2026-12-09 05:08:26).
+            if alone and energy and not self.leaving.is_set() and self.out is None:
                 self._answer(NOW_UNCAUGHT.format(name=name), who)
             return
         # Straight on from his answer to someone, or going on from words whose turn they talked over. The
@@ -2195,9 +2197,8 @@ class Call:
                 continue
             if not t.committed:
                 t.times.setdefault("voice's first audio", self.now() - t.quiet_from)
-                if not await self._quiet(t):
+                if not await self._commit(t, spoken=True):
                     return
-                await self._commit(t, spoken=True)
                 t.times["answer's first sound"] = self.now() - t.quiet_from
                 # So the wait before the first sound splits into its parts (task 51322df8129b could not).
                 _log(f"call {self.id}: turn {t.id} after their last sound: "
@@ -2221,22 +2222,33 @@ class Call:
             await asyncio.sleep(0.05)
         return not t.dropped
 
-    async def _commit(self, t: Turn, *, spoken: bool) -> None:
-        """The turn is said, or done with no words: once the reply before it
-        is over, what it held is done, a decision first, so the state holds
-        it before Valor speaks of it. An answer it opened with is given."""
+    async def _commit(self, t: Turn, *, spoken: bool) -> bool:
+        """The turn is said, or done with no words: once the turn before it
+        is done and nothing of Valor's but a stale acknowledgement is playing
+        (one voice, one reply at a time: the turn before was dropped, so a
+        "didn't catch that" did not wait and stopped an answer playing, call
+        5acb588089e0, 2026-12-09 05:08:26), and, to be said, once the others
+        are quiet (`_quiet`, counted from then, so a long reply before it
+        never makes its moment pass), what it held is done, a decision first,
+        so the state holds it before Valor speaks of it. An answer it opened
+        with is given. False when it was dropped meanwhile."""
         if t.committed:
-            return
-        while (t.after is not None and not t.after.done()) or (
-            t.ack is not None and not t.ack.dropped and (t.ack.over is None or not t.ack.over.done())
+            return True
+        while (
+            (t.after is not None and not t.after.done())
+            or (t.ack is not None and not t.ack.dropped and (t.ack.over is None or not t.ack.over.done()))
+            or (self.out is not None and not self.out.ack and self.out is not t.reply)
         ):
             await asyncio.sleep(0.05)
+        if spoken and not await self._quiet(t):
+            return False
         t.committed, self.answering = True, t.answering
         for name, args in sorted(t.held, key=lambda h: h[0] != "settle"):
             await self._do(t, name, args)
         if spoken and t.say:
             self.say_next = [a for a in self.say_next if a not in t.say]
             self.told += [SAID.format(question=q, answer=a) for q, a in t.say]
+        return True
 
     async def _tool(self, t: Turn, name: str, args: dict[str, Any]) -> str:
         """A tool the mind called: a lookup now; `settle`, `ask`, `post` and
@@ -2446,7 +2458,8 @@ class Call:
         reply = self.replies.get(payload.get("turn"))
         if reply is None or reply.over is None or reply.over.done():
             raise broker.Failed("stale: the turn was over before it was released")
-        if self.out is not None:
+        if self.out is not None:  # an acknowledgement of a turn since dropped: a reply is waited out (`_commit`)
+            self.out.dropped, self.out.held = True, []
             await self._finish(self.out, cut=True)
         reply.released, reply.started, self.out = True, self.now(), reply
         held, reply.held = reply.held, []

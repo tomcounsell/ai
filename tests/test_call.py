@@ -1101,6 +1101,123 @@ def test_a_newer_turn_drops_one_not_yet_said_and_waits_out_one_that_is(dsn, team
     assert overlap  # the fourth waited for the third to play out
 
 
+
+def sized(gemini, sizes):
+    """`gemini`'s voice giving each sentence `sizes[its first word]` seconds, so the page's
+    chunks say whose they are."""
+    made = gemini.speak
+
+    async def speak(text):
+        async for got in made(text):
+            n = 2 * int(sizes.get(text.split()[0], 0.5) * call.OUT_RATE)
+            yield got[:n] if isinstance(got, bytes) else got
+
+    gemini.speak = speak
+
+
+def test_valors_answer_is_never_stopped_or_broken_into_by_his_own_next_reply(dsn, team, quick):
+    """Call 5acb588089e0, 05:08:22-26: a 0.2 s sound under Valor's answer
+    came back as an empty line, its "didn't catch that" turn dropped the
+    turn waiting behind the answer, and, the turn before it done, did not
+    wait: its reply stopped the answer Tom was listening to. Now nothing is
+    asked of a sound under Valor's voice, a newer reply waits for the one
+    playing whatever turn came between, and none of the answer, still being
+    voiced, is played after the next reply begins."""
+
+    async def go():
+        page = alone()
+        c = await in_call(dsn, team, page)
+        sized(c.gemini, {"Answer": 0.1, "Next": 0.2})
+        c.gemini.speak_gate, c.gemini.held_sentences = asyncio.Event(), {"Answer two."}
+        c.gemini.minds += [["Answer one. ", "Answer two."], ["Next first."], ["Next on."]]
+        page.ahead = 3.0  # the answer plays on
+        await says(c, TOMS, "Can you give me some criticism on this?")
+        assert await until(lambda: c.the.out is not None)
+        answer = c.the.out
+        await talk(c.the, TOMS, 0.2)
+        await push(c.ears, *ended(""))  # heard as nothing
+        await says(c, TOMS, "Right.", seconds=0.2)
+        assert await until(lambda: "Next first." in c.gemini.spoken)
+        waiting = c.the.turn
+        await says(c, TOMS, "Go on.", seconds=0.2)  # drops the turn waiting behind the answer
+        assert await until(lambda: "Next on." in c.gemini.spoken)
+        await asyncio.sleep(0.3)
+        held = c.the.out is answer and page.stops == 0
+        page.ahead = 0.0
+        c.gemini.speak_gate.set()  # the rest of the answer, voiced late
+        await settle(c.the, 8)
+        await finish(c)
+        return c, answer, waiting, held, await effects(dsn, c.the.id)
+
+    c, answer, waiting, held, done_ = run(go())
+    assert held and waiting.dropped
+    assert not any(call.NOW_UNCAUGHT.format(name=TOM) in p for p in c.gemini.prompts)
+    says_ = [e for e in done_ if e["type"] == "meet.say"]
+    assert [e["result"]["spoken_text"] for e in says_] == ["Answer one. Answer two.", "Next on."]
+    assert not says_[0]["result"]["cut"] and c.page.stops == 0
+    sizes = [n for n, _ in c.page.streams if n]
+    answer_n, next_n = 2 * int(0.1 * call.OUT_RATE), 2 * int(0.2 * call.OUT_RATE)
+    assert sizes == [answer_n, answer_n, next_n]  # the answer whole, then the next reply: never mixed
+
+
+def test_a_turn_waiting_behind_a_long_reply_is_said_after_it_and_does_what_it_held(dsn, team, quick):
+    """Waiting for Valor's reply to play out (longer than `QUIET_WAIT_S`)
+    is no moment passing: the turn is said after it, and its `settle` and
+    `leave` are done then."""
+
+    async def go():
+        page = alone()
+        c = await in_call(dsn, team, page)
+        c.gemini.minds += [["We ship on Monday after the review."],
+                           ["Monday it is, goodbye Tom.", ("settle", {"readback": "Ship Monday."}),
+                            ("leave", {"why": "wrapped up"})]]  # fmt: skip
+        page.ahead = call.QUIET_WAIT_S + 1.0
+        await says(c, TOMS, "When do we ship?")
+        assert await until(lambda: c.the.out is not None)
+        page.ahead = 0.0
+        await says(c, TOMS, "Ok, Monday then, bye.", seconds=0.2)
+        assert await until(lambda: "Monday it is, goodbye Tom." in c.gemini.spoken)
+        early = bool(c.the.decided) or c.the.leaving.is_set()
+        assert await until(lambda: c.the.leaving.is_set(), 8)
+        await settle(c.the)
+        await finish(c)
+        return c, early, await effects(dsn, c.the.id)
+
+    c, early, done_ = run(go())
+    assert not early and [d["decision"] for d in c.the.decided] == ["Ship Monday."]
+    assert said_texts(done_) == ["We ship on Monday after the review.", "Monday it is, goodbye Tom."]
+
+
+def test_an_acknowledgement_of_a_turn_since_dropped_gives_way_to_the_next_reply_at_once(
+    dsn, team, quick, acks
+):
+    """A clip still playing for a turn the person's next line dropped is
+    stale: the next reply stops it and does not wait it out."""
+
+    async def go():
+        page = alone()
+        c = await in_call(dsn, team, page)
+        assert await until(lambda: len(c.the.shorts["acks"]) == 2)
+        c.gemini.think_gate = asyncio.Event()
+        c.gemini.minds += [["Thursday it is."]]  # the dropped turn's mind never wrote
+        page.ahead = 6.0  # the clip plays on
+        await says(c, TOMS, "We should move the launch.")
+        assert await until(lambda: c.the.out is not None and c.the.out.ack)
+        clip = c.the.out
+        page.ahead = 0.0
+        await says(c, TOMS, "To Thursday.", seconds=0.2)
+        c.gemini.think_gate.set()
+        said = await until(lambda: clip.over.done() and len(page.streams) >= 2, 3.0)  # not its 6 s
+        await settle(c.the, 8)
+        await finish(c)
+        return clip, said, await effects(dsn, c.the.id)
+
+    clip, said, done_ = run(go())
+    assert said and clip.dropped
+    assert [(e["result"]["spoken_text"], e["result"]["cut"]) for e in done_ if e["type"] == "meet.say"][-1] == (
+        "Thursday it is.", False)  # fmt: skip
+
+
 # -- the chat, the worker, decisions -------------------------------------------------
 
 
@@ -3429,6 +3546,44 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
     assert 0.2 <= played <= 0.5  # played up to the stop, not the 0.6 s queued
     assert fresh == pytest.approx(0.2, abs=0.05)  # the stop emptied the queue
 
+
+
+def test_a_fresh_turn_keeps_what_is_still_queued_so_a_stop_reaches_it():
+    """A fresh turn forgot the chunks still queued before it, so a stop
+    could not reach them and they played on under the next reply (call
+    5acb588089e0, 2026-12-09): every queued chunk is stopped, and what
+    played is the newest turn's."""
+    from playwright.async_api import async_playwright
+
+    from bridges.meet import CHROME_ARGS, HERE
+
+    chunk = base64.b64encode(b"\x00\x00" * int(0.5 * call.OUT_RATE)).decode()
+    counted = STUB + """
+const made = ctx.createBufferSource.bind(ctx);
+window.stopped = 0;
+ctx.createBufferSource = () => { const s = made(); const stop = s.stop.bind(s);
+                                 s.stop = (...a) => { window.stopped++; return stop(...a); }; return s; };
+"""
+
+    async def go():
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(channel="chrome", headless=True, args=list(CHROME_ARGS))
+            page = await browser.new_page()
+            await page.evaluate(counted + (HERE / "page.js").read_text())
+            await page.wait_for_function("window.botOutputManager.audioContext.currentTime > 0.05")
+            stream = "([b, f]) => window.valorStream(b, 24000, f)"
+            for i in range(3):  # 1.5 s of the first turn queued
+                await page.evaluate(stream, [chunk, i == 0])
+            ahead = await page.evaluate(stream, [chunk, True])  # the next turn, after it
+            played = await page.evaluate("window.valorStop()")
+            stopped = await page.evaluate("window.stopped")
+            await browser.close()
+            return ahead, played, stopped
+
+    ahead, played, stopped = run(go())
+    assert ahead == pytest.approx(2.0, abs=0.1)  # queued after the first turn, never over it
+    assert stopped == 4  # the first turn's three chunks and the next turn's one
+    assert played == 0.0  # the next turn had not begun
 
 MEET_TAKES_FRAMES = """
 window.ws = { ws: { addEventListener() {} }, mediaSendingEnabled: true, sent: [], sendJson() {},

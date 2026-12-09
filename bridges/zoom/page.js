@@ -120,7 +120,7 @@
 
     // Valor's voice, summed into Zoom's own microphone input, and the
     // call's sound, read from Zoom's output, both on Zoom's node.
-    let node = null, gain = null, sources = [], next = 0;
+    let node = null, gain = null, sources = [], first = 0, next = 0;
     const TAP = `registerProcessor("valorTap", class extends AudioWorkletProcessor {
         constructor() { super(); this.blocks = []; }
         process(inputs) {
@@ -195,7 +195,8 @@
         const ctx = node.context;
         if (fresh) {
             unmute();
-            sources = [];
+            sources = sources.filter((s) => s.at + s.duration > ctx.currentTime);
+            first = sources.length;
         }
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const pcm = new Int16Array(bytes.buffer);
@@ -217,11 +218,12 @@
         if (!node) return 0;
         const ctx = node.context;
         let played = 0;
-        for (const s of sources) {
-            played += Math.min(Math.max(ctx.currentTime - s.at, 0), s.duration);
+        sources.forEach((s, i) => {
+            if (i >= first) played += Math.min(Math.max(ctx.currentTime - s.at, 0), s.duration);
             try { s.source.stop(); } catch (e) { /* never started */ }
-        }
+        });
         sources = [];
+        first = 0;
         next = 0;
         return played;
     };

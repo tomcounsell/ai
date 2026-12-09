@@ -142,16 +142,21 @@
 
     // Gemini Live's speech, a chunk at a time: each Int16 PCM chunk
     // (base64, at `rate`) starts where the last one ends, so a turn plays
-    // without gaps. `fresh` starts a new turn's count of seconds played.
-    // Resolves with the seconds still queued to play. A new turn turns the
-    // microphone back on if Meet has turned it off since the join.
+    // without gaps. `fresh` starts a new turn's count of seconds played;
+    // what is still queued stays known, so a stop reaches all of it (a
+    // fresh turn that forgot it left it beyond any stop). Resolves with the
+    // seconds still queued to play. A new turn turns the microphone back on
+    // if Meet has turned it off since the join.
     let sources = [];
+    let first = 0;
     let next = 0;
     window.valorStream = (b64, rate, fresh) => {
         const out = window.botOutputManager;
         if (fresh) {
             out.ensureMicOn();
-            sources = [];
+            const ctx = out.audioContext;
+            sources = ctx ? sources.filter((s) => s.at + s.duration > ctx.currentTime) : [];
+            first = sources.length;
         }
         out._createSourceAudioTrack();
         const ctx = out.audioContext;
@@ -178,11 +183,12 @@
         const ctx = window.botOutputManager && window.botOutputManager.audioContext;
         if (!ctx) return 0;
         let played = 0;
-        for (const s of sources) {
-            played += Math.min(Math.max(ctx.currentTime - s.at, 0), s.duration);
+        sources.forEach((s, i) => {
+            if (i >= first) played += Math.min(Math.max(ctx.currentTime - s.at, 0), s.duration);
             try { s.source.stop(); } catch (e) { /* never started */ }
-        }
+        });
         sources = [];
+        first = 0;
         next = 0;
         return played;
     };
