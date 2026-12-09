@@ -660,9 +660,9 @@ class Recording:
 
 INSTRUCTIONS = (
     "You are {name}, in a live {app} call as yourself, on the {project} project. You are an AI "
-    "coworker; everyone in the call knows. What you write is spoken aloud, word for word, never your "
-    "reasoning (posted instead when answering a typed line): plain spoken sentences, one to three "
-    "short ones, never lists, markdown, ids or symbols. When nothing is yours to answer, write nothing at "
+    "coworker; everyone in the call knows. What you write is spoken aloud word for word, never your "
+    "reasoning (posted when answering a typed line): plain sentences, never lists, markdown, ids or "
+    "symbols. When nothing is yours to answer, write nothing at "
     "all: you stay silent.\n\n"
     '- When to speak is "In a call" below, one text: with one other person, lead the call as it says.\n'
     "- The meeting now is the call's one record of what is open and decided: speak on a topic from it. "
@@ -683,12 +683,8 @@ INSTRUCTIONS = (
     "decided, is owed or was sent; answer from its dated facts, or say you have nothing recorded. Asked what "
     "you know about themselves, a person hears only their name, role and organisation. Asked who is on the "
     'team or who you have records of, call `person` with "everyone"; say their names.\n'
-    "- A task anyone gives you in the call (to note something down, look into it, build it, fill records) is "
-    "ordinary work: say in a sentence that it is noted.\n"
     '- When someone asks what is open, call `open_decisions` and walk through the items as "In a call" below '
-    "says: explain each in their terms, say which only carry out what was already decided (status, no ask), and "
-    "ask once for each that needs their answer, after explaining it. With anyone but Tom in the call, a "
-    "decision about a client "
+    "says. With anyone but Tom in the call, a decision about a client "
     "relationship (pricing, terms, hiring or pay) is one line: it is for Tom.\n"
     "- Call `post` only for what the room should read (a link, a figure, a list), never for a read-back.\n"
     '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone says goodbye '
@@ -730,8 +726,10 @@ RETOLD = (
     "call was asked from: {answer}"
 )
 TOOLS = [
-    {"name": "ask", "description": "Ask your worker to look something up; the answer is posted in the call's "
-     "chat and given to you.", "parameters": {"type": "object", "properties": {"question": {"type": "string"}},
+    {"name": "ask", "description": "Ask your worker to look something up, or, with `view`, to think a view "
+     "through; the answer is posted in the call's chat and given to you.", "parameters": {"type": "object",
+     "properties": {"question": {"type": "string"}, "view": {"type": "boolean", "description": "True when "
+     "you were asked what you think or for your view: the worker works out one recommendation and its reason."}},
      "required": ["question"]}},
     {"name": "post", "description": "Post text in the call's chat (copied to the thread the call was asked in).",
      "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
@@ -898,7 +896,8 @@ SAID = 'Your worker answered "{question}", and you have said it (posted in the c
 # An answer asked for aloud is given when Valor next speaks (2026-11-18: it
 # was posted only, and said 11 minutes later). Never as a turn of its own: at
 # a pause it spoke over Tom answering Valor's own question (2026-11-19, Tom:
-# hold it for the next opportunity to talk).
+# hold it for the next opportunity to talk). The one exception is a view in a
+# 1:1, given at the next quiet moment (`_view_when_quiet`; Tom, 2026-12-09).
 SAY_ANSWER = (
     'Your worker\'s answer to "{question}", asked aloud, is in and posted in the chat: {answer}\nOpen this '
     "reply with it, whatever the reply answers, in one short sentence saying the chat has the detail."
@@ -910,6 +909,19 @@ STEERED = "Your chat session sent the call this, posted in the chat: {text}\nUse
 # session's own lookup gave the room a second figure (2026-11-18). Built on
 # the chat session's stated default, no objection from Tom in five minutes, 2026-11-18; his to reverse.
 LOOK_UP = "look up:"
+# What the worker is asked for a view (Tom, 2026-12-09: "an opinion should be thought out, not improvised.
+# So take that ask as an excuse to do some deeper work building out a grounded addition to the
+# conversation"): "what do you think?" was answered by asking the same question again (call 5acb588089e0).
+VIEW = (
+    "{question}\n\nThis asks for Valor's view. Think it through from the project's record and memory, the notes "
+    "before the call and the call so far: one recommendation, its reason and its case (what happened, when, "
+    "where it is recorded; observed, reported or assumed), never options without a pick, in two or three "
+    "sentences."
+)
+NOW_VIEW = (
+    "{name} is quiet, and your worker's view (above) is in: give it now as your recommendation and its reason, "
+    "in one to three short spoken sentences."
+)
 LEAVES = {"asked": "Valor was asked to leave", "wrapped up": "everyone wrapped up and said goodbye"}
 PREP = object()  # a prep turn on the worker's lane (`Call.prepare`)
 READ_NONE = "(Your reading for this call did not come back; `ask` your worker for what you need.)"
@@ -1588,6 +1600,8 @@ class Call:
         self.told: list[str] = []  # the notes every turn is given: the worker's answers, the steers
         self.say_next: list[tuple[str, str]] = []  # answers asked aloud, for the next reply to open with
         self.aloud: set[str] = set()  # the questions asked aloud, by their words
+        self.views: set[str] = set()  # the questions asking Valor's view, by their words (`VIEW`)
+        self.said_at = 0.0  # when Valor's last reply ended
         self.posted: set[str] = set()  # the texts Valor posted in the call's chat
         self.steered: set[str] = set()  # the questions a steer passed on: the chat session's own notes
         first = persona.identity(settings.persona_dir)["name"].split()[0].lower()
@@ -2296,7 +2310,7 @@ class Call:
             if key in self.asked:  # asked again (the live test, 2026-11-05): one worker turn, one post
                 answer = self.asked[key]
                 return f"already asked; {f'the answer: {answer}' if answer else 'the answer is coming'}"
-            t.held.append((name, {"question": text["question"]}))
+            t.held.append((name, {"question": text["question"], "view": args.get("view") is True}))
             result = ASKED
             if not await self.worker_ready():
                 result += (
@@ -2342,6 +2356,8 @@ class Call:
             key = self._key(args["question"])
             if not t.typed:
                 self.aloud.add(key)
+            if args.get("view"):
+                self.views.add(key)
             if key not in self.asked:
                 self._ask(args["question"])
         elif name == "post":
@@ -2391,21 +2407,45 @@ class Call:
             return
         self.leave(reason)
 
+    async def _quiet_moment(self, still: Callable[[], bool]) -> bool:
+        """Until a moment for a turn of Valor's own in a 1:1 (`_lead_when_quiet`, `_view_when_quiet`): he is
+        quiet with no turn under way, and no one has spoken for `ACK_AFTER_S` since his last reply ended,
+        while `still` holds and the one person is here. False when one of those ends first."""
+        while still() and len(self.present) == 1 and not self.leaving.is_set():
+            if (
+                self.out is None and (self.turn is None or self.turn.done()) and not self.heard
+                and self.heard_at is None and self.now() - max(self.last_voice, self.said_at) >= ACK_AFTER_S
+            ):  # fmt: skip
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
     async def _lead_when_quiet(self, reply: Reply) -> None:
         """The next topic opened as a turn of its own (`NOW_LEAD`), once the
-        one person here has been quiet `ACK_AFTER_S` after `reply`, said out,
-        with no newer turn; it ends the pending lead, said or silent."""
-        over, t = self.now(), self.turn
-        await asyncio.sleep(ACK_AFTER_S)
-        if len(self.present) != 1:
+        one person here has been quiet after `reply`, said out, with no newer
+        turn; it ends the pending lead. A second person ends it too."""
+        t = self.turn
+        if await self._quiet_moment(lambda: bool(self.lead) and self.turn is t):
             self.lead = None
+            self._answer(NOW_LEAD.format(name=self.names.get(reply.to, "someone")), reply.to)
+        elif len(self.present) != 1:
+            self.lead = None
+
+    async def _view_when_quiet(self, answer: tuple[str, str]) -> None:
+        """A view the worker thought through (`VIEW`), given as a turn of its own at the next moment
+        (`_quiet_moment`), Tom's ask (2026-12-09), the one exception to an answer asked aloud waiting
+        for the next reply (`SAY_ANSWER`). Not while Valor's last line asks something not yet answered:
+        then it opens the reply to their answer, as does any turn of theirs first."""
+        if not await self._quiet_moment(lambda: answer in self.say_next):
+            return
+        last = next((i for i in range(len(self.lines) - 1, -1, -1) if "] Valor (spoke" in self.lines[i]), None)
         if (
-            not self.lead or self.leaving.is_set() or self.turn is not t or self.last_voice > over
-            or self.heard or self.heard_at is not None or self.out is not None
+            last is not None and self.lines[last].rstrip().endswith("?")
+            and all("] Valor (" in line for line in self.lines[last + 1 :])
         ):  # fmt: skip
             return
-        self.lead = None
-        self._answer(NOW_LEAD.format(name=self.names.get(reply.to, "someone")), reply.to)
+        who = next(iter(self.present))
+        self._answer(NOW_VIEW.format(name=self.names.get(who, "someone")), who)
 
     async def _say_unposted(self) -> None:
         """What the chat failed to post (every post of a call on a
@@ -2471,6 +2511,7 @@ class Call:
             played, spoken = reply.seconds, " ".join(reply.text.split())
         result = {"spoken_text": spoken, "cut": cut, "played_s": round(played, 2)}
         reply.over.set_result(result)
+        self.said_at = self.now()
         # An acknowledgement is no answer of his for what follows to be straight on from: talk to Sam
         # after an "Ok." went to the mind, which spoke its reasoning for 72 s (the live Meet test, 2026-11-28).
         if spoken and not reply.ack:
@@ -2644,6 +2685,8 @@ class Call:
             self.unposted.append(UNPOSTED.format(text=" ".join(failed)))
         elif post.answer and post.aloud:
             self.say_next.append(post.answer)
+            if self._key(post.answer[0]) in self.views and len(self.present) == 1:
+                self._spawn(self._view_when_quiet(post.answer))
         elif post.answer:
             self.told.append(ANSWERED.format(question=post.answer[0], answer=post.answer[1]))
         if post.copy:  # whole, whatever the call's chat took
@@ -2710,7 +2753,9 @@ class Call:
                     continue
             self.asking.append(question)
             try:
-                answer = await self.worker(question)
+                answer = await self.worker(
+                    VIEW.format(question=question) if self._key(question) in self.views else question
+                )
             except tasks.TaskStopped:
                 answer = None
             except Exception as exc:  # noqa: BLE001  a worker that fails leaves its question unanswered
@@ -3079,7 +3124,8 @@ class Call:
 
     @staticmethod
     def _key(question: str) -> str:
-        """A question by its words, so one asked twice is one worker turn."""
+        """A question or decision by its words, so one asked twice is one worker turn and one
+        decision written twice is listed once."""
         return " ".join(re.findall(r"\w+", question.lower()))
 
     def _ask(self, question: str) -> None:
@@ -3266,11 +3312,11 @@ class Call:
         # one restating a recorded one, in its words or others, is left out. The summary copied 9 of a call's
         # 11 recorded decisions word for word with no number, and a corrected one stayed (call 5acb588089e0,
         # 2026-12-09).
-        gone, same = set(notes.get("superseded") or []), {_words(d["decision"]) for d in self.decided}
+        gone, same = set(notes.get("superseded") or []), {self._key(d["decision"]) for d in self.decided}
         decided = [
             *(d for n, d in enumerate(self.decided, 1) if n not in gone),
             *(d for d in notes["decisions"]
-              if _words(d["decision"]) and not d.get("restates") and _words(d["decision"]) not in same),
+              if self._key(d["decision"]) and not d.get("restates") and self._key(d["decision"]) not in same),
         ]  # fmt: skip
         summary = {"summary": linked(notes["summary"], repo, links), "decisions": [d["decision"] for d in decided],
                    "actions": [{k: v for k, v in a.items() if k in ("task", "owner") and v} for a in notes["actions"]]}  # fmt: skip
@@ -3415,11 +3461,6 @@ class Call:
                 summary = {**(summary or {}), "decided": await self._decisions(conn, self.decided, "")}
             await end(conn, self.id, self.reason, late=self.late, unanswered=unanswered, summary=summary)
         return self.reason
-
-
-def _words(text: str) -> str:
-    """`text`'s words, lower case, for telling a decision written twice."""
-    return " ".join(re.findall(r"\w+", text.lower()))
 
 
 def _unescaped(markdown: str) -> str:

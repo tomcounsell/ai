@@ -1396,6 +1396,60 @@ def test_an_answer_asked_aloud_opens_the_next_reply_and_is_never_a_turn_of_its_o
     assert not c.the.say_next
 
 
+
+@pytest.mark.parametrize("case", ["a pause", "after valor asked", "the person goes on", "a group", "a lookup"])
+def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next_pause_in_a_one_to_one(
+    dsn, team, quick, case
+):
+    """Call 5acb588089e0 (2026-12-09 05:11:18): "what do you think?" got the
+    same question back; Tom: "an opinion should be thought out, not
+    improvised". The mind says a holding line and asks its worker for a view
+    (`VIEW`); in a 1:1, at the next quiet moment, the view is a turn of its
+    own. Not after Valor's own unanswered question, nor once the person
+    speaks, nor in a group, nor for a plain lookup (2026-11-19): then the
+    next reply opens with it."""
+    view = case != "a lookup"
+    gate, asked = asyncio.Event(), []
+
+    async def worker(question):
+        asked.append(question)
+        await gate.wait()
+        return "Walk it Monday: the tests miss real users."
+
+    async def go():
+        c = await in_call(dsn, team, Page() if case == "a group" else alone(), worker=worker)
+        q = "Which walk is best for stage?"
+        c.gemini.minds += [["Let me think that through properly.", ("ask", {"question": q, "view": view})]]
+        if case == "after valor asked":
+            c.gemini.minds += [["Meanwhile, shall we take the link test next?"]]
+        await says(c, TOMS, "Valor, what do you think?")
+        assert await until(lambda: asked)
+        if case == "after valor asked":
+            await says(c, TOMS, "Ok.")
+            assert await until(lambda: "Meanwhile, shall we take the link test next?" in c.gemini.spoken)
+            assert await until(lambda: c.the.out is None and c.the.turn.done())
+        c.gemini.minds += [["I'd walk it Monday, since the tests miss real users."], ["Fine."]]
+        gate.set()
+        if case == "the person goes on":
+            await says(c, TOMS, "Valor, and the link test?")
+        assert await until(lambda: c.the.say_next or c.the.told[-1:] and "said it" in c.the.told[-1])
+        await asyncio.sleep(1.0)
+        await settle(c.the)
+        alone_turns = [p for p in c.gemini.prompts if call.NOW_VIEW.format(name=TOM) in p]
+        await finish(c)
+        return c, asked, alone_turns
+
+    c, asked, alone_turns = run(go())
+    q = "Which walk is best for stage?"
+    assert asked == [call.VIEW.format(question=q) if view else q]
+    assert "view" in next(t for t in call.TOOLS if t["name"] == "ask")["parameters"]["properties"]
+    assert (len(alone_turns) == 1) == (case == "a pause")
+    say = call.SAY_ANSWER.format(question=q, answer="Walk it Monday: the tests miss real users.")
+    if case in ("a pause", "the person goes on"):
+        assert say in c.gemini.prompts[-1] and not c.the.say_next
+    else:
+        assert c.the.say_next  # for the next reply
+
 def test_an_answer_whose_post_fails_is_retold_in_valors_words_copied_whole_and_never_kept_as_posted(
     dsn, team, quick
 ):
@@ -4269,7 +4323,7 @@ def test_a_task_given_in_a_call_is_ordinary_work_and_only_people_decisions_go_to
     assert "decisions about people: hiring, pay, performance and disputes. Say they go to Tom" in flat
     told = " ".join((call.system("acme") + call.READING_LINE).split())
     assert "(pricing, terms, its people)" not in told and "(pricing, terms, hiring or pay)" in told
-    assert "is ordinary work: say in a sentence that it is noted" in told
+    assert "is ordinary work, and so is recording who people are: say in a sentence that it is noted" in told
     # P-033's reading line no longer narrows the call to three tools.
     assert "everything else goes on as usual" in told
     worker = " ".join((Path(__file__).parent.parent / "skills/sdlc/call.md").read_text().split())
@@ -4403,15 +4457,15 @@ def test_a_stakeholder_is_asked_only_what_is_theirs_once_and_after_it_is_explain
             "yet, say what the item is and ask nothing."
         ),
         "What only carries out a decision is said as following it, with no ask",
-        "Ask once for each item that needs their answer; a no changes course and is never asked again.",
+        ("Ask once for each item that needs their answer, with your recommendation as its default; a no changes "
+         "course and is never asked again. Unanswered, go ahead on the default and say so, as status, never a "
+         "decision; a step that cannot be undone waits."),  # the 1:1 of 2026-12-09
         "an explanation may run longer when it catches someone up on an item they have not seen",
         "Opening it means explaining it; ask a yes only when that item needs one.",
     ]:
         assert line in flat and line in told
-    assert (
-        "say which only carry out what was already decided (status, no ask), and ask once for each that needs their answer, after explaining it"
-        in told
-    )
+    # `open_decisions` walks the items by these lines, said once, in "In a call".
+    assert 'walk through the items as "In a call" below says.' in told
     for prompt in (call.READ_UP, call.UPDATE):
         flat_prompt = " ".join(prompt.split())
         assert (
