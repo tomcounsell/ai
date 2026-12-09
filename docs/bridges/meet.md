@@ -155,23 +155,41 @@ against a new Meet with a second device of Valor's account
   the mind on the transcriber's words so far (they lack the turn's last
   word until its end). What a turn does in the world
   (`settle`, `ask`, `post`, `leave`) is acknowledged at once and done when
-  the turn commits: at its first sound, a decision first, so the state has
-  it before Valor speaks of it; or, saying nothing, when the mind is done;
-  one called in the round whose words began the reply, at once (held for
-  a commit that had passed, it was never done).
+  the turn commits: at its first sound, a decision first; or, saying
+  nothing, when the mind is done; one called in the round whose words began
+  the reply, at once (held for a commit that had passed, it was never
+  done). The mind reads a decision back first and calls `settle` after
+  the words: settling first took a median 6.2 s to the first sentence
+  against 3.4 s without (call 329141fe28bd, 2026-12-08); a decision turn's
+  first sound went from 5.1 s to 4.1 s median over 12 live turns each
+  (2026-12-09). A `settle` the mind forgets is still recorded from the
+  state's update (`Decided: #n`). The read-back ends its reply; with one
+  other person, the next topic comes as a turn of its own (`NOW_LEAD`,
+  P-038) once they are quiet `ACK_AFTER_S` after a reply of Valor's said
+  out, or, when their next line only acknowledges the read-back, in the
+  reply to it (`LEAD_NOTE`, that line only): read-backs that opened the
+  next item ran questions together. The call's notes hold one ask per
+  topic.
   The person it answers speaking `BARGE_S` before then drops the turn and
   all it held, and their next words start another, so a turn ended in a
   pause costs a model call, never a second decision, post or question
-  (2026-11-25). One call twice in a turn is done once, and the last of a
+  (2026-11-25). A reply the person cuts off is not said further, but its
+  round is written to its end, so a `settle` after the words is done; the
+  next turn waits on none of it. One call twice in a turn is done once, and the last of a
   turn's `MIND_ROUNDS` writes words only (Flash-Lite called `settle` round
   after round and said nothing, the live tests, 2026-11-25). A `leave`
-  waits for the goodbye to be said. A newer turn drops one not yet said,
+  waits for the goodbye to be said, and a goodbye the person cut off does
+  not leave (Valor left on "hold on, hold on", call 329141fe28bd,
+  2026-12-08). A newer turn drops one not yet said,
   and waits out one that is. An empty reply is silence.
   A turn Valor answers is acknowledged while the mind writes (Tom,
   2026-11-27: "During the 7s of “thinking time” can we get a spoken “ok”
-  at least?"): one of `ACKS` ("Ok.", "Sure.", "Right.", "Got it.", "One
-  sec.", "Let me see."), taken in turn so the same one never comes twice
-  running, all made at once in his voice as the call starts (a hello in
+  at least?"), picked by what was said (`call.ack_kind`): a question or a
+  challenge gets one of `THINKS` ("Hmm, let me think…", "Hmm, so…"), a
+  bare filler ("Um.") none, the rest one of `ACKS` ("Ok.", "Got it.",
+  "Right.", "Sure."); a blind rotation said "Ok." to two questions and
+  "One sec." to a bare "Um." (call 329141fe28bd, 2026-12-08). Each set is
+  taken in turn so the same one never comes twice running, all made at once in his voice as the call starts (a hello in
   its first seconds is acknowledged too), and said as a reply of its own
   on the same path (its `meet.say`, playback and cut-off). In a 1:1 every
   turn gets one, with no wait for a tool (10 of 36 turns had no sound for
@@ -198,8 +216,10 @@ against a new Meet with a second device of Valor's account
   10-24.5 s after the "ok", call e83c4ef76ce2). Neither is said once the
   mind is done with nothing to say (a failed round said "Ok.", "Still on
   it." and then nothing, the review, 2026-12-03). The mind is told one may
-  have been said, so it answers and says none again; the answer's first
-  sound waits for one playing. Cut by the person going on, it drops the
+  have been said, so it answers and says none again; after one of `ACKS`,
+  an answer opening "Got it," or "Understood." has it cut (8 answers opened
+  with a second one, 2026-12-08), and one that is only that is said. The
+  answer's first sound waits for one playing. Cut by the person going on, it drops the
   turn. Neither is kept in the call so far the mind reads, only in the
   call's transcript: taken there as an answer of his, the next words to
   someone else counted as following on from it, and the mind spoke its
