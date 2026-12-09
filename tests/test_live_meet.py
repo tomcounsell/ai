@@ -389,7 +389,8 @@ def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, 
 
 def scheduled(monkeypatch) -> dict:
     """Each chunk of Valor's speech as the page scheduled it (its reply, start and end on the call's
-    clock, from what `stream` said was queued), and each stop: for overlap and interleaving."""
+    clock, from what `stream` said was queued), and each stop with the number of chunks queued before
+    it, which it stops: for overlap and interleaving."""
     seen: dict = {"chunks": [], "stops": []}
     play, audio, finish = call.Call._play, call.Call._audio, call.Call._finish
 
@@ -404,7 +405,7 @@ def scheduled(monkeypatch) -> dict:
 
     async def _finish(self, reply, *, cut):
         if cut and reply.released and reply.over is not None and not reply.over.done():
-            seen["stops"].append(self.clock())
+            seen["stops"].append((self.clock(), len(seen["chunks"])))
         await finish(self, reply, cut=cut)
 
     for name, f in (("_play", _play), ("_audio", _audio), ("_finish", _finish)):
@@ -413,13 +414,15 @@ def scheduled(monkeypatch) -> dict:
 
 
 def overlaps(seen: dict) -> tuple[int, int]:
-    """Chunks of two replies playing at once, and replies broken into by another's chunk."""
+    """Chunks of two replies playing at once (beyond the 0.15 s a page call's round trip blurs), and
+    replies broken into by another's chunk, in the order the page queued them."""
     chunks = []
-    for reply, start, end in sorted(seen["chunks"], key=lambda c: c[1]):
-        stop = min((t for t in seen["stops"] if t > start), default=end)
+    for i, (reply, start, end) in enumerate(seen["chunks"]):
+        stop = min((t for t, queued in seen["stops"] if queued > i), default=end)
         if start < stop:
             chunks.append((reply, start, min(end, stop)))
-    over = sum(1 for (r0, _, e0), (r1, s1, _) in itertools.pairwise(chunks) if r0 != r1 and s1 < e0 - 0.02)
+    timed = sorted(chunks, key=lambda c: c[1])
+    over = sum(1 for (r0, _, e0), (r1, s1, _) in itertools.pairwise(timed) if r0 != r1 and s1 < e0 - 0.15)
     order = [r for r, _ in itertools.groupby(c[0] for c in chunks)]
     return over, len(order) - len(set(order))
 
@@ -449,7 +452,7 @@ def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn
                 await a.ask(kokoro, "Hello?")
                 ends.append(a.last_end)
                 # A long answer, and a 0.2 s sound under it (05:08:22).
-                end = await a.say(kokoro, "Valor, in five or six sentences, what could go wrong with the launch?")
+                end = await a.say(kokoro, "Valor, tell me a story of five or six sentences about a launch party.")
                 ends.append(end)
                 for _ in range(120):
                     await asyncio.sleep(0.25)
@@ -462,7 +465,7 @@ def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn
                 await a.answered(end)
                 await asyncio.sleep(3)
                 # An agreement over a long answer (05:09:30).
-                end = await a.say(kokoro, "Valor, in five or six sentences, how should we test the signup?")
+                end = await a.say(kokoro, "Valor, tell me a story of five or six sentences about a rocket launch.")
                 ends.append(end)
                 for _ in range(120):
                     await asyncio.sleep(0.25)
@@ -500,7 +503,8 @@ def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn
     over, broken = overlaps(played)
     questions = [re.sub(r"\W+", " ", q.lower()).strip() for x in says
                  for q in re.split(r"(?<=[.?!])\s+", x["spoken_text"]) if q.endswith("?")]  # fmt: skip
-    twice = len(questions) - len(set(questions))
+    words = [set(q.split()) for q in questions]
+    twice = sum(1 for i, w in enumerate(words) if any(len(w & v) >= 0.7 * max(len(w), len(v)) for v in words[:i]))
     view = [x for x in seen["log"] if "is given at a pause" in x]
     viewed = [x["spoken_text"] for x in says if x["at"] > seen["view_asked"] and x["spoken_text"] not in
               (*call.ACKS, *call.THINKS, *call.HOLDS)]  # fmt: skip
@@ -511,7 +515,8 @@ def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn
                and r["payload"]["call_id"] in opened) / 1e6  # fmt: skip
     minutes = (max(x["at"] for x in says) - seen["began"]) / 60
     print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
-                      "first": first, "reason": reason, "view_turn": view, "after_view_asked": viewed,
+                      "first": first, "reason": reason, "chunks": [(r, round(a, 2), round(b, 2)) for r, a, b in
+                                                                   played["chunks"]], "stops": played["stops"], "view_turn": view, "after_view_asked": viewed,
                       "decisions": [x for x in seen["log"] if "decision said at" in x or "settle ids" in x],
                       "uncaught": [x for x in seen["log"] if "didn't" in x.lower() and "catch" in x.lower()],
                       "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip

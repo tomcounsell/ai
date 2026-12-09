@@ -678,7 +678,8 @@ INSTRUCTIONS = (
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold.\n"
     "- Write your reply with any `settle`, `ask`, `post` or `leave` call, in the same answer.\n"
     "- For anything you would have to look up (code, records, documents, figures), call `ask` and say you "
-    "will check: your worker answers in the call's chat, and you are told. Never guess a fact.\n{backlog}"
+    "will check: your worker answers in the call's chat, and you are told. Never guess a fact. Asked what you "
+    "think, `ask` with `view` true.\n{backlog}"
     "- Call `person` only when someone asks about a person, or before you say what a person asked for, "
     "decided, is owed or was sent; answer from its dated facts, or say you have nothing recorded. Asked what "
     "you know about themselves, a person hears only their name, role and organisation. Asked who is on the "
@@ -921,9 +922,11 @@ VIEW = (
     "where it is recorded; observed, reported or assumed), never options without a pick, in two or three "
     "sentences."
 )
+# Told to give only the view: given with nothing more, it asked its open question again (the live test,
+# 2026-12-09).
 NOW_VIEW = (
     "{name} is quiet, and your worker's view (above) is in: give it now as your recommendation and its reason, "
-    "in one to three short spoken sentences."
+    "in one to three short spoken sentences, and nothing else: no question you have asked before."
 )
 LEAVES = {"asked": "Valor was asked to leave", "wrapped up": "everyone wrapped up and said goodbye"}
 READ_NONE = "(Your reading for this call did not come back; `ask` your worker for what you need.)"
