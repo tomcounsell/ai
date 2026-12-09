@@ -146,23 +146,24 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    revoke it at Google, which ends every Mac's copy of it: POST its
    `refresh_token` (from `credentials.json`, never printed) to
    `https://oauth2.googleapis.com/revoke`; a refresh with it then returns
-   `invalid_grant`. `gws auth logout` only clears this Mac's files. Then
-   `gws auth logout`, then, over SSH, where the login
-   keychain is locked, with `GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file` set
-   for this and the export,
-   `gws auth login --scopes https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/calendar,https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/documents,https://www.googleapis.com/auth/spreadsheets,https://www.googleapis.com/auth/presentations,https://www.googleapis.com/auth/tasks,https://www.googleapis.com/auth/contacts,https://www.googleapis.com/auth/chat.messages,https://www.googleapis.com/auth/chat.spaces,https://www.googleapis.com/auth/forms.body,https://www.googleapis.com/auth/forms.responses.readonly,https://www.googleapis.com/auth/meetings.space.created,https://www.googleapis.com/auth/meetings.space.readonly,openid,https://www.googleapis.com/auth/userinfo.email`,
-   run in the background, and its printed URL opened and approved as
-   valor@yuda.me in byob Chrome (choose the account, Continue, Allow; byob's
-   auth-domain flag must be set, [browser.md](browser.md)), then
-   `gws auth export --unmasked > ~/.config/gws/credentials.json && chmod 600 ~/.config/gws/credentials.json && rm ~/.config/gws/credentials.enc`.
-   Never `--full` or the default scopes: they carry Cloud scopes, and
-   Yudame's Cloud session control then asks for the sign-in again. Gmail
+   `invalid_grant`. Then, in the Mac's own session (a turn, or a
+   `launchctl bootstrap gui/$(id -u)` job: its Chrome profiles and the
+   vault `.env` are not readable over plain ssh),
+   `cd ~/src/ai && .venv/bin/python -m core google-sign-in --what gws`
+   (core/signin.py, [machine.md](machine.md), Signing in again). Its scopes
+   are `signin.GWS_SCOPES`: never `--full` or gws's default scopes, which
+   carry Cloud scopes that Yudame's Cloud session control then asks to
+   sign in again. Gmail
    is `gmail.readonly`, never `gmail.modify`, `gmail.send`, `gmail.compose`
    or `https://mail.google.com/`: a turn reads Valor's mail, and mail
    under Valor's name leaves only as a chat session's `email.send`
    (Tom, 2026-11-01, [plans/one-voice-mail.md](plans/one-voice-mail.md)).
    `tests/test_live_mail.py` checks this list, and with `VALOR_LIVE=1
    VALOR_MAIL_LIVE=1` the live sign-in.
+   **gcloud and application-default credentials**, as valor@yuda.me:
+   `.venv/bin/python -m core google-sign-in --what gcloud` and `--what adc`,
+   in the Mac's own session as above, which sign in through the same
+   trusted client as gws, so they do not lapse after 16 hours (machine.md).
    **A client's own account** (a spec's `google`,
    [plans/9f4967d9-google-per-project.md](plans/9f4967d9-google-per-project.md)),
    on the Mac its projects are placed on, before the spec names it:
@@ -176,7 +177,9 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
       JSON in that folder as `client_secret.json` and in `m-valor`; `gws
       auth login --scopes` with only `calendar`, `spreadsheets`, `drive`,
       `documents`, `gmail.readonly`, `meetings.space.created`,
-      `meetings.space.readonly`, `openid` and `userinfo.email`; exported
+      `meetings.space.readonly`, `openid` and `userinfo.email`
+      (`signin.CLIENT_GWS_SCOPES`); after the first sign-in, `google-sign-in
+      --what gws --account <address>` signs it in again; exported
       there as a plain `credentials.json` as above; then a calendar read as
       own, which must still work. Blocked by the client's settings: stop and
       write the admin's clicks;

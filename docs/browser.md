@@ -24,14 +24,20 @@ loads with the operator's user MCP servers ([harnesses.md](harnesses.md),
 The Claude Code wrapper). Clicks, forms, and logins go through it.
 byob refuses Google's, Microsoft's, and Apple's sign-in hosts unless
 its `BYOB_ALLOW_AUTH_DOMAINS` flag is set. Tom lifted that block on
-2026-10-17 so Valor can approve its own sign-ins, `gws`'s among them
-(rollout step 6). The flag lives in the extension's `chrome.storage.local`
-and survives a Chrome restart. Set it once per Mac with `browser_eval` on
-any byob extension page,
-`chrome-extension://<id>/manifest.json`:
+2026-10-17 so Valor can approve its own sign-ins, and again on 2026-12-09
+for every Mac and profile: on that day it was still set in only two
+profiles, so the Captain's browser could not open Google's sign-in page.
+The flag lives in each profile's extension `chrome.storage.local`, survives
+a Chrome restart, and is read again when it changes. `python -m core
+google-sign-in` ([machine.md](machine.md), Signing in again) sets it in
+the profile it signs in from; by hand, `browser_eval` on any byob extension
+page, `chrome-extension://<id>/manifest.json`:
 `chrome.storage.local.set({BYOB_ALLOW_AUTH_DOMAINS: true})`. The extension
-is loaded unpacked, so its `<id>` differs per Mac; `chrome://extensions`
-shows it.
+is loaded unpacked, so its `<id>` differs per Mac and is read from the
+profile's `Secure Preferences` (`signin.extension_id`). Two more things
+hold on Google's sign-in pages: a tab behind another never finishes
+drawing the next page, so it is brought to the front (`browser_switch_tab`),
+and byob allows five `browser_eval` calls a minute in one tab.
 
 **Which profile.** byob's extension runs in each Chrome profile it is added
 to, with a bridge of its own, and byob's MCP server refuses every call

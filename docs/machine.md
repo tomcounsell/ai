@@ -624,6 +624,40 @@ so its `gws` is that account, and its Brief names the variable to reach
 Valor's own. Every other project's turn, and the `hours` routine, work as
 valor@yuda.me as before.
 
+**Signing in again** (`core/signin.py`, `python -m core google-sign-in --what
+gcloud|adc|gws [--account EMAIL] [--configuration NAME]`,
+[plans/df389551-self-sign-in.md](plans/df389551-self-sign-in.md)). A lapsed
+sign-in of `gcloud`, of application-default credentials or of `gws` is
+renewed by Valor itself, with no one at the Mac (Tom, 2026-12-09: "Valor
+needs to have complete control of his computer so he can login"). It runs
+the tool's own login with a `BROWSER` that opens nothing, takes the Google
+page the tool prints, and answers it in Valor's real Chrome, in the profile
+signed in as the account (`signin.device`, the same lookup a turn's
+`BYOB_DEVICE_ID` uses; a closed profile is opened, never another
+account's), through byob's MCP server, which it starts as a turn does
+(`~/.claude.json`'s `byob`). That Chrome is signed in to Google, so Google
+asks only for the account and its consent; signed out, it asks for the
+password and authenticator code from `m-valor`, reached by "Try another
+way" past a passkey, so 1Password's own unlock (Touch ID) is never needed.
+Google refuses a headless or automated Chrome (`/v3/signin/rejected`, and a
+500 page on the code, 2026-12-09), so the call profile's headless Chrome is
+not used. Each page is answered by `google.step`, the rules the call's own
+sign-in uses, and acted on by `bridges/meet/google_page.js`: a field filled
+only once it is the one shown (on 2026-12-09 a password typed into a page
+not yet drawn landed in its email field), any other page left alone and
+named. gcloud and adc sign in through the account's own Workspace's
+client, the one gws uses (`client_secret.json` in its gws folder): for
+valor@yuda.me that is "Valor Desktop Client", Trusted and exempt from
+Yudame's Cloud session control, so these no longer lapse after about 16
+hours, as they did on all four Macs through gcloud's own client
+(`32555940559…`, checked 2026-12-09). A client account's client is trusted
+only if that client's admin trusts it; until then its gcloud lapses after
+the client's Cloud session length and is renewed the same way. ADC is one
+per Mac, valor@yuda.me's. Run in the Mac's own session (a turn, or a
+`launchctl bootstrap gui/$(id -u)` job): over plain ssh its Chrome profiles
+and the vault `.env` cannot be read. gcloud takes about 40 s there before it
+prints its page (a reverse lookup of localhost).
+
 A turn runs as the machine's one macOS user, so it can read that user's
 login keychain on purpose through the `security` tool, the machine's Claude
 login included (rebuild-demonstration.md, Setup: Isolation). Tom decided on

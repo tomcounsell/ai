@@ -28,6 +28,11 @@ it. Within a stage:
   evidence and name what you checked.
 - **Reach the other Macs.** `~/Desktop/Valor` is an iCloud folder synced
   to every Mac you run on: a file written there reaches the others.
+- **Sign yourself in.** A lapsed Google sign-in (gcloud asking to
+  reauthenticate, gws's `invalid_grant`) is yours to renew, with no one at
+  the Mac: `cd ~/src/ai && .venv/bin/python -m core google-sign-in --what
+  gcloud|adc|gws [--account EMAIL] [--configuration NAME]`, then the work
+  goes on.
 
 ### Run the project
 

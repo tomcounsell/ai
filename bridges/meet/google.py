@@ -23,6 +23,7 @@ the code, as Google's 2-Step Verification asks.
 """
 
 import asyncio
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -117,28 +118,88 @@ def secret(field: str, account: Account | None = None) -> str | None:
     return credentials.op(["item", "get", item, "--vault", VAULT, *which], settings.vault_env)
 
 
-async def _answer(page, path: str, password: str, passed: set[str], account: Account) -> None:
-    """What Valor does on the Google page at `path` for `account`;
-    `passed`, the pages it has answered."""
+# What fills each field, by the selectors above.
+FIELDS = {"email": EMAIL_FIELD, "password": PASSWORD_FIELD, "otp": CODE_FIELD}
+
+
+@dataclass(frozen=True)
+class Step:
+    """One thing to do on one of Google's pages: `click` a button by its
+    text (`target`, a regular expression) or the account by its address
+    (`account`), `check` a box by its label, or `fill` a field (`target`,
+    a key of `FIELDS`) with the email or a secret, and go on."""
+
+    do: str
+    target: str
+
+
+def step(path: str, passed: set[str], email: str, seen: dict | None = None) -> Step | None:
+    """The step for the Google page at `path`, signing in as `email`;
+    `passed`, the pages already answered. `seen`, when the caller can read
+    the page (`google_page.js`): its visible `fields`, `buttons` and
+    unticked `boxes`; a step whose field or button is not shown yet is
+    None, to wait. None too for a page that is not Valor's to answer: one
+    of Google's own redirects (ServiceLogin, CheckCookie, SetSID), passing,
+    or one it does not know (a warning, a phone prompt), where it stops."""
     if "confirmidentifier" in path:
-        await page.click('button:has-text("Next")', timeout=CLICK_MS)
+        s = Step("click", "^Next$")
     elif "accountchooser" in path:
-        await page.click(f"text={account.email}", timeout=CLICK_MS)
+        s = Step("account", email)
     elif "identifier" in path:
-        await page.fill(EMAIL_FIELD, account.email, timeout=CLICK_MS)
-        await page.keyboard.press("Enter")
+        s = Step("fill", "email")
     elif "challenge/pwd" in path:
-        await page.fill(PASSWORD_FIELD, password, timeout=CLICK_MS)
-        await page.keyboard.press("Enter")
+        s = Step("fill", "password")
     elif "challenge/totp" in path:
-        await page.fill(CODE_FIELD, secret("otp", account) or "", timeout=CLICK_MS)
-        await page.keyboard.press("Enter")
+        s = Step("fill", "otp")
     elif "challenge/selection" in path:
-        choice = "text=/Authenticator/i" if "pwd" in passed else "text=/Enter your password/i"
-        await page.click(choice, timeout=CLICK_MS)
+        s = Step("click", "Authenticator" if "pwd" in passed else "Enter your password")
     elif "/challenge/" in path:  # a passkey, a prompt on a phone: not Valor's
-        await page.click('button:has-text("Try another way")', timeout=CLICK_MS)
-    # Else one of Google's own redirects (ServiceLogin, CheckCookie, SetSID), passing.
+        s = Step("click", "^Try another way$")
+    elif "/signin/oauth/" in path and "warning" not in path and "danger" not in path:
+        s = _consent(seen)
+    else:
+        return None
+    if seen is None or s is None:
+        return s
+    shown = {
+        "fill": lambda: s.target in seen.get("fields", []),
+        "click": lambda: any(re.search(s.target, b, re.IGNORECASE) for b in seen.get("buttons", [])),
+        "account": lambda: any(s.target in b.lower() for b in seen.get("buttons", [])),
+        "check": lambda: s.target in seen.get("boxes", []),
+    }[s.do]()
+    return s if shown else None
+
+
+def _consent(seen: dict | None) -> Step | None:
+    """An app's consent: its Allow, else a box left unticked (gws's long
+    list: Select all), else Continue. Only read pages are answered: the
+    call's walker never reaches a consent."""
+    if seen is None:
+        return None
+    buttons = seen.get("buttons", [])
+    if "Allow" in buttons:
+        return Step("click", "^Allow$")
+    if "Select all" in seen.get("boxes", []):
+        return Step("check", "Select all")
+    return Step("click", "^Continue$")
+
+
+async def _answer(page, path: str, password: str, passed: set[str], account: Account) -> None:
+    """What Valor does on the Google page at `path` for `account`
+    (`step`); `passed`, the pages it has answered."""
+    s = step(path, passed, account.email)
+    if s is None:
+        return  # One of Google's own redirects, passing, or a page not Valor's.
+    if s.do == "fill":
+        value = {"email": account.email, "password": password}.get(s.target) or secret("otp", account) or ""
+        await page.fill(FIELDS[s.target], value, timeout=CLICK_MS)
+        await page.keyboard.press("Enter")
+    elif s.do == "account":
+        await page.click(f"text={s.target}", timeout=CLICK_MS)
+    elif s.target.startswith("^"):
+        await page.click(f'button:has-text("{s.target.strip("^$")}")', timeout=CLICK_MS)
+    else:
+        await page.click(f"text=/{s.target}/i", timeout=CLICK_MS)
 
 
 async def renew(page, start: str, timeout_s: float = 120, account: Account | None = None) -> str | None:

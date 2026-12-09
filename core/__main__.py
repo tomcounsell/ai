@@ -46,6 +46,11 @@ health [--fix]                 this Mac's database probe, services and free disk
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
+google-sign-in --what {gcloud,adc,gws} [--account EMAIL] [--configuration NAME]
+                               sign that tool in to Google again as Valor's own
+                               account or EMAIL, its page answered in that
+                               account's own Chrome, no one at the Mac
+                               (core/signin.py)
 meet-sign-in [--account EMAIL] sign this Mac's call profile in to Google, at the
                                Mac, as Valor's own account or EMAIL, one a
                                project's spec names in `google`
@@ -226,7 +231,6 @@ from core import (
     outcomes,
     router,
     routines,
-    runs,
     sentry,
     session,
     tasks,
@@ -340,26 +344,13 @@ def _browser_env(b: tasks.Brief) -> dict[str, str]:
     """`BYOB_DEVICE_ID`, which byob's MCP server needs when more than one
     Chrome profile runs its extension: the live bridge of the profile
     signed in as the project's Google account (`Account.of`), else of
-    Valor's own. A profile's bridge is the live device id its extension
-    storage holds. Nothing when neither profile has one, so byob takes its
-    only bridge, or says none is running."""
+    Valor's own (`signin.device`). Nothing when neither profile has one,
+    so byob takes its only bridge, or says none is running."""
     from bridges.meet.google import Account
+    from core import signin
 
-    chrome = Path(settings.chrome_dir)
-    try:
-        registry = json.loads(Path(settings.byob_registry).read_text())
-        profiles = json.loads((chrome / "Local State").read_text())["profile"]["info_cache"]
-        live = {e["deviceId"] for e in registry if runs.alive(e["pid"])}
-        running = [
-            (str(info.get("user_name", "")).lower(), d)
-            for name, info in profiles.items()
-            for f in (chrome / name / "Local Extension Settings").glob("*/*") if f.is_file()
-            for d in live if d.encode() in f.read_bytes()
-        ]  # fmt: skip
-    except OSError, ValueError, KeyError, TypeError, AttributeError:
-        return {}
     for account in (Account.of((b.project or {}).get("name")), Account.own()):
-        if found := next((d for email, d in running if email == account.email), None):
+        if found := signin.device(account.email):
             return {"BYOB_DEVICE_ID": found}
     return {}
 
@@ -1328,6 +1319,12 @@ def _sync(args) -> bool:
         print(settings.as_shell())
     elif args.command == "memory" and args.memory_command == "bench":
         print(json.dumps(memory.bench(args.questions, args.dumps, args.out, args.scratch), indent=1))
+    elif args.command == "google-sign-in":
+        from bridges.meet.google import Account
+        from core import signin
+
+        who = Account(args.account.lower()) if args.account else Account.own()
+        raise SystemExit(signin.sign_in(who, args.what, args.configuration))
     elif args.command == "meet-sign-in":
         from bridges.meet.google import Account
         from core import call
@@ -1515,6 +1512,10 @@ def main() -> None:
     withdraw.add_argument("--via", default="the command line")
     sub.add_parser("corrections")
     sub.add_parser("secure-login")
+    google_sign_in = sub.add_parser("google-sign-in")
+    google_sign_in.add_argument("--what", required=True, choices=("gcloud", "adc", "gws"))
+    google_sign_in.add_argument("--account", help="one a project's spec names; Valor's own by default")
+    google_sign_in.add_argument("--configuration", help="gcloud's configuration to sign in")
     sub.add_parser("meet-sign-in").add_argument(
         "--account",
         help="the Google account to sign in as, one a project's spec names; Valor's own by default",

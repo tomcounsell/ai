@@ -3,6 +3,7 @@ project's Google account, else Valor's own (docs/browser.md): byob's MCP
 server refuses every call when several profiles run its extension and
 `BYOB_DEVICE_ID` names none."""
 
+import asyncio
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from core import __main__, tasks, workspace
+from core import __main__, signin, tasks, workspace
 from core.settings import settings
 from tests import bridges
 
@@ -113,3 +114,40 @@ def test_every_turn_carries_it(mac, tmp_path):
     for project, device in ((None, "Default"), ({"name": "client"}, "Profile 4")):
         b = tasks.Brief(instruction="x", harness=harness, project=project)
         assert __main__._turn_for("p", None, b)("http://h:1", "b", "t").env["BYOB_DEVICE_ID"] == ids[device]
+
+
+def test_a_sign_in_takes_its_accounts_own_profile_opening_it_and_never_another(mac):
+    """`python -m core google-sign-in` (core/signin.py): the account's bridge,
+    its profile opened when it runs none; never Valor's own in its place."""
+    ids, registry = mac
+    live(registry, ids["Default"], ids["Profile 4"])
+    assert asyncio.run(signin.bridge(CLIENT)) == ids["Profile 4"]
+    opened = []
+
+    def opener(profile):
+        opened.append(profile)
+        live(registry, ids["Default"], ids["Profile 4"])
+
+    live(registry, ids["Default"], dead=(ids["Profile 4"],))
+    assert asyncio.run(signin.bridge(CLIENT, opener)) == ids["Profile 4"] and opened == ["Profile 4"]
+    live(registry, ids["Default"], dead=(ids["Profile 4"],))
+    signin.PROFILE_S = 1
+    try:
+        with pytest.raises(signin.Stopped, match="Profile 4"):
+            asyncio.run(signin.bridge(CLIENT, opened.append))
+        with pytest.raises(signin.Stopped, match="no Chrome profile"):
+            asyncio.run(signin.bridge("nobody@client.test", opened.append))
+    finally:
+        signin.PROFILE_S = 30
+    assert opened == ["Profile 4", "Profile 4"]
+
+
+def test_byobs_extension_id_is_read_from_the_profiles_preferences(mac):
+    chrome = Path(settings.chrome_dir)
+    byob = str(Path(settings.byob_registry).parent / "packages" / "extension" / "output" / "chrome-mv3")
+    entries = {"other": {"path": "/elsewhere"}, EXTENSION: {"path": byob}}
+    (chrome / "Default" / "Secure Preferences").write_text(json.dumps({"extensions": {"settings": entries}}))
+    (chrome / "Profile 4" / "Preferences").write_text(json.dumps({"extensions": {"settings": entries}}))
+    (chrome / "Profile 2" / "Secure Preferences").write_text("{")
+    assert signin.extension_id("Default") == signin.extension_id("Profile 4") == EXTENSION
+    assert signin.extension_id("Profile 2") is None and signin.extension_id("Profile 5") is None

@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
+from core import signin
 from core.settings import settings
 
-ROLLOUT = Path(__file__).resolve().parent.parent / "docs" / "rollout.md"
 SENDS = ("https://mail.google.com/", "gmail.modify", "gmail.compose", "gmail.send", "gmail.insert")
 MAIL_PASSWORDS = ("IMAP_PASSWORD", "SMTP_PASSWORD")
 live = pytest.mark.skipif(
@@ -25,9 +25,8 @@ live = pytest.mark.skipif(
 )
 
 
-def test_rollout_signs_gws_in_to_read_mail_and_never_to_send_it():
-    (scopes,) = re.findall(r"gws auth login --scopes (\S+?)`", ROLLOUT.read_text())
-    granted = scopes.split(",")
+def test_gws_signs_in_to_read_mail_and_never_to_send_it():
+    granted = signin.GWS_SCOPES  # what `python -m core google-sign-in --what gws` asks (rollout step 6)
     assert "https://www.googleapis.com/auth/gmail.readonly" in granted
     assert not [s for s in granted if any(s.endswith(send) or s == send for send in SENDS)]
 
