@@ -17,7 +17,10 @@ task's fork point or, when the head has merged its branch past it, the
 newest commit of the branch (fetched now) the head holds
 (`checks.test_base`). Each run is in a worktree of the commit from the kernel mirror
 (`checks.worktree`), the Mac's package caches, and fresh Postgres and Redis on the task's ports
-(`core/checks.py`). A base run whose setup failed is never reused. No
+(`core/checks.py`). The suite command's `{base}` and `{head}` are the two
+commits compared, the same in both runs, so a project can run what its own
+CI runs for the change; the run's command holds them, so a base run is
+reused only for the same change, and one whose setup failed never is. No
 setup command or suite has a time limit; a stop ends a running one.
 A JUnit report that
 is not XML, or declares an encoding the parser cannot read, gives no
@@ -39,7 +42,11 @@ both is not counted against the candidate and is listed under
 suite collected nothing, pytest exits 5, or collection errored, exit 2) is
 `red` too, never `pass`, unless base's report has no such test either: then
 the suite running nothing is pre-existing, listed under `failing_at_base`,
-and only head errors that base lacks count.
+and only head errors that base lacks count. A suite that exits 77 says
+what follows cannot run on this Mac (a crate that builds only on Linux):
+that exit is no failure, and with it a head that ran no test is not `red`;
+the tests its report holds are compared as usual, and the last line it
+printed is listed under `failing_at_base` as "not run on this Mac".
 
 **Why.** Mission item 1 ("testing actual use"). On a library project's #633 the clarify
 arm broke a bound in an existing test and was accepted anyway
