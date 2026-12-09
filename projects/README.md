@@ -188,7 +188,10 @@ it (they come from settings), and loading a spec names the folder.
 - `audit_day` is the weekday (`monday`..`sunday`, the UTC date, from 12:00 UTC)
   the weekly `security` and `dependencies` reviews look at the project's
   repository, or `off` for none (a notes vault, say); absent is
-  `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Set it
+  `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Where
+  several specs name one repository, only the first by name sets its day
+  and Mac (its owner; the others' `audit_day` and `machine` start no
+  review of it). Set it
   only once every Mac runs the code that reads it: older code refuses a
   spec with an unknown key ([docs/rollout.md](../docs/rollout.md)).
 - `{port}` and `{passfile}` in `env` become the task's Postgres port and its
