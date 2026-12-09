@@ -404,9 +404,10 @@ scheduler, supervisor, or watchdog on the machine.
 - **The Valor folder's history** (`core/snapshot.py`): the `update`
   routine on the Mac whose job sets `VALOR_SNAPSHOT_DIR` (the main Mac:
   `~/work-vault/_valor-desktop_`) copies `~/Desktop/Valor` into that
-  folder of Tom's work vault each night, leaving out what
-  `~/Desktop/Valor/snapshot-exclude.txt` names (secrets, dumps and
-  exports, media) and files of 50 MB or more, commits that folder alone
+  folder of Tom's work vault each night, leaving out the secret name
+  patterns in `snapshot.SECRETS` (env files and every copy of one, tokens,
+  keys, credentials), what `~/Desktop/Valor/snapshot-exclude.txt` names
+  (dumps and exports, media) and files of 50 MB or more, commits that folder alone
   with each changed path, and pushes. It holds the vault sync job's lock
   while it copies and skips a vault off `main` or mid-rebase, as that job
   does; a refused push is left to that job. iCloud stays the live copy;

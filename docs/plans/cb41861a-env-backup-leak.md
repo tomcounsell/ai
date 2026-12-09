@@ -11,6 +11,11 @@ All its values equal the live `.env` today (name-only compare at planning:
 Macs; a slip in rotation can take a production service or the kernel down,
 and a history rewrite cannot be undone.
 
+**Tom's answer (Slack DM, 2026-12-09 13:31 UTC).** Rewrite the vault's
+history for the leaked file only (done during build, force-pushed with a lease
+while every Valor Mac's vault sync was paused by its own lock); `Valor
+Engels/secrets/` stays as it is; no rotation. Steps 5 and 7 below stopped there.
+
 ## Build, in this order
 
 1. **Delete the source.** Re-run the name-only value compare; if still 0
