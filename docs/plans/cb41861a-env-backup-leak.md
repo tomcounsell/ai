@@ -4,8 +4,8 @@
 (`core/snapshot.py`) committed a backup of Valor's vault `.env`, named
 `backups/env.before-…`, to the work vault (6fd0ceb8, 2026-12-08 03:00 +0700).
 The private exclude list's `.env`, `.env.*`, `*.env` don't match that name.
-All its values equal the live `.env` today (checked by name-only compare at
-planning, 130 names, 0 differ). Its source is still in `~/Desktop/Valor/backups/`.
+All its values equal the live `.env` today (name-only compare at planning:
+130 names, 0 differ). Its source is still in `~/Desktop/Valor/backups/`.
 
 **Stakes.** Every live credential Valor runs on is in git history on Tom's
 Macs; a slip in rotation can take a production service or the kernel down,
@@ -15,41 +15,51 @@ and a history rewrite cannot be undone.
 
 1. **Delete the source.** Re-run the name-only value compare; if still 0
    differ, delete `~/Desktop/Valor/backups/env.before-…`. This alone stops a
-   recurrence, merge or no merge.
-2. **The fix.** One mechanism stays: rsync's exclude filter. Its generic
-   secret patterns move from the private file into `snapshot.py` as a
-   `SECRETS` tuple passed as `--exclude` ahead of `--exclude-from` (they name
-   nothing private, and a test can hold them); the private file keeps only
-   what names folders or clients, and its secret block is deleted so each
-   pattern lives once. New env patterns: `*.env*`, `*-env*`, `*env.*`,
-   `*env-*` (any `env` with a dot or dash on either side). Before committing,
-   an rsync `--dry-run` of the real folder lists what the change newly drops;
-   anything that is not a secret is named in the delivery.
+   recurrence tonight, merge or no merge.
+2. **The fix.** One filter stays: rsync's excludes. `snapshot.py` gets a
+   `SECRETS` tuple passed as `--exclude` ahead of `--exclude-from`, holding
+   the live file's whole secret block, which names nothing private: `.env`,
+   `.env.*`, `*.env`, `*token*`, `*key*`, `*credential*`, `*secret*`,
+   `*oauth*`, `*password*`, `*.session`, `*.pem`, `*.p12`, `*.pfx`, `*.kdbx`,
+   `*_ssh*`, `id_*`, `zshenv.sh`, `.calendar_hook_*`; plus the new env
+   patterns `*.env*`, `*-env*`, `*env.*`, `*env-*` (any `env` with a dot or
+   dash on either side). **The private file is not edited in this change**:
+   it syncs at once and old code would run with a stripped list. Removing
+   its now-duplicate secret block is deferred until the merged `snapshot.py`
+   is confirmed live on the Cowboy; the delivery names it as open. An rsync
+   `--dry-run` of the real folder lists what the new patterns newly drop;
+   the delivery lists it.
 3. **Vault tip.** On the Cowboy, holding the vault sync's lock as `_lock`
-   does, `git rm` the file, commit ("Remove leaked env backup from the
-   snapshot"), push to `main`. No history rewrite, no force-push.
-4. **Sweep.** A script reads the live `.env` values in memory and searches
-   the vault's tip and full history for each, printing file, commit and key
-   **name** only. Any hit beyond the known three files is reported (and its
-   key added to the rotation).
-5. **Purge, prepared not run.** Install `git-filter-repo`; write the exact
-   commands (fresh mirror clone, `--invert-paths --path
+   does, `git rm` the file, commit, push to `main`. No rewrite, no force-push.
+4. **Sweep.** Python reads the live `.env` in memory, keeps only secret
+   values (the step 6 classification; ports, booleans, hosts, paths, ids
+   skipped), and feeds them to `git grep -F -l -f -` on stdin over the tip
+   and over `git rev-list --all`, then maps hits back to names in memory.
+   No value on a command line; output is path, commit and key name only.
+   Any hit beyond the three known files joins the rotation.
+5. **Purge, prepared not run** (`~/Desktop/Valor/security/2026-12-09-purge.md`).
+   Install `git-filter-repo`. The runnable steps: (i) on each of the four
+   Macs, let any pending vault sync finish and push, then `launchctl bootout`
+   the vault-sync job and the update routine (which runs the snapshot);
+   (ii) fresh `git clone --mirror`; `git filter-repo --invert-paths --path
    '_valor-desktop_/backups/env.before-research-names-2026-12-07' --path
-   'Valor Engels/secrets/'`, verify, `push --force --mirror`, re-clone on each
-   Mac, GitHub support for cached views). Note: it also removes the secrets
-   folder from the tip, so its contents go to 1Password first.
-6. **Rotation list** in `~/Desktop/Valor/security/2026-12-09-rotation.md`
-   (private; names client workspaces): every secret by name, never value;
-   non-secret config (ports, hosts, flags, ids) listed apart. Per key: owner
-   account (found by a whoami call with the key, not guessed), where it is
-   read (`.env`, iCloud-synced to all four Macs; `m-valor`/`Valor env`;
-   Render env; kernel key directory), group (a) Valor's or (b) Tom's with the
-   exact console page, ordered money, production data, identity, then rest.
-   Anything copied into a kernel key directory is (b)-for-the-kernel: a turn
-   cannot write there.
-7. **Rotate (a)**, one key at a time: create new, update every place, prove
-   the service works (an authenticated call, or the kernel/bridge healthy),
-   then revoke old. First failure: restore the old value if not yet revoked,
+   'Valor Engels/secrets/'`; verify with `git log --all -- <paths>` empty;
+   (iii) `git push --force --mirror`; (iv) on each Mac move the old vault
+   aside and re-clone (never pull or rebase); (v) re-bootstrap both jobs;
+   (vi) delete the moved-aside clones; ask GitHub support to drop cached
+   views of 6fd0ceb8 and 857d3aff. It also removes `secrets/` from the tip,
+   so its contents go to 1Password first (Tom's call).
+6. **Rotation list** (`~/Desktop/Valor/security/2026-12-09-rotation.md`,
+   private; names client workspaces). All 130 names, reconciled with the
+   review's 79: secrets versus config, with both counts. Per secret: owner
+   account (found by a whoami call, not guessed), every place it is read
+   (`.env`, iCloud-synced to all four Macs; `m-valor`/`Valor env`; Render
+   env; kernel key directory), group (a) Valor's or (b) Tom's with the exact
+   console page, ordered money, production data, identity, then rest. A key
+   copied into a kernel key directory goes to (b): a turn cannot write there.
+7. **Rotate (a)**, one at a time: create new, update every place, prove the
+   service works (an authenticated call, or the bridge healthy), then
+   revoke the old. First failure: restore the old value if not yet revoked,
    stop, report.
 8. **Secrets folder.** Say which of its 6 live keys and 2 passwords step 7
    covered. The files stay.
@@ -57,15 +67,18 @@ and a history rewrite cannot be undone.
 ## Out of scope
 
 Rewriting or force-pushing the vault; moving or deleting `Valor Engels/secrets/`;
-rotating anything in Tom's accounts; a nightly secret scan or any new check.
-No governance is added: the exclude fix repairs an existing filter.
+rotating anything in Tom's accounts; editing the private exclude file; a
+nightly secret scan or any new check. No governance is added: the exclude
+fix repairs an existing filter.
 
 ## Tests (`tests/test_snapshot.py`, real rsync on a temp tree)
 
 - Excluded: `backups/env.before-research-names-2026-12-07`, `.env.bak`,
   `.env`, `prod.env`, `app.env.local`, `env.sh`, `my-env.txt`, `env-copy`,
-  and a nested `a/b/.env.old`.
-- Kept: `environment.md`, `envelope.txt`, `seven.md`, `notes/dev.md`.
-- With an empty private list, the built-in secret patterns still apply;
-  with no private list, nothing is copied (unchanged).
-- Existing snapshot tests still pass; full suite before handoff.
+  nested `a/b/.env.old`, and `dev-environment.md` (accepted breadth of
+  "a dash before").
+- Kept: `environment.md`, `envelope.txt`, `seven-days.md`, `notes/dev.md`.
+- With a private list holding only non-secret lines (made-up folders),
+  `google_token.json` and `gemini-key-undo.env` are still excluded.
+- No private list: nothing copied (unchanged). Existing tests and the full
+  suite pass before handoff.
