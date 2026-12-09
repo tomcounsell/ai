@@ -2448,6 +2448,32 @@ def test_a_call_is_titled_by_its_topic_and_the_first_names_of_those_in_it(dsn, t
     assert call.title("x" * 80, ["Valor"]) == "x" * 60 + " - Valor"
 
 
+
+def test_the_notes_list_each_decision_once_and_none_a_later_one_replaced(dsn, team, quick):
+    """Call 5acb588089e0: the summary copied 9 of the 11 decisions the call
+    recorded word for word, with no `restates`, and kept the one Tom
+    corrected; the notes listed 20. Now a copy in any case or punctuation
+    is left out, as is a restatement with its number and a `superseded`
+    recorded one."""
+    recorded = [f"We will do thing {n}." for n in range(1, 12)]
+    notes = {"topic": "Tests", "summary": "s", "markdown": "m", "actions": [], "superseded": [1],
+             "decisions": [*({"decision": d.upper().rstrip("."), "by": [TOM], "restates": 0} for d in recorded[1:10]),
+                           {"decision": "Thing three, in other words", "by": [TOM], "restates": 3},
+                           {"decision": "Book the room", "by": [TOM], "restates": 0}]}  # fmt: skip
+
+    async def go():
+        c = await in_call(dsn, team, alone(), gemini=Gemini(notes=notes))
+        await says(c, TOMS, "Hello?")
+        await settle(c.the)
+        c.the.decided += [{"decision": d, "by": [TOM], "at": "00:01", "settles": [], "source": "s"} for d in recorded]
+        await finish(c)
+        return c.the.store
+
+    (folder,) = run(go()).iterdir()
+    assert json.loads((folder / "summary.json").read_text())["decisions"] == [*recorded[1:], "Book the room"]
+    assert "restates" in call.SUMMARY_SCHEMA["properties"]["decisions"]["items"]["required"]
+    assert "superseded" in call.SUMMARY_SCHEMA["required"]
+
 def test_references_become_links_and_nothing_else_does():
     repo, links = "https://github.com/acme/app.git", {"ENG-": "https://linear.app/acme/issue/ENG-"}
     pull, issue = "https://github.com/acme/app/pull/", "https://github.com/acme/app/issues/"

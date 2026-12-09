@@ -950,8 +950,10 @@ SUMMARY = (
     "using only what was said:\n"
     "- topic: what the call was about, in two to five words, as its title;\n"
     "- summary: a short paragraph;\n- decisions: each decision made, and by: who made it, by their names as "
-    "the transcript gives them; one of those recorded during the call (below) is never listed again, "
-    "however it is worded: a decision that only restates one gives its number as `restates`;\n"
+    "the transcript gives them, and restates: the number of the decision recorded during the call (below) it "
+    "restates, however it is worded or narrowed, else 0;\n"
+    "- superseded: the numbers of the recorded decisions that no longer hold because a later one in the call "
+    "reversed or corrected them; never one a later decision only adds to, narrows or schedules;\n"
     "- actions: each task from the call: each thing someone said they would do, each task someone gave or "
     "asked Valor for, and each thing Valor said it would do, with its owner (the one to do it) or null;\n"
     "- markdown: the full summary as a Markdown document: who joined, what was discussed, what was settled, "
@@ -965,13 +967,14 @@ SUMMARY_SCHEMA = {
         "summary": {"type": "string"},
         "decisions": {"type": "array", "items": {"type": "object", "properties": {
             "decision": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}},
-            "restates": {"type": "integer", "nullable": True}},
-            "required": ["decision"]}},
+            "restates": {"type": "integer"}},
+            "required": ["decision", "restates"]}},
+        "superseded": {"type": "array", "items": {"type": "integer"}},
         "actions": {"type": "array", "items": {"type": "object", "properties": {
             "task": {"type": "string"}, "owner": {"type": "string", "nullable": True}}, "required": ["task"]}},
         "markdown": {"type": "string"},
     },
-    "required": ["summary", "decisions", "actions", "markdown"],
+    "required": ["summary", "decisions", "superseded", "actions", "markdown"],
 }  # fmt: skip
 
 
@@ -3220,11 +3223,16 @@ class Call:
         segments = sorted(self.segments, key=lambda s: s["start"])
         # Linked in summary.json, which the app rewrites notes.md from; its
         # decisions and actions it escapes, so they stay as they are.
-        # What the call recorded as it went, then the summary's others: one restating a recorded one is left out.
+        # What the call recorded as it went, less what a later decision replaced, then the summary's others:
+        # one restating a recorded one, in its words or others, is left out. The summary copied 9 of a call's
+        # 11 recorded decisions word for word with no number, and a corrected one stayed (call 5acb588089e0,
+        # 2026-12-09).
+        gone, same = set(notes.get("superseded") or []), {_words(d["decision"]) for d in self.decided}
         decided = [
-            *self.decided,
-            *(d for d in notes["decisions"] if d["decision"].strip() and not d.get("restates")),
-        ]
+            *(d for n, d in enumerate(self.decided, 1) if n not in gone),
+            *(d for d in notes["decisions"]
+              if _words(d["decision"]) and not d.get("restates") and _words(d["decision"]) not in same),
+        ]  # fmt: skip
         summary = {"summary": linked(notes["summary"], repo, links), "decisions": [d["decision"] for d in decided],
                    "actions": [{k: v for k, v in a.items() if k in ("task", "owner") and v} for a in notes["actions"]]}  # fmt: skip
         files = {
@@ -3368,6 +3376,11 @@ class Call:
                 summary = {**(summary or {}), "decided": await self._decisions(conn, self.decided, "")}
             await end(conn, self.id, self.reason, late=self.late, unanswered=unanswered, summary=summary)
         return self.reason
+
+
+def _words(text: str) -> str:
+    """`text`'s words, lower case, for telling a decision written twice."""
+    return " ".join(re.findall(r"\w+", text.lower()))
 
 
 def _unescaped(markdown: str) -> str:
