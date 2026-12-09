@@ -35,26 +35,44 @@ waits on a fingerprint, for Google and GitHub alike. A capability Tom asked for 
    renewal below is its path. Yudame's client is Trusted and exempt, so it should stop lapsing; a
    client's stops only if that Workspace's admin trusts it (the clicks, in the report, optional).
 2. **`python -m core google-sign-in --account EMAIL --what gcloud|adc|gws [--configuration NAME]`**
-   (`core/signin.py`): starts that tool's login with `BROWSER` a stub that writes the URL to a file
-   (gcloud keeps its localhost listener, gws exports to plain `credentials.json` as rollout step 6);
-   prints the URL; waits for the tool and says renewed, or the tool's error. One tool per run, so a
-   code is never asked twice in a run.
-3. **The browser half, by the turn, through byob** in the Chrome profile signed in as that account
-   (`_browser_env` already picks it): open the URL, then on byob's extension tab, `chrome.scripting`,
-   which reads the page after each step and acts only on a recognised one: account chooser, Continue,
-   Allow (Select all on gws), "Try another way" on a passkey page, then password, then code. A value
-   is entered only into its field once that field is visible. Values come from `python -m core
-   google-sign-in --secret password|otp`: a one-request server on 127.0.0.1, random port and path,
-   60 s, fetched by the extension tab and passed as a script argument, so it never enters a transcript.
-   Any page it does not recognise (an unverified-app warning, a phone prompt): stop and report the
-   page. The recipe goes in browser.md; `persona/turn.md` gets one line: a lapsed Google sign-in is
-   renewed with that command and recipe, then the work goes on. GitHub's web sign-in uses the same
-   recipe with `--item GitHub`.
+   (`core/signin.py`), the whole sign-in, with no model in the loop, so a turn or someone over ssh
+   runs it and it acts the same each time. It starts that tool's login with `BROWSER` a stub that
+   writes the URL to a file (gcloud keeps its localhost listener; gws exports to plain
+   `credentials.json` as rollout step 6), drives the browser half (3), waits for the tool and prints
+   renewed, or the tool's error, or the Google page it stopped on. One tool per run, so a code is
+   never asked twice in a run. `--item GitHub` drives GitHub's web sign-in the same way.
+3. **The browser half, in the real Chrome, through byob.**
+   - *Which profile:* `_browser_env`'s lookup (`core/__main__.py:339`) becomes `device(account)`,
+     used by both: the live bridge of the profile whose `Local State` account is `--account`. When
+     that profile has none (its window closed), the command opens it, `open -na 'Google Chrome'
+     --args --profile-directory=<its dir>`, and waits up to 30 s for its bridge in
+     `~/.byob/bridges.json`; still none, it stops and says so. It never falls back to another
+     account's profile. A turn's own fallback to Valor's profile is unchanged.
+   - *Driving it:* the command starts byob's own MCP server (the `byob` entry in `~/.claude.json`)
+     with `BYOB_DEVICE_ID` set and calls its tools through the official `mcp` Python SDK's stdio
+     client (a new dependency; reuse, no protocol code of ours): `browser_navigate` to the URL, then
+     `browser_eval` on byob's extension tab running `chrome.scripting` on the sign-in tab, since
+     byob's debugger fails there (browser.md).
+   - *One recogniser:* `_answer`'s path-to-action rules (`bridges/meet/google.py`) become a pure
+     function, `google.step(path, passed, visible) -> Step`, that both the Playwright walker
+     (`_answer`, behaviour unchanged) and this driver call: confirmidentifier → Next; accountchooser
+     → the account; identifier → email; challenge/pwd → password; challenge/totp → code;
+     challenge/selection → password then Authenticator; any other `/challenge/` → Try another way;
+     added: the OAuth consent pages (`/signin/oauth/…`) → Continue, Select all (gws), Allow. Any other
+     page, an unverified-app warning included → stop with its path. A fill step whose field is not
+     visible yet → wait (`renew`'s stuck counter ends it). The page side is one fixed file,
+     `bridges/meet/google_page.js`: `read()` returns path and visible fields and buttons; `act(step,
+     secretUrl)` fills or clicks only what the step names. Python decides, the file acts.
+   - *Secrets:* `secret(field, account)` as today, served once by a one-request server on
+     127.0.0.1 (random port and path, 60 s) that the extension tab fetches inside `act`, so no value
+     is in any tool call, byob's eval audit log, a transcript, or a log.
+   `persona/turn.md` gets one line: a lapsed Google sign-in (gcloud reauth, gws `invalid_grant`) is
+   renewed with that command, then the work goes on.
 4. **Each Mac:** the byob flag set in every profile running byob; gcloud configurations and ADC moved to
    the trusted clients; one real renewal per account, run there with no one at it (a session on that
    Mac, so its byob bridges are local).
 5. **Docs:** machine.md (gcloud and ADC beside gws, the clients, the headless finding), rollout.md step 6
-   (the flag in every byob profile; signing in afresh is this command), browser.md (the recipe).
+   (the flag in every byob profile; signing in afresh is this command), browser.md (profile choice).
 6. **Last:** once the Captain's client account renews, hand on to the client project's room that its
    Google Cloud access is back (not retyped), and report the time: if before 08:00 UTC, Tom's
    fallback sign-in at that Mac comes off his list (answer of 2026-12-09). The report names the
@@ -66,7 +84,12 @@ the lapse. No client name in any commit.
 
 **Tests.** Each tool's login command per account and configuration (trusted client passed; gws never
 Cloud scopes, Gmail read-only, one constant per list shared with `test_live_mail`); the URL read from
-each tool's real output; a tool exiting non-zero reported as such; the secret server answers once, only
-on its path, then exits, and times out unanswered; the page recogniser: each known path maps to its
-action, an unknown or warning page to stop, a field not yet visible to wait. Live: the ADC token from
-04:13 still refreshes after 16 h; one renewal per Mac per account.
+each tool's real output; a tool exiting non-zero reported as such. `google.step` on every path above, an
+unknown and a warning page (stop), and a field not yet visible (wait); `_answer`'s existing tests pass
+unchanged. `google_page.js` in Playwright against fake Google pages (routed `accounts.google.com`
+paths): the email page drawing its field late gets the email only once it shows, never in another
+field; the password goes only into `Passwd`; consent clicks Allow. `device()`: the account's live
+bridge chosen over Valor's; no bridge opens that profile; still none stops, never another profile.
+The secret server answers once, only on its path, then exits, and times out unanswered. Live: the
+ADC token from 04:13 still refreshes after 16 h; one renewal per Mac per account, the Captain's client
+account with its window closed first.
