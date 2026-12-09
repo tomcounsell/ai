@@ -694,7 +694,8 @@ INSTRUCTIONS = (
     "relationship (pricing, terms, hiring or pay) is one line: it is for Tom.\n"
     "- Call `post` only for what the room should read (a link, a figure, a list), never for a read-back.\n"
     '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone has wrapped up '
-    'and said goodbye (`why` "wrapped up"); say goodbye. Never leave because the meeting\'s '
+    'and said goodbye (`why` "wrapped up"), in the lines you answer; say goodbye. A question, a challenge, a '
+    "pause or your own sense that the call is done is no goodbye. Never leave because the meeting's "
     "scheduled time has passed.\n\n"
     "How you work, from your persona:\n\n{conduct}\n\n{process}"
 )
@@ -2240,9 +2241,14 @@ class Call:
         self.posts.put_nowait(Post(turn, readback, True, settles))
 
     async def _leave_after(self, t: Turn, reason: str) -> None:
-        """Leave once the turn that said goodbye is over."""
+        """Leave once the turn that said goodbye is over, said out: one the
+        person cut off is no goodbye they heard (Valor left on Tom's "hold on,
+        hold on", call 329141fe28bd, 2026-12-08 03:55 UTC)."""
         while not t.done():
             await asyncio.sleep(0.05)
+        if t.reply is not None and t.reply.dropped:
+            _log(f"call {self.id}: turn {t.id} was cut off, so Valor stays")
+            return
         self.leave(reason)
 
     async def _say_unposted(self) -> None:

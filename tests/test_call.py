@@ -1456,6 +1456,8 @@ def test_the_mind_is_told_valors_tools_how_to_answer_and_when_to_leave():
     # Tom, 2026-11-12: anyone may ask Valor to leave, goodbyes all round end it, a scheduled end does not.
     assert "Call `leave` only when anyone in the call asks you to leave" in text and "said goodbye" in text
     assert "Never leave because the meeting's scheduled time has passed" in text
+    # Call 329141fe28bd (2026-12-08 03:55 UTC): `leave` called on a challenge.
+    assert "A question, a challenge, a pause or your own sense that the call is done is no goodbye" in text
     assert "Tom" not in call.TOOLS[-1]["description"]
 
 
@@ -1948,6 +1950,36 @@ def test_valor_leaves_once_his_goodbye_is_said_and_the_reason_says_why(dsn, team
 
     got, done_ = run(go())
     assert got == reason and said_texts(done_) == ["Bye, everyone!"]
+
+
+def test_a_goodbye_the_person_cuts_off_does_not_leave_and_what_they_said_is_answered(dsn, team, quick):
+    """Call 329141fe28bd (2026-12-08 03:55 UTC): the mind called `settle` and
+    `leave` on a challenge, and its 6.6 s reply was cut at 6.57 s by "Hold
+    on, hold on"; Valor left mid-sentence. Cut off, he stays: the decision
+    is still recorded, and what they went on to say is answered."""
+
+    async def go():
+        page = alone()
+        page.ahead, page.played = 30.0, 0.5
+        c = await in_call(dsn, team, page)
+        c.gemini.voice_s = 1.0
+        c.gemini.minds += [[("settle", {"readback": "It stays on stage.", "by": [TOM]}),
+                            ("leave", {"why": "wrapped up"}), "It stayed on stage. Thanks, bye for now."],
+                           ["Sure, go ahead."]]  # fmt: skip
+        await says(c, TOMS, "I thought we already have this in production.")
+        assert await until(lambda: c.the.out is not None and c.the.turn.task.done())
+        await talk(c.the, TOMS, 0.6)  # "hold on, hold on"
+        page.ahead = 0.0
+        await says(c, TOMS, "Hold on, hold on.")
+        await settle(c.the)
+        left = c.the.leaving.is_set()
+        await finish(c)
+        return c, left, await effects(dsn, c.the.id)
+
+    c, left, done_ = run(go())
+    assert not left
+    assert [d["decision"] for d in c.the.decided] == ["It stays on stage."]
+    assert said_texts(done_)[-1] == "Sure, go ahead."
 
 
 # -- the say and the post, as the bridge checks them ------------------------------------
