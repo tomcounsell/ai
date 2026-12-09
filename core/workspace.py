@@ -1122,7 +1122,9 @@ def environment(task: dict[str, str] | None = None, *, step: bool = False) -> di
     for every role in place of the password file's line for it. The task's
     PATH goes in front of the kernel's own, never in place of it, so a PATH
     recorded by whatever process provisioned the task still finds what the
-    operator has."""
+    operator has; `routines.launchd_path()`'s directories follow, so a
+    kernel started from a plist printed before a toolchain was added to it
+    still finds that toolchain."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(DROP_PREFIXES) and k not in DROP_NAMES}
     task = task or {}
     found = repo_env(task)
@@ -1134,9 +1136,11 @@ def environment(task: dict[str, str] | None = None, *, step: bool = False) -> di
     env.update(task)
     if "PGPASSFILE" in task:
         env.pop("PGPASSWORD", None)
-    if "PATH" in task:
-        parts = [*task["PATH"].split(os.pathsep), *os.environ.get("PATH", "").split(os.pathsep)]
-        env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in parts if p))
+    from core import routines
+
+    parts = [*task.get("PATH", "").split(os.pathsep), *os.environ.get("PATH", "").split(os.pathsep),
+             *routines.launchd_path().split(os.pathsep)]  # fmt: skip
+    env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in parts if p))
     return env
 
 

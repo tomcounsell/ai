@@ -389,7 +389,10 @@ chat bridge ([bridges/local.md](bridges/local.md)).
 
 On each Mac that holds projects: `brew install trufflehog osv-scanner`.
 `uv audit`, `pnpm audit`, `npm audit` and `cargo audit` come with each
-stack (`cargo install cargo-audit` where a Rust project is placed). The
+stack (`cargo install cargo-audit` where a Rust project is placed, and
+cargo-nextest, which a Rust project's suite runs:
+`curl -LsSf https://get.nexte.st/latest/mac | tar zxf - -C ~/.cargo/bin`).
+A check finds rustup's `~/.cargo/bin` without a shell profile. The
 routines install themselves at the next update. No spec sets `audit_day`
 until all four Macs run the merge that added it: a Mac on older code
 refuses a spec with an unknown key. The default, Wednesday, needs no spec

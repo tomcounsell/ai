@@ -168,10 +168,13 @@ def names(directory: str | Path | None = None) -> list[str]:
 def launchd_path() -> str:
     """The PATH of the kernel's and every routine's launchd job: the system
     directories first, then those of the tools a turn or a check runs
-    (`claude`, `git`, Postgres, `uv`)."""
+    (`claude`, `git`, Postgres, `uv`), and rustup's `$CARGO_HOME/bin`
+    (`~/.cargo/bin` by default) when it holds `cargo`, as a developer's
+    shell has it."""
     path = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    cargo = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "bin"
     for d in (os.path.dirname(settings.claude), os.path.dirname(settings.git_bin), settings.pg_bin,
-              os.path.dirname(settings.uv)):  # fmt: skip
+              os.path.dirname(settings.uv), str(cargo) if (cargo / "cargo").exists() else ""):  # fmt: skip
         if d and d not in path:
             path.append(d)
     return ":".join(path)

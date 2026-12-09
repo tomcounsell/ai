@@ -480,13 +480,52 @@ def test_max_turns_holders_run_at_once_and_the_next_waits_for_one(dsn, monkeypat
 def test_a_turn_keeps_the_operators_path_and_knows_its_github_repo(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/bin")
     env = workspace.environment({"PATH": "/task/bin:/usr/bin", "REDIS_PORT": "6400"})
-    assert env["PATH"] == "/task/bin:/usr/bin:/opt/homebrew/bin" and env["REDIS_PORT"] == "6400"
+    path = env["PATH"].split(":")
+    assert path[:3] == ["/task/bin", "/usr/bin", "/opt/homebrew/bin"] and env["REDIS_PORT"] == "6400"
+    assert len(path) == len(set(path))
     spec = workspace.Spec(
         name="p", repo="https://github.com/acme/widgets.git", kind="python-uv", suite="true"
     )
     lay = workspace.Layout(tmp_path)
     found = workspace.harness_env(lay, spec, {}, {}, bin_dir=tmp_path / "bin", passfile=tmp_path / "pass")
     assert found["GH_REPO"] == "acme/widgets"
+
+
+def test_a_check_finds_cargo_where_rustup_put_it_though_the_kernels_path_lacks_it(tmp_path, monkeypatch):
+    """Task 4cf8265e804b (2026-12-09): the Rust suite's `bash -c` said
+    `cargo: command not found`, the kernel's PATH (its plist's) lacking
+    ~/.cargo/bin. A step and a turn get rustup's directory after the
+    task's and the kernel's PATH, with or without a PATH of the task's."""
+    import subprocess
+
+    home = tmp_path / "home"
+    cargo = home / ".cargo" / "bin" / "cargo"
+    cargo.parent.mkdir(parents=True)
+    cargo.write_text("#!/bin/sh\necho cargo ran\n")
+    cargo.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("CARGO_HOME", raising=False)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin:/opt/homebrew/bin")
+    for task in ({}, {"PATH": "/task/bin"}):
+        path = workspace.environment(task, step=True)["PATH"].split(":")
+        assert path.index(str(cargo.parent)) > path.index("/opt/homebrew/bin")
+        assert path[0] == task.get("PATH", "/usr/bin") and len(path) == len(set(path))
+    env = workspace.turn_environment({"env": {}})
+    ran = subprocess.run(["/bin/bash", "-c", "cargo"], env=env, capture_output=True, text=True, check=True)
+    assert ran.stdout == "cargo ran\n"
+
+
+def test_rustups_directory_follows_cargo_home_and_is_left_out_without_cargo(tmp_path, monkeypatch):
+    from core import routines
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "rust"))
+    assert str(tmp_path / "rust" / "bin") not in routines.launchd_path().split(":")
+    (tmp_path / "rust" / "bin").mkdir(parents=True)
+    (tmp_path / "rust" / "bin" / "cargo").touch()
+    path = routines.launchd_path().split(":")
+    assert path[:4] == ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    assert path[-1] == str(tmp_path / "rust" / "bin")
 
 
 def test_a_step_gets_the_repos_env_and_the_agent_gets_it_less_the_kernels_names(tmp_path, monkeypatch):
