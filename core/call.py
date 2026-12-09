@@ -670,13 +670,11 @@ INSTRUCTIONS = (
     "raise it again, under any name, whatever an older line says. Asked what was decided, answer from the "
     "meeting now, with no tool.\n"
     "- When anyone decided something since your last reply (picks an option, says yes or no, says it is "
-    "decided), call `settle` once, before you write, for each: the read-back, `by` who decided, and the ids of the "
-    "open decisions it settles (`open_decisions`), if any. Choosing what to discuss, a proposal and your own "
-    "recommendation are no decision. The ids are only those `open_decisions` returned; with none, give none. "
-    "Then read the decision back in a sentence. Only Tom settles open decisions; a correction is a new `settle`. With only one person here, "
-    "that read-back ends by opening the next open topic in the meeting now, explained, asking a yes only when "
-    "it needs one; with none open there, ask what they want to take next. With more people here, it ends with "
-    "the read-back: the next item waits until someone asks for it.\n"
+    "decided), read it back in a sentence, then call `settle` once for each, after the words: the read-back, "
+    "`by` who decided, and the ids of the open decisions it settles (`open_decisions`), if any. Choosing what "
+    "to discuss, a proposal and your own recommendation are no decision. The ids are only those "
+    "`open_decisions` returned; with none, give none. Only Tom settles open decisions; a correction is a new "
+    "`settle`. Nothing follows the read-back in that reply.\n"
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold.\n"
     "- Write your reply with any `settle`, `ask`, `post` or `leave` call, in the same answer.\n"
     "- For anything you would have to look up (code, records, documents, figures), call `ask` and say you "
@@ -706,6 +704,20 @@ NOW_GROUP = (
     "a question without your name is to the person they were talking with: then write nothing. Your name "
     "inside what one person says to another (a question about you, what you might do) is not said to you: "
     "write nothing. Two people talking at once run together in one line: answer the part said to you."
+)
+# With one person, a decision read back is followed by the next topic as a turn of its own (P-038), once
+# they are quiet after a reply of Valor's said out, or on their bare acknowledgement of it: read-backs
+# that opened the next item in the same reply ran questions together (call 329141fe28bd, 2026-12-08).
+NOW_LEAD = (
+    "{name} has been quiet since your last reply. Open the next open topic in the meeting now, as a short "
+    "turn: what it is and what it changes, in their terms, with at most one question, a yes only when it "
+    "needs one; with none open there, ask what they want to take next. If your last reply already opened "
+    "a topic or asked them something, write nothing."
+)
+LEAD_NOTE = (
+    " A decision was read back: if their line only acknowledges it (such as “great” or “ok”), open the next "
+    "open topic in the meeting now: what it is and what it changes, with at most one question; otherwise "
+    "answer what they said."
 )
 NOW_UNCAUGHT = "{name}, the only one here, spoke to you, words you did not catch: say so in a few words."
 NOW_TYPED = "answer what {name} typed, the last line above; your reply is posted in the call's chat."
@@ -788,7 +800,8 @@ READ_UP = (
     "case (what happened, when, where it is recorded; observed, reported or assumed) or saying there is no "
     "case yet. For each item: what it is and what it changes, in the person's terms, and whether it only "
     "carries out what was already decided (status, no question) or needs their answer (a departure, a real "
-    "choice or a risk). Name each decision once, under one label."
+    "choice or a risk), with one question for the person per item: an item with several is split into items, "
+    "in the order to ask them. Name each decision once, under one label."
 )
 # The call's one live state, updated after every exchange (P-041, Tom, 2026-11-25: "I'd rather the
 # interaction be slow than have to repeat myself"); the depth on what is coming (P-038, 2026-11-17).
@@ -800,7 +813,8 @@ UPDATE = (
     "parked) and what it touches; where a decision in this "
     "call changes it, `changed:` and how. Everything decided in this call is decided under any name, even "
     "where it adds work: never open again and no catch on it, since Valor raising it reopens it. "
-    "Then, for the next two open topics the call has not reached: what it is and what it changes, in the "
+    "A topic holds one question for the person: an item with several is split into topics, in the order to "
+    "ask them. Then, for the next open topic the call has not reached: what it is and what it changes, in the "
     "person's terms; whether it only carries out what was already decided (status, no question) or needs "
     "their answer (a departure, a real choice or a risk); its case (what happened, when, where it is "
     "recorded; observed, reported or assumed), the numbers, and the two or three follow-ups likely asked, "
@@ -1421,7 +1435,10 @@ class Turn:
     times: dict[str, float] = field(default_factory=dict)
 
     def done(self) -> bool:
-        return (self.task is None or self.task.done()) and (
+        """Its reply over, and its mind done or the reply cut off (the rest of
+        its round is written unsaid, `Call._cut_off`)."""
+        cut = self.reply is not None and self.reply.dropped
+        return (self.task is None or self.task.done() or cut) and (
             self.reply is None or self.reply.over is None or self.reply.over.done()
         )
 
@@ -1556,6 +1573,7 @@ class Call:
         # `ACKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said, for the next.
         self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "holds": []}
         self.said_short = {"acks": 0, "holds": 0}
+        self.lead = False  # a decision read back in a 1:1, the next topic not yet opened (`NOW_LEAD`)
         self.barge = 0.0
         self.playing_until = 0.0
         self.posts: asyncio.Queue = asyncio.Queue()
@@ -1735,7 +1753,7 @@ class Call:
         if alone:
             # With one person, every turn is acknowledged once they are quiet, not only one whose mind
             # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).
-            self._answer(NOW_SPOKEN.format(name=name), who, ack=True)
+            self._answer(NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead else ""), who, ack=True)
             self._ok(self.turn)
         elif self.named.search(text) or follows:
             # Acknowledged as in a 1:1 once judged said to him (`_judged`), or once the mind looks
@@ -2038,12 +2056,12 @@ class Call:
                         await self._do(t, name, args)
                 # Words written with only acts called need no round more: each one is a model call, 2-4 s
                 # (the live tests, 2026-11-25).
-                if not calls or (wrote.strip() and all(name in ACTS for name, _ in calls)):
+                if not calls or (wrote.strip() and all(name in ACTS for name, _ in calls)) or reply.dropped:
                     break
                 contents += [{"role": "model", "parts": parts}, {"role": "user", "parts": [
                     {"function_response": {"name": n, "response": {"result": r}}}
                     for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
-            if not written.strip() and t.ack is not None:
+            if not written.strip() and t.ack is not None and not reply.dropped:
                 contents += [*([{"role": "model", "parts": parts}] if parts else []),
                              {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.acked)}]}]  # fmt: skip
                 written = (await self._write(t, contents, tools, usage, words_only=True))[2]
@@ -2099,8 +2117,9 @@ class Call:
         return parts, calls, wrote
 
     async def _sentence(self, t: Turn, sentence: str) -> None:
-        """One sentence in Valor's voice: its first sound commits the turn."""
-        if t.typed:
+        """One sentence in Valor's voice: its first sound commits the turn.
+        Nothing more is said once it was cut off."""
+        if t.typed or t.reply.dropped:
             return
         t.times.setdefault("mind's first sentence", self.now() - t.quiet_from)
         t.reply.text = f"{t.reply.text} {sentence}".strip()
@@ -2226,6 +2245,7 @@ class Call:
             self._decide(
                 t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}"
             )
+            self.lead = len(self.present) == 1 and not t.typed
             self.prepare()
         elif name == "leave":
             self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
@@ -2250,6 +2270,22 @@ class Call:
             _log(f"call {self.id}: turn {t.id} was cut off, so Valor stays")
             return
         self.leave(reason)
+
+    async def _lead_when_quiet(self, reply: Reply) -> None:
+        """The next topic opened as a turn of its own (`NOW_LEAD`), once the
+        one person here has been quiet `ACK_AFTER_S` after `reply`, said out,
+        with no newer turn; it ends the pending lead, said or silent."""
+        over, t = self.now(), self.turn
+        await asyncio.sleep(ACK_AFTER_S)
+        if len(self.present) != 1:
+            self.lead = False
+        if (
+            not self.lead or self.leaving.is_set() or self.turn is not t or self.last_voice > over
+            or self.heard or self.heard_at is not None or self.out is not None
+        ):  # fmt: skip
+            return
+        self.lead = False
+        self._answer(NOW_LEAD.format(name=self.names.get(reply.to, "someone")), reply.to)
 
     async def _say_unposted(self) -> None:
         """What the chat failed to post (every post of a call on a
@@ -2320,19 +2356,21 @@ class Call:
         if spoken and not reply.ack:
             self.lines.append(f"[{_clock(self.now())}] Valor (spoke{', cut off' if cut else ''}): {spoken}")
             self.spoke_to = reply.to
+            if self.lead and not cut and reply.to is not None:
+                self._spawn(self._lead_when_quiet(reply))
         if spoken:
             self.segments.append({"speaker": "Valor Engels", "start": round(reply.started or 0.0, 2),
                                   "end": round(self.now(), 2), "text": spoken, "channel": "mic"})  # fmt: skip
 
     async def _cut_off(self, reply: Reply) -> None:
         """The person Valor answers spoke over him: he stops, and the rest of
-        the turn is not written or said."""
+        the turn is not said. Its mind ends the round it is in, unsaid, so a
+        `settle` written after the words is still done (`_turn`); the next
+        turn waits on none of it (`Turn.done`)."""
         reply.dropped, reply.held = True, []
         await self._finish(reply, cut=True)
         t = self.turn
-        if t is not None and t.reply is reply and t.task is not None and not t.task.done():
-            t.task.cancel()
-        elif t is not None and t.ack is reply and not t.committed and not t.dropped:
+        if t is not None and t.ack is reply and not t.committed and not t.dropped:
             self._drop(t, "they went on over its acknowledgement")
             self.went_on = t.answering
 

@@ -535,11 +535,15 @@ and a repeat or a confused listener sends it to the worker, never the same
 answer reworded. **English, always** opens with Google's own sentence.
 Tom, 2026-11-17 (P-038): in a 1:1 he had to ask "what's next?" once an
 item was settled, and asked for more detail he got the same answer again.
-So **Lead a 1:1; wait in a group**: with one other person, the reply that
-settles an item opens the next, never asking which; with more, it ends at
+So **Lead a 1:1; wait in a group**: with one other person, the next item
+is opened once one is settled, never asking which; with more, it ends at
 the read-back ("Short and plain" no longer says not to steer). And **More
 detail means more** quotes the present skill's teaching lines, drawing on
 the depth the call's worker prepares ahead in the call's state (`Call.prepare`, P-041).
+Tom, 2026-12-08: replies that read a decision back and opened the next
+item, and notes that bundled several asks, ran questions together. So the
+read-back ends its reply, the next item comes as a short turn of its own,
+and **Context first, one item at a time** asks one thing per reply.
 A group call of 2026-11-18 showed the voice taking side talk as its own:
 it jumped in twice, said a stray "Yes?", and asked what happened to a
 request it had missed, answered "I'm here" and promised a lookup it never

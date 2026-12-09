@@ -147,7 +147,7 @@ EARS_USAGE = {"prompt_token_count": 250, "response_token_count": 20,
 class Gemini:
     """Gemini as the call uses it: each `hear` a new `Ears` (or, while
     `fail` is above 0, a refusal); `think` plays the next round of `minds`
-    (text, or `(tool, args)`), recording each prompt and tool answer it was
+    (text, `(tool, args)`, or an `asyncio.Event` it waits on), recording each prompt and tool answer it was
     given; `speak` gives `voice_s` of sound a sentence; `summarise` records
     what it was given. `think_gate`, `speak_gate` and `hear_gate` hold them."""
 
@@ -210,6 +210,9 @@ class Gemini:
         for item in self.minds.pop(0) if self.minds else []:
             if isinstance(item, Exception):
                 raise item
+            if isinstance(item, asyncio.Event):  # the round still streaming until it is set
+                await item.wait()
+                continue
             if words_only and not isinstance(item, str):
                 continue
             if isinstance(item, str):
@@ -1039,7 +1042,8 @@ def test_a_call_repeated_in_a_turn_is_done_once_and_its_last_round_writes_words(
     assert [r for _, r in c.gemini.results][1:] == ["done already: now write your reply"] * (
         call.MIND_ROUNDS - 2
     )
-    assert c.gemini.words_only == [False] * (call.MIND_ROUNDS - 1) + [True]
+    # Then the 1:1's lead turn (`call.NOW_LEAD`), a round of its own.
+    assert c.gemini.words_only[: call.MIND_ROUNDS] == [False] * (call.MIND_ROUNDS - 1) + [True]
     assert said_texts(done_) == ["Ship Monday, then."]
 
 
@@ -1049,15 +1053,15 @@ def test_words_written_with_only_acts_called_end_the_turn_and_a_lookup_comes_bac
     given back first."""
 
     async def go():
-        c = await in_call(dsn, team, alone())
+        c = await in_call(dsn, team)  # a group: no lead turn after the read-back (`call.NOW_LEAD`)
         c.gemini.minds += [[("settle", {"readback": "Ship Monday."}), "Monday it is."], ["Never written."]]
-        await says(c, TOMS, "Ship it Monday.")
+        await says(c, TOMS, "Valor, ship it Monday.")
         await settle(c.the)
         unread, c.gemini.minds = (
             list(c.gemini.minds),
             [[("person", {"about": "Logan"}), "One moment."], ["Logan owns QA."]],
         )
-        await says(c, TOMS, "Who is Logan?")
+        await says(c, TOMS, "Valor, who is Logan?")
         await settle(c.the)
         await finish(c)
         return unread, await effects(dsn, c.the.id)
@@ -1449,8 +1453,11 @@ def test_the_mind_is_told_valors_tools_how_to_answer_and_when_to_leave():
         "You are Valor Engels, in a live Google Meet call as yourself, on the acme project."
     )
     assert "write nothing at all: you stay silent" in text and "never lists, markdown, ids or symbols" in text
+    # Answer first, settle after: settling first took 6.2 s to the first sentence against 3.4 s (call
+    # 329141fe28bd, 2026-12-08).
     assert (
-        "call `settle` once, before you write" in text
+        "read it back in a sentence, then call `settle` once for each, after the words" in text
+        and "Nothing follows the read-back in that reply" in text
         and "Asked what was decided, answer from the meeting now, with no tool" in text
     )
     # Tom, 2026-11-12: anyone may ask Valor to leave, goodbyes all round end it, a scheduled end does not.
@@ -1980,6 +1987,178 @@ def test_a_goodbye_the_person_cuts_off_does_not_leave_and_what_they_said_is_answ
     assert not left
     assert [d["decision"] for d in c.the.decided] == ["It stays on stage."]
     assert said_texts(done_)[-1] == "Sure, go ahead."
+
+
+def test_a_reply_cut_off_mid_round_is_written_unsaid_its_settle_done_and_the_next_turn_waits_on_none_of_it(
+    dsn, team, quick
+):
+    """The 03:55 moment again, the cut landing while the mind still writes:
+    the round goes on unsaid, so the `settle` written after the words is
+    done and its `leave` is not, and the answer to "Hold on, hold on" is
+    said without waiting for that round to end."""
+
+    async def go():
+        page = alone()
+        page.ahead, page.played = 30.0, 0.5
+        c = await in_call(dsn, team, page)
+        c.gemini.voice_s = 1.0
+        still = asyncio.Event()
+        c.gemini.minds += [["It stayed on stage. ", "Thanks for the time. ", still,
+                            ("settle", {"readback": "It stays on stage.", "by": [TOM]}),
+                            ("leave", {"why": "wrapped up"}), "Bye for now."],
+                           ["Sure, go ahead."]]  # fmt: skip
+        await says(c, TOMS, "I thought we already have this in production.")
+        assert await until(lambda: c.the.out is not None and "Thanks for the time." in c.gemini.spoken)
+        old = c.the.turn
+        await talk(c.the, TOMS, 0.6)  # "hold on, hold on", over the reply
+        page.ahead = 0.0
+        await says(c, TOMS, "Hold on, hold on.")
+        assert await until(lambda: "Sure, go ahead." in c.gemini.spoken)
+        answered_while_writing = not old.task.done()
+        still.set()
+        await settle(c.the, 6)
+        left = c.the.leaving.is_set()
+        await finish(c)
+        return c, answered_while_writing, left, await effects(dsn, c.the.id)
+
+    c, answered_while_writing, left, done_ = run(go())
+    assert answered_while_writing and not left
+    assert [d["decision"] for d in c.the.decided] == ["It stays on stage."]
+    assert "Bye for now." not in c.gemini.spoken
+    assert said_texts(done_)[-1] == "Sure, go ahead."
+
+
+def test_a_decision_is_read_back_first_and_settled_after_the_words(dsn, team, quick):
+    """Settling first took a median 6.2 s to the first sentence against 3.4 s
+    without (call 329141fe28bd, 2026-12-08): the read-back's sound waits on
+    no `settle`, and the `settle` written after it is recorded."""
+
+    async def go():
+        page = alone()
+        c = await in_call(dsn, team, page)
+        at_first = []
+        page.on_stream = lambda: at_first.append(len(c.the.decided)) if not at_first else None
+        gate = asyncio.Event()
+        c.gemini.minds += [
+            ["Thursday it is. ", gate, ("settle", {"readback": "We ship Thursday.", "by": [TOM]})]
+        ]
+        await says(c, TOMS, "We ship Thursday, that's decided.")
+        assert await until(lambda: at_first)
+        gate.set()
+        await settle(c.the)
+        await finish(c)
+        return c, at_first, await effects(dsn, c.the.id)
+
+    c, at_first, done_ = run(go())
+    assert at_first == [0]
+    assert [d["decision"] for d in c.the.decided] == ["We ship Thursday."]
+    assert "We ship Thursday." in c.page.posts and said_texts(done_)[0] == "Thursday it is."
+
+
+def test_a_decision_read_back_with_no_settle_is_recorded_from_the_update(dsn, team, quick, monkeypatch):
+    """Settled after the words, a `settle` the mind forgets is not lost: the
+    state's update names the line it was decided in (`DECIDED`)."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 50)
+    words = "We ship Thursday, that's decided."
+
+    async def preparer(prompt):
+        if words not in prompt:
+            return "Topics: the ship date, open."
+        return f"Topics: the ship date.\nDecided: #{line_of(prompt, words)}: We ship Thursday."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer, page=alone())
+        c.gemini.minds += [["Thursday it is."]]
+        await says(c, TOMS, words)
+        await settle(c.the, 6)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert [(d["decision"], d["by"]) for d in c.the.decided] == [("We ship Thursday.", [TOM])]
+
+
+def test_in_a_one_to_one_the_next_topic_comes_as_a_turn_of_its_own_after_the_read_back(
+    dsn, team, quick, acks
+):
+    """P-038's lead, kept, without running questions together (call
+    329141fe28bd, 2026-12-08): the read-back is said alone; once the person
+    is quiet, the next topic is opened in a turn of its own, answering them,
+    with no acknowledgement before it, and only once."""
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        assert await until(lambda: len(c.the.shorts["acks"]) == 2)
+        c.gemini.think_s = 1.0  # past when an acknowledgement is due
+        c.gemini.minds += [["Thursday it is. ", ("settle", {"readback": "We ship Thursday.", "by": [TOM]})],
+                           ["Next is QA. Who runs it?"]]  # fmt: skip
+        await says(c, TOMS, "We ship Thursday, that's decided.")
+        await settle(c.the, 8)
+        await asyncio.sleep(1.0)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert [now_of(p) for p in c.gemini.prompts] == [
+        call.NOW_SPOKEN.format(name=TOM),
+        call.NOW_LEAD.format(name=TOM),
+    ]
+    assert said_texts(done_) == ["Ok.", "Thursday it is.", "Next is QA. Who runs it?"]
+    assert not c.the.lead
+
+
+@pytest.mark.parametrize("then", ["Great.", "When does QA start?"])
+def test_in_a_one_to_one_a_line_after_a_read_back_may_open_the_next_topic_and_quiet_after_any_reply_does(
+    dsn, team, quick, then, monkeypatch
+):
+    """Their "great" ends the lead's wait; the turn answering it is told it
+    may open the next topic. A question instead is answered, and the next
+    topic still comes once they are quiet after that answer: the "what's
+    next?" of P-038 never falls to them."""
+
+    monkeypatch.setattr(call, "ACK_AFTER_S", 1.0)  # the quiet the lead waits for: they speak inside it
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        c.gemini.minds += [["Thursday it is. ", ("settle", {"readback": "We ship Thursday.", "by": [TOM]})],
+                           ["Next is QA. Who runs it?" if then == "Great." else "QA starts Monday."],
+                           ["" if then == "Great." else "Next is QA. Who runs it?"]]  # fmt: skip
+        await says(c, TOMS, "We ship Thursday, that's decided.")
+        assert await until(lambda: any(x.endswith("Valor (spoke): Thursday it is.") for x in c.the.lines))
+        await says(c, TOMS, then, 0.2)
+        await settle(c.the, 8)
+        await asyncio.sleep(1.0)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    nows = [now_of(p) for p in c.gemini.prompts]
+    assert nows[1] == call.NOW_SPOKEN.format(name=TOM) + call.LEAD_NOTE
+    assert nows[2:] == [call.NOW_LEAD.format(name=TOM)]
+    assert said_texts(done_)[-1] == "Next is QA. Who runs it?" and not c.the.lead
+
+
+@pytest.mark.parametrize("case", ["cut off", "a group", "no decision"])
+def test_no_lead_turn_after_a_read_back_cut_off_in_a_group_or_with_nothing_decided(dsn, team, quick, case):
+    async def go():
+        page = Page() if case == "a group" else alone()
+        if case == "cut off":
+            page.ahead, page.played = 30.0, 0.5
+        c = await in_call(dsn, team, page)
+        settle_ = (
+            [] if case == "no decision" else [("settle", {"readback": "We ship Thursday.", "by": [TOM]})]
+        )
+        c.gemini.minds += [["Thursday it is. ", *settle_], ["Next is QA."]]
+        await says(c, TOMS, "Valor, we ship Thursday, that's decided.")
+        if case == "cut off":
+            assert await until(lambda: c.the.out is not None)
+            await talk(c.the, TOMS, 0.6)
+        await asyncio.sleep(1.5)
+        prompts = len(c.gemini.prompts)
+        await finish(c)
+        return prompts
+
+    assert run(go()) == 1
 
 
 # -- the say and the post, as the bridge checks them ------------------------------------
@@ -3911,11 +4090,11 @@ def test_in_a_one_to_one_valor_opens_the_next_item_and_more_detail_is_taught_not
     flat = " ".join(persona.section(settings.persona_dir, "In a call").split())
     assert "With one other person in the call you lead it as the project's ops lead (Tom, 2026-11-17)" in flat
     assert "a short question confirming it is settled is always fine" in flat
-    assert (
-        "the same reply that reads it back or answers their confirmation ends by opening the next item"
-        in flat
-    )
-    assert "open it, never ask which to take next" in flat
+    # Call 329141fe28bd (2026-12-08): read-backs that opened the next item in the same reply ran
+    # questions together; the next item is a short turn of its own (`call.NOW_LEAD`).
+    assert "the reply that reads it back or answers their confirmation ends there" in flat
+    assert "as a short turn of its own: open it, never ask which to take next" in flat
+    assert "Ask one thing per reply: the next question waits for their answer." in flat
     assert (
         "With two or more others, don't steer the call: a settled item's reply ends with its read-back"
         in flat
@@ -3942,11 +4121,10 @@ def test_in_a_one_to_one_valor_opens_the_next_item_and_more_detail_is_taught_not
     assert "Speak only when someone addresses you" in flat
     assert "Speak only when someone addresses you" not in " ".join(call.INSTRUCTIONS.split())
     assert "let them decide each one" not in told and "let them choose" not in told
-    assert (
-        "With only one person here, that read-back ends by opening the next open topic in the meeting now, "
-        "explained, asking a yes only when it needs one; with none open there, ask what they want to take next"
-        in told
-    )
+    lead = " ".join(call.NOW_LEAD.split())
+    assert "Open the next open topic in the meeting now, as a short turn" in lead
+    assert "with at most one question, a yes only when it needs one" in lead
+    assert "with none open there, ask what they want to take next" in lead
 
 
 def test_a_stakeholder_is_asked_only_what_is_theirs_once_and_after_it_is_explained():
@@ -4028,7 +4206,8 @@ def test_the_worker_prepares_after_the_reading_as_a_note_never_posted(dsn, team,
 
     async def preparer(prompt):
         order.append("prep")
-        assert "next two open topics" in prompt and "each line numbered:" in prompt
+        assert "the next open topic" in prompt and "each line numbered:" in prompt
+        assert "A topic holds one question for the person" in prompt
         return "Dossiers: 14 people recorded, 3 internal (ledger, 2026-11-16)."
 
     async def go():
