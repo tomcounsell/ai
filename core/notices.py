@@ -297,6 +297,8 @@ STEPS = {"test": "its tests", "review": "its review", "docs": "its documentation
 # a moved target rebases, it never ends one).
 MERGE_WHY = {
     "refused": "the merge was refused, and trying again would get the same answer",
+    "rules": "GitHub's rules for the repository refused a direct push to its branch, so the project has to "
+    'land its work through a pull request (merge = "pr" in its project file)',
     "transient": "the merge kept failing on errors from GitHub or the network",
 }
 

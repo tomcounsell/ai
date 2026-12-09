@@ -369,6 +369,9 @@ MERGE_WAIT_MAX_S = 7200.0
 WAITING = "the pull request is waiting"
 # Git's words for a push the target refused because its branch moved on.
 MOVED = ("[rejected]", "non-fast-forward", "fetch first")
+# GitHub's words for a push its repository rules refused (a ruleset that
+# takes changes only through a pull request, say): no try changes them.
+RULES = ("GH013", "repository rule violations")
 # The credential's name, as a missing key says it (`credentials.MissingKey`),
 # and the merge performer's words for a refused one (`tools/push_branch.py`,
 # `ROTATE`).
@@ -425,12 +428,16 @@ def merge_tries(rows: list[dict[str, Any]], candidate: machine.Candidate) -> lis
 def merge_failure(t: MergeTry) -> str:
     """Why a merge did not land, as the kernel acts on it: `credential`
     (the push credential is missing or refused), `waiting` (its pull
-    request's checks have not finished), `moved` (the target's branch moved on), `refused` (the broker or the predicate refused it; a
+    request's checks have not finished), `rules` (GitHub's repository
+    rules refused the push, such as a branch that takes only pull
+    requests), `moved` (the target's branch moved on), `refused` (the broker or the predicate refused it; a
     try again gets the same answer), or `transient`."""
     if any(m in t.reason for m in CREDENTIAL):
         return "credential"
     if t.state == "failed" and WAITING in t.reason:
         return "waiting"
+    if t.state == "failed" and any(m in t.reason for m in RULES):
+        return "rules"
     if t.state == "failed" and any(m in t.reason for m in MOVED):
         return "moved"
     if t.state == "refused":
@@ -473,7 +480,8 @@ async def ensure_merge(
     writes `rebase.requested`; a
     credential is reported to the session once per candidate (`notices.credential`)
     and is tried again every `CREDENTIAL_RETRY_S`; a transient failure is
-    tried again after `_backoff`; a refusal or a transient failure past
+    tried again after `_backoff`; a refusal, a push GitHub's repository
+    rules refused, or a transient failure past
     `MERGE_TRIES` ends the task
     (`task.ended`, kind `merge`). A merge whose credential is missing is
     not requested; the session is told. Before a try is due the answer is
@@ -508,7 +516,7 @@ async def ensure_merge(
             await _rebase(conn, task_id, b, f.candidate, last, not_carried)
             return None
         transient = [t for t in tries if merge_failure(t) == "transient"]
-        if why == "refused" or (why == "transient" and len(transient) >= MERGE_TRIES):
+        if why in ("refused", "rules") or (why == "transient" and len(transient) >= MERGE_TRIES):
             await end(conn, task_id, "merge", _first_line(last.reason), effect_id=last.effect_id, why=why)
             return None
         if why == "waiting":

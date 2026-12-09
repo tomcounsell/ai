@@ -381,6 +381,56 @@ def test_repo_slug():
 # -- waiting on the checks, in the task -----------------------------------------------------
 
 
+# GitHub's answer to a direct push on a branch whose ruleset takes only pull
+# requests, as recorded on 2026-12-09.
+GH013 = """remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: - Changes must be made through a pull request.
+remote: - 2 of 2 required status checks are expected.
+To https://github.com/acme/app.git
+ ! [remote rejected] 1234abcd -> main (push declined due to repository rule violations)
+error: failed to push some refs to 'https://github.com/acme/app.git'"""
+
+
+def test_a_push_the_repository_rules_refused_is_read_as_rules_not_transient_or_moved():
+    assert fail(GH013) == "rules"
+    assert (
+        fail(" ! [remote rejected] main -> main (push declined due to repository rule violations)") == "rules"
+    )
+    assert fail(" ! [rejected] main -> main (GH013)") == "rules"  # not a moved target
+    assert fail("fatal: unable to access: Could not resolve host: github.com") == "transient"
+    assert fail(" ! [rejected] main -> main (non-fast-forward)") == "moved"
+    assert fail(push_branch.PR_CREDENTIAL) == "credential"
+
+
+def test_a_rules_refusal_ends_the_task_at_its_first_try_saying_a_pull_request_is_needed(
+    dsn, tmp_path, monkeypatch
+):
+    from core import notices
+    from tests.test_pipeline import to_checks
+
+    def refused(self, action):
+        raise gitlib.GitError(GH013)
+
+    monkeypatch.setattr(push_branch.Merge, "_perform", refused)
+    ws, _ = scripted.workspace(tmp_path)
+
+    async def go():
+        task = await to_checks(dsn, ws)
+        await scripted.checks(dsn, task)  # the merge is asked for, and refused
+        async with await db.connect(dsn) as conn:
+            later = datetime.now(UTC) + timedelta(seconds=verdicts.MERGE_BACKOFF_MAX_S + 1)
+            await verdicts.ensure_merge(conn, await scripted._of(conn, task), task, now=later)
+            rows = await ledger.read(conn, task)
+        return machine.fold(rows), rows
+
+    f, rows = asyncio.run(go())
+    (ended,) = [r["payload"] for r in rows if r["type"] == "task.ended"]
+    assert f.state is State.ENDED and ended["kind"] == "merge" and ended["why"] == "rules"
+    assert "GH013" in ended["reason"]
+    assert len([r for r in rows if r["type"] == "effect.outcome"]) == 1  # no second try
+    assert "through a pull request" in notices.ended_text(f, None)
+
+
 def test_a_waiting_merge_spends_no_try_and_ends_after_its_cap(dsn, tmp_path, monkeypatch):
     from tests.test_pipeline import fold, to_checks
 
