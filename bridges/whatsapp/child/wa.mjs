@@ -298,6 +298,8 @@ async function pair() {
       log("already paired");
       process.exit(0);
     }
+    // A pairing that did not finish: WhatsApp refuses its keys (401), so start fresh.
+    await rename(AUTH, `${AUTH}.unlinked-${Date.now()}`);
   }
   await mkdir(AUTH, { recursive: true, mode: 0o700 });
   const phone = (args.phone || "").replace(/\D/g, "");

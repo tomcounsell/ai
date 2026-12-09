@@ -14,9 +14,9 @@ practices"); its plan is
 **Status.** Built in `bridges/whatsapp/`. `python -m bridges.whatsapp run`
 runs it under `bridge.serve`, `pair` links the device, and `--plist` prints
 its launchd job, `com.valor.kernel.whatsapp`. Text, photos, video, documents
-and voice notes both ways, a chat session per conversation. Not yet paired
-on the main Mac: until it is, the job's child exits "not paired" once a
-minute.
+and voice notes both ways, a chat session per conversation. Paired on the
+main Mac (Valor the Cowboy) on 2026-12-09, with Tom's 1:1 listed in
+`valor.toml`.
 
 ## What it serves
 
@@ -104,7 +104,11 @@ carries the iMessage number. Never Tom's. Linking needs, once:
    device > Link with phone number instead, and types the code. `pair`
    prints `paired`; the job connects within a minute. Scanning the QR
    PNG instead links the same way: a link by code or by QR counts as
-   paired.
+   paired. On 2026-12-09 the phone refused both codes ("Couldn't link
+   device") and the QR linked: `pair --phone "" --qr <png>` asks for no
+   code and rewrites the PNG as each QR replaces the last. A pairing that
+   did not finish leaves creds WhatsApp refuses (401); the next `pair`
+   moves them aside (`whatsapp.unlinked-<ms>`) and starts fresh.
 
 The creds are Baileys's multi-file state in the kernel key directory,
 `whatsapp/` (0700). A restart reuses them: no pairing again. WhatsApp logs

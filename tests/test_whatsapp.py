@@ -446,11 +446,13 @@ def test_the_update_installs_the_job_and_packages_only_where_a_spec_here_lists_w
 )
 def test_a_link_by_code_or_by_qr_counts_as_paired_for_run_and_pair(creds, paired):
     """`wa.mjs` asks `linked.mjs` in `run` (else "not paired", 78) and in
-    `pair` (else it links again)."""
+    `pair` (else it moves the unfinished creds aside, which WhatsApp
+    refuses with 401, and links again)."""
     from core.settings import settings
 
     source = (wa.CHILD / "wa.mjs").read_text()
     assert source.count("linked(state.creds)") == 2 and "creds.registered" not in source
+    assert "rename(AUTH, `${AUTH}.unlinked-" in source.split("async function pair")[1]
     got = subprocess.run([settings.node, str(wa.CHILD / "linked.mjs"), "--check"], input=json.dumps(creds),
                          capture_output=True, text=True, check=False)  # fmt: skip
     assert got.returncode == (0 if paired else 1), got.stderr
