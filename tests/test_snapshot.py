@@ -108,6 +108,23 @@ def test_a_newly_excluded_file_leaves_the_vault_copy_and_a_large_file_is_never_c
     assert kept(dest) == ["projects/valor.toml", "snapshot-exclude.txt"]
 
 
+def test_every_copy_of_an_env_file_is_left_out_even_when_the_private_list_names_no_secret(folders):
+    source, dest, _vault, _ = folders
+    (source / "snapshot-exclude.txt").write_text("dumps/\n*.mp3\n")  # only what names folders
+    left_out = ["backups/env.before-research-names-2026-12-07", ".env.bak", "prod.env", "app.env.local",
+                "env.sh", "my-env.txt", "env-copy", "a/b/.env.old", "dev-environment.md"]  # fmt: skip
+    copied = ["environment.md", "envelope.txt", "seven-days.md", "notes/dev.md"]
+    for name in left_out + copied:
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text("x\n")
+    snapshot.run(source, dest, DAY)
+    got = kept(dest)
+    assert sorted(set(got) & set(copied)) == sorted(copied)
+    leaked = [n for n in got if n not in copied and n not in (
+        "brew/brew-nightly-update.sh", "projects/valor.toml", "snapshot-exclude.txt")]  # fmt: skip
+    assert leaked == []  # .env, google_token.json and gemini-key-undo.env included
+
+
 def test_with_no_exclude_list_nothing_is_copied(folders):
     source, dest, _vault, _ = folders
     (source / "snapshot-exclude.txt").unlink()

@@ -4,9 +4,10 @@ stays the live copy and nothing reads the vault's (docs/plans/d998b118-
 valor-folder-history-and-tailscale.md). The `update` routine runs it on the
 Mac whose job sets `VALOR_SNAPSHOT_DIR`.
 
-`run` copies with rsync, leaving out what `snapshot-exclude.txt` in the
-folder names (no list, no copy: the list is private, beside what it
-excludes) and any file of `MAX_MB` or more, the vault sync's own cap.
+`run` copies with rsync, leaving out the name patterns of secrets in
+`SECRETS`, what `snapshot-exclude.txt` in the folder names (no list, no
+copy: the list is private, beside what it excludes) and any file of
+`MAX_MB` or more, the vault sync's own cap.
 rsync deletes nothing after an I/O error, so a file iCloud could not
 fetch keeps its last copy. The vault sync job (`.sync/vault-sync.sh` in the
 vault, every 5 minutes) is paused by its own lock while the copy runs, so
@@ -33,6 +34,15 @@ LOCK_WAIT_S = 60.0
 LISTED = 200
 RSYNC = "/usr/bin/rsync"
 VERBS = {"A": "added", "M": "modified", "D": "deleted"}
+# rsync patterns, matched against each file's name. The last four take any
+# copy of an env file: `env` with a dot or dash on either side, so
+# `env.before-…` and `.env.bak` (a backup named so leaked on 2026-12-08),
+# and also names such as `dev-environment.md`.
+SECRETS = (
+    ".env", ".env.*", "*.env", "*token*", "*key*", "*credential*", "*secret*", "*oauth*",
+    "*password*", "*.session", "*.pem", "*.p12", "*.pfx", "*.kdbx", "*_ssh*", "id_*",
+    "zshenv.sh", ".calendar_hook_*", "*.env*", "*-env*", "*env.*", "*env-*",
+)  # fmt: skip
 
 
 class Failed(RuntimeError):
@@ -97,7 +107,8 @@ def run(source: Path, dest: Path, day: date) -> str:
     try:
         copied = subprocess.run(
             [RSYNC, "-a", "--delete", "--delete-excluded", f"--max-size={MAX_MB}m",
-             f"--exclude-from={excludes}", f"{source}/", f"{dest}/"],
+             *(f"--exclude={p}" for p in SECRETS), f"--exclude-from={excludes}",
+             f"{source}/", f"{dest}/"],
             capture_output=True, text=True, check=False,
         )  # fmt: skip
         (lock / "started").write_text(f"{time.time():.0f}\n")
