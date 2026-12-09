@@ -33,8 +33,9 @@ runs a 1:1. Case: call 329141fe28bd, 23 answers, first sound median 5.8 s, p90 8
    - else `ACKS = ("Ok.", "Got it.", "Right.", "Sure.")`. "One sec." and "Let me see." go (8 said,
      1 lookup). `HOLDS`, timing, skips, per-set rotation and the group path are unchanged.
 
-   `speak(text, style=None)` sends `"{style}: {text}"` when given; only `_voice_acks` passes one, for
-   `THINKS`, asking for a trailing, unfinished tone. **No second ack, after an `ACKS` clip only:** a
+   As built: no style argument. Made three times each, a spoken style ("Say thoughtfully:") was read
+   aloud in 6 of 10 clips and ran 3-10 s; plain "Hmm, let me think…" and "Hmm, so…" ended no lower than
+   their middle, so `THINKS` is those two. **No second ack, after an `ACKS` clip only:** a
    leading "ok/okay/got it/understood/sure/right/alright/noted" is cut when words follow it in the
    first sentence; a first sentence of only that is dropped if another sentence follows, else said.
 4. **Bug: a cut-off reply never leaves.** `_leave_after` (:2242) leaves only when the reply played

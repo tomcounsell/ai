@@ -162,7 +162,6 @@ class Gemini:
         self.tools: list[list[str]] = []
         self.results: list[tuple[str, str]] = []  # each tool's answer, as the mind was given it
         self.spoken: list[str] = []
-        self.styles: list[str | None] = []  # each `speak`'s style
         self.words_only: list[bool] = []  # each round's
         self.asked_again: list[str] = []  # what a turn's mind was asked after a round, in words
         self.voice_s = 0.5
@@ -223,9 +222,8 @@ class Gemini:
             await asyncio.sleep(0)
         yield {"usage": MIND_USAGE}
 
-    async def speak(self, text, style=None):
+    async def speak(self, text):
         self.spoken.append(text)
-        self.styles.append(style)
         if self.voice_error is not None:
             raise self.voice_error
         if self.speak_gate is not None and (self.held_sentences is None or text in self.held_sentences):
@@ -4721,9 +4719,7 @@ def test_the_acknowledgement_is_picked_by_what_was_said(line, kind):
     assert call.ack_kind(line) == kind
 
 
-def test_a_question_gets_a_thinking_lead_in_made_to_trail_off_and_a_bare_filler_gets_nothing(
-    dsn, team, quick, acks
-):
+def test_a_question_gets_a_thinking_lead_in_and_a_bare_filler_gets_nothing(dsn, team, quick, acks):
     async def go():
         c = await in_call(dsn, team, alone())
         assert await until(lambda: len(c.the.shorts["thinks"]) == 2)
@@ -4733,13 +4729,9 @@ def test_a_question_gets_a_thinking_lead_in_made_to_trail_off_and_a_bare_filler_
             await says(c, TOMS, line)
             await settle(c.the, 6)
         await finish(c)
-        return c, await effects(dsn, c.the.id)
+        return await effects(dsn, c.the.id)
 
-    c, done_ = run(go())
-    assert said_texts(done_) == ["Hmm…", "It's the backlog.", "Take your time.", "Ok.", "Noted."]
-    made = dict(zip(c.gemini.spoken, c.gemini.styles, strict=True))
-    assert made["Hmm…"] == made["Let me think…"] == call.THINK_STYLE and made["Ok."] is None
-    assert made["It's the backlog."] is None
+    assert said_texts(run(go())) == ["Hmm…", "It's the backlog.", "Take your time.", "Ok.", "Noted."]
 
 
 @pytest.mark.parametrize(

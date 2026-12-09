@@ -763,17 +763,20 @@ TOOLS = [
 # Picked by what was said (`ack_kind`), each set in turn (call 329141fe28bd, 2026-12-08: a blind
 # rotation said "Ok." to two questions, pitch falling to a stop, and "One sec." to a bare "Um."; "One
 # sec." and "Let me see." came 8 times, once before a lookup). A question or a challenge gets a thinking
-# lead-in that runs on into the answer (`THINKS`, made with `THINK_STYLE`); a bare filler, nothing.
+# lead-in that runs on into the answer (`THINKS`); a bare filler, nothing. Of five lead-ins made three
+# times each, these two ended no lower than their middle (2026-12-09); a spoken style ("Say thoughtfully:")
+# was read aloud in 6 of 10 and ran 3-10 s.
 ACKS = ("Ok.", "Got it.", "Right.", "Sure.")
-THINKS = ("Hmm, let me think…", "Hmm…", "Let me think about that…")
-THINK_STYLE = "Say this slowly, trailing off as if still thinking, the voice not falling to a stop"
+THINKS = ("Hmm, let me think…", "Hmm, so…")
 FILLER = re.compile(r"(?:\W*\b(?:u+m+|u+h+|h+m+|m+h*m+|e+r+|e+h+|a+h+)\b)+\W*", re.IGNORECASE)
 ASKING = re.compile(
     r"(?:(?:u+m+|u+h+|so|and|oh|well|okay|ok)\W+)*(?:what|why|how|when|where|who|whom|which|whose|but|wait|"
     r"hold on|actually|isn'?t|i thought)\b",
     re.IGNORECASE,
 )
-GREETING = re.compile(r"\W*(?:hi|hello|hey|hiya|good morning|morning)\b", re.IGNORECASE)  # "Hello?" asks nothing
+GREETING = re.compile(
+    r"\W*(?:hi|hello|hey|hiya|good morning|morning)\b", re.IGNORECASE
+)  # "Hello?" asks nothing
 # Cut from the start of an answer after an `ACKS` line: 8 answers opened with a second "Got it" or
 # "Understood" after one was said, though the mind is told not to (`ACKED`).
 ACK_LEAD = re.compile(
@@ -1129,10 +1132,9 @@ class Gemini:
                 yield {"usage": extra}
             return
 
-    async def speak(self, text: str, style: str | None = None):
+    async def speak(self, text: str):
         """`text` in Valor's voice (`settings.call_voice` on
-        `settings.call_voice_model`), said as `style` asks when given (the
-        model's "style: text" form): 16-bit PCM at `OUT_RATE` as it comes,
+        `settings.call_voice_model`): 16-bit PCM at `OUT_RATE` as it comes,
         then `{"usage"}`. Only the text sent is respelled (`SAYS`)."""
         from google.genai import types
 
@@ -1147,8 +1149,7 @@ class Gemini:
         usage = None
         async for got in await self.client.aio.models.generate_content_stream(
             model=settings.call_voice_model,
-            contents=(f"{style}: " if style else "")
-            + SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
+            contents=SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
             config=config,
         ):
             usage = got.usage_metadata or usage
@@ -2009,10 +2010,10 @@ class Call:
         starts, each set at once: a hello in its first seconds is
         acknowledged too."""
 
-        async def one(text: str, style: str | None) -> tuple[str, bytes]:
+        async def one(text: str) -> tuple[str, bytes]:
             pcm = b""
             try:
-                async for got in self.gemini.speak(text, style):
+                async for got in self.gemini.speak(text):
                     if isinstance(got, dict):
                         await self._meter(settings.call_voice_model, got["usage"])
                     else:
@@ -2021,11 +2022,9 @@ class Call:
                 _log(f"call {self.id}: the short line {text!r} was not made: {exc!r}")
             return text, pcm
 
-        sets = (("acks", ACKS, None), ("thinks", THINKS, THINK_STYLE), ("holds", HOLDS, None))
-        made = await asyncio.gather(
-            *(asyncio.gather(*(one(x, style) for x in texts)) for _, texts, style in sets)
-        )
-        for (which, _, _), lines in zip(sets, made, strict=True):
+        sets = (("acks", ACKS), ("thinks", THINKS), ("holds", HOLDS))
+        made = await asyncio.gather(*(asyncio.gather(*map(one, texts)) for _, texts in sets))
+        for (which, _), lines in zip(sets, made, strict=True):
             self.shorts[which] = [m for m in lines if m[1]]
 
     def _drop(self, t: Turn, why: str) -> None:
