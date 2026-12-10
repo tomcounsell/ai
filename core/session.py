@@ -437,6 +437,8 @@ def _reporter(p: dict[str, Any]) -> str:
         )
     if p.get("stream"):
         return f"The kernel reports ({who}, {kind})"
+    if p.get("ops"):
+        return f"Task {who}, started in another room, shipped ({kind}); its report there is below"
     return f"Your task {who} reports ({kind})"
 
 

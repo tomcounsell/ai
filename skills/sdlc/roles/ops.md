@@ -204,7 +204,8 @@ An approved item goes to whoever does each part of it:
   2. Start the work there: `valor-record act start --in` the dev chat with
      an instruction holding the pitch as written, the issue's link, and
      "Report in the dev chat's thread <that post's ts>". The task reads
-     the dev chat and reports to its session, not to you.
+     the dev chat and reports to its session; its merge or delivery
+     reaches you too.
 - **A site or marketing part**: `valor-record act start` a task with that
   part of the pitch, under the project, or `--in` the room that owns that
   area when the project has one. It does the work through the agent above
@@ -214,7 +215,17 @@ Say in this room that it is approved and started only once each command
 prints `done`; a failure is said as a failure. Then set the row's `status`
 to `approved` and its `dev thread`.
 
-An approved task reports where it was started. On every queue review read
+An approved task reports where it was started. When this room keeps the
+project's Sheet, every merge or delivery of the project's work reaches you
+too, whoever started it ("Task X, started in another room, shipped"). On
+each: find its Sheet row and do what the `product-sheet` skill says after
+shipping (status `shipped`, its `review on` date, whoever asked told what
+it now does for them, where they asked: here, or `valor-record act steer
+--in` their chat); close the waits it overtakes (`valor-record waits`: a
+question it answered is `valor-record act stop` when it reports to you,
+else said to its chat with `act steer --in`); and correct your notes. A
+report for work that is no Sheet item and that no one here asked for
+needs no post. On every queue review read
 each `approved` and `building` row's issue, pull request and dev thread
 (`gh`, `valor-slack read`) and move its status from what they show.
 

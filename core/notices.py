@@ -41,6 +41,18 @@ same session: the chat it was asked in, Tom 2026-11-06), and its end without a m
 (`ended:<row>`). `credential` is the push credential a merge needs, and
 `report` the merge that landed (`report:<effect>`). A report whose text
 Postgres jsonb refuses is written with kernel text in its place.
+
+`shipped(conn, task_id, f)`, from `owe`, sends what shipped to the
+project's product room too (its spec's `product_room`, or the spec listing
+it in `projects`, `board.covering`; Tom, 2026-12-10, "Fix 2 yes": a dev
+task's merge never reached the session keeping the Sheet): each merge's
+`report`, and an end the working session decided `Done:`, of the last
+`SHIPPED_WINDOW`, is requested again on that room's session (opened when
+it has none) as `ops:<key>`, with `ops` and the reporter's `child_id`, so
+the room may read, steer and stop it. None when the report was quiet, the
+reporter is a chat session, no product room covers the project, or a
+session of that room heard it. It runs on `serve`'s wake, never inside the
+merge's transaction, so opening the room's session takes no lock there.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -56,6 +68,9 @@ from core.machine import State
 ACTED = ("question", "ended", "report")
 # A routine's results: quiet.
 RESULTS = ("ended", "report")
+# How far back a merge or delivery is still sent to the product room: the
+# day before the rollout is caught up, and no older one replays.
+SHIPPED_WINDOW = timedelta(days=1)
 # The follow-up to a question open `board.STALE_DAYS`, in the chat it was asked in.
 STALE = (
     "My question below has gone {days}+ days unanswered. Ask Tom here whether it is still worth doing, "
@@ -66,7 +81,7 @@ STALE = (
 
 
 async def request(
-    conn, task_id: str, *, kind: str, about_key: str, text: str, session: str | None = None
+    conn, task_id: str, *, kind: str, about_key: str, text: str, session: str | None = None, ops: bool = False
 ) -> str | None:
     """One report, on the session that hears it; its `about_key`, or None
     when the reporter already made it."""
@@ -88,6 +103,8 @@ async def request(
     }
     if b is None:
         payload["stream"] = True
+    if ops:
+        payload["ops"] = True
     if hearer is None or (
         b is not None and kind in RESULTS and b.parent_id != hearer and await _routine_result(conn, task_id)
     ):
@@ -163,10 +180,12 @@ async def owe(conn, task_id: str) -> list[str]:
     for it (`core/call.py`)."""
     rows = await ledger.read(conn, task_id)
     f = machine.fold(rows)
-    if f.legacy or f.calibration or f.state in (State.STOPPED, State.MERGED):
+    if f.legacy or f.calibration or f.state is State.STOPPED:
         return []
     if any(r["type"] == "task.started" and "call" in r["payload"] for r in rows[:1]):
         return []
+    if f.state is State.MERGED:
+        return await shipped(conn, task_id, f, rows)
     made: list[str | None] = []
     from core import board
 
@@ -209,7 +228,62 @@ async def owe(conn, task_id: str) -> list[str]:
                 text=ended_text(f, await headline(conn, task_id), said),
             )
         )
+    if f.state is State.ENDED and f.entry is not None and f.entry["type"] == "task.ended":
+        p = f.entry["payload"]
+        if p.get("kind") == "decided" and _done(p.get("text")):
+            made += await shipped(conn, task_id, f, rows)
     return [m for m in made if m]
+
+
+async def shipped(conn, task_id: str, f: machine.Fold, rows: list[dict[str, Any]]) -> list[str]:
+    """Send the merge's reports, or the `Done:` end's, to the project's
+    product room too (module docstring). The cheap skips come first, the
+    spec next, and the room's session last, so a report already sent opens
+    no session."""
+    since = datetime.now(UTC) - SHIPPED_WINDOW
+    entry = next((r for r in rows if f.entry is not None and r["id"] == f.entry["id"]), None)
+    if entry is None or entry["at"] < since:
+        return []
+    key = "report:%" if f.state is State.MERGED else f"ended:{entry['id']}"
+    reports = await (
+        await conn.execute(
+            "SELECT task_id, payload FROM events WHERE type = 'child.reported' AND payload @> %s "
+            "AND payload->>'about_key' LIKE %s AND at >= %s ORDER BY id",
+            (Jsonb({"from": task_id}), key, since),
+        )
+    ).fetchall()
+    owed = [
+        (h, p)
+        for h, p in reports
+        if not p.get("quiet") and not await _made(conn, task_id, f"ops:{p['about_key']}")
+    ]
+    if not owed:
+        return []
+    from core import board, intake, tasks
+
+    b = await tasks.brief(conn, task_id)
+    spec = None if b.chat else board.covering((b.project or {}).get("name"), "product_room")
+    if spec is None or spec.product_room is None:
+        return []
+    channel, _, chat_id = spec.product_room.partition(":")
+    made: list[str | None] = []
+    for hearer, p in owed:
+        heard = (await tasks.brief(conn, hearer)).chat or {}
+        if (heard.get("channel"), heard.get("chat_id")) == (channel, chat_id):
+            continue
+        session = await intake.session_for(conn, channel, chat_id, spec)
+        made.append(
+            await request(
+                conn, task_id, kind=p["kind"], about_key=f"ops:{p['about_key']}", text=p["text"],
+                session=session, ops=True,
+            )
+        )  # fmt: skip
+    return [m for m in made if m]
+
+
+def _done(text: str | None) -> bool:
+    """Whether a working session's decided end says the work is done."""
+    return str(text or "").lstrip().lower().startswith("done:")
 
 
 async def unanswered(
@@ -325,7 +399,7 @@ def ended_text(f: machine.Fold, head: str | None, said: dict[str, Any] | None = 
         )
     if kind == "decided":
         text = str(p.get("text") or "")
-        done = text.lstrip().lower().startswith("done:")
+        done = _done(text)
         why = "This is done; nothing needed merging." if done else "I stopped this work without merging it."
         parts = [lead(head, why), text]
     elif kind == "rounds":

@@ -129,6 +129,10 @@ class Spec:
     there (`skills/sdlc/roles/<role>.md`, rendered after the room;
     `intake.role`: ops for a chat with no entry; every chat has one); `roles` is the Postgres roles. `board` names the one of its Slack channels whose
     canvas is the project's decision board (`core/board.py`).
+    `product_room` names the one of its chats whose session keeps the
+    project's backlog Sheet: a merge or `Done:` delivery heard elsewhere
+    reaches it too (`notices.shipped`); a project listed in another spec's
+    `projects` is covered by that spec's (`board.covering`).
     `update_chat` names the one of its chats where exactly `/update`
     updates the Mac that receives it (`core/intake.py`).
 
@@ -196,6 +200,7 @@ class Spec:
     rooms: dict[str, str] = field(default_factory=dict)
     chat_roles: dict[str, str] = field(default_factory=dict)
     board: str | None = None
+    product_room: str | None = None
     update_chat: str | None = None
     projects: tuple[str, ...] = ()
     machine: str | None = None
@@ -271,6 +276,15 @@ class Spec:
             board = f"{channel}:{row.normal(ident)}" if channel == "slack" and ident else None
             if board not in normal:
                 raise Refused(f"board names {raw['board']!r}, which is not one of the spec's Slack chats")
+        product_room = raw.get("product_room")
+        if product_room is not None:
+            channel, _, ident = product_room.partition(":") if isinstance(product_room, str) else ("", "", "")
+            row = channels.get(channel)
+            product_room = f"{channel}:{row.normal(ident)}" if row is not None and ident else None
+            if product_room not in normal:
+                raise Refused(
+                    f"product_room names {raw['product_room']!r}, which is not one of the spec's chats"
+                )
         update_chat = raw.get("update_chat")
         if update_chat is not None:
             channel, _, ident = update_chat.partition(":") if isinstance(update_chat, str) else ("", "", "")
@@ -374,6 +388,7 @@ class Spec:
             rooms=rooms,
             chat_roles=chat_roles,
             board=board,
+            product_room=product_room,
             update_chat=update_chat,
             projects=projects,
             machine=machine,

@@ -53,13 +53,20 @@ def spec_of(name: str | None) -> workspace.Spec | None:
 
 
 def board_spec(name: str | None) -> workspace.Spec | None:
-    """The spec whose board covers project `name`: its own when it names a
-    board, else the first of this Mac's specs, by name, that lists it in
-    `projects` and names a board."""
+    """The spec whose board covers project `name` (`covering`)."""
+    return covering(name, "board")
+
+
+def covering(name: str | None, room: str) -> workspace.Spec | None:
+    """The spec whose `room` (`board`, `product_room`) covers project
+    `name`: its own when it names one, else the first of this Mac's specs,
+    by name, that lists it in `projects` and names one; else its own."""
     spec = spec_of(name)
-    if spec is not None and spec.board is not None:
+    if spec is not None and getattr(spec, room) is not None:
         return spec
-    return next((s for s in workspace.Spec.here() if name in s.projects and s.board is not None), spec)
+    return next(
+        (s for s in workspace.Spec.here() if name in s.projects and getattr(s, room) is not None), spec
+    )
 
 
 async def session_of(conn, spec: workspace.Spec | None) -> str | None:
