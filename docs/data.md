@@ -289,7 +289,10 @@ the process dies) name the processes that must be single:
 harness turn), `bridge:<channel>:<machine>`, `run:<task>`,
 `services:<task>` (the task's Postgres and Redis, held by whoever started
 them until it stops them, so no sweep stops them meanwhile),
-`provision:<task>`, and `workspace:ports`.
+`provision:<task>`, `workspace:ports`, and `schema` (`db.SCHEMA_LOCK`,
+taken by `migrate` and by `backup.dump` from before its snapshot to the end
+of `pg_dump`, so a migrate and a backup take turns and neither waits on the
+other while holding a table lock).
 
 Opening a call is the case that matters. It checks that the task is not
 stopped and appends the `gateway.opened` row under the task's lock, so a

@@ -785,7 +785,11 @@ not the cluster's real data directory (read from the server), since every
 sandbox profile denies that setting's path. One dump runs at a time per
 directory, under an exclusive lock on `.valor_rebuild.lock` there: an external
 disk may be exFAT, which has neither hard links nor an exclusive rename, so the lock
-is what keeps two dumps from taking one name. The directory is synced to
+is what keeps two dumps from taking one name. A dump and a `migrate` take turns on the
+`schema` advisory lock (`db.SCHEMA_LOCK`), which the dump holds from
+before its snapshot to the end of `pg_dump`: a rollout landing on the
+03:00 backup waits for the dump to finish, and a backup landing on a
+migrate dumps the schema after it commits. The directory is synced to
 disk after each dump's renames. `python -m core restore DUMP`
 restores a dump into a scratch cluster under the kernel key directory (the
 `pg_scratch` setting, `~/.config/valor-kernel/run`, which no sandbox profile
