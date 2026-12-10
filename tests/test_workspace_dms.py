@@ -58,7 +58,7 @@ def specs(root: pathlib.Path) -> None:
         f'name = "paused"\n{BASE}machine = "Bravo"\nchats = ["slack:{TA}/U0PAUSED"]\n'
     )
     (root / "broken.toml").write_text(
-        f'name = "broken"\n{BASE}machine = "Bravo"\nchats = ["slack:{TA}/U0BROKE"]\nnope = 1\n'
+        f'name = "broken"\n{BASE.replace("plain", "nope")}machine = "Bravo"\nchats = ["slack:{TA}/U0BROKE"]\n'
     )
 
 
