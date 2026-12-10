@@ -381,7 +381,9 @@ scheduler, supervisor, or watchdog on the machine.
   `python -m core health` also gives `logged_in`, `apps` (Yudame Tools and
   everyday Chrome, the Chrome with no `--user-data-dir`), `claude` (the
   installed Claude Code against npm's latest), `restart` (when the Mac
-  booted, an open request, the last ended turn as `last`) and `grants`. ssh cannot read the privacy
+  booted, an open request, the last ended turn as `last`), `grants`,
+  `held` (a merge holding new jobs: `sha`, `since`, `stuck` past 6 h) and,
+  when it ran past its own 120 s limit, `timed_out`. ssh cannot read the privacy
   databases, so the kernel, which has Full Disk Access through Valor.app,
   reads Valor.app's four grants and Chrome's Microphone and Screen
   Recording at start and hourly. It writes `health.grants` when they change
