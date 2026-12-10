@@ -8,7 +8,9 @@ Each run reads each target's `python -m core health` over ssh
 
 - healthy: the hold files `~/.config/brew-nightly/hold-<host>` on the
   target and here are deleted, so the nightly upgrades both again;
-- broken: the hold files are written (`watch.held`, the `nightly.hold`
+- broken (a failing or frozen database, a service down, an update held
+  past `health.HOLD_STUCK_S`, or a health that did not finish in
+  `health.HEALTH_LIMIT_S`, each named by `_broken`): the hold files are written (`watch.held`, the `nightly.hold`
   guard's firing), so neither Mac takes the nightly upgrade that may have
   broken it. Broken at the run before too, the target has had a watch's
   time to heal itself (`core/health.py`), and `health --fix` runs there:
@@ -100,10 +102,18 @@ async def _holds(remote: Remote, host: str, on: bool, here: Path) -> None:
 
 
 def _broken(h: dict[str, Any]) -> str:
+    """What makes a health report not healthy, in a line: the database
+    (a frozen ledger is its probe), services down, a stuck hold, a health
+    that did not finish; then free disk."""
     down = [label for label, pid in (h.get("services") or {}).items() if pid is None]
     parts = [f"database: {h['probe']}"] if h.get("probe") else []
     if down:
         parts.append(f"not running: {', '.join(down)}")
+    held = h.get("held") or {}
+    if held.get("stuck"):
+        parts.append(f"update {held['sha'][:12]} held, taking no new work, since {held['since']}")
+    if h.get("timed_out"):
+        parts.append(f"health did not finish in {h['timed_out']:g} s")
     return "; ".join(parts) + f"; {h.get('free_gb')} GB free"
 
 

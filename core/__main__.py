@@ -1286,7 +1286,7 @@ def _health(fix: bool) -> None:
     from core import health
 
     _kernel_env()
-    print(json.dumps(asyncio.run(health.report(fix=fix))))
+    health.main(fix)
 
 
 def _receive(lookup: bool) -> None:

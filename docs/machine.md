@@ -264,7 +264,10 @@ scheduler, supervisor, or watchdog on the machine.
   docs/plans/a4601299-db-self-recovery.md): its LaunchAgent restarts it
   only on a crash, and on 2026-11-13 an upgrade under the running server
   failed every new backend for hours without one. The kernel opens a new
-  connection at start and each wake and runs a plpgsql block; one that
+  connection at start and each wake, runs a plpgsql block and reads one
+  row of `events` within 20 s (a ledger that does not answer is broken and
+  never restarted: on 2026-12-10 a migrate queued behind the nightly
+  backup froze two Macs' ledgers while the block passed); one that
   fails with what a restart cures (a library that will not load, a
   refused or lost connection; never "starting up", nor a server that
   answers with a refusal, such as an unknown database or password) for 60 s gets
@@ -282,7 +285,9 @@ scheduler, supervisor, or watchdog on the machine.
   ones, restarts, and its next start restarts every other service
   (`kernel.kicked`). The `watch` routine (every 30 minutes, the Macs in
   `VALOR_WATCH`) reads each peer's `python -m core health` over ssh,
-  writes `~/.config/brew-nightly/hold-<host>` on both while it is broken,
+  writes `~/.config/brew-nightly/hold-<host>` on both while it is broken
+  (which includes a frozen ledger, a rollout holding new jobs for 6 h, and a
+  health that did not finish in its own 120 s limit),
   runs `health --fix` at the second broken watch, and reports what stays
   broken and, once a day each, a Mac it read or itself with under 15 GB
   free; a read target whose update is failing (`health`'s `update`) is

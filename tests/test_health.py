@@ -812,6 +812,7 @@ def test_health_fix_reopens_tailscale_at_once_and_shares_the_spacing_with_the_ke
     monkeypatch.setattr(health, "services", lambda agents: {})
     monkeypatch.setattr(health, "failing_update", lambda conn: probe())
     monkeypatch.setattr(health, "kept", lambda conn: _nothing())
+    monkeypatch.setattr(health, "holding", lambda conn: probe())
     monkeypatch.setattr(health.db, "connect", lambda dsn: _no_conn())
     monkeypatch.setattr(health.restart, "open_request", lambda conn, settle: probe())
     monkeypatch.setattr(health.restart, "last", lambda conn: probe())
@@ -843,6 +844,9 @@ async def _no_conn():
 
         async def __aexit__(self, *exc):
             return False
+
+        async def execute(self, *a):
+            return None
 
     return Conn()
 
@@ -1132,3 +1136,115 @@ def reports(dsn, prefix: str) -> list[dict]:
             return [r[0] for r in found]
 
     return run(go())
+
+
+# -- a frozen ledger, a health that does not finish (task 99962267) ---------------------------
+
+
+def _lock_events(dsn):
+    """A session holding ACCESS EXCLUSIVE on `events` until closed: what a
+    migrate queued behind the nightly backup was to every later reader."""
+    c = psycopg.connect(owner(dsn))
+    c.execute("LOCK TABLE events IN ACCESS EXCLUSIVE MODE")
+    return c
+
+
+def _quiet_mac(monkeypatch):
+    for name, value in (("services", lambda agents: {"com.valor.kernel": 1}), ("tailscale", lambda: None),
+                        ("claude", lambda: None), ("apps", dict), ("logged_in", lambda: True)):  # fmt: skip
+        monkeypatch.setattr(health, name, value)
+
+
+def test_a_ledger_that_does_not_answer_fails_the_probe_uncurable_and_health_is_not_healthy(
+    fresh, monkeypatch, tmp_path
+):
+    """2026-12-10: the probe's plpgsql block passed for eight hours while
+    every read of `events` waited behind a migrate."""
+    monkeypatch.setattr(health, "PROBE_READ_S", 1)
+    _quiet_mac(monkeypatch)
+    assert run(health.probe(fresh)) is None
+    locker = _lock_events(fresh)
+    try:
+        started = time.monotonic()
+        failed = run(health.probe(fresh))
+        assert isinstance(failed, health.Frozen) and time.monotonic() - started < 10
+        assert not health.curable(failed)
+        out = run(health.report(fresh, agents=tmp_path))
+        assert out["probe"] == "the ledger did not answer in 1 s" and out["curable"] is False
+        assert out["healthy"] is False
+    finally:
+        locker.close()
+    assert run(health.report(fresh, agents=tmp_path))["healthy"] is True
+
+
+def test_a_ledger_read_timing_out_after_the_probe_passed_is_still_a_report(fresh, monkeypatch, tmp_path):
+    """A report with no JSON is a Mac the watch files unreachable, which it
+    reports after a day."""
+    monkeypatch.setattr(health, "PROBE_READ_S", 1)
+    _quiet_mac(monkeypatch)
+
+    async def passed(dsn=None):
+        return None
+
+    monkeypatch.setattr(health, "probe", passed)
+    locker = _lock_events(fresh)
+    try:
+        out = run(health.report(fresh, agents=tmp_path))
+    finally:
+        locker.close()
+    assert out["probe"] == "the ledger did not answer in 1 s" and out["healthy"] is False
+    json.dumps(out)
+
+
+def test_health_that_does_not_finish_prints_what_it_has_not_healthy_and_exits(tmp_path):
+    """A thread stuck in a call (here the services' launchctl) holds a
+    normal exit, so `main` ends the process itself."""
+    script = (
+        "import threading\n"
+        "from core import health\n"
+        "async def passed(dsn=None):\n"
+        "    return None\n"
+        "health.probe = passed\n"
+        "health.services = lambda agents: threading.Event().wait()\n"
+        "health.main(False, limit=1)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60,
+                          cwd=Path(__file__).parent.parent, check=False)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    out = json.loads([line for line in done.stdout.splitlines() if line.startswith("{")][-1])
+    assert out["timed_out"] == 1 and out["healthy"] is False and out["probe"] is None
+
+
+def test_the_watch_names_a_frozen_ledger_a_stuck_hold_and_a_health_that_did_not_finish(
+    fresh, tmp_path, monkeypatch
+):
+    from routines.watch import runner as watch
+
+    told = []
+
+    async def tell(conn, key, text):
+        told.append(text)
+
+    monkeypatch.setattr(watch, "_tell", tell)
+    base = {"healthy": False, "probe": None, "services": {"com.valor.kernel": 1}, "free_gb": 14.9}
+    frozen = {**base, "probe": "the ledger did not answer in 20 s"}
+    held = {**base, "held": {"sha": "f" * 40, "since": "2026-12-10T03:00:10+00:00", "stuck": True}}
+    late = {**base, "timed_out": 120.0}
+    assert watch._broken(frozen) == "database: the ledger did not answer in 20 s; 14.9 GB free"
+    assert watch._broken(held) == (
+        "update ffffffffffff held, taking no new work, since 2026-12-10T03:00:10+00:00; 14.9 GB free"
+    )
+    assert watch._broken(late) == "health did not finish in 120 s; 14.9 GB free"
+    assert watch._broken({**base, "held": {**held["held"], "stuck": False}}) == "; 14.9 GB free"
+    objective = run(new_task(fresh))
+    peers = Peers(alpha=late)
+    for _ in range(4):
+        watch_once(fresh, peers, tmp_path / "holds", objective)
+    states = [r["type"] for r in run(rows(fresh, objective)) if r["type"].startswith("watch.")]
+    assert states == ["watch.held", "watch.failed"]
+    assert told == [
+        (
+            "alpha is broken and neither it nor I could fix it: health did not finish in 120 s; 14.9 GB free. "
+            "Its nightly updates are held until it is healthy."
+        )
+    ]

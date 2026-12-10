@@ -18,6 +18,11 @@ from core import corrections, guards, machine
 from core.settings import settings
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+# How long `migrate` waits for a lock on a ledger table before it fails: a
+# lock it queues for holds every later read and write of that table behind
+# it (2026-12-10, a migrate behind the nightly backup froze two Macs'
+# ledgers for hours). The rollout retries a failed migrate at its next tick.
+MIGRATE_LOCK_TIMEOUT_S = 5
 
 
 async def connect(dsn: str | None = None, *, application_name: str | None = None) -> psycopg.AsyncConnection:
@@ -107,7 +112,9 @@ def migrate(
     """Create the kernel and memory roles and the database if missing,
     apply `schema` as the owner, record correction 1 if the ledger has
     none, give the schema `memory` to memory's role, and refuse every
-    effect still held for an approval (`_refuse_held`). `fresh`
+    effect still held for an approval (`_refuse_held`), each lock waited
+    for at most `MIGRATE_LOCK_TIMEOUT_S` (psycopg's `LockNotAvailable`
+    past it). `fresh`
     drops the database first; tests use it, since the ledger itself can
     never be emptied. Touches no role password, no password file, and no
     `pg_hba.conf` (that is `credentials.secure_login`). Returns the kernel
@@ -125,6 +132,7 @@ def migrate(
         if exists is None:
             conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
     with psycopg.connect(settings.dsn(owner=True, database=database, **where)) as conn:
+        conn.execute(f"SET lock_timeout = '{MIGRATE_LOCK_TIMEOUT_S}s'")
         conn.execute(schema.read_text())
         conn.commit()
         verdict_constraint(conn)

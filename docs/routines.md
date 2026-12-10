@@ -192,7 +192,10 @@ The routines the kernel holds:
   `nothing_due` where `VALOR_WATCH` names no targets; it names on the main Mac
   the other three Macs, on one other Mac the main Mac; [the plan](plans/a4601299-db-self-recovery.md)):
   reads each target's `python -m core health` over ssh (`BatchMode`, a
-  10 s connect timeout), with no turn and no model. Healthy, it deletes
+  10 s connect timeout), with no turn and no model. Broken is a failing or
+  frozen database, a service down, a rollout holding new jobs for 6 h, or a
+  health that did not finish in its own 120 s limit (it then prints what it
+  has, not healthy, and exits), each named in the report. Healthy, it deletes
   `~/.config/brew-nightly/hold-<host>` on both Macs; broken, it writes
   that hold on both, so neither takes the nightly Homebrew upgrade (the
   `nightly.hold` guard), and when the target was already broken at the

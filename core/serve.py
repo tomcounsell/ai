@@ -69,7 +69,8 @@ A merge of the kernel's own code (its outcome names the checkout's push
 URL and branch) rolls the running kernel forward. One that changes only
 `persona/`, `skills/`, `docs/`, `tests/` or top-level `*.md` is
 fast-forwarded at once. Any other first holds `schedule` until every job
-but the background turn's has ended, then cancels the background turn,
+but the background turn's has ended (one `rollout.held` row when the hold
+starts, which `health` reports, ended like a failed one), then cancels the background turn,
 backs up the database when the merge changes `core/schema.sql` (`python -m
 core backup`'s dump), fast-forwards the checkout, runs `uv sync --frozen`
 when it changes `uv.lock` or `pyproject.toml`, runs the merged code's
@@ -109,6 +110,7 @@ from typing import Any
 
 import psycopg
 import sentry_sdk
+from psycopg.types.json import Jsonb
 
 from core import (
     backup,
@@ -567,8 +569,8 @@ async def restart_bridges(
 
 async def _rolled(conn, checkout: Path, running: str) -> list[tuple[str, dict[str, Any]]]:
     """The `rollout.ended` rows owed, `(task, payload)`: one for every
-    kernel merge with a `rollout.restarting` row or a `rollout.failed` row
-    naming a sha (an update's failed fetch names none), or
+    kernel merge with a `rollout.restarting` row, a `rollout.held` row, or
+    a `rollout.failed` row naming a sha (an update's failed fetch names none), or
     covered by a restarting row, that has no `rollout.ended` and whose sha
     the running commit contains, `rolled_by` the merge whose restart
     covered it, or `by: started` when no restart names it (rolled by hand,
@@ -583,7 +585,7 @@ async def _rolled(conn, checkout: Path, running: str) -> list[tuple[str, dict[st
     for task_id, type_, p in await (
         await conn.execute(
             "SELECT task_id, type, payload FROM events "
-            "WHERE type IN ('rollout.restarting', 'rollout.failed') ORDER BY id"
+            "WHERE type IN ('rollout.restarting', 'rollout.failed', 'rollout.held') ORDER BY id"
         )
     ).fetchall():
         if type_ == "rollout.restarting":
@@ -938,7 +940,7 @@ class Kernel:
         if plan.restart:
             if self._holding():
                 self.restart_due = m
-                _log(f"rollout of {m.sha}: holding new jobs until the running ones end")
+                await self._held(conn, m)
                 return
             await self._apply(conn, plan)
             return
@@ -952,6 +954,23 @@ class Kernel:
         for c in plan.covered:
             await self._ended(conn, c, outcome="done", head=head, rolled_by=m.effect_id)
         _log(f"rolled out {m.sha} with no restart")
+
+    async def _held(self, conn, m: rollout.Merge) -> None:
+        """One `rollout.held` row when the merge starts to hold new jobs:
+        none while its latest held, failed or restarting row is a held one,
+        so a kernel restarted mid-hold keeps the hold's first time, which
+        `health` reads."""
+        _log(f"rollout of {m.sha}: holding new jobs until the running ones end")
+        latest = await (
+            await conn.execute(
+                "SELECT type FROM events WHERE type IN ('rollout.held', 'rollout.failed', 'rollout.restarting') "
+                "AND payload @> %s ORDER BY id DESC LIMIT 1",
+                (Jsonb({"effect_id": m.effect_id}),),
+            )
+        ).fetchone()
+        if latest is None or latest[0] != "rollout.held":
+            async with conn.transaction():
+                await ledger.append(conn, m.task_id, "rollout.held", {"effect_id": m.effect_id, "sha": m.sha})
 
     async def _apply(self, conn, plan: rollout.Plan) -> None:
         """Cancel the background turns, back up, fast-forward, sync, migrate,
@@ -1356,7 +1375,14 @@ class Kernel:
 
 
 def _log(text: str) -> None:
-    print(text, file=sys.stderr, flush=True)
+    """To stderr (the job's log); a line that cannot be written is dropped,
+    so a full disk never raises inside a job's callback or the loop
+    (2026-12-09, ENOSPC cut `_start`'s `finished` off before it parked the
+    task and woke the loop)."""
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except OSError:
+        pass
 
 
 # A rollout step (`rollout.prepare`, `Kernel._restart`), in Tom's words.

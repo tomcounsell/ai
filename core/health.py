@@ -4,7 +4,11 @@ broken database needs (docs/plans/a4601299-db-self-recovery.md).
 `probe` opens a new connection and runs an anonymous plpgsql block. On
 2026-11-13 the nightly upgrade deleted the running server's keg: every new
 backend failed to load plpgsql while old backends and `pg_isready` went on
-answering, so only a new connection that loads plpgsql sees it.
+answering, so only a new connection that loads plpgsql sees it. It then
+reads one row of `events` within `PROBE_READ_S`: on 2026-12-10 a migrate
+queued behind the nightly backup froze every read of the ledger while the
+plpgsql block went on passing, and a ledger that does not answer
+(`Frozen`) is a broken database no restart cures.
 
 `curable` says whether a restart of the server cures a failure: a library
 that will not load (SQLSTATE 58P01, or XX000 "could not load library"), or
@@ -62,8 +66,9 @@ open restart request and latest ended try (`core/restart.py`).
 `services` lists this Mac's launchd services (a loaded `com.valor.*` job
 whose plist keeps it alive) with each one's pid, None when it is not
 running; `report` is `python -m core health`'s JSON: the probe, the
-services, free disk, an update failing now (`failing_update`) and the
-branches `python -m core realign` kept local commits on (`kept`), from
+services, free disk, an update failing now (`failing_update`), a
+merge holding new jobs (`holding`; over `HOLD_STUCK_S` it is not healthy),
+and the branches `python -m core realign` kept local commits on (`kept`), from
 which the peer's `watch` starts a repair and a task to land or drop each.
 """
 
@@ -77,6 +82,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import threading
 import time
 import urllib.request
 from collections.abc import Callable
@@ -90,6 +96,14 @@ from core import binaries, db, ledger, permissions, restart
 from core.settings import settings
 
 SPACING_S = 600.0
+PROBE_READ_S = 20
+# A hold longer than this is stuck: in 30 days to 2026-12-10 the longest
+# healthy one took 1 h 55 m (the Captain), the median seconds to a minute.
+HOLD_STUCK_S = 6 * 3600.0
+# `python -m core health` prints what it has and exits past this (`main`):
+# on 2026-12-10 it hung on a frozen ledger, the peer's ssh gave up, and the
+# Mac was filed unreachable rather than broken.
+HEALTH_LIMIT_S = 120.0
 DOWN_S = 60.0
 STOP_TIMEOUT_S = 60
 START_TIMEOUT_S = 120
@@ -123,11 +137,24 @@ def _cli_env() -> dict[str, str]:
     return {**os.environ, "TERM": os.environ.get("TERM") or "dumb"}
 
 
+class Frozen(Exception):
+    """The ledger did not answer a read in `PROBE_READ_S`."""
+
+
+async def _bounded(conn) -> None:
+    await conn.execute(f"SET statement_timeout = '{PROBE_READ_S:g}s'")
+
+
 async def probe(dsn: str | None = None) -> Exception | None:
-    """None when a new connection loads plpgsql, else the failure."""
+    """None when a new connection loads plpgsql and reads the ledger within
+    `PROBE_READ_S`, else the failure (`Frozen` for the read)."""
     try:
         async with await db.connect(dsn) as conn:
             await conn.execute(PROBE)
+            await _bounded(conn)
+            await conn.execute("SELECT 1 FROM events LIMIT 1")
+    except psycopg.errors.QueryCanceled:
+        return Frozen(f"the ledger did not answer in {PROBE_READ_S:g} s")
     except psycopg.Error as exc:
         return exc
     return None
@@ -525,6 +552,29 @@ async def failing_update(conn) -> dict[str, Any] | None:
     return {"since": since.astimezone(UTC).isoformat(timespec="seconds"), "step": step, "reason": reason}
 
 
+# The oldest `rollout.held` row (`core/serve.py` `_held`) that no later
+# ended, restarting or failed row of its merge follows, nor a restarting
+# row covering it.
+HELD = (
+    "SELECT h.at, h.payload->>'sha' FROM events h WHERE h.type = 'rollout.held' "
+    "AND NOT EXISTS (SELECT 1 FROM events e WHERE e.id > h.id "
+    "AND e.type IN ('rollout.ended', 'rollout.restarting', 'rollout.failed') "
+    "AND (e.payload->>'effect_id' = h.payload->>'effect_id' OR e.payload->'covers' @> "
+    "jsonb_build_array(jsonb_build_object('effect_id', h.payload->>'effect_id')))) ORDER BY h.id LIMIT 1"
+)
+
+
+async def holding(conn) -> dict[str, Any] | None:
+    """The merge holding new jobs now: its `sha`, `since` (UTC ISO), and
+    `stuck` once it has held `HOLD_STUCK_S`; None when none holds."""
+    row = await (await conn.execute(HELD)).fetchone()
+    if row is None:
+        return None
+    since, sha = row
+    stuck = time.time() - since.timestamp() >= HOLD_STUCK_S
+    return {"sha": sha, "since": since.astimezone(UTC).isoformat(timespec="seconds"), "stuck": stuck}
+
+
 async def kept(conn) -> list[dict[str, Any]]:
     """The branches `python -m core realign` kept this Mac's own commits on
     (`rollout.realigned`), oldest first, each `{branch, sha}`."""
@@ -536,35 +586,47 @@ async def kept(conn) -> list[dict[str, Any]]:
     return [{"branch": b, "sha": sha} for b, sha in rows]
 
 
-async def report(dsn: str | None = None, *, fix: bool = False, agents: Path = AGENTS) -> dict[str, Any]:
+async def report(
+    dsn: str | None = None, *, fix: bool = False, agents: Path = AGENTS, out: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """`python -m core health [--fix]`: the probe, the services, Tailscale,
     free disk. `--fix` restarts a curably failing server, starts each
     service with no pid, and reopens a down Tailscale; it touches no
     running process. Tailscale is not part of `healthy`, nor is `update`
-    (`failing_update`; it and `kept` are empty while the database fails its probe)."""
+    (`failing_update`; it, `held` and `kept` are empty while the database
+    fails its probe). A ledger read past `PROBE_READ_S` fails the probe
+    as `Frozen`. Filled into `out` as it goes, so `main` can print what
+    it has."""
+    out = {} if out is None else out
     failed = await probe(dsn)
-    running = await asyncio.to_thread(services, agents)
-    tailnet = await asyncio.to_thread(tailscale)
-    out: dict[str, Any] = {
+    out |= {
         "machine": settings.machine,
         "probe": None if failed is None else str(failed).strip().splitlines()[0][:300],
         "curable": failed is not None and curable(failed),
-        "services": running,
-        "tailscale": tailnet,
         "free_gb": round(shutil.disk_usage(Path.home()).free / 1e9, 1),
         "update": None,
+        "held": None,
         "kept": [],
     }
+    out["services"] = running = await asyncio.to_thread(services, agents)
+    out["tailscale"] = tailnet = await asyncio.to_thread(tailscale)
     out["logged_in"] = await asyncio.to_thread(logged_in)
     out["apps"] = await asyncio.to_thread(apps)
     out["claude"] = await asyncio.to_thread(claude)
     request = ended = None
+    g = None
     if failed is None:
-        async with await db.connect(dsn) as conn:
-            out["update"], out["kept"] = await failing_update(conn), await kept(conn)
-            request = await restart.open_request(conn, settle=False)
-            ended = await restart.last(conn)
-            g = await latest_grants(conn)
+        try:
+            async with await db.connect(dsn) as conn:
+                await _bounded(conn)
+                out["update"], out["kept"] = await failing_update(conn), await kept(conn)
+                out["held"] = await holding(conn)
+                request = await restart.open_request(conn, settle=False)
+                ended = await restart.last(conn)
+                g = await latest_grants(conn)
+        except psycopg.errors.QueryCanceled:
+            failed = Frozen(f"the ledger did not answer in {PROBE_READ_S:g} s")
+            out["probe"], out["curable"] = str(failed), False
         if g is not None:
             out["grants"] = {"at": g["at"].astimezone(UTC).isoformat(timespec="seconds"),
                              "current": g["at"] >= restart.boot_time(), "grants": g["grants"]}  # fmt: skip
@@ -580,5 +642,28 @@ async def report(dsn: str | None = None, *, fix: bool = False, agents: Path = AG
         if tailnet not in (None, "Running"):
             fixed["tailscale"] = await asyncio.to_thread(reopen_tailscale, tailnet)
         out["fixed"] = fixed
-    out["healthy"] = failed is None and all(pid is not None for pid in running.values())
+    out["healthy"] = (
+        failed is None
+        and all(pid is not None for pid in running.values())
+        and not (out["held"] or {}).get("stuck")
+    )
     return out
+
+
+def main(fix: bool, limit: float = HEALTH_LIMIT_S) -> None:
+    """`python -m core health`: `report` as one JSON line. Past `limit` it
+    prints what it has, not healthy and `timed_out`, and ends the process
+    at once: a thread stuck in a call (launchctl, lsof, a ledger read) would
+    hold a normal exit, since `asyncio.run` joins its threads."""
+    out: dict[str, Any] = {}
+
+    def late() -> None:
+        print(json.dumps({**out, "healthy": False, "timed_out": limit}, default=str), flush=True)
+        os._exit(0)
+
+    timer = threading.Timer(limit, late)
+    timer.daemon = True
+    timer.start()
+    done = asyncio.run(report(fix=fix, out=out))
+    timer.cancel()
+    print(json.dumps(done))

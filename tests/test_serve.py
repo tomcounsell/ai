@@ -533,3 +533,30 @@ def test_the_kernel_and_routine_jobs_find_uv_after_the_system_directories(monkey
     assert path[:4] == ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     assert str(tmp_path / "uvbin") in path and settings.pg_bin in path
     assert os.path.dirname(settings.git_bin) in path and os.path.dirname(settings.claude) in path
+
+
+def test_a_log_line_a_full_disk_refuses_is_dropped_and_a_failed_job_still_parks_its_task(fresh, monkeypatch):
+    """2026-12-09: the Pirate's disk filled, `_log`'s print raised ENOSPC
+    inside `_start`'s `finished`, and the task was neither parked nor the
+    loop woken."""
+
+    class Full:
+        def write(self, text):
+            raise OSError(28, "No space left on device")
+
+        def flush(self):
+            raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(serve.sys, "stderr", Full())
+    serve._log("a line with nowhere to go")
+    kernel = serve.Kernel(None, {}, None, fresh)
+
+    async def go():
+        async def failing():
+            raise RuntimeError("the step failed")
+
+        kernel._start("t-full", failing(), 7)
+        await asyncio.wait_for(kernel.wake.wait(), 5)
+        assert kernel.parked["t-full"] == 7 and "t-full" not in kernel.jobs
+
+    run(go())

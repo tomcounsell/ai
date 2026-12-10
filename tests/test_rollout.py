@@ -1061,3 +1061,84 @@ def test_an_update_reports_each_bridges_state_waiting_for_one_it_installed(fresh
     assert came["telegram"].startswith("connected since ") and came["slack"].startswith("connected since ")
     assert never["slack"] == "not connected" and never["telegram"].startswith("connected since ")
     assert serve.said(never) == f"slack not connected; telegram {never['telegram']}"
+
+
+# -- a held rollout (task 99962267) ---------------------------------------------------------
+
+
+async def _held_now(dsn):
+    from core import health
+
+    async with await db.connect(dsn) as conn:
+        return await health.holding(conn)
+
+
+def _busy(k: serve.Kernel) -> None:
+    """A job other than a background turn's, so the kernel holds its restart."""
+    k.jobs["busy"] = asyncio.get_running_loop().create_future()
+
+
+def test_a_held_merge_is_one_row_across_kernel_restarts_and_ends_when_a_start_contains_it(
+    fresh, tmp_path, monkeypatch
+):
+    """Tom, 2026-12-10: health said healthy while a rollout held new jobs.
+    The hold is one `rollout.held` row from its first wake, kept through a
+    kernel restarted mid-hold (its time is the hold's start, read from the
+    ledger), stuck past `HOLD_STUCK_S`, and ended when the kernel starts on
+    a commit containing the merge."""
+    from core import health
+
+    repo = Repo(tmp_path)
+    sha = repo.land("core/b.py")
+
+    async def go():
+        task = await new_task(fresh)
+        effect = await landed(fresh, task, repo.url, sha)
+        k = kernel(fresh, repo, task)
+        _busy(k)
+        assert await tick(k, fresh) is None
+        assert await tick(k, fresh) is None
+        again = kernel(fresh, repo, task)  # launchd restarted the kernel, still on the base
+        _busy(again)
+        assert await tick(again, fresh) is None
+        written = await rows(fresh, task)
+        (held,) = [r for r in written if r["type"] == "rollout.held"]
+        assert held["payload"] == {"effect_id": effect, "sha": sha}
+        now = await _held_now(fresh)
+        assert now == {"sha": sha, "since": held["at"].astimezone(UTC).isoformat(timespec="seconds"),
+                       "stuck": False}  # fmt: skip
+        monkeypatch.setattr(health, "HOLD_STUCK_S", 0.0)
+        assert (await _held_now(fresh))["stuck"] is True
+        for name, value in (("services", lambda agents: {}), ("tailscale", lambda: None),
+                            ("claude", lambda: None), ("apps", dict), ("logged_in", lambda: True)):  # fmt: skip
+            monkeypatch.setattr(health, name, value)
+        out = await health.report(fresh, agents=tmp_path)
+        assert out["held"]["stuck"] and out["probe"] is None and out["healthy"] is False
+        scripted.git(repo.co, "merge", "-q", "--ff-only", sha)  # started on a commit containing it
+        assert effect in await recovered(fresh, repo, sha)
+        assert await _held_now(fresh) is None
+        assert typed(await rows(fresh, task), "rollout.ended", effect_id=effect)
+
+    run(go())
+
+
+def test_a_held_merge_a_later_restart_covers_is_not_held(fresh, tmp_path):
+    repo = Repo(tmp_path)
+    first = repo.land("core/b.py")
+
+    async def go():
+        task = await new_task(fresh)
+        effect = await landed(fresh, task, repo.url, first)
+        k = kernel(fresh, repo, task)
+        _busy(k)
+        assert await tick(k, fresh) is None
+        assert (await _held_now(fresh))["sha"] == first
+        second = repo.land("core/c.py")
+        await landed(fresh, task, repo.url, second)
+        del k.jobs["busy"]
+        assert await tick(k, fresh) == second
+        (restarting,) = typed(await rows(fresh, task), "rollout.restarting")
+        assert [c["effect_id"] for c in restarting["covers"]] == [effect]
+        assert await _held_now(fresh) is None
+
+    run(go())

@@ -478,11 +478,13 @@ and recovery, and Mission item 1: Tom never coordinates the gaps between steps.
 The kernel rolls itself forward to its own merges (`core/rollout.py`): a merge whose outcome names
 the push URL and branch of the checkout it runs from. A merge that changes only `persona/`,
 `skills/`, `docs/`, `tests/` or top-level `*.md` is fast-forwarded at once, since those are read per
-turn or never. Any other holds new jobs until the running ones end, then cancels the background
+turn or never. Any other holds new jobs until the running ones end (one `rollout.held` row, which
+`python -m core health` shows and counts as broken past 6 h), then cancels the background
 turn, backs up the database when the diff from the running commit to the one the restart would run
 (the checkout's head when it is already past the merge) changes `core/schema.sql`, fast-forwards the
 checkout, runs `uv sync --frozen` there when that diff changes `uv.lock` or `pyproject.toml`, runs
-the merged code's `db.migrate`, writes `rollout.restarting`, and exits; launchd starts it again on
+the merged code's `db.migrate` (each lock waited for at most 5 s, so a migrate behind the nightly
+backup fails and is retried rather than queuing every reader of the ledger), writes `rollout.restarting`, and exits; launchd starts it again on
 the merged code. That start, before it writes `rollout.ended`, restarts each bridge (`launchctl
 kickstart -k`) holding its lock on a commit whose diff to the running one reaches the bridge's code
 (`bridges/<name>/`, the `core/` it imports, the dependencies), then the voice job

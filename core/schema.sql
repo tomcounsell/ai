@@ -51,11 +51,12 @@ BEGIN
 END
 $$;
 
-DROP TRIGGER IF EXISTS events_append_only ON events;
-CREATE TRIGGER events_append_only BEFORE UPDATE OR DELETE ON events
+-- CREATE OR REPLACE, not DROP and CREATE: DROP TRIGGER takes ACCESS
+-- EXCLUSIVE on events, which queued behind the nightly backup's open read
+-- and froze the ledger with pg_dump queued behind it (2026-12-10).
+CREATE OR REPLACE TRIGGER events_append_only BEFORE UPDATE OR DELETE ON events
     FOR EACH ROW EXECUTE FUNCTION reject_mutation();
-DROP TRIGGER IF EXISTS events_no_truncate ON events;
-CREATE TRIGGER events_no_truncate BEFORE TRUNCATE ON events
+CREATE OR REPLACE TRIGGER events_no_truncate BEFORE TRUNCATE ON events
     FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
 
 -- Grants are the first lock, the triggers the second.
@@ -129,6 +130,5 @@ BEGIN
     RETURN NULL;
 END
 $$;
-DROP TRIGGER IF EXISTS events_notify ON events;
-CREATE TRIGGER events_notify AFTER INSERT ON events
+CREATE OR REPLACE TRIGGER events_notify AFTER INSERT ON events
     FOR EACH ROW EXECUTE FUNCTION events_notify();
