@@ -236,8 +236,11 @@ The routines the kernel holds:
   stays in force with an older `through`, and a night with no work on any
   project starts no run. Otherwise one run, and per project one call on the `frontier`
   seat through a gateway the runner starts, metered on the run, given the
-  previous summary and the window's blocks (hours, the tasks' instructions,
-  what their turns said). It answers with "Where it stands" and a
+  previous summary, then each day: its deliveries, merges and ended
+  reports first and whole (`reports`), then its blocks (hours, the tasks'
+  instructions, what their turns said), which share what the 40,000
+  characters of `MATERIAL` leave, a day cut to its share ending with a
+  `[cut: ...]` line saying how much was not shown. It answers with "Where it stands" and a
   "Progress" log weighted by progress, not by day: a day that delivered or
   decided gets its own entry, quiet days within a week join one. The reply is
   `summary.written` (`project`, `through`, `text`) on the run; a failed call
