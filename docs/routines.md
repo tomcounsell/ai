@@ -556,6 +556,11 @@ like any other: the loop adds no merge path and no gate.
   objective marks each note read. Fix tasks sit outside the objective's
   tree, so their spending is read by their marker (`finding.source` = the
   routine), not by `python -m core routines`.
+- **`sentry`.** Keys are `sentry:VALOR-N`, one per GitHub issue the run
+  filed, from the `FIX` lines of its `Done:` note, read by the `task`
+  runner at the next firing (`findings.harvest_runs`, above). Each fix
+  starts on the routine's project under its dev room's session, else the
+  objective, as the weekly reviews' fixes do; a `FIXED` line clears a key.
 
 ## When a routine exists and when it is deleted
 
