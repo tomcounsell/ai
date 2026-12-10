@@ -7,7 +7,12 @@ pruned; the dumps of it are kept to `settings.backup_keep`.
 `dump` writes one `pg_dump` custom-format file to `settings.backup_dir` and
 a manifest beside it: the event and document counts and
 SHA-256 digests, computed from the same snapshot the dump reads, and the
-dump file's own SHA-256. A dump is written as `.partial` and renamed only
+dump file's own SHA-256. `dump` holds `db.SCHEMA_LOCK` from before its
+snapshot to the end of `pg_dump`, so a migrate never changes the schema
+between the two (a migrate's DROP TRIGGER, queued behind the digests'
+reads with pg_dump queued behind it, froze two Macs on 2026-12-10; one
+that commits between them leaves pg_dump writing a bare `;` for the
+trigger). A dump is written as `.partial` and renamed only
 after its manifest is on disk, so a complete name always has a manifest.
 Pruning considers only complete pairs. `restore` checks a dump against its
 manifest, restores it into a scratch cluster, recomputes the digests, and
@@ -36,6 +41,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from core import db
 from core.settings import settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -158,7 +164,8 @@ def dump(
             raise BackupError(f"{final} already exists")
         with psycopg.connect(dsn) as conn:
             _check_data_dir(Path(conn.execute("SHOW data_directory").fetchone()[0]))
-            conn.rollback()
+            conn.execute(db.SCHEMA_LOCK)
+            conn.commit()
             fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             try:
                 conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ

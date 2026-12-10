@@ -1,11 +1,14 @@
 """The backup's digests: streamed, and the same bytes the manifests written
 before 2026-12-03 hashed with `string_agg`, which passed Postgres's 1 GB
-string limit on the Delta and failed every nightly backup from 2026-11-09."""
+string limit on the Delta and failed every nightly backup from 2026-11-09.
+And the backup and a migrate taking turns on `db.SCHEMA_LOCK`."""
 
 import dataclasses
 import shutil
+import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import psycopg
@@ -109,26 +112,31 @@ def test_a_dump_restores_and_matches_its_manifest(cluster, tmp_path):
     assert summary["match"] and summary["events"] == 7
 
 
-# -- the backup and a migrate at 03:00 (task 99962267) ----------------------------------------
+# -- the backup and a migrate take turns on db.SCHEMA_LOCK (2026-12-10) ------------------------
+#
+# At 03:00 the backup exported its snapshot and read `events`; the update's
+# migrate queued for ACCESS EXCLUSIVE (DROP TRIGGER) behind it; pg_dump's
+# LOCK TABLE queued behind the migrate, and the backup waited on pg_dump in
+# Python, so Postgres saw no cycle and every ledger query queued for hours.
 
 
 def _owner(dsn: str) -> str:
     return settings.dsn(owner=True, database=psycopg.conninfo.conninfo_to_dict(dsn)["dbname"])
 
 
-def _migrating(name: str):
-    """`db.migrate(name)` on a thread: the thread and what it raised."""
-    raised: list[BaseException] = []
+def _thread(fn, *args):
+    """`fn(*args)` on a thread: the thread, and a list of what it returned or raised."""
+    out: list = []
 
     def go():
         try:
-            db.migrate(name)
+            out.append(fn(*args))
         except BaseException as exc:  # noqa: BLE001  the test reads it
-            raised.append(exc)
+            out.append(exc)
 
     t = threading.Thread(target=go, daemon=True)
     t.start()
-    return t, raised
+    return t, out
 
 
 def test_a_migrate_during_the_backup_finishes_and_pg_dumps_lock_is_granted(fresh):
@@ -143,13 +151,13 @@ def test_a_migrate_during_the_backup_finishes_and_pg_dumps_lock_is_granted(fresh
     try:
         backup_.execute("SELECT pg_export_snapshot()")
         backup.digests(backup_)
-        t, raised = _migrating(name)
+        t, migrated = _thread(db.migrate, name)
         t.join(15)
         finished = not t.is_alive()
         with psycopg.connect(_owner(fresh)) as dump_:
             dump_.execute("SET lock_timeout = '10s'")
             dump_.execute("LOCK TABLE public.documents, public.events IN ACCESS SHARE MODE")
-        assert finished and raised == []
+        assert finished and len(migrated) == 1 and isinstance(migrated[0], str), migrated
     finally:
         backup_.rollback()
         backup_.close()
@@ -165,24 +173,145 @@ def test_a_migrate_during_the_backup_finishes_and_pg_dumps_lock_is_granted(fresh
     assert [r[0] for r in triggers] == ["events_append_only", "events_no_truncate", "events_notify"]
 
 
-def test_a_migrate_that_needs_a_strong_lock_behind_an_open_read_fails_within_its_lock_timeout(
-    fresh, monkeypatch
-):
-    """A verdict-enum change takes ACCESS EXCLUSIVE: behind the backup it
-    fails in `MIGRATE_LOCK_TIMEOUT_S`, and the rollout tries it again at
-    its next tick, instead of queuing every reader of the ledger."""
-    name = psycopg.conninfo.conninfo_to_dict(fresh)["dbname"]
-    reader = psycopg.connect(_owner(fresh))
-    try:
-        reader.execute("SELECT count(*) FROM events")
-        monkeypatch.setattr(machine, "constraint_name", lambda: "events_verdict_in_enum_changed")
-        t, raised = _migrating(name)
-        t.join(db.MIGRATE_LOCK_TIMEOUT_S + 10)
-        assert not t.is_alive() and [type(e) for e in raised] == [psycopg.errors.LockNotAvailable]
-    finally:
-        reader.rollback()
-        reader.close()
-        t.join(30)
-    db.migrate(name)
+def _until(predicate, seconds: float = 15):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if found := predicate():
+            return found
+        time.sleep(0.05)
+    return None
+
+
+def _advisory_waiter(dsn: str):
+    """The pid waiting on an advisory lock in this database, if one is."""
+    with psycopg.connect(_owner(dsn), autocommit=True) as c:
+        row = c.execute(
+            "SELECT l.pid FROM pg_locks l JOIN pg_database d ON d.oid = l.database "
+            "WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted"
+        ).fetchone()
+        return row and row[0]
+
+
+def _relation_locks(dsn: str, pid: int) -> int:
+    with psycopg.connect(_owner(dsn), autocommit=True) as c:
+        return c.execute(
+            "SELECT count(*) FROM pg_locks WHERE pid = %s AND locktype = 'relation'", (pid,)
+        ).fetchone()[0]
+
+
+def _finish(dsn: str, *threads) -> None:
+    """Join the threads; any still stuck (the 2026-12-10 cycle, on code
+    without the lock) is ended by terminating the database's other sessions."""
+    for t in threads:
+        t.join(20)
+    if any(t.is_alive() for t in threads):
+        with psycopg.connect(_owner(dsn), autocommit=True) as c:
+            c.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+            )
+        for t in threads:
+            t.join(30)
+
+
+def _schema_of(path: Path) -> str:
+    return subprocess.run(
+        [str(Path(settings.pg_bin) / "pg_restore"), "--schema-only", "-f", "-", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+@pytest.fixture
+def ledger(fresh, monkeypatch):
+    """The module's freshly migrated database and its event count, with `backup` pointed at its
+    cluster's data directory and at a short scratch directory for restores."""
+    with psycopg.connect(_owner(fresh), autocommit=True) as c:
+        data = c.execute("SHOW data_directory").fetchone()[0]
+        c.execute("INSERT INTO events (task_id, type) VALUES ('t', 'note.made')")
+        rows = c.execute("SELECT count(*) FROM events").fetchone()[0]
+    scratch = Path(tempfile.mkdtemp(prefix="vb-", dir="/tmp"))
+    monkeypatch.setenv("LC_ALL", "C")
+    monkeypatch.setattr(
+        backup, "settings", dataclasses.replace(settings, pg_data_dir=data, pg_scratch=str(scratch))
+    )
+    yield fresh, psycopg.conninfo.conninfo_to_dict(fresh)["dbname"], rows
     monkeypatch.undo()
-    db.migrate(name)
+    db.migrate(psycopg.conninfo.conninfo_to_dict(fresh)["dbname"])
+    shutil.rmtree(scratch, ignore_errors=True)
+
+
+def test_a_migrate_that_arrives_mid_dump_waits_for_it_and_the_dump_is_whole(ledger, tmp_path, monkeypatch):
+    dsn, name, rows = ledger
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    (shim / "pg_dump").write_text(
+        f'#!/bin/sh\ntouch "{shim}/started"\nwhile [ ! -e "{shim}/go" ]; do sleep 0.05; done\n'
+        f'exec "{Path(settings.pg_bin) / "pg_dump"}" "$@"\n'
+    )
+    (shim / "pg_dump").chmod(0o755)
+    out = tmp_path / "dumps"
+    out.mkdir()
+    old = machine.constraint_name()
+    dumping, dumped = _thread(
+        lambda: backup.dump(backup_dir=out, database=name, dsn=_owner(dsn), pg_bin=str(shim), keep=3)
+    )
+    migrating = None
+    try:
+        assert _until(lambda: (shim / "started").exists()), dumped
+        # A verdict-enum change: the migrate must take ACCESS EXCLUSIVE on events.
+        monkeypatch.setattr(machine, "constraint_name", lambda: "events_verdict_in_enum_changed")
+        migrating, migrated = _thread(db.migrate, name)
+        waiter = _until(lambda: _advisory_waiter(dsn))
+        assert waiter, "the migrate is not waiting on the schema lock"
+        assert _relation_locks(dsn, waiter) == 0
+        assert migrating.is_alive()
+    finally:
+        (shim / "go").touch()
+        _finish(dsn, dumping, *([migrating] if migrating else []))
+    assert len(dumped) == 1 and isinstance(dumped[0], tuple), dumped
+    path, manifest, _ = dumped[0]
+    assert len(migrated) == 1 and isinstance(migrated[0], str), migrated
+    with psycopg.connect(_owner(dsn), autocommit=True) as c:
+        assert c.execute(
+            "SELECT conname FROM pg_constraint WHERE conname LIKE 'events_verdict_in_enum%%'"
+        ).fetchall() == [("events_verdict_in_enum_changed",)]
+    schema = _schema_of(path)
+    for trigger in ("events_append_only", "events_no_truncate", "events_notify"):
+        assert f"CREATE TRIGGER {trigger} " in schema
+    assert old in schema and "events_verdict_in_enum_changed" not in schema
+    assert manifest["events"]["rows"] == rows
+    assert backup.restore(path, prefix="vr-")["match"]
+
+
+def test_a_backup_that_arrives_mid_migrate_snapshots_after_it(ledger, tmp_path):
+    dsn, name, rows = ledger
+    holder = psycopg.connect(_owner(dsn))
+    dumping = None
+    try:
+        holder.execute(db.SCHEMA_LOCK)
+        holder.commit()
+        holder.execute(
+            f"ALTER TABLE events RENAME CONSTRAINT {machine.constraint_name()} TO events_verdict_in_enum_changed"
+        )
+        holder.execute("INSERT INTO events (task_id, type) VALUES ('t', 'note.made')")
+        dumping, dumped = _thread(
+            lambda: backup.dump(backup_dir=tmp_path, database=name, dsn=_owner(dsn), keep=3)
+        )
+        waiter = _until(lambda: _advisory_waiter(dsn))
+        assert waiter, "the backup is not waiting on the schema lock"
+        assert _relation_locks(dsn, waiter) == 0
+        holder.commit()
+    finally:
+        holder.close()
+        if dumping:
+            _finish(dsn, dumping)
+    assert len(dumped) == 1 and isinstance(dumped[0], tuple), dumped
+    path, manifest, _ = dumped[0]
+    assert manifest["events"]["rows"] == rows + 1
+    schema = _schema_of(path)
+    assert "events_verdict_in_enum_changed" in schema
+    for trigger in ("events_append_only", "events_no_truncate", "events_notify"):
+        assert f"CREATE TRIGGER {trigger} " in schema
+    assert backup.restore(path, prefix="vr-")["match"]

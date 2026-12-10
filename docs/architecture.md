@@ -483,8 +483,9 @@ turn or never. Any other holds new jobs until the running ones end (one `rollout
 turn, backs up the database when the diff from the running commit to the one the restart would run
 (the checkout's head when it is already past the merge) changes `core/schema.sql`, fast-forwards the
 checkout, runs `uv sync --frozen` there when that diff changes `uv.lock` or `pyproject.toml`, runs
-the merged code's `db.migrate` (each lock waited for at most 5 s, so a migrate behind the nightly
-backup fails and is retried rather than queuing every reader of the ledger), writes `rollout.restarting`, and exits; launchd starts it again on
+the merged code's `db.migrate` (under `db.SCHEMA_LOCK`, which `backup.dump` holds from its snapshot
+to the end of `pg_dump`, so a migrate and the nightly backup take turns, each waiting holding no
+table lock, rather than queuing every reader of the ledger), writes `rollout.restarting`, and exits; launchd starts it again on
 the merged code. That start, before it writes `rollout.ended`, restarts each bridge (`launchctl
 kickstart -k`) holding its lock on a commit whose diff to the running one reaches the bridge's code
 (`bridges/<name>/`, the `core/` it imports, the dependencies), then the voice job
