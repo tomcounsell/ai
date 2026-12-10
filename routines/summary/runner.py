@@ -5,9 +5,10 @@ not posted to the team or to Tom).
 
 For each `Spec.here()`, the window is the Bangkok days after the last
 summary's `through` (at most `DAYS` back) to yesterday, and its material
-is the record's blocks over the project's reach (`record.blocks`): each
-day's hours, the instructions of the tasks worked on, and what their turns
-said. A project with no block in its window gets no call and no row, so a
+is the record over the project's reach: each day's deliveries, merges and
+ended reports first and whole (`reports`), then its blocks (`record.blocks`:
+the hours, the instructions of the tasks worked on, and what their turns
+said), cut to what `MATERIAL` leaves, with a line where a day is cut. A project with no block in its window gets no call and no row, so a
 quiet week adds nothing; no project with one starts no run.
 
 Otherwise one run, and per project one call on the routine's seat through a
@@ -21,11 +22,11 @@ again; the other projects go on.
 
 import asyncio
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from core import ledger, record, routines, tasks, workspace
+from core import ledger, outcomes, record, routines, tasks, workspace
 from core.gateway import ClaudeLogin, Gateway, Unanswered, ask
 from core.record import TZ, Block
 from core.routines import Context, Ran
@@ -49,19 +50,93 @@ def _window(through: date | None, today: date) -> tuple[date, date]:
     return first, today - timedelta(days=1)
 
 
-def material(previous: dict[str, Any] | None, first: date, last: date, found: list[Block], bodies) -> str:
-    """What the call is given: the previous summary, then each block."""
-    lines = [f"# Previous summary (through {previous['through']})", "", previous["text"][:PREVIOUS]] if previous else [
+CUT = "[cut: {n} of {m} characters of this day's record not shown; its deliveries, merges and ended reports are whole above]"
+
+
+async def reports(conn, task_ids: list[str], first: date, last: date) -> dict[date, list[str]]:
+    """Each Bangkok day's deliveries (`task.delivered`'s summary), merges
+    (`outcomes.merges`, read over the task's whole ledger, since a merge's
+    intent can predate the window) and ended reports (`task.ended`, its
+    text or reason) of `task_ids` in the window, in time order."""
+    lo, hi = record._midnight(first), record._midnight(last + timedelta(days=1))
+    found = await (
+        await conn.execute(
+            "SELECT DISTINCT task_id FROM events WHERE task_id = ANY(%s) AND at >= %s AND at < %s "
+            "AND type IN ('task.delivered', 'task.ended', 'effect.outcome')",
+            (task_ids, lo, hi),
+        )
+    ).fetchall()
+    dated: list[tuple[datetime, str]] = []
+    for (t,) in found:
+        rows = await ledger.read(conn, t)
+        for r in rows:
+            p, at = r["payload"], r["at"].astimezone(TZ)
+            if not lo <= at < hi:
+                continue
+            if r["type"] == "task.delivered":
+                dated.append(
+                    (at, f"Task {t} delivered ({p.get('outcome')}) at {at:%H:%M}: {p.get('summary') or ''}")
+                )
+            elif r["type"] == "task.ended":
+                said = p.get("text") or p.get("reason") or ""
+                dated.append((at, f"Task {t} ended ({p.get('kind')}) at {at:%H:%M}: {said}"))
+        for m in outcomes.merges(rows):
+            at = datetime.fromisoformat(m["merged_at"]).astimezone(TZ)
+            if lo <= at < hi:
+                sha = m["squash_sha"] or m["head_sha"]
+                dated.append((at, f"Task {t} merged {sha} to {m['target_branch']} at {at:%H:%M}"))
+    days: dict[date, list[str]] = {}
+    for at, line in sorted(dated, key=lambda x: x[0]):
+        days.setdefault(at.date(), []).append(line)
+    return days
+
+
+def material(
+    previous: dict[str, Any] | None,
+    first: date,
+    last: date,
+    found: list[Block],
+    bodies,
+    reported: dict[date, list[str]] | None = None,
+) -> str:
+    """What the call is given: the previous summary, then each day: its
+    deliveries, merges and ended reports whole, then its blocks. The blocks
+    share what `MATERIAL` leaves after the rest, each day an equal share
+    (a short day's unused share passing on); a day cut to its share keeps
+    its start and says how much was not shown (`CUT`)."""
+    reported = reported or {}
+    head = [f"# Previous summary (through {previous['through']})", "", previous["text"][:PREVIOUS]] if previous else [
         "# Previous summary", "", "(none: this is the first)"]  # fmt: skip
-    lines += ["", f"# The record from {first} to {last}"]
+    head += ["", f"# The record from {first} to {last}"]
+    worked: dict[date, list[str]] = {}
     for b in found:
-        lines += ["", f"## {b.start.date()} {b.start:%H:%M}-{b.end:%H:%M} ({b.shown()['hours']}h)"]
+        lines = worked.setdefault(b.start.date(), [])
+        lines += ["", f"### {b.start:%H:%M}-{b.end:%H:%M} ({b.shown()['hours']}h)"]
         for t in b.tasks:
             body = bodies.get(t) or {}
             if not body.get("chat"):  # a chat session's instruction is its chat's id
                 lines.append(f"Task {t}: {str(body.get('instruction') or '')[:SAID]}")
         lines += [s[:SAID] for s in b.said]
-    return "\n".join(lines)[:MATERIAL]
+    days = sorted(set(worked) | set(reported))
+    tops = {
+        d: ["", f"## {d}"] + (["", "### Delivered, merged and ended", *reported[d]] if d in reported else [])
+        for d in days
+    }
+    texts = {d: "\n".join(worked.get(d, [])) for d in days}
+    budget = max(0, MATERIAL - len("\n".join(head)) - sum(len("\n".join(x)) for x in tops.values()))
+    shares, left = {}, budget
+    for i, d in enumerate(sorted(days, key=lambda d: len(texts[d]))):
+        shares[d] = min(len(texts[d]), left // (len(days) - i))
+        left -= shares[d]
+    out = head
+    for d in days:
+        out += tops[d]
+        text = texts[d]
+        if len(text) > shares[d]:
+            text = text[: shares[d]] + "\n" + CUT.format(n=len(text) - shares[d], m=len(text))
+        if text:
+            out.append(text)
+    return "\n".join(out)
 
 
 def runner(
@@ -82,7 +157,8 @@ def runner(
             bodies = await record.reach(ctx.conn, spec)
             found = await record.blocks(ctx.conn, list(bodies), first, last) if first <= last else []
             if found:
-                due.append((spec, last, material(previous, first, last, found, bodies)))
+                reported = await reports(ctx.conn, list(bodies), first, last)
+                due.append((spec, last, material(previous, first, last, found, bodies, reported)))
         if not due:
             return Ran(None, "nothing_due", "no project placed here had work since its summary")
         run_id = await tasks.start_child(

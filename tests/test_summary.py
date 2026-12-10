@@ -11,10 +11,11 @@ import pytest
 from aiohttp import web
 
 from core import db, ledger, routines, tasks
+from core.record import Block
 from routines.summary import runner as summary
 from tests import bridges
 from tests.ports import listen
-from tests.test_hours import SPEC, Calendar, _Gateway, at, turn
+from tests.test_hours import SPEC, Calendar, _Gateway, at, row, turn
 
 pytestmark = pytest.mark.spend(usd=0)
 
@@ -206,3 +207,105 @@ def test_a_run_that_fails_leaves_no_folder(fresh, tmp_path):
         runs = asyncio.run(go())
 
     assert len(runs) == 1 and not (tmp_path / "work" / runs[0]).exists()
+
+
+def test_a_busy_days_evening_delivery_and_merge_reach_the_summary(fresh, tmp_path):
+    """The 9 Dec shape (task 4d917881cb75): a day's record far past
+    MATERIAL, its release delivered and merged in the evening, past where
+    the old cut fell. The delivery, the merge and the ended report reach the
+    call whole, and the day says where its record was cut."""
+    model = Model(tmp_path)
+    with bridges.operator(tmp_path):
+        projects(tmp_path)
+
+        async def go():
+            up, url = await model.upstream()
+            run = summary.runner(claude=str(model.claude), gateway=lambda d: _Gateway(d, upstream=url))
+            async with await db.connect(fresh) as conn:
+                busy = await tasks.start(
+                    conn, tasks.Brief(instruction="[alpha] busy", project={"name": "alpha"})
+                )
+                release = await tasks.start(
+                    conn, tasks.Brief(instruction="[alpha] release", project={"name": "alpha"})
+                )
+                for i in range(170):  # ~240,000 characters of the day's turns
+                    start = 8 * 60 + 4 * i
+                    await turn(conn, busy, f"11-09 {start // 60:02d}:{start % 60:02d}",
+                               f"11-09 {(start + 2) // 60:02d}:{(start + 2) % 60:02d}", f"step {i} " + "x" * 1400)  # fmt: skip
+                await turn(conn, release, "11-09 20:00", "11-09 20:30", "Released to production")
+                # The merge's intent came the day before: the window still finds the merge.
+                await row(conn, release, "effect.intent", at("11-08 23:00"), {"effect_id": "m1", "action_type": "merge",
+                          "payload": {"head_sha": "abc1234", "target_branch": "main"}})  # fmt: skip
+                await row(conn, release, "task.delivered", at("11-09 20:31"), {"outcome": "merge",
+                          "summary": "Prod release #1063 shipped"})  # fmt: skip
+                await row(conn, release, "effect.outcome", at("11-09 20:40"), {"effect_id": "m1", "kind": "done",
+                          "result": {"squash_sha": "feed9876"}})  # fmt: skip
+                await row(
+                    conn,
+                    busy,
+                    "task.ended",
+                    at("11-09 20:50"),
+                    {"kind": "decided", "text": "Done: the 90-day rule is on prod"},
+                )
+                await routines.run(
+                    conn, "summary", {"summary": run}, now=at("11-10 03:00").astimezone(UTC), dsn=fresh
+                )
+            await up.cleanup()
+
+        asyncio.run(go())
+
+    [prompt] = model.prompts
+    assert "delivered (merge) at 20:31: Prod release #1063 shipped" in prompt
+    assert "merged feed9876 to main at 20:40" in prompt
+    assert "ended (decided) at 20:50: Done: the 90-day rule is on prod" in prompt
+    assert "[cut: " in prompt and "step 0 " in prompt
+    assert len(prompt) < summary.MATERIAL + 5000
+
+
+def _block(day: str, *said: str) -> Block:
+    return Block(at(f"{day} 10:00"), at(f"{day} 11:00"), [], list(said))
+
+
+def test_each_day_shares_what_the_reports_leave_and_says_where_it_is_cut():
+    small, huge = "small day " + "s" * 100, ["huge day " + "h" * 1000] * 100
+    text = summary.material(None, at("11-01 00:00").date(), at("11-02 00:00").date(),
+                            [_block("11-01", small), _block("11-02", *huge)], {},
+                            {at("11-02 00:00").date(): ["Task t delivered (merge) at 22:00: shipped"]})  # fmt: skip
+    assert small in text and 0 < text.count("huge day ") < len(huge)
+    assert text.count("[cut: ") == 1 and "Task t delivered (merge) at 22:00: shipped" in text
+    assert len(text) <= summary.MATERIAL + 200
+    # A small window is whole, with no cut line.
+    whole = summary.material(
+        None, at("11-01 00:00").date(), at("11-01 00:00").date(), [_block("11-01", small)], {}
+    )
+    assert small in whole and "[cut: " not in whole
+
+
+def test_reports_past_material_stay_whole_and_every_day_says_it_was_cut():
+    many = {at(f"11-0{d} 00:00").date(): [f"Task t{d} delivered: " + "r" * 30_000] for d in (1, 2)}
+    text = summary.material(None, at("11-01 00:00").date(), at("11-02 00:00").date(),
+                            [_block("11-01", "first"), _block("11-02", "second")], {}, many)  # fmt: skip
+    assert all(lines[0] in text for lines in many.values())
+    assert text.count("[cut: ") == 2
+
+
+def test_reports_are_the_windows_and_the_reachs_only(fresh):
+    async def go():
+        async with await db.connect(fresh) as conn:
+            mine = await tasks.start(conn, tasks.Brief(instruction="mine", project={"name": "alpha"}))
+            other = await tasks.start(conn, tasks.Brief(instruction="other", project={"name": "beta"}))
+            await row(conn, mine, "task.delivered", at("11-01 23:00"), {"summary": "before the window"})
+            await row(conn, mine, "task.delivered", at("11-02 09:00"), {"summary": "in the window"})
+            await row(
+                conn, mine, "task.ended", at("11-02 10:00"), {"kind": "step", "reason": "a step kept failing"}
+            )
+            await row(conn, other, "task.delivered", at("11-02 09:00"), {"summary": "another project's"})
+            return await summary.reports(conn, [mine], at("11-02 00:00").date(), at("11-02 00:00").date())
+
+    found = asyncio.run(go())
+    lines = [line for day in found.values() for line in day]
+    assert (
+        len(lines) == 2
+        and "in the window" in lines[0]
+        and "ended (step) at 10:00: a step kept failing" in lines[1]
+    )
