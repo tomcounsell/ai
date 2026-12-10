@@ -1369,6 +1369,9 @@ def _init_postgres(lay: Layout, task_id: str, spec: Spec, port: int) -> dict[str
     return passwords
 
 
+PG_WAIT_S = 600  # a shutdown checkpoint or crash recovery ran 82 s on a suite-sized cluster (VALOR-PH)
+
+
 def _start_postgres(lay: Layout, task_id: str) -> None:
     data = lay.pg / "data"
     if _service_run(lay, task_id, _pg("pg_ctl"), "-D", str(data), "status").returncode == 0:
@@ -1383,7 +1386,7 @@ def _start_postgres(lay: Layout, task_id: str) -> None:
         str(lay.pg / "postgres.log"),
         "-w",
         "-t",
-        "60",
+        str(PG_WAIT_S),
         "start",
     )
     if done.returncode != 0:
@@ -1393,7 +1396,9 @@ def _start_postgres(lay: Layout, task_id: str) -> None:
 def _stop_postgres(lay: Layout, task_id: str) -> None:
     data = lay.pg / "data"
     if (data / "postmaster.pid").exists():
-        _service_run(lay, task_id, _pg("pg_ctl"), "-D", str(data), "-m", "fast", "-w", "-t", "60", "stop")
+        _service_run(
+            lay, task_id, _pg("pg_ctl"), "-D", str(data), "-m", "fast", "-w", "-t", str(PG_WAIT_S), "stop"
+        )
 
 
 def _start_redis(lay: Layout, task_id: str, port: int) -> None:

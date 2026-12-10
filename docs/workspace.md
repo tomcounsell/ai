@@ -105,8 +105,10 @@ copy is removed once it is ten minutes old and no process holds it open, by
 `lsof`; a failure is logged to Sentry and tried again on the next pass.
 
 A service program (`initdb`, `pg_ctl`, `redis-server`) runs to its own end,
-with no time limit of Valor's; `pg_ctl` waits up to its own default of 60
-seconds. A run starts the services before its first runner (the resident kernel
+with no time limit of Valor's; `pg_ctl` waits up to 600 seconds
+(`PG_WAIT_S`) for a start or a fast stop, so a shutdown checkpoint is not
+reaped part-way and a start after a crash waits out recovery (VALOR-PH: 82 s
+on a suite-sized cluster). A run starts the services before its first runner (the resident kernel
 keeps them up between a task's steps and stops them when the task needs Tom,
 is done, or is stopped, and a sweep leaves alone the services a live kernel
 holds under `services:<task>`), and a stop of
