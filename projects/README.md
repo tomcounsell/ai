@@ -108,6 +108,14 @@ it (they come from settings), and loading a spec names the folder.
   project's decision board: that chat's session keeps it, from the
   project's open questions and recent answers in the ledger
   (`core/board.py`, [slack.md](../docs/bridges/slack.md)).
+- `product_room` names the one of its chats whose session keeps the
+  project's backlog Sheet. A task's merge report, or its end decided
+  `Done:`, heard by any other session also reaches that session, which
+  marks the Sheet row shipped and tells whoever asked
+  (`notices.shipped`). A project with none of its own is covered by the
+  first spec listing it in `projects` that names one, as with `board`;
+  with none at all, a report goes only to the session that started the
+  task.
 - `update_chat` names the one of its chats where exactly `/update` updates
   the Mac that receives it: Valor's engineering room, in `valor.toml`
   ([update.md](../docs/plans/update.md)).

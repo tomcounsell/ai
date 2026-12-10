@@ -174,7 +174,10 @@ is open (`intake.operator_session`). Where the operator chat is one of
 Tom's DMs that no spec placed on this Mac lists, it has no session here,
 and a report with no session stays on its reporter, quiet. A routine's
 result is quiet: it wakes no turn and is shown at the session's next one
-as held in the record. No turn, task, or payload names the recipient.
+as held in the record. A merge's report, or an end decided `Done:`,
+heard by a session other than the project's `product_room` session also
+reaches that session (`notices.shipped`, [projects/README.md](../../projects/README.md)),
+which keeps the backlog Sheet. No turn, task, or payload names the recipient.
 Each question a session puts to Tom is an attention item: the Evidence
 section counts "decisions escalated to Tom per finished task".
 
