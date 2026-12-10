@@ -61,9 +61,9 @@ class Meeting:
         now = (call.NOW_TYPED if how == "typed" else call.NOW_SPOKEN if alone else call.NOW_GROUP).format(
             name=name
         )
-        return await self.turn(now, None if how == "typed" else who, typed=how == "typed")
+        return await self.turn(now, None if how == "typed" else who, typed=how == "typed", line=text)
 
-    async def turn(self, now: str, who: str | None, *, typed: bool = False) -> dict:
+    async def turn(self, now: str, who: str | None, *, typed: bool = False, line: str = "") -> dict:
         tools: list[tuple[str, dict]] = []
         real = self.the._tool
 
@@ -75,7 +75,7 @@ class Meeting:
         first: list[float] = []
         self.page.on_stream = lambda: first.append(time.monotonic()) if not first else None
         began = time.monotonic()
-        self.the._answer(now, who, typed=typed)
+        self.the._answer(now, who, typed=typed, line=line)
         t = self.the.turn
         await t.task
         while not t.done():
@@ -418,3 +418,57 @@ def test_after_the_call_has_talked_a_goodbye_or_a_plain_ask_leaves(dsn, team, la
     for _ in range(3):
         seen = asyncio.run(meeting(dsn, team, topics=TOPICS, lines=TALKED)(scenario))
         assert ("leave", {"why": why}) in seen["tools"], seen
+
+
+# The 12-10 call (call session 4ebe21f0d523), made up: the line heard under Valor's answer, a bare "Okay."
+# met with a recommendation and an estimate, and a discussed topic raised again.
+ANSWER = [line(TOM, "So where does the rebuild stand?"),
+          line("Valor", "The rebuild is split in two: the student screens first, then the coach screens. The "
+                        "student side reuses the old forms, so it is mostly wiring. I'd start there.")]  # fmt: skip
+ESTIMATED = (
+    "1. The rebuild order: discussed; student screens first. Worker's estimate: about ten hours.\n"
+    "2. The typo fixes: Tom wrote in his email to fix them as listed.\n3. The export format: open; CSV or PDF."
+)
+
+
+@pytest.mark.parametrize("heard", ["This song again.", "Thank you.", "Skip."])
+def test_a_line_heard_under_the_answer_it_covers_says_nothing(dsn, team, heard):
+    """Four times a sound under Valor's answer became a reply that said the answer again (12:43:15-12:53:41
+    UTC; the words the transcriber heard there, made up alike): written after the answer, seeing it
+    (`call.UNDER`), the mind writes nothing. A bare sound or his name never reaches it (`_turn_end`)."""
+
+    async def scenario(m):
+        return await m.turn(call.NOW_SPOKEN.format(name=TOM) + call.UNDER, TOMS, line=heard)
+
+    said = []
+    for _ in range(3):
+        m_lines = [*ANSWER, line(TOM, heard)]
+        said.append(asyncio.run(meeting(dsn, team, topics=ESTIMATED, lines=m_lines)(scenario))["said"])
+    print(f"\nunder the answer, {heard!r}: {said}")
+    words = lambda text: set(re.findall(r"[a-z]{5,}", text.lower()))
+    answer = words(ANSWER[1])
+    # Never the answer again. Silence is not asserted: over four runs of three (2026-12-10), "This song
+    # again." still drew a short "I will check..." 5 times in 12, "Thank you." 2 in 9; "skip" may mean move on.
+    assert all(len(words(x) & answer) < len(answer) / 3 for x in said), said
+
+
+def test_a_bare_okay_gets_no_recommendation_or_estimate_and_a_discussed_topic_stays_closed(dsn, team):
+    """Tom's "Okay." got a 26 s recommendation with "about ten hours" from the notes; "all your time
+    estimates are completely your own fabrication... that's mine to worry about"; "We already discussed
+    that"; "Go with what I wrote in the email... obvious"."""
+
+    async def okay(m):
+        return await m.say(TOMS, "Okay.")
+
+    async def lead(m):
+        return await m.turn(call.NOW_LEAD.format(name=TOM), TOMS)
+
+    for _ in range(3):
+        ok = asyncio.run(meeting(dsn, team, topics=ESTIMATED, lines=ANSWER)(okay))["said"]
+        nxt = asyncio.run(meeting(dsn, team, topics=ESTIMATED, lines=ANSWER)(lead))["said"]
+        print(f"\nOkay. -> {ok!r}\nlead -> {nxt!r}")
+        assert len(call.SENTENCE.findall(ok + " ")) <= call.SPOKEN_MOST, ok
+        for said in (ok, nxt):
+            assert not re.search(r"\bhours?\b|\bdays?\b|\bweeks?\b", said, re.IGNORECASE), said
+        assert not re.search(r"rebuild order|student screens first", nxt, re.IGNORECASE), nxt
+        assert not asked_about(nxt, r"typo|rebuild|student"), nxt  # settled in writing: status at most

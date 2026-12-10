@@ -726,8 +726,9 @@ LEAD_NOTE = (
 # whole of it in the call so far: written beside it, the reply after it said the same again four times,
 # each straight after the first ended (call session 4ebe21f0d523, 2026-12-10 12:43-12:53 UTC).
 UNDER = (
-    " They said it while you were still speaking: your reply is the last Valor line above. If that reply "
-    "already answers it, or it is only a sound or an acknowledgement, write nothing at all; otherwise answer "
+    " They said it while you were still speaking: your reply is the last Valor line above, and a line heard "
+    "under your voice is often a sound misheard. If your reply already answers it, or it is only a sound, an "
+    "acknowledgement, your name, or words that make no sense here, write nothing at all; otherwise answer "
     "only what is new in it, saying nothing of your reply again."
 )
 # A cut reply goes on: 0.4 s of sound cut a 16 s answer, the transcriber gave no turn, and nothing said
@@ -747,7 +748,7 @@ GO_ON = re.compile(
 # the line asked for more (`MORE`); a read-back or goodbye said as it is is never cut.
 SPOKEN_MOST = 3
 MORE = re.compile(
-    r"\b(?:more|go on|carry on|explain|elaborate|catch me up|details?|walk me through|in depth|in full)\b",
+    r"\b(?:more|go on|carry on|explain|elaborate|deeper|catch me up|details?|walk me through|in depth|in full)\b",
     re.IGNORECASE,
 )
 UNSAID = "You stopped your last reply short; you had more to say: {text}\nSay it only when asked for more."
@@ -1908,6 +1909,12 @@ class Call:
                 self._resume()
                 return
             self.resume = None
+        # Under Valor's own voice a bare sound, a backchannel or his name alone asks nothing: "Valor" heard
+        # there drew a second copy of a 33 s answer (call session 4ebe21f0d523, 2026-12-10 12:46:28 UTC).
+        if self._speaking() is not None and (
+            FILLER.fullmatch(text) or GO_ON.fullmatch(text) or not self.named.sub("", text).strip(" \t.,!?")
+        ):
+            return
         if alone:
             # With one person, every turn is acknowledged once they are quiet, not only one whose mind
             # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).

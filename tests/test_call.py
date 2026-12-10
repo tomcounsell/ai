@@ -1148,7 +1148,7 @@ def test_valors_answer_is_never_stopped_or_broken_into_by_his_own_next_reply(dsn
         await push(c.ears, *ended(""))  # heard as nothing
         await says(c, TOMS, "Right.", seconds=0.2)
         waiting = c.the.turn
-        await says(c, TOMS, "Go on.", seconds=0.2)  # drops the turn waiting behind the answer
+        await says(c, TOMS, "Go on with the second part.", seconds=0.2)  # drops the turn waiting behind it
         await asyncio.sleep(0.3)
         held = c.the.out is answer and page.stops == 0 and len(c.gemini.prompts) == 1  # none written meanwhile
         page.ahead = 0.0
@@ -5649,7 +5649,7 @@ def test_a_line_heard_under_valors_answer_is_written_after_it_seeing_it_and_one_
         answer = c.the.out
         c.the.chat(TOMS, "Valor, which review?")  # typed: written now
         assert await until(lambda: len(c.gemini.prompts) == 2)
-        await says(c, TOMS, "Valor.", seconds=0.2)  # a sound under the answer, heard as a line
+        await says(c, TOMS, "Valor, which review?", seconds=0.2)  # a sound under the answer, heard as a line
         await asyncio.sleep(0.4)
         waited = c.the.out is answer and len(c.gemini.prompts) == 2 and c.the.turn.under is not None
         page.ahead = 0.0
@@ -5662,6 +5662,32 @@ def test_a_line_heard_under_valors_answer_is_written_after_it_seeing_it_and_one_
     assert said_texts(done_) == ["We ship Monday after the review."]  # no clip, no second reply
     written = c.gemini.prompts[2]
     assert "Valor (spoke): We ship Monday after the review." in written and now_of(written).endswith(call.UNDER)
+
+
+@pytest.mark.parametrize("heard", ["Mm.", "Valor.", "Okay.", "Sorry, go on.", "Valor, and Friday?"])
+def test_under_valors_answer_a_sound_a_backchannel_or_his_name_alone_starts_no_turn(dsn, team, quick, heard):
+    """"Valor" heard under a 33 s answer drew a second copy of it (12:46:28 UTC); live, "Mm." and "Valor."
+    there still drew a reply from the mind 2 and 3 times in 3. Heard while he speaks, these ask nothing;
+    a line with words is written after the answer."""
+
+    async def go():
+        page = alone()
+        c = await in_call(dsn, team, page)
+        c.gemini.minds += [["We ship Monday."], ["Friday works too."]]
+        page.ahead = 1.0
+        await says(c, TOMS, "When do we ship?")
+        assert await until(lambda: c.the.out is not None)
+        page.ahead = 0.0
+        await says(c, TOMS, heard, seconds=0.2)
+        await settle(c.the, 6)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    words = heard == "Valor, and Friday?"
+    assert len(c.gemini.prompts) == (2 if words else 1)
+    assert said_texts(done_) == (["We ship Monday.", "Friday works too."] if words else ["We ship Monday."])
+    assert any(line.endswith(f"{TOM} (spoke): {heard}") for line in c.the.lines)  # heard, in the record
 
 
 def test_in_a_group_a_question_heard_under_valors_answer_gets_its_clip_once_its_words_are_coming(

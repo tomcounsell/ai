@@ -195,7 +195,12 @@ against a new Meet with a second device of Valor's account
   pause costs a model call, never a second decision, post or question
   (2026-11-25). A reply the person cuts off is not said further, but its
   round is written to its end, so a `settle` after the words is done; the
-  next turn waits on none of it. One call twice in a turn is done once, and the last of a
+  next turn waits on none of it. Cut by a sound they do not go on from, it
+  goes on from what it had not said (`NOW_RESUME`) once they are quiet
+  `RESUME_S` (3 s), or at once when their turn comes back empty or only a
+  backchannel ("mm-hmm", "go on"); any other line is answered instead
+  (0.4 s of sound cut a 16 s answer, no turn came, and Tom: "Hello? You
+  just cut yourself off.", call session 4ebe21f0d523, 2026-12-10). One call twice in a turn is done once, and the last of a
   turn's `MIND_ROUNDS` writes words only (Flash-Lite called `settle` round
   after round and said nothing, the live tests, 2026-11-25). A `leave`
   waits for the goodbye to be said, and a goodbye the person cut off does
@@ -205,13 +210,26 @@ against a new Meet with a second device of Valor's account
   between: one voice plays one reply at a time (a "didn't catch that"
   after a dropped turn did not wait, and stopped an 18 s answer Tom was
   listening to, call 5acb588089e0, 2026-12-09); its quiet wait counts from
-  then. Only a clip for a turn since dropped is stopped for it. A fresh
+  then. A line heard while a reply is being said is written once that
+  reply is over, the whole of it in the call so far, told it was heard
+  under him (`UNDER`): written beside the answer, its reply said the
+  answer again the moment it ended, four times in that call. It gets no
+  clip unless its words are coming, `ACK_AFTER_S` after the answer ended,
+  and in a 1:1 it is answered before the next topic opens. A bare sound, a
+  backchannel or his name alone heard there starts no turn. At most
+  `SPOKEN_MOST` (3) sentences of a reply are said, the rest kept for the
+  next turn (`UNSAID`), unless the line asked for more; a read-back said as
+  it is is never cut (replies of 16-33 s in that call). Only a clip for a
+  turn since dropped is stopped for it. A fresh
   turn on the page keeps what is still queued, so a stop reaches all of
   it. An empty reply is silence.
   A turn Valor answers is acknowledged while the mind writes (Tom,
   2026-11-27: "During the 7s of “thinking time” can we get a spoken “ok”
   at least?"), picked by what was said (`call.ack_kind`): a question or a
-  challenge gets one of `THINKS` ("Hmm, let me think…", "Hmm, so…"), a
+  challenge whose answer's words are already coming gets one of `THINKS`
+  ("Hmm, let me think…", "Hmm, so…"), which runs on into it, and with none
+  yet one of `ACKS` ("Hmm, so…" then 6 s of silence drew Tom in, and his
+  words cut the answer, 2026-12-10), a
   bare filler ("Um."), a greeting, a goodbye or a wait ("hold on") none
   ("Ok." to hello, "Right." to a bye, "Hmm, so…" to "hold on", call
   5acb588089e0, 2026-12-09), the rest one of `ACKS` ("Ok.", "Got it.",
@@ -239,7 +257,9 @@ against a new Meet with a second device of Valor's account
   the longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s).
   When the answer has still not begun `HOLD_AFTER_S` (6 s) after the
   acknowledgement was over, one of `HOLDS` ("Still on it.", "Nearly
-  there.", "Bear with me.") is said, once a turn, under the same skips and
+  there.", "Bear with me.") is said, once a turn, under the same skips, not
+  once any of the answer's words are written ("Still on it." 0.2 s before
+  "Yes, they did.", 2026-12-10), and
   only with no one having spoken for `ACK_AFTER_S` (four waits of
   10-24.5 s after the "ok", call e83c4ef76ce2). Neither is said once the
   mind is done with nothing to say (a failed round said "Ok.", "Still on
