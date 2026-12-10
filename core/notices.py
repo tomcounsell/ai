@@ -42,7 +42,7 @@ same session: the chat it was asked in, Tom 2026-11-06), and its end without a m
 `report` the merge that landed (`report:<effect>`). A report whose text
 Postgres jsonb refuses is written with kernel text in its place.
 
-`shipped(conn, task_id, f)`, from `owe`, sends what shipped to the
+`shipped`, from `owe`, sends what shipped to the
 project's product room too (its spec's `product_room`, or the spec listing
 it in `projects`, `board.covering`; Tom, 2026-12-10, "Fix 2 yes": a dev
 task's merge never reached the session keeping the Sheet): each merge's
