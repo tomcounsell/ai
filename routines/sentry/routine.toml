@@ -19,9 +19,11 @@ C. Noise: not a defect in this repository (a network blip, a client hanging up).
 D. A real defect with a GitHub issue already: leave it.
 E. A real defect with none.
 
-One issue with a high event count from a retry loop is one defect: one GitHub issue, one fix task. For each C, D or E, run `gh issue list --repo tomcounsell/ai --state all --search 'VALOR-N in:title' --json number,title`; a match counts only when a title contains the literal `[VALOR-N]`. For each E with no match, file an issue titled `[VALOR-N] <Sentry title>` and start a fix task.
+One issue with a high event count from a retry loop is one defect: one GitHub issue, one fix task. For each C, D or E, run `gh issue list --repo tomcounsell/ai --state all --search 'VALOR-N in:title' --json number,title`; a match counts only when a title contains the literal `[VALOR-N]`. For each E with no match, file an issue titled `[VALOR-N] <Sentry title>`.
 
-Stop with `Done:` listing each issue filed and each task started, or `Done: nothing new`. This goes to the record, never to Tom; send no one anything."""
+A turn cannot start a task: the kernel starts one fix task per `FIX` line in your note. For each issue you filed, end the note with a line `FIX sentry:VALOR-N week <the fix's instruction: the GitHub issue, the cause and where the fix goes, and that the fix commit closes the issue>`. For a VALOR-N resolved as B whose earlier fix task did not merge, add `FIXED sentry:VALOR-N`.
+
+Stop with `Done:` listing each issue filed and its FIX line, or `Done: nothing new`. This goes to the record, never to Tom; send no one anything."""
 
 [schedule]
 hour = 6

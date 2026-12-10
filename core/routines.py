@@ -726,7 +726,11 @@ async def task_runner(ctx: Context) -> Ran:
     an SDLC task (`{"sdlc": 1}`) the working session runs with the routine's
     instruction and ceiling, which ends it with `stop.md` when the work was
     only effects. A Mac the project is not placed on starts nothing, so the
-    work happens once, on one Mac."""
+    work happens once, on one Mac. First its ended runs' notes are
+    harvested (`findings.harvest_runs`): each `FIX <routine>:<key> ...` line
+    starts one fix task, since a turn cannot start one itself."""
+    from core import findings  # findings imports this module
+
     r = ctx.routine
     if ctx.start_project is None or not r.project:
         raise Refused(f"routine {r.name} starts a project task; none is given")
@@ -736,6 +740,7 @@ async def task_runner(ctx: Context) -> Ran:
         return Ran(
             None, "nothing_due", f"not placed here: {r.project} is on {placed}, this is {settings.machine}"
         )
+    fixed, held, cleared = await findings.harvest_runs(ctx)
     run_id = await ctx.start_project(
         ctx.conn,
         parent=ctx.objective,
@@ -747,7 +752,16 @@ async def task_runner(ctx: Context) -> Ran:
         branch=r.branch,
         marker={"sdlc": 1},
     )
-    return Ran(run_id, "started", f"started {run_id}")
+    summary = "; ".join(
+        x
+        for x in (
+            f"started {run_id}",
+            f"fixes started {len(fixed)}, held {len(held)}" if fixed or held else "",
+            f"cleared {', '.join(cleared)}" if cleared else "",
+        )
+        if x
+    )
+    return Ran(run_id, "started", summary, cleared)
 
 
 async def expiry_runner(ctx: Context) -> Ran:

@@ -58,7 +58,14 @@ installed on every Mac runs on one. `sentry` (the nightly review of the
 `valor` Sentry project's issues) is one, and `memory-bench` (the 1st of
 each month, 07:00: the private memory measurement re-run,
 [memory.md](memory.md), Measuring recall) another. A run's result is held in the
-record and wakes no session.
+record and wakes no session. A turn cannot start a task, so before starting
+a run the runner reads the `Done:` notes of its ended runs not read yet
+(`findings.harvest_runs`): each `FIX <routine>:<key>[,<key>...] <now|week>
+<text>` line starts one fix through `start_fix`, the line's text its
+instruction, on the routine's project under its dev room's session, and
+each `FIXED <key>` clears, as the weekly reviews' notes do (Findings,
+below). The `sentry` run writes `FIX sentry:VALOR-N` for each issue it
+filed; the fix starts at the next nightly firing.
 
 The `audit` runner (`routines/audit`) runs the weekly `security` and
 `dependencies` reviews (Tom, 2026-12-08). Every fifteen minutes on each Mac

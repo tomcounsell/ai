@@ -35,13 +35,12 @@ that day in January, April, July and October.
 import asyncio
 import json
 import os
-import re
 import subprocess
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from core import binaries, credentials, findings, intake, ledger, workspace
+from core import binaries, credentials, findings, workspace
 from core.routines import Context, Ran
 from core.settings import settings
 
@@ -49,9 +48,6 @@ START_UTC = 12  # reviews start from this hour, UTC, on the audit day (Tom, 2026
 ACTIVE = 10  # commits on the default branch in `WINDOW` days
 WINDOW = 30
 DEPENDENCIES = "dependencies"
-HARVESTED = "audit.harvested"
-FIX = re.compile(r"^\s*FIX\s+(\S+)\s+(now|week)\b[ \t]*(.*)$", re.MULTILINE)
-FIXED = re.compile(r"^\s*FIXED\s+(\S+)", re.MULTILINE)
 FIX_GOAL = (
     "The {routine} review of {repo} found {key}. Goal: this finding resolved the way this project resolves "
     "things. How it is raised (an issue, a pull request, or your note alone) and whether a fix is pushed "
@@ -168,16 +164,6 @@ async def _last_note(conn, routine: str, repo: str) -> str | None:
     return rows[0][0] if rows else None
 
 
-async def dev_room(conn, spec: workspace.Spec) -> str | None:
-    """The session of the project's dev room: its `board`, else its first
-    `engineer` chat; None when it has neither."""
-    chat = spec.board or next((c for c in spec.chats if spec.chat_roles.get(c) == "engineer"), None)
-    if chat is None:
-        return None
-    channel, _, chat_id = chat.partition(":")
-    return await intake.session_for(conn, channel, chat_id, spec)
-
-
 async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
     """(the latest-started review task whose note cleared a key, the keys
     cleared, fixes started, fixes held)."""
@@ -189,37 +175,25 @@ async def harvest(ctx: Context) -> tuple[str | None, list[str], int, int]:
         "WHERE s.type = 'task.started' AND s.payload->'audit'->>'routine' = %s AND NOT EXISTS ("
         "  SELECT 1 FROM events h WHERE h.task_id = %s AND h.type = %s AND h.payload->>'review' = s.task_id"
         ") ORDER BY s.id",
-        (r.name, ctx.objective, HARVESTED),
+        (r.name, ctx.objective, findings.HARVESTED),
     )
     run, cleared, started, held = None, [], 0, 0
     for review, audit, note in notes:
-        prefix = f"{r.name}:{audit['repo']}:"
-        lines = [
-            (tuple(k for k in m.group(1).split(",") if k), m.group(2), m.group(3))
-            for m in FIX.finditer(note or "")
-        ]
-        fixes = [x for x in lines if all(k.startswith(prefix) for k in x[0])]
-        made, kept = [], []
-        if fixes:
-            spec = workspace.Spec.load(audit["project"])
-            parent = await dev_room(ctx.conn, spec) or ctx.objective
-            for keys, when, said in fixes:
-                text = FIX_GOAL.format(
-                    routine=r.name, repo=audit["repo"], key=", ".join(keys), merge=MERGES[spec.merge]
-                )
-                text += NOW if when == "now" else WEEK
-                task, new = await findings.start_fix(
-                    ctx.conn, findings.Finding(keys=keys, text=text, evidence=findings.head(said)),
-                    parent=parent, routine=r, start_project=ctx.start_project, project=spec.name,
-                )  # fmt: skip
-                (made if new else kept).append(task)
-        gone = {m.group(1) for m in FIXED.finditer(note or "")} & await findings.held_ended(ctx.conn, prefix)
+
+        def goal(keys, when, said, audit=audit):
+            merge = MERGES[workspace.Spec.load(audit["project"]).merge]
+            text = FIX_GOAL.format(routine=r.name, repo=audit["repo"], key=", ".join(keys), merge=merge)
+            text += NOW if when == "now" else WEEK
+            return findings.Finding(keys=keys, text=text, evidence=findings.head(said))
+
+        made, kept, gone = await findings.harvest_note(
+            ctx.conn, note, run=review, prefix=f"{r.name}:{audit['repo']}:", project=audit["project"],
+            objective=ctx.objective, routine=r, start_project=ctx.start_project, finding=goal,
+        )  # fmt: skip
         if gone:
             run = review
-            cleared += sorted(gone)
+            cleared += gone
         started, held = started + len(made), held + len(kept)
-        await ledger.append(ctx.conn, ctx.objective, HARVESTED,
-                            {"review": review, "started": made, "held": kept, "cleared": sorted(gone)})  # fmt: skip
     return run, cleared, started, held
 
 

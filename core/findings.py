@@ -25,11 +25,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from core import ledger, routines
+from core import intake, ledger, routines, workspace
 
 MESSAGE = 1500  # each failure message, as `checks` trims a tail for a reviewer
 TAIL = 4000  # an output tail, as `judge.py` keeps a verification's
 SUITE_KEY = "suite"
+HARVESTED = "audit.harvested"  # on the objective, naming the run whose note was read
+FIX = re.compile(r"^\s*FIX\s+(\S+)\s+(now|week)\b[ \t]*(.*)$", re.MULTILINE)
+FIXED = re.compile(r"^\s*FIXED\s+(\S+)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -206,3 +209,90 @@ def key_of(test_id: str) -> str:
     """A test id in `checks.read_junit`'s form with its parametrize suffix
     removed: `tests.test_x::test_y[1]` and `[2]` share `tests.test_x::test_y`."""
     return re.sub(r"\[.*\]$", "", test_id)
+
+
+async def dev_room(conn, spec: workspace.Spec) -> str | None:
+    """The session of the project's dev room: its `board`, else its first
+    `engineer` chat; None when it has neither."""
+    chat = spec.board or next((c for c in spec.chats if spec.chat_roles.get(c) == "engineer"), None)
+    if chat is None:
+        return None
+    channel, _, chat_id = chat.partition(":")
+    return await intake.session_for(conn, channel, chat_id, spec)
+
+
+Goal = Callable[[tuple[str, ...], str, str], Finding]
+
+
+async def harvest_note(
+    conn,
+    note: str | None,
+    *,
+    run: str,
+    prefix: str,
+    project: str,
+    objective: str,
+    routine: routines.Routine,
+    start_project: StartProject,
+    finding: Goal,
+) -> tuple[list[str], list[str], list[str]]:
+    """Read one run's `Done:` note: each `FIX <key>[,<key>...] <now|week>
+    <text>` line whose keys all start `prefix` starts one fix task through
+    `start_fix` (`finding(keys, when, text)` makes its finding) on
+    `project`, a child of the project's dev room's session, else of
+    `objective`; each `FIXED <key>` an ended task holds is cleared. A
+    `HARVESTED` row on `objective` names `run`, so the note is read once.
+    Returns (started, held, cleared)."""
+    lines = [
+        (tuple(k for k in m.group(1).split(",") if k), m.group(2), m.group(3))
+        for m in FIX.finditer(note or "")
+    ]
+    fixes = [x for x in lines if all(k.startswith(prefix) for k in x[0])]
+    made, kept = [], []
+    if fixes:
+        parent = await dev_room(conn, workspace.Spec.load(project)) or objective
+        for keys, when, said in fixes:
+            task, new = await start_fix(
+                conn, finding(keys, when, said), parent=parent, routine=routine,
+                start_project=start_project, project=project,
+            )  # fmt: skip
+            (made if new else kept).append(task)
+    gone = sorted({m.group(1) for m in FIXED.finditer(note or "")} & await held_ended(conn, prefix))
+    await ledger.append(
+        conn, objective, HARVESTED, {"review": run, "started": made, "held": kept, "cleared": gone}
+    )
+    return made, kept, gone
+
+
+async def harvest_runs(ctx: routines.Context) -> tuple[list[str], list[str], list[str]]:
+    """A task routine's harvest (`routines.task_runner`): the `Done:` note
+    of each of its runs that ended `decided` and no `HARVESTED` row on the
+    objective names yet, read by `harvest_note` with keys under
+    `<routine>:` on the routine's project, the FIX line's text as the
+    finding. Returns (started, held, cleared)."""
+    r = ctx.routine
+    ids = [x["run"] for x in ctx.ran if x.get("run")]
+    if not ids:
+        return [], [], []
+    notes = await (
+        await ctx.conn.execute(
+            "SELECT e.task_id, e.payload->>'text' FROM events e WHERE e.type = 'task.ended' "
+            "AND e.payload->>'kind' = 'decided' AND e.task_id = ANY(%s) AND NOT EXISTS ("
+            "  SELECT 1 FROM events h WHERE h.task_id = %s AND h.type = %s AND h.payload->>'review' = e.task_id"
+            ") ORDER BY e.id",
+            (ids, ctx.objective, HARVESTED),
+        )
+    ).fetchall()
+    started: list[str] = []
+    held: list[str] = []
+    cleared: list[str] = []
+    for run, note in notes:
+        made, kept, gone = await harvest_note(
+            ctx.conn, note, run=run, prefix=f"{r.name}:", project=r.project, objective=ctx.objective,
+            routine=r, start_project=ctx.start_project,
+            finding=lambda keys, when, said, run=run, note=note: Finding(
+                keys=keys, text=f"The {r.name} routine's run {run} found: {said}", evidence=head(note or "")
+            ),
+        )  # fmt: skip
+        started, held, cleared = started + made, held + kept, cleared + gone
+    return started, held, cleared
