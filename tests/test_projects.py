@@ -76,6 +76,22 @@ def test_a_spec_lists_other_projects_by_name_and_none_by_default():
             workspace.Spec.from_dict({**base, "projects": bad})
 
 
+def test_a_spec_with_a_key_this_code_does_not_know_loads_the_rest_and_says_so(tmp_path, capsys):
+    """A key added after a process started (a call running on older code) is ignored, not the spec
+    refused: refused, the call's board lookup found no spec, said no decisions were open, and settled
+    with no ids (call session 4ebe21f0d523, 2026-12-10)."""
+    with bridges.operator(tmp_path):
+        spec("site", chats=("T0ABC/C0SITE",), board_chat="T0ABC/C0SITE")
+        path = pathlib.Path(settings.projects_dir) / "site.toml"
+        path.write_text(path.read_text() + 'a_newer_key = "slack:T0ABC/C0SITE"\n')
+        loaded = workspace.Spec.load("site")
+        assert loaded.board == "slack:T0ABC/C0SITE" and loaded.chats == ("slack:T0ABC/C0SITE",)
+        assert "a_newer_key" in capsys.readouterr().err
+        assert board.board_spec("site") == loaded
+    with pytest.raises(workspace.Refused, match="kind"):  # a spec still fails on what it gets wrong
+        workspace.Spec.from_dict({"name": "s", "repo": "r", "kind": "nonsense", "suite": "true", "a_newer_key": 1})
+
+
 # -- task.start under a listed project -----------------------------------------------
 
 

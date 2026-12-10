@@ -199,9 +199,10 @@ it (they come from settings), and loading a spec names the folder.
   `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Where
   several specs name one repository, only the first by name sets its day
   and Mac (its owner; the others' `audit_day` and `machine` start no
-  review of it). Set it
-  only once every Mac runs the code that reads it: older code refuses a
-  spec with an unknown key ([docs/rollout.md](../docs/rollout.md)).
+  review of it). A key the
+  running code does not know is ignored and logged, so a process started
+  before a key was added reads the rest of the spec; code before the 12-10
+  call fixes refused the spec whole ([docs/rollout.md](../docs/rollout.md)).
 - `{port}` and `{passfile}` in `env` become the task's Postgres port and its
   password file.
 

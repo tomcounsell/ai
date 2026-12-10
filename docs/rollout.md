@@ -395,10 +395,10 @@ stack (`cargo install cargo-audit` where a Rust project is placed, and
 cargo-nextest, which a Rust project's suite runs:
 `curl -LsSf https://get.nexte.st/latest/mac | tar zxf - -C ~/.cargo/bin`).
 A check finds rustup's `~/.cargo/bin` without a shell profile. The
-routines install themselves at the next update. No spec sets `audit_day`
-until all four Macs run the merge that added it: a Mac on older code
-refuses a spec with an unknown key. The default, Wednesday, needs no spec
-change.
+routines install themselves at the next update. Code before the
+12-10 call fixes refuses a spec with a key it does not know, so a Mac on it
+needs the update before any spec sets `audit_day`; later code ignores the
+key and logs it. The default, Wednesday, needs no spec change.
 
 ## The weekly restart: once at each Mac
 

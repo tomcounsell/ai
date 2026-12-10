@@ -220,10 +220,14 @@ class Spec:
         for key in ("name", "repo", "kind", "suite"):
             if not isinstance(raw.get(key), str) or not raw[key]:
                 raise Refused(f"a project spec names {key!r}")
+        # A key this code does not know is one a newer commit added: a process started before it (a call
+        # running on, a session not yet restarted) reads the rest. Refused, the spec failed whole, and a call
+        # found no open decisions and settled with no ids (call session 4ebe21f0d523, 2026-12-10 12:43 UTC).
         known = set(cls.__dataclass_fields__)
         unknown = sorted(set(raw) - known)
         if unknown:
-            raise Refused(f"unknown project spec keys: {unknown}")
+            print(f"project spec {raw['name']!r}: keys not known here, ignored: {unknown}", file=sys.stderr)
+            raw = {k: v for k, v in raw.items() if k in known}
         if raw.get("merge") not in (None, "pr"):
             raise Refused(
                 'merge is "pr" (land through the GitHub pull request), or absent (push to the branch)'

@@ -40,7 +40,7 @@ def projects(tmp_path):
             SPEC.format(name="cc") + 'email_cc = ["Lead@Client.test", "boss@home.test", "VALOR@valor.test"]\n'
         )
         (root / "plain.toml").write_text(SPEC.format(name="plain"))
-        (root / "broken.toml").write_text(SPEC.format(name="broken") + "nonsense = 1\n")
+        (root / "broken.toml").write_text(SPEC.format(name="broken").replace('"plain"', '"nonsense"'))
         yield root
 
 
@@ -117,7 +117,7 @@ def test_a_spec_that_does_not_load_sends_unchanged_and_says_why(dsn, projects):
     asked = {"to": ["someone@client.test"], "subject": "s", "body": "b"}
     sent, said = send(dsn, "broken", asked)
     assert sent == [asked]
-    assert "; the project's email_cc not added: unknown project spec keys: ['nonsense']" in said
+    assert "; the project's email_cc not added: kind 'nonsense' is not one of" in said
 
 
 def test_a_malformed_payload_is_left_for_the_bridge_to_refuse():

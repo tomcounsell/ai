@@ -39,7 +39,7 @@ def projects(tmp_path):
         )
         (root / "client-be.toml").write_text(SPEC.format(name="client-be") + f'google = "{CLIENT}"\n')
         (root / "plain.toml").write_text(SPEC.format(name="plain") + 'chats = ["email:@plain.test"]\n')
-        (root / "broken.toml").write_text(SPEC.format(name="broken") + f'google = "{CLIENT}"\nnonsense = 1\n')
+        (root / "broken.toml").write_text(SPEC.format(name="broken").replace('"plain"', '"nonsense"') + f'google = "{CLIENT}"\n')
         yield root
 
 
