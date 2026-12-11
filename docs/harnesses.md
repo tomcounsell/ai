@@ -806,14 +806,18 @@ the later rewrite wins. Summaries are per Mac; they do not sync.
 
 **The web agent** ([plans/orchestration.md](plans/orchestration.md)).
 WebFetch and WebSearch run only inside `valor:web`, the leaf agent in Valor's
-plugin (`skills/valor/agents/web.md`) whose tools are those two alone. The
+plugin (`skills/valor/agents/web.md`) whose tools are those two and
+`mcp__web__read_page`, Yudame Tools' Web Pages (`yudame-tools web mcp`, each
+Mac's user-scope `web` server, docs/rollout.md step 9), which it tries when
+WebFetch gets a 402, a 403 or an empty page: Firecrawl Local on the Mac,
+with Chrome started without its own sandbox inside a turn's. The
 plugin's PreToolUse hook (`skills/valor/hooks/web_only.py`) denies them to
 any other caller, naming the agent, so an agent that needs a search or a
 page starts it and gets findings back as data, never a page. The hook fails
 closed: it runs `/usr/bin/python3 -I`, a call it cannot read is denied, and
 any failure exits 2, which Claude Code treats as a block; `--settings` keeps
 it on. The guard covers those two tools only: a command (`curl`, `gh api`)
-and an MCP server's own fetch tool still reach the network. This is the guard
+and an MCP server's own fetch tool, `read_page` among them, still reach the network. This is the guard
 `web.agent_only`, granted by Tom on 2026-10-16 against injection through
 retrieved content (#3648), ledgered by `core/guards.py` with its ninety-day
 expiry. A session-wide `--disallowedTools` would remove the tools from the

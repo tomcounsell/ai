@@ -43,9 +43,17 @@ def test_only_the_web_agent_reaches_the_web():
         assert out["permissionDecision"] == "deny" and "valor:web" in out["permissionDecisionReason"]
     front = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---")[1]
     tools = next(line for line in front.splitlines() if line.startswith("tools:"))
-    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {"WebFetch", "WebSearch"}
+    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {"WebFetch", "WebSearch", "mcp__web__read_page"}
     registered = json.loads((Path(VALOR_PLUGIN) / "hooks" / "hooks.json").read_text())["hooks"]
     assert registered["PreToolUse"][0]["matcher"] == "WebFetch|WebSearch"
+
+
+def test_the_web_agent_tries_web_pages_on_a_refused_or_empty_page():
+    # Yudame Tools' Web Pages (docs/harnesses.md, The web agent): a 402, a 403
+    # or an empty page from WebFetch sends the agent to `read_page`.
+    body = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---", 2)[2]
+    line = next(line for line in body.splitlines() if "read_page" in line)
+    assert all(word in line for word in ("WebFetch", "402", "403", "empty"))
 
 
 def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):

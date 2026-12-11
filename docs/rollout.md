@@ -322,7 +322,11 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    from 0.2.0, yudame-tools#8), and the app's own 04:00 job
    (`me.yuda.brew-status`, set up with `~/.local/bin/brew-status setup
    --launcher ~/Applications/Valor.app/Contents/MacOS/valor-run`) then runs
-   only Disk Cleanup. Brew Status (`yudame/brew-status`) ran Homebrew from
+   only Disk Cleanup. Once that Mac's `~/Desktop/Valor/yudame-tools/status`
+   file shows a build with Web Pages (yudame-tools 08acf60 on), its `web`
+   server is added for every turn, as the app's Settings > Web Pages Add does:
+   `claude mcp add --scope user web -- ~/.local/bin/yudame-tools web mcp`;
+   `valor:web` calls its `read_page` on pages WebFetch cannot read. Brew Status (`yudame/brew-status`) ran Homebrew from
    2026-10-28 morning and was removed from all four Macs that day (Tom,
    Telegram 11762). Tailscale is reopened by the kernel, not by
    this job (docs/machine.md, Tailscale, reopened).
