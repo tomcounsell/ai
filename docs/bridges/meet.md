@@ -4,8 +4,9 @@ Valor in a Google Meet call as itself (docs/plans/meet.md): asked for in a
 group chat, it joins first and reads up on the topic while it joins, posts
 the link in that thread once it is in,
 speaks from one mind (Gemini's transcriber hears, one text model writes
-every word, Gemini's voice says it; P-042) when it is addressed, posts written answers in the call's chat with a copy in the
-thread, and when the call ends Gemini summarises the recording and the
+every word, Gemini's voice says it; P-042) when it is addressed, says a worker's answer to a question asked
+aloud, posts in the call's chat only what is typed there or asked to be
+there, copies each answer to the thread, and when the call ends Gemini summarises the recording and the
 asking chat sends that summary there as a file.
 
 A Zoom meeting is the same call on Zoom's page: [zoom.md](zoom.md).
