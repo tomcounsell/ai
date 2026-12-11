@@ -1356,7 +1356,7 @@ def test_a_worker_answer_is_kept_for_every_turn_and_never_a_turn_of_its_own(dsn,
         return c, quiet
 
     c, quiet = run(go())
-    kept = call.ANSWERED.format(question="When did the import ship?", answer="Tuesday.")
+    kept = call.TYPED_ANSWER.format(question="When did the import ship?", answer="Tuesday.")
     assert quiet == 1 and c.the.told == [kept] and f"- {kept}" in c.gemini.prompts[1]
 
 
@@ -1390,20 +1390,60 @@ def test_an_answer_asked_aloud_opens_the_next_reply_and_is_never_a_turn_of_its_o
         assert await until(lambda: c.the.say_next)
         await asyncio.sleep(0.5)
         quiet = len(c.gemini.prompts)
-        c.gemini.minds += [["It was the import, on Tuesday; details in the chat."], ["Yes."]]
+        c.gemini.minds += [["It was the import, on Tuesday."], ["Yes."]]
         await settle(c.the)
         await says(c, LOGAN, "Valor, and?")
         await settle(c.the)
         await says(c, LOGAN, "Valor, thanks.")
         await settle(c.the)
         await finish(c)
-        return c, quiet
+        return c, quiet, await effects(dsn, c.the.id)
 
-    c, quiet = run(go())
+    c, quiet, done_ = run(go())
     say = call.SAY_ANSWER.format(question="What did we ship?", answer="The import, on Tuesday.")
     assert quiet == 1 and say in c.gemini.prompts[1] and say not in c.gemini.prompts[2]
     assert c.the.told == [call.SAID.format(question="What did we ship?", answer="The import, on Tuesday.")]
     assert not c.the.say_next
+    # Said, never posted in the call's chat, and the mind is never told it is there (Tom, call session
+    # 72084548bbab, 2026-12-11: "I don't want it in the chat. I want you to just tell me"); the thread
+    # the call was asked from has it whole.
+    assert not any("Tuesday" in p for p in c.page.posts)
+    assert [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"] == [
+        'On "What did we ship?": The import, on Tuesday.'
+    ]
+    assert not any("in the chat" in p or "in the call's chat" in p for p in c.gemini.prompts)
+    # A reply told to say it may have left it out as overtaken: it is kept as given, never as said.
+    assert "have said" not in c.the.told[0] and "Say it only when asked" in c.the.told[0]
+
+
+def test_an_answer_that_comes_in_while_another_question_is_asked_does_not_open_the_reply_to_it(
+    dsn, team, quick
+):
+    """Call session 72084548bbab (2026-12-11, 7:36 into the recording): asked for a view on another
+    item, the reply opened with an answer that came in minutes before and was never said, told to open
+    every reply with it. The reply to a new question answers that question, and is told to say the
+    answer after its own, or not at all once the call has moved past it; it is not pushed again."""
+
+    async def go():
+        c = await in_call(dsn, team, worker=_answers("The token has the scope."))
+        c.gemini.minds += [[("ask", {"question": "Does the token have the scope?"})], ["I'll check."]]
+        await says(c, LOGAN, "Valor, does the token have the scope?")
+        assert await until(lambda: c.the.say_next)
+        c.gemini.minds += [["I'd switch it now."], ["Sure."]]
+        await says(c, LOGAN, "Valor, what about the other switch?")
+        await settle(c.the)
+        await says(c, LOGAN, "Valor, ok?")
+        await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    say = call.SAY_ANSWER.format(question="Does the token have the scope?", answer="The token has the scope.")
+    new = c.gemini.prompts[1]
+    assert say in new and now_of(new) == call.NOW_GROUP.format(name="Logan")
+    assert "Open this reply with it" not in say and "after the reply's own answer" in say
+    assert "not at all when the call has moved past it" in say and "chat" not in say
+    assert say not in c.gemini.prompts[2] and not c.the.say_next
 
 
 
@@ -1442,10 +1482,11 @@ def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next
         gate.set()
         if case == "the person goes on":
             await says(c, TOMS, "Valor, and the link test?")
-        assert await until(lambda: c.the.say_next or c.the.told[-1:] and "said it" in c.the.told[-1])
+        assert await until(lambda: c.the.say_next or c.the.told[-1:] and "already made" in c.the.told[-1])
         await asyncio.sleep(1.0)
         await settle(c.the)
-        alone_turns = [p for p in c.gemini.prompts if call.NOW_VIEW.format(name=TOM) in p]
+        own = (call.NOW_VIEW if view else call.NOW_ANSWER).format(name=TOM)
+        alone_turns = [p for p in c.gemini.prompts if own in p]
         await finish(c)
         return c, asked, alone_turns
 
@@ -1453,9 +1494,12 @@ def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next
     q = "Which walk is best for stage?"
     assert asked == [call.VIEW.format(question=q) if view else q]
     assert "view" in next(t for t in call.TOOLS if t["name"] == "ask")["parameters"]["properties"]
-    assert (len(alone_turns) == 1) == (case == "a pause")
+    # Any answer asked aloud in a 1:1, a lookup as well as a view, is said at the next pause (2026-12-10:
+    # "just tell me once you get them"), with nothing in the turn saying it is in the chat.
+    assert (len(alone_turns) == 1) == (case in ("a pause", "a lookup"))
+    assert not any("chat" in now_of(p) or "in the chat" in p for p in alone_turns)
     say = call.SAY_ANSWER.format(question=q, answer="Walk it Monday: the tests miss real users.")
-    if case in ("a pause", "the person goes on"):
+    if case in ("a pause", "the person goes on", "a lookup"):
         assert say in c.gemini.prompts[-1] and not c.the.say_next
     else:
         assert c.the.say_next  # for the next reply
@@ -1475,12 +1519,12 @@ def test_an_answer_whose_post_fails_is_retold_in_valors_words_copied_whole_and_n
         c = await in_call(dsn, team, worker=_answers(answer))
         await settle(c.the)
         c.page.post_ok = False
-        c.gemini.minds += [
+        c.gemini.minds += [  # typed: an answer asked aloud is never posted (`ASKED`)
             [("ask", {"question": "What did we ship?"})],
-            ["I'll check."],
+            [],
             ["The import, Tuesday."],
         ]
-        await says(c, LOGAN, "Valor, what did we ship?")
+        c.the.chat(LOGAN, "Valor, what did we ship?")
         assert await until(lambda: len(c.gemini.prompts) == 2)
         await settle(c.the)
         await finish(c)
@@ -1619,15 +1663,18 @@ def test_each_tool_answers_what_the_mind_needs_to_say(dsn, team, quick):
         await says(c, TOMS, "So when?")
         await settle(c.the)
         await finish(c)
-        return c
+        return c, await effects(dsn, c.the.id)
 
-    c = run(go())
+    c, done_ = run(go())
     results = dict(c.gemini.results[:3])
     assert "needs a moment" in results["ask"] and results["post"] == "not done: post needs its arguments"
     assert results["open_decisions"].startswith("Open for Tom:")
     assert c.gemini.results[3] == ("ask", "already asked; the answer: Tuesday.")
     assert c.gemini.results[4] == ("backlog", "not done: backlog needs its arguments")  # no Sheet
-    assert c.page.posts.count('On "When did we ship?": Tuesday.') == 1
+    assert not any("Tuesday" in p for p in c.page.posts)  # asked aloud: said, not posted
+    assert [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"] == [
+        'On "When did we ship?": Tuesday.'
+    ]
 
 
 def test_the_mind_is_told_valors_tools_how_to_answer_and_when_to_leave():
@@ -3451,9 +3498,10 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
     """2026-11-18: the chat session hands a question asked in
     the call to the call's worker. A `look up:` steer is a worker turn, asked
     once even when Live asks it too; it is not posted, and its answer is
-    posted alone, never under the steer's words, the chat session's note
-    to Valor (call 601475057f23, 2026-11-30: "'Vala' is your name misheard"
-    would have been the room's to read), and noted as one asked aloud."""
+    given as one asked aloud, said and not posted in the call's chat (call session
+    72084548bbab, 2026-12-11), copied to the thread alone, never under the steer's
+    words, the chat session's note to Valor (call 601475057f23, 2026-11-30: "'Vala' is
+    your name misheard" would have been the room's to read)."""
     asked = []
 
     async def worker(question):
@@ -3466,7 +3514,7 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
             await ledger.append(
                 conn, c.the.id, "message.steered", {"text": "Look up: How many signups last week?"}
             )
-        assert await until(lambda: "212 signups." in c.page.posts)
+        assert await until(lambda: c.the.say_next)
         c.gemini.minds += [[("ask", {"question": "How many signups last week?"})], ["212 last week."]]
         await says(c, LOGAN, "Valor, how many signups last week?")
         await settle(c.the)
@@ -3476,7 +3524,7 @@ def test_a_question_the_chat_session_passes_on_goes_to_the_worker_unposted_and_i
     c = run(go())
     assert asked == ["How many signups last week?"]
     assert not any("Look up" in p or "look up" in p or "How many" in p for p in c.page.posts)
-    assert "212 signups." in c.page.posts
+    assert not any("212" in p for p in c.page.posts)
     # Given as one asked aloud: the next reply opens with it, then it is kept as answered.
     assert (
         call.SAY_ANSWER.format(question="How many signups last week?", answer="212 signups.")
@@ -3829,11 +3877,12 @@ def test_a_question_asked_in_turns_a_moment_apart_is_one_worker_turn_and_one_pos
             await says(c, TOMS, "The launch?")
             await settle(c.the)
         await finish(c)
-        return asked, c.page.posts, [r for _, r in c.gemini.results]
+        return asked, await effects(dsn, c.the.id), [r for _, r in c.gemini.results]
 
-    asked, posts, results = run(go())
+    asked, done_, results = run(go())
     assert asked == ["When is the launch?"]
-    assert posts.count('On "When is the launch?": Monday.') == 1
+    copies = [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"]
+    assert copies.count('On "When is the launch?": Monday.') == 1
     assert results[0] == call.ASKED and results[1:] == ["already asked; the answer: Monday."] * 2
 
 
@@ -4249,7 +4298,8 @@ def test_the_reading_is_the_states_first_topics_never_posted_and_a_question_wait
 
     c, waited = run(go())
     assert waited == [] and order == ["read", "When is the launch?"]
-    first, second = c.gemini.prompts
+    first, pause, second = c.gemini.prompts  # the answer, said at the pause in a 1:1
+    assert now_of(pause) == call.NOW_ANSWER.format(name=TOM)
     assert call.READING_LINE in first and "moved to Friday" not in first
     assert call.READING_LINE not in second and "moved to Friday" in second
     assert (
@@ -4637,7 +4687,7 @@ def test_an_update_and_a_lookup_run_at_once_and_neither_stops_or_waits_on_the_ot
         assert await until(lambda: first.is_set())
         c.gemini.minds += [[("ask", {"question": "When did the import ship?"})], []]
         await says(c, LOGAN, "Valor, when did the import ship?")
-        assert await until(lambda: any("Tuesday." in p for p in c.page.posts))  # the update still running
+        assert await until(lambda: c.the.say_next)  # the update still running
         answered_during = order[:2] == ["prep", "When did the import ship?"]
         for _ in range(3):
             c.the.prepare()

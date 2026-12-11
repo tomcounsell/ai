@@ -680,7 +680,7 @@ INSTRUCTIONS = (
     "time or effort estimate unless asked: those are Tom's.\n"
     "- Call `settle`, `ask`, `post` or `leave` with your reply, in the same answer.\n"
     "- For anything to look up (code, records, documents, figures), call `ask` and say you "
-    "will check: your worker answers in the call's chat, and you are told. Never guess a fact. Asked what you "
+    "will check: your worker's answer comes to you to say. Never guess a fact. Asked what you "
     "think, `ask` with `view` true.\n{backlog}"
     "- Call `person` only when someone asks about a person, or before you say what a person asked for, "
     "decided, is owed or was sent; answer from its dated facts, or say you have nothing recorded. Asked what "
@@ -689,7 +689,8 @@ INSTRUCTIONS = (
     '- When someone asks what is open, call `open_decisions` and walk through the items as "In a call" below '
     "says. With anyone but Tom in the call, a decision about a client "
     "relationship (pricing, terms, hiring or pay) is one line: it is for Tom.\n"
-    "- Call `post` only for what the room should read (a link, a figure, a list), never for a read-back.\n"
+    "- Call `post` only for what someone asks to have in the chat (a link, a list), never for a read-back "
+    "or an answer.\n"
     '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone says goodbye '
     'after talking (`why` "wrapped up"); say goodbye. An opening bye may be your name misheard: greet them. '
     "A question, a challenge, a pause or your own sense that the call is done is no goodbye. Never leave "
@@ -764,7 +765,7 @@ RETOLD = (
 )
 TOOLS = [
     {"name": "ask", "description": "Ask your worker to look something up, or, with `view`, to think a view "
-     "through; the answer is posted in the call's chat and given to you.", "parameters": {"type": "object",
+     "through; the answer is given to you to say (posted in the call's chat only for a question typed there).", "parameters": {"type": "object",
      "properties": {"question": {"type": "string"}, "view": {"type": "boolean", "description": "True when "
      "you were asked what you think or for your view: the worker works out one recommendation and its reason."}},
      "required": ["question"]}},
@@ -870,7 +871,11 @@ AFTER_ACK = (
 # The longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s of 59.
 ACK_AFTER_S = 2.0
 ACTS = ("settle", "ask", "post", "leave")  # the tools whose effects wait for the turn's first sound
-ASKED = "asked: the answer will be posted in the chat and given to you"
+# Asked aloud, the answer is said, never sent to the chat (Tom, 2026-12-11 call session 72084548bbab, 6:34
+# into the recording: "I don't want it in the chat. I want you to just tell me because we're talking right
+# now"; and 2026-12-10, row 288198: "Don't post them in the chat").
+ASKED = "asked: your worker's answer will be given to you to say"
+ASKED_TYPED = "asked: the answer will be posted in the chat and given to you"
 POSTING = "posting in the chat"
 LEAVING = "leaving once your reply is said"
 MIND_ROUNDS = 4  # rounds of tool calls in one turn
@@ -935,17 +940,21 @@ STATE = (
 )
 # Kept for every turn (`Call.told`), the newest within a quarter of `CALL_SO_FAR`; one Valor has said is
 # marked so, or it opened four replies in a row (the live Meet test, 2026-11-25).
-ANSWERED = 'Your worker answered "{question}" (posted in the chat): {answer}'
-SAID = 'Your worker answered "{question}", and you have said it (posted in the chat): {answer}\nSay it again only when asked.'
+ANSWERED = 'Your worker answered "{question}": {answer}'
+TYPED_ANSWER = 'Your worker answered "{question}" (posted in the chat): {answer}'
+# Given for a reply, which may have left it out as overtaken: never marked as said.
+SAID = 'Your worker answered "{question}", given to you for a reply already made: {answer}\nSay it only when asked.'
 # Built on the chat session's stated default, no objection from Tom in five minutes, 2026-11-18; his to reverse.
-# An answer asked for aloud is given when Valor next speaks (2026-11-18: it
-# was posted only, and said 11 minutes later). Never as a turn of its own: at
-# a pause it spoke over Tom answering Valor's own question (2026-11-19, Tom:
-# hold it for the next opportunity to talk). The one exception is a view in a
-# 1:1, given at the next quiet moment (`_view_when_quiet`; Tom, 2026-12-09).
+# An answer asked for aloud is said, never posted (`ASKED`). In a 1:1 it is a turn of its own at the next
+# quiet moment (`_answer_when_quiet`; 2026-12-10: "just tell me once you get them"), never while Valor's own
+# question waits (at a pause it spoke over Tom answering it, 2026-11-19); else the next reply has it, where
+# it fits: told to open every reply with it, one opened the answer to a new question with an answer from
+# minutes before (call session 72084548bbab, 2026-12-11 04:21:46 and 7:36 into the recording).
 SAY_ANSWER = (
-    'Your worker\'s answer to "{question}", asked aloud, is in and posted in the chat: {answer}\nOpen this '
-    "reply with it, whatever the reply answers, in one short sentence saying the chat has the detail."
+    'Your worker\'s answer to "{question}", asked aloud, is in, not yet said: {answer}\nSay it in your own '
+    "words in one or two short sentences, within the reply's three: first when the reply is to that or to "
+    "nothing new; after the reply's own answer when they asked about something else and it still matters; "
+    "not at all when the call has moved past it."
 )
 # A steer from the chat session reaches the voice as well as the chat (2026-11-18: a corrected
 # answer reached only the call's chat).
@@ -965,6 +974,11 @@ VIEW = (
 )
 # Told to give only the view: given with nothing more, it asked its open question again (the live test,
 # 2026-12-09).
+NOW_ANSWER = (
+    "{name} is quiet, and your worker's answer (above) is in: say it now in one or two short spoken "
+    "sentences of your own, and nothing else; if the call has already covered it or moved past it, write "
+    "nothing."
+)
 NOW_VIEW = (
     "{name} is quiet, and your worker's view (above) is in: give it now as your recommendation and its reason, "
     "in one to three short spoken sentences, and nothing else: no question you have asked before."
@@ -1519,8 +1533,8 @@ class Post:
     text: str
     copy: bool
     settles: list[dict[str, str]] = field(default_factory=list)
-    # A worker's answer, (question, answer), kept for the turns once the whole post is in the chat
-    # (`Call.told`); asked aloud, given in the next reply first (`Call.say_next`).
+    # A worker's answer, (question, answer): typed, kept for the turns once the whole post is in the chat
+    # (`Call.told`); asked aloud, never posted there, said (`Call.say_next`).
     answer: tuple[str, str] | None = None
     aloud: bool = False
 
@@ -2444,7 +2458,7 @@ class Call:
                 answer = self.asked[key]
                 return f"already asked; {f'the answer: {answer}' if answer else 'the answer is coming'}"
             t.held.append((name, {"question": text["question"], "view": args.get("view") is True}))
-            result = ASKED
+            result = ASKED_TYPED if t.typed else ASKED
             if not await self.worker_ready():
                 result += (
                     "; your worker's copy of the project is still being set up, so say it needs a moment"
@@ -2564,11 +2578,11 @@ class Call:
         elif len(self.present) != 1:
             self.lead = None
 
-    async def _view_when_quiet(self, answer: tuple[str, str]) -> None:
-        """A view the worker thought through (`VIEW`), given as a turn of its own at the next moment
-        (`_quiet_moment`), Tom's ask (2026-12-09), the one exception to an answer asked aloud waiting
-        for the next reply (`SAY_ANSWER`). Not while Valor's last line asks something not yet answered:
-        then it opens the reply to their answer, as does any turn of theirs first."""
+    async def _answer_when_quiet(self, answer: tuple[str, str]) -> None:
+        """A worker's answer asked aloud in a 1:1, said as a turn of its own at the next moment
+        (`_quiet_moment`): a lookup (`NOW_ANSWER`), or a view thought through (`VIEW`, `NOW_VIEW`; Tom,
+        2026-12-09). Not while Valor's last line asks something not yet answered: then the reply to
+        their answer has it (`SAY_ANSWER`), as does any turn of theirs first."""
         if not await self._quiet_moment(lambda: answer in self.say_next):
             return
         last = next((i for i in range(len(self.lines) - 1, -1, -1) if "] Valor (spoke" in self.lines[i]), None)
@@ -2578,8 +2592,9 @@ class Call:
         ):  # fmt: skip
             return
         who = next(iter(self.present))
-        _log(f"call {self.id}: the worker's view on {answer[0][:60]!r} is given at a pause")
-        self._answer(NOW_VIEW.format(name=self.names.get(who, "someone")), who)
+        _log(f"call {self.id}: the worker's answer to {answer[0][:60]!r} is given at a pause")
+        now = NOW_VIEW if self._key(answer[0]) in self.views else NOW_ANSWER
+        self._answer(now.format(name=self.names.get(who, "someone")), who)
 
     async def _say_unposted(self) -> None:
         """What the chat failed to post (every post of a call on a
@@ -2832,7 +2847,11 @@ class Call:
 
         turn = post.turn or ledger.new_id()
         done, failed = [], []
-        for i, part in enumerate(bridge.split_text("meet", post.text)):
+        if post.answer and post.aloud:  # said, never posted in the call's chat (`ASKED`); the thread has it
+            self.say_next.append(post.answer)
+            if len(self.present) == 1:
+                self._spawn(self._answer_when_quiet(post.answer))
+        for i, part in enumerate(bridge.split_text("meet", post.text) if not post.aloud else []):
             payload = {"text": part, **({"settles": post.settles} if post.settles and i == 0 else {})}
             out = await self._effect("meet.send_message", payload, f"meet/{turn}/{i}/post")
             (done if out.kind == "done" else failed).append(part)
@@ -2840,12 +2859,8 @@ class Call:
             self.unposted.append(RETOLD.format(question=post.answer[0], answer=post.answer[1]))
         elif failed:
             self.unposted.append(UNPOSTED.format(text=" ".join(failed)))
-        elif post.answer and post.aloud:
-            self.say_next.append(post.answer)
-            if self._key(post.answer[0]) in self.views and len(self.present) == 1:
-                self._spawn(self._view_when_quiet(post.answer))
-        elif post.answer:
-            self.told.append(ANSWERED.format(question=post.answer[0], answer=post.answer[1]))
+        elif post.answer and not post.aloud:
+            self.told.append(TYPED_ANSWER.format(question=post.answer[0], answer=post.answer[1]))
         if post.copy:  # whole, whatever the call's chat took
             kind, payload, chat = self._copy(post.text)
             await self._effect(kind, payload, f"meet/{turn}/copy", chat)
@@ -2921,7 +2936,7 @@ class Call:
             else:
                 key = self._key(question)
                 self.asked[key] = answer
-                # Kept for every turn once posted; asked aloud, given when Valor next speaks.
+                # Typed, kept for every turn once posted; asked aloud, said, and only copied to the thread.
                 # A steer's question is the chat session's note to Valor, never the room's to read
                 # ("'Vala' is your name misheard", call 601475057f23, 2026-11-30): its answer goes alone.
                 text = answer if key in self.steered else f'On "{question}": {answer}'
@@ -3283,7 +3298,7 @@ class Call:
             ).fetchall()
         for row_id, text in rows:
             question = text[len(LOOK_UP) :].strip() if text and text.lower().startswith(LOOK_UP) else ""
-            if question:  # the call's worker looks it up; its answer is posted and said
+            if question:  # the call's worker looks it up; its answer is said, as one asked aloud
                 self.aloud.add(self._key(question))
                 self.steered.add(self._key(question))
                 if self._key(question) not in self.asked:

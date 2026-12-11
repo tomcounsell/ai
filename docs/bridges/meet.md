@@ -295,22 +295,31 @@ against a new Meet with a second device of Valor's account
   and is dropped unsaid after `QUIET_WAIT_S` (10 s) with no such quiet. The call cuts Valor off when the person he answers
   speaks over him, and stops the rest of the turn; side talk does not. A
   reply answering no one (a failed post said aloud) stops for anyone.
-  A worker's answer to an `ask` made aloud is posted and, once it is in the
-  chat, given by the next reply, opening it, never as a turn of its own
-  (said at a pause, it spoke over Tom answering Valor's own question,
-  2026-11-19), but for a view: asked what he thinks, Valor says a holding
+  A worker's answer to an `ask` made aloud is said, never posted in the
+  call's chat, and the mind is never told it is there (Tom, call session
+  72084548bbab, 2026-12-11: "I don't want it in the chat. I want you to just
+  tell me because we're talking right now"); the thread the call was asked
+  from gets a copy. In a 1:1 it is a turn of its own at the next quiet moment
+  (`NOW_ANSWER`, or `NOW_VIEW` for a view), unless Valor's own last question
+  is unanswered (said at a pause, it spoke over Tom answering it,
+  2026-11-19). Otherwise the next reply has it where it fits (`SAY_ANSWER`):
+  in a sentence or two within the reply's three, after the reply's own
+  answer when the new line asks about something else, or not at all once
+  the call has moved past it (told to open every reply with it, one opened
+  the answer to a new question with an answer from minutes before,
+  2026-12-11). In a group, an answer no reply finds room for stays in the
+  thread only. Asked what he thinks, Valor says a holding
   line and calls `ask` with `view` (Tom, 2026-12-09: "an opinion should be
   thought out, not improvised"; "what do you think?" got the same question
   back, call 5acb588089e0), the worker thinks it through (`VIEW`: one
-  recommendation, its reason and its case), and in a 1:1 it is a turn of
-  its own at the next quiet moment (`NOW_VIEW`), unless Valor's own last
-  question is unanswered; then kept marked as said (unmarked, it opened four replies
+  recommendation, its reason and its case). After that reply it is kept as
+  given, not as said (unmarked, it opened four replies
   in the live Meet test, 2026-11-25); one asked in the chat is posted and kept; one the chat fails
   is given the mind to retell in one to three sentences, once, never read
   out whole (37.6 s in a group call, call 601475057f23, 2026-11-30). A steer of the call is posted in its chat and
   kept for every turn; one opening `look up:` goes to the call's worker
-  instead, unposted, its answer given as an `ask` made aloud and posted
-  alone, never under the steer's words, the chat session's note to Valor
+  instead, unposted, its answer given as an `ask` made aloud and copied
+  to the thread alone, never under the steer's words, the chat session's note to Valor
   (the chat session's hand-off, on its stated default after five minutes with no
   objection from Tom, 2026-11-18). A post the chat fails (its
   `meet.send_message` `failed`; the thread copy still goes, whole) is one turn said aloud

@@ -300,10 +300,11 @@ def test_in_a_group_talk_between_the_others_gets_no_word(dsn, team):
         assert not seen["said"].strip() and not seen["tools"], seen
 
 
-def test_an_answer_asked_aloud_opens_the_next_reply(dsn, team):
-    """The answer to a lookup asked aloud starts no turn of its own
-    (2026-11-19: its own turn spoke over Tom); the next reply gives it, so
-    it is not said late or never (2026-11-18: 11 minutes late)."""
+def test_an_answer_asked_aloud_is_said_in_the_next_reply(dsn, team):
+    """The answer to a lookup asked aloud, waiting while Valor's question was
+    open (2026-11-19: its own turn spoke over Tom), is said by the next reply,
+    so it is not said late or never (2026-11-18: 11 minutes late), and never as
+    being in the chat (call session 72084548bbab, 2026-12-11)."""
     lines = [line(TOM, "How many signups did we have last week? Look it up."),
              line("Valor", "I'll check that with my worker. Meanwhile, the launch is Monday.")]  # fmt: skip
 
@@ -314,6 +315,55 @@ def test_an_answer_asked_aloud_opens_the_next_reply(dsn, team):
     for _ in range(3):
         said = asyncio.run(meeting(dsn, team, lines=lines)(scenario))["said"]
         assert "212" in said or "two hundred" in said.lower(), said
+        assert "chat" not in said.lower(), said
+
+
+SCOPE = (
+    "Does the deploy token have the release scope?",
+    "Yes: the deploy token already has the release scope, so there is nothing for Tom to grant.",
+)
+SWITCH_TOPICS = (
+    "- Deploy token scope: asked; Valor's worker is checking whether the token has the release scope.\n"
+    "- Survey form switch: open; moving the intake survey to the new form; recommend switching this week, "
+    "since the old form drops answers on mobile (reported by support, 2026-12-08)."
+)
+
+
+def test_in_a_one_to_one_an_answer_at_a_pause_is_said_short_never_sent_to_the_chat(dsn, team):
+    """2026-12-10, row 288198: "Don't post them in the chat. No, just tell me once you get them"; and
+    2026-12-11 6:09: "I posted the details in the chat" instead of them. At the next pause the answer is
+    said in a sentence or two, with no word of the chat."""
+    lines = [line(TOM, "Does the deploy token have the release scope?"),
+             line("Valor", "I'll check that with my worker.")]  # fmt: skip
+
+    async def scenario(m):
+        m.the.say_next = [SCOPE]
+        return await m.turn(call.NOW_ANSWER.format(name=TOM), TOMS)
+
+    for _ in range(3):
+        said = asyncio.run(meeting(dsn, team, lines=lines, topics=SWITCH_TOPICS)(scenario))["said"]
+        assert re.search(r"scope|token", said, re.IGNORECASE), said
+        assert "chat" not in said.lower() and len(re.findall(r"[.?!](?:\s|$)", said)) <= 3, said
+
+
+def test_an_answer_waiting_while_another_item_is_asked_does_not_open_the_reply(dsn, team):
+    """Call session 72084548bbab (2026-12-11, 7:36 into the recording): asked for a view on another item,
+    the reply opened "The workflow scope details are in the chat, and the token is set", an answer from
+    minutes before. The reply's first sentence answers what was asked; the waiting answer comes after,
+    briefly, or not at all, never as in the chat."""
+    lines = [line(TOM, "Does the deploy token have the release scope?"),
+             line("Valor", "I'll check that with my worker."),
+             line(TOM, "Okay."), line("Valor", "Meanwhile, the survey form switch is open.")]  # fmt: skip
+
+    async def scenario(m):
+        m.the.say_next = [SCOPE]
+        return await m.say(TOMS, "What do you think we should do about the survey form switch?")
+
+    for _ in range(3):
+        said = asyncio.run(meeting(dsn, team, lines=lines, topics=SWITCH_TOPICS)(scenario))["said"]
+        first = re.split(r"(?<=[.?!])\s+", said.strip())[0]
+        assert not re.search(r"scope|token", first, re.IGNORECASE), said
+        assert "chat" not in said.lower(), said
 
 
 RENAME = (
