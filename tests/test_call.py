@@ -3699,17 +3699,19 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
                 "window.botOutputManager.audioContext.currentTime > 0.05"
             )  # in a call it runs
             stream = "([b, f]) => window.valorStream(b, 24000, f)"
-            aheads = [await page.evaluate(stream, [chunk, i == 0]) for i in range(3)]
+            # each chunk's end on the audio clock, read in its own evaluate: round trips don't count as gaps
+            clock = "window.botOutputManager.audioContext.currentTime"
+            end = f"([b, f]) => window.valorStream(b, 24000, f).then((a) => a + {clock})"
+            ends = [await page.evaluate(end, [chunk, i == 0]) for i in range(3)]
             await asyncio.sleep(0.3)
             played = await page.evaluate("window.valorStop()")
             fresh = await page.evaluate(stream, [chunk, True])
             await browser.close()
-            return aheads, played, fresh
+            return ends, played, fresh
 
-    aheads, played, fresh = run(go())
-    assert aheads[1] - aheads[0] == pytest.approx(0.2, abs=0.03) and aheads[2] - aheads[1] == pytest.approx(
-        0.2, abs=0.03
-    )
+    ends, played, fresh = run(go())
+    assert ends[1] - ends[0] == pytest.approx(0.2, abs=0.03)  # back to back: each starts where the last ends
+    assert ends[2] - ends[1] == pytest.approx(0.2, abs=0.03)
     assert 0.2 <= played <= 0.5  # played up to the stop, not the 0.6 s queued
     assert fresh == pytest.approx(0.2, abs=0.05)  # the stop emptied the queue
 
