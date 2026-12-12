@@ -5231,7 +5231,10 @@ def test_with_one_person_a_pause_inside_their_turn_is_not_acknowledged(dsn, team
 # each ~0.6 s, then the gap to the next (the last, its answer); the mind took 10.4 s a turn; the voice
 # ~0.8 s; an "Ok." ~0.6 s long. Its turn end came ~1.4 s after the last sound.
 OPENING_GAPS = (4.42, 2.45, 5.19, 5.08, 1.48, None)
-SCALE = 0.25
+# The smallest recorded margin past `ACK_AFTER_S` (2.45 s against 2.0 s) times SCALE stays above the 0.15 s
+# a loaded suite is allowed: within it the clip must both be said and begin before his next line. At 0.25
+# it was 0.11 s, and a loaded `-n auto` run dropped "Sure." (verify red at fd9b84955).
+SCALE = 0.5
 
 
 def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_is_answered(
