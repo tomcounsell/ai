@@ -232,17 +232,19 @@ The routines the kernel holds:
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project
   placed on this Mac, the Bangkok days after its last summary's `through`
-  (at most seven back) to yesterday. A project with no work in them
-  (`record.blocks` over its reach) gets nothing, so a summary is rebuilt on
-  a night after work, not every night: a quiet project's latest summary
+  (at most seven back) to yesterday. A project with neither work in them
+  (`record.blocks` over its reach) nor a delivery, merge or end (`reports`)
+  gets nothing, so a summary is rebuilt on a night after work or after a
+  kernel merge past a task's last turn, not every night: a quiet project's latest summary
   stays in force with an older `through`, and a night with no work on any
   project starts no run. Otherwise one run, and per project one call on the `frontier`
   seat through a gateway the runner starts, metered on the run, given the
   previous summary, then each day: its deliveries, merges and ended
-  reports first and whole (`reports`), then its blocks (hours, the tasks'
-  instructions, what their turns said), which share what the 40,000
-  characters of `MATERIAL` leave, a day cut to its share ending with a
-  `[cut: ...]` line saying how much was not shown. It answers with "Where it stands" and a
+  reports first (`reports`), then its blocks (hours, the tasks'
+  instructions, what their turns said). Past the 40,000 characters of
+  `MATERIAL`, every entry (report, instruction, turn) is cut to one length,
+  the most that fits, so each keeps its start and a busy day's end is
+  kept; one line says so. It answers with "Where it stands" and a
   "Progress" log weighted by progress, not by day: a day that delivered or
   decided gets its own entry, quiet days within a week join one. The reply is
   `summary.written` (`project`, `through`, `text`) on the run; a failed call
