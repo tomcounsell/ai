@@ -898,14 +898,14 @@ def test_one_reconcile_a_run_with_every_mac_read_and_an_unreachable_mac_left_out
     objective = run(new_task(fresh))
     good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80,
             "needs": ["Google Chrome is not open: at the Mac, open Google Chrome"]}  # fmt: skip
-    peers = Peers(alpha=good, bravo=None, charlie={**good, "needs": []})
+    peers = Peers(alpha=good, bravo=None, charlie={**good, "needs": [], "machine": "Valor the Charlie"})
 
     async def nothing():
         return {}
 
     watch(fresh, objective, peers, nothing, targets=("alpha", "bravo", "charlie"), sheet=heard.reconcile)
     # Bravo, not read, is not passed at all (not as an empty list), so its open rows stand.
-    assert heard.sheet == [{settings.machine: [], "alpha": good["needs"], "charlie": []}]
+    assert heard.sheet == [{settings.machine: [], "alpha": good["needs"], "Valor the Charlie": []}]
     assert heard.told == [] and not any("touch" in c for _, c in peers.commands)
 
 

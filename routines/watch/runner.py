@@ -274,8 +274,8 @@ def runner(
                 await ledger.append(ctx.conn, ctx.objective, f"watch.{state}", {"host": host, **detail})
             if h is not None:
                 await _repair(ctx, host, h)
-                if mine:
-                    seen[host] = h.get("needs") or []
+                if mine:  # by the name Tom knows it by, as its own health gives it
+                    seen[h.get("machine") or host] = h.get("needs") or []
         # Last, so a Sheet that cannot be written fails the run after the watch's own work.
         await _office(ctx, seen, sheet)
         return Ran(None, "finished", "; ".join(said))
