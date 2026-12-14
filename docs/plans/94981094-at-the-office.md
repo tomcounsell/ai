@@ -4,7 +4,8 @@ Tom, 2026-12-14 (DM): "I need an in office to do list because when I'm on
 the go and I read this message there's nothing I can do and it's marked read
 and I will completely forget about it at the office"; then "let's use a google
 sheet that my claude can read and help me through, and link tasks to the Slack
-thread that contains the context". Mission: rule 2 (capability on Tom's ask).
+thread that contains the context" (DM message 1797227843.030909, 05:57 UTC,
+relayed in this task's prompt; it replaces the Brief's Doc). Mission: rule 2 (capability on Tom's ask).
 No check, gate or guard is added; this moves where an existing notice lands.
 
 ## What is built
@@ -27,13 +28,16 @@ No check, gate or guard is added; this moves where an existing notice lands.
    Mac. A need's text splits at its first `: ` into Why and Step (dropping
    `at the Mac, `). gws is the invites routine's helper, generalised to name
    the service, not a second one.
-3. **The watch** (`routines/watch/runner.py` `_needs`): calls `reconcile`
-   instead of `notices.request`, on the main Mac only (`operator_chat()` set,
-   no session started), for its own health and each target's, every run
-   (so the first run after rollout seeds the Sheet from live health, and a
-   row Tom deletes while its need stands comes back). The `watch.needs` row
-   is still written when the list changes, after the Sheet write, so a gws
-   failure fails the run and the next run retries. Disk, unreachable and
+3. **The watch** (`routines/watch/runner.py`): `_needs` stops calling
+   `notices.request`. On the main Mac only (`operator_chat()` set, no
+   session started), after the per-target loop (holds, `--fix`, repairs
+   done first), one `reconcile` per run with the needs of every Mac read:
+   one Sheet read, at most one write, one publish. A Mac not read
+   (unreachable) is left out, so its open rows stand. Every run reconciles,
+   so the first run after rollout seeds from live health and a deleted row
+   whose need stands comes back. `watch.needs` rows are written after the
+   Sheet write, so a gws failure fails the run only after the watch's own
+   work, and the next run retries. Disk, unreachable and
    broken reports stay in chat: they do not need Tom at a Mac.
 4. **Health** (`core/health.py`): `needs` gains the sudoers line itself while
    `sudo -n -l` refuses the restart's `fdesetup` argv (the check
@@ -42,7 +46,7 @@ No check, gate or guard is added; this moves where an existing notice lands.
    `not set up` item is then left out, so it is one row. Today the line shows
    only after a failed Thursday try.
 5. **Chat sessions**: `python -m core office add --mac --step --why --link`
-   and `office done KEY`; one bullet in `persona/conduct.md`: a step that
+   and `office done KEY`, each then publishing; one bullet in `persona/conduct.md`: a step that
    needs Tom at a Mac goes on the Sheet with the thread's permalink, and the
    chat says only that it is on the list. This is the path Tom's complaint
    came through.
@@ -61,7 +65,9 @@ of disk, unreachable or broken Macs; nothing sent to anyone.
 
 ## Tests
 
-- needs: sudo refused gives the sudoers row with `restart.SUDOERS` byte for
+- needs: each kind (login, Tailscale, app, grant, restart failed, restart
+  without update, password missing, Claude behind, sudoers) splits into a
+  Why and an actionable Step. Sudo refused gives the sudoers row with `restart.SUDOERS` byte for
   byte and drops the duplicate restart item; sudo allowed gives neither.
 - reconcile: a new need adds a `to do` row with Mac, Step, Why, Added, Key;
   unchanged needs write nothing; a cleared need is marked done with its date;
@@ -69,7 +75,12 @@ of disk, unreachable or broken Macs; nothing sent to anyone.
   rows and `hand:` rows are never closed; a deleted row whose need stands is
   re-added.
 - publish: the description holds the link and only open rows, grouped by
-  Mac, patched with `sendUpdates: none`, and not patched when nothing changed.
-- watch: `_needs` makes no `notices.request`; a Mac with no operator chat
-  writes nothing; a failing Sheet write leaves no `watch.needs` row.
-- CLI: `add` appends a `hand:` row with the link; `done` marks it.
+  Mac, patched with `sendUpdates: none`; not patched when it already matches.
+- watch: no `notices.request` for needs; one reconcile per run with every
+  read Mac; an unreachable Mac is not passed (never as an empty list) and
+  its open rows stay; a failing Sheet write still leaves holds, fix and
+  repair done and no `watch.needs` row; a Mac with no operator chat writes
+  nothing.
+- CLI: `add` appends a `hand:` row with the link and it appears in the
+  event description; `done` marks it and it leaves the description.
+- hours and invites tests pass on the shared gws helper.
