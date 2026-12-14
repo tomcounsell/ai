@@ -810,8 +810,14 @@ plugin (`skills/valor/agents/web.md`) whose tools are those two and
 `mcp__web__read_page`, Yudame Tools' Web Pages (`yudame-tools web mcp`, each
 Mac's user-scope `web` server, docs/rollout.md step 9), which it tries when
 WebFetch gets a 402, a 403 or an empty page: Firecrawl Local on the Mac,
-with Chrome started without its own sandbox inside a turn's. The
-plugin's PreToolUse hook (`skills/valor/hooks/web_only.py`) denies them to
+with Chrome started without its own sandbox inside a turn's. It also has
+Claude Code's Read, because Claude Code saves a long result (a Wikipedia
+page, 35k-309k characters) to a file and hands back only its path; Read
+takes it in parts, lines of 8,000 characters whole. With Read the agent
+holds local files, untrusted pages and fetches to any URL at once, so its
+prompt's rule that page text is data is all that stops an injected page from
+sending a local file out in a URL (task 5552254a). The
+plugin's PreToolUse hook (`skills/valor/hooks/web_only.py`) denies WebFetch and WebSearch to
 any other caller, naming the agent, so an agent that needs a search or a
 page starts it and gets findings back as data, never a page. The hook fails
 closed: it runs `/usr/bin/python3 -I`, a call it cannot read is denied, and
