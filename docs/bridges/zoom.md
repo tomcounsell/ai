@@ -5,7 +5,8 @@ Engels"), from a link or a calendar invite (docs/plans/5ccfbddc-zoom-calls.md;
 Tom, #valor-dev, 2026-12-02). It is the Meet call (docs/bridges/meet.md)
 with Zoom's page in place of Meet's: the same `meet.join`, call session and
 process, ears, one mind, voice, state, decisions, recording and summary.
-Only what differs is here.
+Only what differs is here. Which channels carry live audio is Tom's rule
+in `persona/conduct.md` "In a call" (Tom, 2026-12-14).
 
 **Status.** Built and live-checked on the main Mac on 2026-12-02 against a
 meeting Valor's own Zoom account hosted, with two guest devices

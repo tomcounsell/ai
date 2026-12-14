@@ -4121,6 +4121,25 @@ def test_a_call_ask_is_answered_and_joined_in_one_turn_with_notes_from_what_it_h
     assert "Prep it ahead" in invited and "its open decisions and its priority queue" in invited
 
 
+def test_tom_s_rule_on_audio_channels_is_in_the_call_section_once_and_the_bridges_point_to_it():
+    """Tom, #valor-product 2026-12-14: live audio is Google Meet; the chat
+    channels carry voice notes, not calls; phones would be a real number
+    through a telephony provider, its own item. One copy, which every turn
+    and the call read; the bridge docs point to it."""
+    flat = " ".join(persona.section(settings.persona_dir, "In a call").split())
+    told = " ".join(call.system("acme").split())
+    for line in (
+        "**Live audio is Google Meet** (Tom, 2026-12-14), or a Zoom link you are invited to.",
+        "WhatsApp, iMessage, Telegram and Slack carry voice notes, not calls; an incoming call is not answered.",
+        "a real number through a provider such as Twilio, as its own item, never an unofficial WhatsApp call add-on",
+    ):
+        assert line in flat and line in told and line not in " ".join(call.INSTRUCTIONS.split())
+    root = Path(call.__file__).parent.parent
+    for doc in ("whatsapp", "meet", "zoom"):
+        text = " ".join((root / "docs/bridges" / f"{doc}.md").read_text().split())
+        assert '`persona/conduct.md` "In a call" (Tom, 2026-12-14)' in text and "Twilio" not in text, doc
+
+
 def test_every_managers_call_carries_valors_own_product_decision_process():
     """Tom, 2026-11-13: the process that orders the queue is standing context
     in every call, from the persona's one copy, not from the prep."""

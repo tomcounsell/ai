@@ -723,9 +723,10 @@ def test_a_zoom_call_is_named_zoom_to_the_mind_the_summariser_the_store_and_the_
         return the, gemini
 
     the, gemini = run(go())
-    assert "live Zoom call" in the.instruction and "Google Meet" not in the.instruction
+    # The persona names Google Meet as a channel (Tom, 2026-12-14); the call is never said to be one.
+    assert "live Zoom call" in the.instruction and "live Google Meet call" not in the.instruction
     assert gemini.kinds == ["Zoom"]
     (folder,) = the.store.iterdir()
     assert json.loads((folder / "meta.json").read_text())["app"] == "Zoom"
     assert "a Zoom call Valor Engels" in call.SUMMARY.format(app=call.app("Zoom"), prep="", recorded="")
-    assert "Google Meet" not in call.system("acme", kind="Zoom")
+    assert "live Google Meet call" not in call.system("acme", kind="Zoom")
