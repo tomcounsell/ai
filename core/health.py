@@ -51,7 +51,9 @@ permissions check Tom asked for after a restart): whether this user is
 logged in, Yudame Tools and everyday Chrome are open (`apps`), Tailscale
 waits for a sign-in, Valor.app's and Chrome's privacy grants hold
 (`grants`), and Claude Code is more than `CLAUDE_BEHIND` releases behind
-(`claude`). ssh cannot read the privacy databases, so the kernel reads the
+(`claude`), and sudo lets the weekly restart run without a password
+(`sudo`, the sudoers line `restart.SUDOERS`). Each is `<why>: <step>`, the
+"At the office" Sheet's two columns (`core/office.py`). ssh cannot read the privacy databases, so the kernel reads the
 grants (`Grants`) and `report` shows its latest row with its time, current
 only when written since this boot. Only a grant refused (a row that says
 no, or Valor.app's Full Disk Access when the system database will not open)
@@ -86,7 +88,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -383,6 +385,16 @@ def logged_in() -> bool:
     return os.stat("/dev/console").st_uid == os.getuid()
 
 
+def sudo() -> bool | None:
+    """Whether sudo runs the weekly restart's `fdesetup` with no password
+    (`restart.SUDOERS` installed); None when sudo cannot be asked."""
+    try:
+        argv = [*restart.SUDO, "-l", *restart.FDESETUP]
+        return subprocess.run(argv, capture_output=True, check=False, timeout=10).returncode == 0
+    except OSError, subprocess.TimeoutExpired:
+        return None
+
+
 def apps(listing: str | None = None) -> dict[str, bool]:
     """Whether each of `APPS` runs; everyday Chrome is the one with no
     `--user-data-dir` (a call's and `look`'s have one)."""
@@ -513,17 +525,30 @@ def needs(h: dict[str, Any]) -> list[str]:
                 if ok is False:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
                                  f"Security > {name}, turn on {app}")  # fmt: skip
-    last = (h.get("restart") or {}).get("last") or {}
-    if last.get("outcome") in ("failed", "not set up"):
-        # No time: a Mac still not set up, retried every 5 min, is one item, reported once.
-        found.append(f"its weekly restart {last['outcome'].replace('not set up', 'was skipped, not set up')}: "
-                     f"{last.get('reason')}")  # fmt: skip
-    elif last.get("outcome") == "done" and last.get("not_updated"):
+    if h.get("sudo") is False:
+        found.append("sudo asks for a password for the weekly restart: in Terminal there, run `sudo visudo -f "
+                     f"{restart.SUDOERS_FILE}`, paste this one line, then save and quit: "
+                     f"{restart.SUDOERS.format(user=restart.user())}")  # fmt: skip
+    r = h.get("restart") or {}
+    last = r.get("last") or {}
+    # Each `<why>: <step>` (`office.split`): the why carries no ": ".
+    reason = str(last.get("reason") or "").replace(": ", ", ")
+    # A try the Mac has booted past (Tom restarted it by hand) needs no one.
+    at = datetime.fromisoformat(last["at"]) if "at" in last else None
+    since = at is not None and "booted" in r and datetime.fromisoformat(r["booted"]) > at
+    if last.get("outcome") == "failed" and not since:
+        found.append(f"its weekly restart failed ({reason}): at the Mac, restart it from the Apple menu, "
+                     "typing its password if it asks")  # fmt: skip
+    elif last.get("outcome") == "not set up" and reason.startswith("its login password"):
+        # Not sudo's: the line above is read live, so it clears as soon as it is installed.
+        found.append("its weekly restart was skipped, its login password is not in 1Password: in 1Password, "
+                     f"save this Mac's login password as {reason.rpartition(' as ')[2]}")  # fmt: skip
+    elif last.get("outcome") == "done" and last.get("not_updated") and not since:
         # The update's outcome only: softwareupdate's output (often a disk-space message,
         # and Tom wants no low-disk alerts) stays on the ledger's `restart.restarting`.
         u = last["not_updated"]
-        found.append(f"its weekly restart was done without the macOS update ({', '.join(u['labels'])}): "
-                     f"it did not {u['step']}")  # fmt: skip
+        found.append(f"its weekly restart was done without the macOS update ({', '.join(u['labels'])}), it "
+                     f"did not {u['step']}: at the Mac, System Settings > General > Software Update, install it")  # fmt: skip
     c = h.get("claude") or {}
     if (c.get("behind") or 0) > CLAUDE_BEHIND:
         # The installed version alone: a Mac still behind is not reported again at each new release.
@@ -613,6 +638,7 @@ async def report(
     out["logged_in"] = await asyncio.to_thread(logged_in)
     out["apps"] = await asyncio.to_thread(apps)
     out["claude"] = await asyncio.to_thread(claude)
+    out["sudo"] = await asyncio.to_thread(sudo)
     request = ended = None
     g = None
     if failed is None:

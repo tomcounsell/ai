@@ -43,6 +43,11 @@ health [--fix]                 this Mac's database probe, services and free disk
                                as JSON, in the kernel job's environment; --fix
                                restarts a curably failing database and starts
                                each service that is not running (core/health.py)
+office add --mac MAC --step STEP --why WHY --link URL
+                               put a step that needs Tom at a Mac on the "At the
+                               office" Sheet, with the Slack thread that raised
+                               it; prints its key (core/office.py)
+office done KEY                mark that row done
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
@@ -1368,6 +1373,15 @@ def _sync(args) -> bool:
         _receive(args.lookup)
     elif args.command == "realign":
         _realign()
+    elif args.command == "office":
+        from datetime import date
+
+        from core import office
+
+        if args.office_command == "add":
+            print(asyncio.run(office.add(args.mac, args.step, args.why, args.link, date.today())))
+        elif not asyncio.run(office.done(args.key, date.today())):
+            raise SystemExit(f"no open row {args.key} on {office.URL}")
     elif args.command == "backup":
         if args.plist:
             print(backup.plist().decode(), end="")
@@ -1571,6 +1585,11 @@ def main() -> None:
     sub.add_parser("health").add_argument("--fix", action="store_true")
     sub.add_parser("receive").add_argument("--lookup", action="store_true")
     sub.add_parser("realign")
+    office_cmd = sub.add_parser("office").add_subparsers(dest="office_command", required=True)
+    office_add = office_cmd.add_parser("add")
+    for flag in ("--mac", "--step", "--why", "--link"):
+        office_add.add_argument(flag, required=True)
+    office_cmd.add_parser("done").add_argument("key")
     sub.add_parser("permissions").add_argument("--probe", action="store_true")
     update = sub.add_parser("update")
     update.add_argument("--wait", action="store_true", help="wait for it to end or fail")

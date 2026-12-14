@@ -23,7 +23,6 @@ is `calendar.unwritten`, and the rest go on.
 """
 
 import asyncio
-import json
 import textwrap
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -32,6 +31,8 @@ from typing import Any
 
 from core import ledger, record, routines, tasks, workspace
 from core.gateway import ClaudeLogin, Gateway, Unanswered, ask
+from core.gws import Failed
+from core.gws import call as gws_call
 from core.record import TZ, Block
 from core.routines import Context, Ran
 from core.settings import resolve_model, settings
@@ -45,25 +46,8 @@ TITLE = (
 )
 
 
-class Failed(Exception):
-    """gws or the title call did not do what was asked."""
-
-
-async def _gws(gws: str, method: str, params: dict[str, Any], body: dict[str, Any] | None = None) -> dict:
-    argv = [gws, "calendar", "events", method, "--params", json.dumps(params)]
-    if body is not None:
-        argv += ["--json", json.dumps(body)]
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-        )
-    except OSError as exc:
-        raise Failed(f"gws: {exc}") from None
-    out, err = await proc.communicate()
-    text = out.decode(errors="replace")
-    if proc.returncode != 0:
-        raise Failed(f"gws calendar events {method}: {(err.decode(errors='replace') or text).strip()[:300]}")
-    return json.loads(text[text.index("{") :]) if "{" in text else {}
+async def _gws(gws_: str, method: str, params: dict[str, Any], body: dict[str, Any] | None = None) -> dict:
+    return await gws_call(gws_, ("calendar", "events"), method, params, body)
 
 
 def clip(title: str) -> str:

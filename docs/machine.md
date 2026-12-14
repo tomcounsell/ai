@@ -400,10 +400,25 @@ scheduler, supervisor, or watchdog on the machine.
   softwareupdate's output left on the ledger): the routine sends no
   notice of its own, so the watch is how it reaches Tom from any Mac. Claude Code counts across a minor release as the new
   minor's patches and its .0, so a fresh 2.2.0 is one behind. Each thing
-  that needs a person is a `needs` item with what to click. None is part of `healthy`:
-  none holds an upgrade, and `--fix` does nothing about them. The watch
-  reports each new item once, only where the operator session hears it:
-  the main Mac, for itself and the three it reads.
+  that needs a person is a `needs` item, written `<why>: <step>`. `sudo`
+  says whether `sudo -n -l` lets the restart's `fdesetup` run with no
+  password; when it does not, the sudoers line itself is a need, read live,
+  so it clears as soon as the line is in (the restart's own `not set up`
+  for sudo is then not a second one). A failed restart, or one done without
+  its update, needs no one once the Mac has booted since. None is part of
+  `healthy`: none holds an upgrade, and `--fix` does nothing about them.
+  The main Mac's watch, for itself and the three it reads, keeps them on
+  the "At the office" Sheet (`core/office.py`, below), never in chat.
+- **The "At the office" Sheet** (`core/office.py`, Tom, 2026-12-14): one
+  place for what needs Tom at a Mac, owned by Valor's Google account and
+  shared with Tom, whose own Claude reads it to walk him through it.
+  Columns: Mac, Step, Why, Status (`to do`, `done`), Added, Done, Context (a
+  Slack permalink), Key. The watch's rows (key `<Mac>:<need>`) are added
+  and marked done by each run; a chat session adds its own with `python -m
+  core office add` (key `hand:<n>`) and closes it with `office done`. Done
+  rows stay, with their day. Each change rewrites the open list, grouped by
+  Mac, under its heading in the weekly restart event's description, the text
+  above it kept, with no notification.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
   when it is missing (`permissions.ensure`). It is `open -g -a
   "/Applications/Google Chrome.app"`, run at load, so browser automation

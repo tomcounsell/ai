@@ -316,7 +316,10 @@ def test_an_update_that_does_not_download_still_restarts_with_authrestart_and_he
     h = report(fresh, monkeypatch, tmp_path)
     assert h["restart"]["last"]["not_updated"]["labels"] == [LABEL]
     assert h["needs"] == [
-        f"its weekly restart was done without the macOS update ({LABEL}): it did not download"
+        (
+            f"its weekly restart was done without the macOS update ({LABEL}), it did not download: at the Mac, "
+            "System Settings > General > Software Update, install it"
+        )
     ]
 
 
@@ -337,7 +340,10 @@ def test_an_install_that_exits_is_followed_by_authrestart_in_the_same_held_reque
     assert second["argv"] == AUTHRESTART and PASSWORD not in ledger.render(run(rows(fresh, restart.STREAM)))
     booted_later(fresh)
     assert report(fresh, monkeypatch, tmp_path)["needs"] == [
-        f"its weekly restart was done without the macOS update ({LABEL}): it did not install"
+        (
+            f"its weekly restart was done without the macOS update ({LABEL}), it did not install: at the Mac, "
+            "System Settings > General > Software Update, install it"
+        )
     ]
 
 
@@ -827,63 +833,43 @@ def test_pending_takes_only_macos_updates_of_the_running_major_release():
     assert restart.pending("No new software available.\n", "27.2.1") == []
 
 
-# -- the watch's reports --------------------------------------------------------------------
+# -- the watch's needs go on the "At the office" Sheet ----------------------------------------
 
 
-def watch(dsn, objective, peers, own, targets=()):
+def watch(dsn, objective, peers, own, targets=(), sheet=None):
     from routines.watch import runner as w
 
     async def go():
         async with await db.connect(dsn) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=datetime.now(UTC), start_project=None)
-            return await w.runner(remote=peers, holds=Path("/nonexistent"), targets=targets, own=own)(ctx)
+            return await w.runner(remote=peers, holds=Path("/nonexistent"), targets=targets, own=own,
+                                  sheet=sheet)(ctx)  # fmt: skip
 
     return run(go())
 
 
 @pytest.fixture
 def heard(monkeypatch):
+    """A Mac with an operator chat (the main Mac); each reconcile's needs."""
     from routines.watch import runner as w
 
-    told, session, started = [], ["s"], []
+    told, chat, sheet = [], [("telegram", "1")], []
 
     async def notice(conn, task_id, **kw):
         told.append(kw)
 
-    async def operator(conn):
-        started.append(1)  # the real one starts the session when none is open
-        return session[0]
+    async def reconcile(needs, today):
+        sheet.append({k: list(v) for k, v in needs.items()})
 
     monkeypatch.setattr(w.notices, "request", notice)
-    monkeypatch.setattr(w.intake, "operator_session", operator)
-    monkeypatch.setattr(w.intake, "operator_chat", lambda: session[0] and ("telegram", "1"))
+    monkeypatch.setattr(w.intake, "operator_chat", lambda: chat[0])
     # This Mac's own disk is read for real; under `DISK_LOW_GB` its report
     # joined what these tests hear (the Delta at 13 GB, 2026-12-03).
     monkeypatch.setattr(w.shutil, "disk_usage", lambda _: SimpleNamespace(free=80e9))
-    return SimpleNamespace(told=told, session=session, started=started)
+    return SimpleNamespace(told=told, chat=chat, sheet=sheet, reconcile=reconcile)
 
 
-def test_a_watch_run_with_no_new_need_starts_no_session(fresh, heard):
-    objective = run(new_task(fresh))
-    needs = ["Google Chrome is not open: at the Mac, open Google Chrome"]
-
-    async def own():
-        return {"needs": list(needs)}
-
-    watch(fresh, objective, Peers(), own)
-    assert heard.started == [1]  # the first need is reported, through the session
-    watch(fresh, objective, Peers(), own)
-    needs.clear()
-    watch(fresh, objective, Peers(), lambda: _empty())
-    watch(fresh, objective, Peers(), lambda: _empty())
-    assert heard.started == [1, 1]  # the change to none writes its row; no change asks nothing
-
-
-async def _empty():
-    return {}
-
-
-def test_a_macs_own_needs_are_reported_once_each_with_no_ssh(fresh, heard):
+def test_a_macs_own_needs_go_on_the_sheet_every_run_never_to_chat_even_watching_no_other(fresh, heard):
     objective = run(new_task(fresh))
     peers = Peers()
     needs = ["Google Chrome is not open: at the Mac, open Google Chrome"]
@@ -891,45 +877,79 @@ def test_a_macs_own_needs_are_reported_once_each_with_no_ssh(fresh, heard):
     async def own():
         return {"needs": list(needs)}
 
-    watch(fresh, objective, peers, own)
-    watch(fresh, objective, peers, own)
+    assert watch(fresh, objective, peers, own, sheet=heard.reconcile).outcome == "nothing_due"
+    watch(fresh, objective, peers, own, sheet=heard.reconcile)
     needs.append("nobody is logged in: at the Mac, log in")
-    watch(fresh, objective, peers, own)
-    assert peers.commands == []
-    assert [t["text"] for t in heard.told] == [
-        f"{settings.machine} needs a hand: Google Chrome is not open: at the Mac, open Google Chrome.",
-        f"{settings.machine} needs a hand: nobody is logged in: at the Mac, log in.",
+    watch(fresh, objective, peers, own, sheet=heard.reconcile)
+    assert peers.commands == [] and heard.told == []
+    assert heard.sheet == [
+        {settings.machine: ["Google Chrome is not open: at the Mac, open Google Chrome"]},
+        {settings.machine: ["Google Chrome is not open: at the Mac, open Google Chrome"]},
+        {settings.machine: needs},
+    ]
+    # Its list is recorded when it changes, not at every run.
+    assert [r["items"] for r in typed(run(rows(fresh, objective)), "watch.needs")] == [
+        ["Google Chrome is not open: at the Mac, open Google Chrome"],
+        sorted(needs),
     ]
 
 
-def test_a_mac_no_session_hears_reports_no_needs_and_a_peer_with_only_needs_is_not_held(
-    fresh, heard, tmp_path
-):
+def test_one_reconcile_a_run_with_every_mac_read_and_an_unreachable_mac_left_out(fresh, heard):
     objective = run(new_task(fresh))
-    heard.session[0] = None
+    good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80,
+            "needs": ["Google Chrome is not open: at the Mac, open Google Chrome"]}  # fmt: skip
+    peers = Peers(alpha=good, bravo=None, charlie={**good, "needs": []})
+
+    async def nothing():
+        return {}
+
+    watch(fresh, objective, peers, nothing, targets=("alpha", "bravo", "charlie"), sheet=heard.reconcile)
+    # Bravo, not read, is not passed at all (not as an empty list), so its open rows stand.
+    assert heard.sheet == [{settings.machine: [], "alpha": good["needs"], "charlie": []}]
+    assert heard.told == [] and not any("touch" in c for _, c in peers.commands)
+
+
+def test_a_mac_with_no_operator_chat_puts_nothing_on_the_sheet_and_reads_no_own_health(fresh, heard):
+    objective = run(new_task(fresh))
+    heard.chat[0] = None
     read = []
 
     async def own():
         read.append(1)
         return {"needs": ["Yudame Tools is not open: at the Mac, open Yudame Tools"]}
 
-    watch(fresh, objective, Peers(), own)
-    assert heard.told == [] and typed(run(rows(fresh, objective)), "watch.needs") == []
-    assert read == []  # own health is not read where nothing can report it
+    good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80, "needs": ["x: y"]}
+    watch(fresh, objective, Peers(alpha=good), own, targets=("alpha",), sheet=heard.reconcile)
+    assert heard.sheet == [] and read == [] and typed(run(rows(fresh, objective)), "watch.needs") == []
 
-    heard.session[0] = "s"
-    good = {"healthy": True, "probe": None, "services": {}, "free_gb": 80,
-            "needs": ["Google Chrome is not open: at the Mac, open Google Chrome"]}  # fmt: skip
-    peers = Peers(alpha=good)
 
-    async def nothing():
-        return {}
+def test_a_sheet_that_cannot_be_written_fails_the_run_after_the_watchs_own_work(fresh, heard, tmp_path):
+    from core.gws import Failed
+    from routines.watch import runner as w
 
-    watch(fresh, objective, peers, nothing, targets=("alpha",))
-    assert [t["text"] for t in heard.told] == [
-        "alpha needs a hand: Google Chrome is not open: at the Mac, open Google Chrome."
-    ]
-    assert not any("touch" in c for _, c in peers.commands)
+    objective = run(new_task(fresh))
+    broken = {"healthy": False, "probe": "frozen", "services": {}, "free_gb": 80, "needs": ["x: y"]}
+    peers = Peers(alpha=broken)
+
+    async def refused(needs, today):
+        raise Failed("gws sheets spreadsheets values get: invalid_grant")
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            ctx = SimpleNamespace(conn=conn, objective=objective, now=datetime.now(UTC), start_project=None)
+            return await w.runner(remote=peers, holds=tmp_path, targets=("alpha",), own=_empty,
+                                  sheet=refused)(ctx)  # fmt: skip
+
+    with pytest.raises(Failed):
+        run(go())
+    # The hold was written first; no needs row, so the next run tries again.
+    assert (tmp_path / "hold-alpha").exists()
+    types = [r["type"] for r in run(rows(fresh, objective))]
+    assert "watch.held" in types and "watch.needs" not in types
+
+
+async def _empty():
+    return {}
 
 
 # -- Chrome at login ------------------------------------------------------------------------
@@ -976,29 +996,86 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
     fresh, mac, monkeypatch, tmp_path
 ):
     """A Mac's own notice no session hears (the Alpha, the Bravo, the Charlie):
-    its health carries it as a need, which the Delta's watch reports."""
-    turn(fresh, Mac(fresh), secret=lambda ref: None)
-    monkeypatch.setattr(health, "services", lambda agents: {})
-    monkeypatch.setattr(health, "logged_in", lambda: True)
-    monkeypatch.setattr(health, "apps", dict)
-    monkeypatch.setattr(health, "claude", lambda: None)
-    monkeypatch.setattr(health, "tailscale", lambda: "Running")
-    h = run(health.report(fresh, agents=tmp_path))
+    its health carries it as a need, which the Delta's watch puts on the Sheet,
+    each a why and a step (`office.split`)."""
+    from core import office
+
+    turn(fresh, Mac(fresh), secret=lambda ref: None)  # the runner's own text
+    h = report(fresh, monkeypatch, tmp_path)
     assert h["restart"]["last"]["outcome"] == "not set up" and h["restart"]["booted"]
     (need,) = h["needs"]
-    assert (
-        need.startswith("its weekly restart was skipped, not set up: ")
-        and "Mac login - Valor the Alpha" in need
+    assert office.split(need) == (
+        "its weekly restart was skipped, its login password is not in 1Password",
+        "in 1Password, save this Mac's login password as op://Valor env/Mac login - Valor the Alpha/password",
     )
 
-    async def ended(outcome):
+    async def ended(outcome, reason="exit 1: fdesetup: nope"):
         async with await db.connect(fresh) as conn:
-            await restart.end(conn, "r2", outcome, reason="exit 1")
+            await restart.end(conn, "r2", outcome, reason=reason)
 
     run(ended("failed"))
-    assert run(health.report(fresh, agents=tmp_path))["needs"][0] == "its weekly restart failed: exit 1"
+    assert office.split(report(fresh, monkeypatch, tmp_path)["needs"][0]) == (
+        "its weekly restart failed (exit 1, fdesetup, nope)",
+        "restart it from the Apple menu, typing its password if it asks",
+    )
+    # Restarted by hand since: no one is needed.
+    booted = restart.boot_time
+    monkeypatch.setattr(restart, "boot_time", lambda: datetime.now(UTC) + timedelta(minutes=1))
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
+    monkeypatch.setattr(restart, "boot_time", booted)
     run(ended("done"))
-    assert run(health.report(fresh, agents=tmp_path))["needs"] == []
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
+
+
+def test_sudo_without_the_restarts_line_is_one_need_read_live_naming_the_line_byte_for_byte(
+    fresh, mac, monkeypatch, tmp_path
+):
+    from core import office
+
+    turn(fresh, Mac(fresh, refuse="-inputplist"))  # the runner's own `not set up` for sudo
+    assert ends(fresh)[-1]["reason"].startswith("sudo asks for a password")
+    monkeypatch.setattr(health, "sudo", lambda: False)
+    (need,) = report(fresh, monkeypatch, tmp_path)["needs"]
+    why, step = office.split(need)
+    assert why == "sudo asks for a password for the weekly restart"
+    assert step == (
+        "in Terminal there, run `sudo visudo -f /etc/sudoers.d/valor-restart`, paste this one line, then save "
+        f"and quit: {restart.user()} ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, "
+        "/usr/sbin/softwareupdate"
+    )
+    # Installed: the need clears at once, though the last try still says not set up.
+    monkeypatch.setattr(health, "sudo", lambda: True)
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
+    # sudo that cannot be asked says nothing.
+    monkeypatch.setattr(health, "sudo", lambda: None)
+    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
+
+
+def test_every_kind_of_need_splits_into_a_why_with_no_colon_and_a_step(monkeypatch):
+    from core import office
+
+    h = {
+        "logged_in": False,
+        "tailscale": "NeedsLogin",
+        "apps": {"Google Chrome": False},
+        "grants": {"current": True, "grants": {"Valor": {"Full Disk Access": False}}},
+        "sudo": False,
+        "claude": {"version": "2.1.318", "behind": 9},
+        "restart": {"booted": "2026-12-01T00:00:00+00:00",
+                    "last": {"outcome": "failed", "at": "2026-12-10T07:00:00+00:00", "reason": "a: b"}},
+    }  # fmt: skip
+    found = health.needs(h)
+    h["restart"]["last"] = {"outcome": "done", "at": "2026-12-10T07:00:00+00:00",
+                            "not_updated": {"labels": ["macOS 27.2.1"], "step": "install"}}  # fmt: skip
+    found += health.needs(h)[-2:-1]
+    assert len(found) == 8
+    for need in found:
+        why, step = office.split(need)
+        assert why and step and ": " not in why and not step.startswith("at the Mac")
+    assert office.split(found[3]) == (
+        "Valor is not allowed Full Disk Access",
+        "System Settings > Privacy & Security > Full Disk Access, turn on Valor",
+    )
 
 
 def test_the_restart_job_carries_the_order_and_settings_reads_it_walker_last(monkeypatch):

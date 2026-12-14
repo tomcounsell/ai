@@ -98,8 +98,9 @@ PASSWORD_REF = "op://Valor env/Mac login - {machine}/password"
 SUDO = ("/usr/bin/sudo", "-n")
 FDESETUP = ("/usr/bin/fdesetup", "authrestart", "-inputplist")
 SOFTWAREUPDATE = "/usr/sbin/softwareupdate"
-# The sudoers line Tom installs at each Mac (`visudo -f /etc/sudoers.d/valor-restart`):
+# The sudoers line Tom installs at each Mac (`visudo -f SUDOERS_FILE`):
 # a command given with arguments matches only those, so it is `FDESETUP` byte for byte.
+SUDOERS_FILE = "/etc/sudoers.d/valor-restart"
 SUDOERS = f"{{user}} ALL=(root) NOPASSWD: {' '.join(FDESETUP)}, {SOFTWAREUPDATE}"
 
 

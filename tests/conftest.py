@@ -167,6 +167,8 @@ def no_launch_agents(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(health, "AGENTS", tmp_path_factory.getbasetemp() / "LaunchAgents")
     # Nor this Mac's Tailscale.app: none is installed unless the test places one.
     monkeypatch.setattr(health, "TAILSCALE_APP", tmp_path_factory.getbasetemp() / "Tailscale.app")
+    # Nor this Mac's sudoers: the weekly restart's line is installed unless the test says not.
+    monkeypatch.setattr(health, "sudo", lambda: True)
 
 
 @pytest.fixture(autouse=True)

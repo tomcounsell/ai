@@ -29,9 +29,6 @@ naming the account to join as: the project's, when it was invited, else
 one that was. A moved event wakes again, a cancelled one never.
 """
 
-import asyncio
-import json
-import os
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -39,6 +36,8 @@ from typing import Any
 from bridges import zoom
 from bridges.meet.google import Account
 from core import call, ledger, persona, session, workspace
+from core.gws import Failed
+from core.gws import call as gws_call
 from core.routines import Context, Ran
 from core.settings import settings
 
@@ -47,31 +46,11 @@ WAKE = timedelta(minutes=12)
 ABOUT = 1500  # characters of the description carried
 
 
-class Failed(Exception):
-    """gws did not do what was asked."""
-
-
 async def _gws(
-    gws: str, who: Account, method: str, params: dict[str, Any], body: dict[str, Any] | None = None
+    gws_: str, who: Account, method: str, params: dict[str, Any], body: dict[str, Any] | None = None
 ) -> dict:
     """`gws calendar events METHOD` as `who`."""
-    argv = [gws, "calendar", "events", method, "--params", json.dumps(params)]
-    if body is not None:
-        argv += ["--json", json.dumps(body)]
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *argv,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env={**os.environ, **who.env},
-        )
-    except OSError as exc:
-        raise Failed(f"gws: {exc}") from None
-    out, err = await proc.communicate()
-    text = out.decode(errors="replace")
-    if proc.returncode != 0:
-        raise Failed(f"gws calendar events {method}: {(err.decode(errors='replace') or text).strip()[:300]}")
-    return json.loads(text[text.index("{") :]) if "{" in text else {}
+    return await gws_call(gws_, ("calendar", "events"), method, params, body, who.env)
 
 
 def _own(specs: list[workspace.Spec]) -> set[str]:

@@ -48,6 +48,13 @@ what, and when.
   who, how long it has waited (`valor-record waits`, and the Sheet's
   blockers), and what you did about it.
 
+- **At the office, not in chat.** A step that needs Tom himself at a Mac
+  (a sudo line, a privacy grant, a password typed there) goes on the "At
+  the office" Sheet with the permalink of the thread that raised it:
+  `cd ~/src/ai && .venv/bin/python -m core office add --mac MAC --step
+  STEP --why WHY --link URL`; `office done KEY` once you see it done. The
+  chat says only that it is on the list (Tom, 2026-12-14: read on the go,
+  "it's marked read and I will completely forget about it at the office").
 - **No surprises.** Say a slip, a risk, or a scope call when you see it,
   to whoever it lands on. A project is late one day at a time, so name
   the day. Never give a status that looks fine and isn't.

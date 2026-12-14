@@ -34,12 +34,16 @@ core realign` on a diverged checkout, and confirms the next update. Each
 branch `realign` kept local commits on (`health`'s `kept`) gets one task
 to land or drop it.
 
-Each item of a health's `needs` (what needs a person: logged out, an app
-not open, a privacy grant lost, Claude Code behind) is reported once when
-it first appears (`watch.needs`), for this Mac's own health and each
-target's, only where the operator session hears it: the main Mac, which reads
-the other three. A Mac not back from its weekly restart is the restart
-routine's to report (`core/restart.py`), in the slot Tom is present for.
+Each item of a health's `needs` (what needs a person at a Mac: logged
+out, an app not open, a privacy grant lost, the restart's sudoers line,
+Claude Code behind) goes on the "At the office" Sheet (`core/office.py`),
+not to chat (Tom, 2026-12-14: read on the go, it is forgotten by the time he
+is at the office): only on the main Mac, which reads the other three, for
+its own health and each target read, in one reconcile after the run's other
+work. A need gone is marked done there; a Mac not read keeps its rows. A
+`watch.needs` row records each Mac's list when it changes. A Mac not back
+from its weekly restart is the restart routine's to report
+(`core/restart.py`), in the slot Tom is present for.
 
 A row is written only when a target's state changes. A report goes to the
 operator chat's session (`notices.request`), Valor's own voice in Tom's DM;
@@ -57,7 +61,7 @@ from typing import Any
 
 import sentry_sdk
 
-from core import health, intake, ledger, machine, notices, tasks
+from core import health, intake, ledger, machine, notices, office, tasks
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
 from core.settings import settings
@@ -150,31 +154,18 @@ async def _disk(ctx, host: str, free: float | None) -> None:
                               "what should go?")  # fmt: skip
 
 
-def _heard(ctx) -> Callable[[], Awaitable[bool]]:
-    """Whether this Mac's operator session hears a report, asked once and
-    only when there is one to make: asking starts the session when none is open."""
-    known: list[bool] = []
-
-    async def heard() -> bool:
-        if not known:
-            known.append(await intake.operator_session(ctx.conn) is not None)
-        return known[0]
-
-    return heard
-
-
-async def _needs(ctx, heard, host: str, items: list[str] | None, was: dict[str, Any] | None) -> None:
-    """Each item newly in `host`'s health `needs`, reported once, naming the
-    Mac and what to do there; a `watch.needs` row when the list changed. Only
-    on a Mac whose operator session hears it (the main Mac), so the Mac
-    watching the main Mac leaves the main Mac's to the main Mac itself."""
-    before, now = set((was or {}).get("items") or ()), set(items or ())
-    if now == before or not await heard():
+async def _office(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[None]]) -> None:
+    """Every read Mac's needs onto the "At the office" Sheet, in one
+    reconcile; then a `watch.needs` row for each Mac whose list changed."""
+    if not seen:
         return
-    row = await ledger.append(ctx.conn, ctx.objective, "watch.needs", {"host": host, "items": sorted(now)})
-    for item in sorted(now - before):
-        await notices.request(ctx.conn, STREAM, kind="rollout", about_key=f"needs:{host}:{row}:{item}",
-                              text=f"{host} needs a hand: {item}.")  # fmt: skip
+    await sheet(seen, ctx.now.astimezone().date())
+    was = await _last(ctx.conn, ctx.objective, ("watch.needs",))
+    for host, items in seen.items():
+        if set(items) != set((was.get(host) or {}).get("items") or ()):
+            await ledger.append(
+                ctx.conn, ctx.objective, "watch.needs", {"host": host, "items": sorted(items)}
+            )
 
 
 REPAIR = (
@@ -257,21 +248,19 @@ def runner(
     holds: Path | None = None,
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
+    sheet: Callable[..., Awaitable[None]] = office.reconcile,
 ):
     """The `watch` runner; tests give their own `remote`, hold directory,
-    targets and own health."""
+    targets, own health and Sheet (`sheet`)."""
 
     async def run(ctx: Context) -> Ran:
         watched = settings.watch if targets is None else targets
-        heard = _heard(ctx)
-        needs = await _last(ctx.conn, ctx.objective, ("watch.needs",))
-        # Own health is read only where it can be reported, decided without
-        # starting the operator session (`heard` starts it, only for a new need).
-        if intake.operator_chat() is not None:
-            await _needs(
-                ctx, heard, settings.machine, (await own()).get("needs"), needs.get(settings.machine)
-            )
+        # Needs go on the Sheet only from the main Mac (the one with an operator
+        # chat), which reads the others: each Mac's needs once.
+        mine = intake.operator_chat() is not None
+        seen = {settings.machine: (await own()).get("needs") or []} if mine else {}
         if not watched:
+            await _office(ctx, seen, sheet)
             return Ran(None, "nothing_due", "this Mac watches no other")
         here = holds or Path(HOLDS).expanduser()
         last = await _last(ctx.conn, ctx.objective)
@@ -285,7 +274,10 @@ def runner(
                 await ledger.append(ctx.conn, ctx.objective, f"watch.{state}", {"host": host, **detail})
             if h is not None:
                 await _repair(ctx, host, h)
-                await _needs(ctx, heard, host, h.get("needs"), needs.get(host))
+                if mine:
+                    seen[host] = h.get("needs") or []
+        # Last, so a Sheet that cannot be written fails the run after the watch's own work.
+        await _office(ctx, seen, sheet)
         return Ran(None, "finished", "; ".join(said))
 
     async def _watch(ctx, remote, host, was, here) -> tuple[str, dict[str, Any], dict[str, Any] | None]:

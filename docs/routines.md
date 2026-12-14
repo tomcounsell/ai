@@ -223,10 +223,12 @@ The routines the kernel holds:
   repair's end is a quiet result; only its question, for what only Tom
   holds, wakes the operator chat's session. The update's own notice to the
   failing Mac's session, after three tries, stays as it is.
-  Where the operator chat's session hears it (the main Mac), each new item of
-  a read health's `needs`, its own Mac's and each target's, is reported once
-  with the Mac and what to click (`watch.needs`) ([machine.md](machine.md#launchd),
-  The permissions check after a start).
+  On the main Mac (the one with an operator chat), each run puts every read
+  health's `needs`, its own and each target's, on the "At the office" Sheet
+  (`core/office.py`) in one reconcile after its other work: a new need is a
+  row, a need gone is marked done, a Mac not read keeps its rows; nothing
+  goes to chat. `watch.needs` records each Mac's list when it changes
+  ([machine.md](machine.md#launchd), The permissions check after a start).
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project
   placed on this Mac, the Bangkok days after its last summary's `through`

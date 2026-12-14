@@ -434,6 +434,8 @@ session is also the setup visit. At each Mac, in Terminal, before its turn:
    the restart still failing, for example a wrong password in 1Password:
    that turn ends `failed`, with the command's own error, reported as a need,
    and the Mac keeps running.
+   Until it is in, the Mac's row on the "At the office" Sheet carries this
+   step; it is marked done at the main Mac's next watch run after.
 3. **A Mac whose health `grants` shows Valor's Full Disk Access off.**
    System Settings > Privacy & Security > Full Disk Access: turn on Valor.
 4. **The main Mac only.** Check the old Tailscale system job: `sudo launchctl
