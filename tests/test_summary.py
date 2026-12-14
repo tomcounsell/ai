@@ -258,7 +258,8 @@ def test_a_busy_days_evening_delivery_and_merge_reach_the_summary(fresh, tmp_pat
     assert "delivered (merge) at 20:31: Prod release #1063 shipped" in prompt
     assert "merged feed9876 to main at 20:40" in prompt
     assert "ended (decided) at 20:50: Done: the 90-day rule is on prod" in prompt
-    assert "[cut: " in prompt and "step 0 " in prompt
+    assert "step 0 " in prompt and "step 169 " in prompt and "Released to production" in prompt
+    assert "shortened to its first " in prompt
     assert len(prompt) < summary.MATERIAL + 5000
 
 
@@ -266,27 +267,75 @@ def _block(day: str, *said: str) -> Block:
     return Block(at(f"{day} 10:00"), at(f"{day} 11:00"), [], list(said))
 
 
-def test_each_day_shares_what_the_reports_leave_and_says_where_it_is_cut():
+def test_a_day_over_the_cap_keeps_its_last_entry():
+    """One day of ~240,000 characters in 170 entries: every entry keeps its
+    start, the last included, all cut to the one length the line names."""
+    said = [f"entry {i} " + "x" * 1400 for i in range(169)] + ["last entry: released to production"]
+    day = at("11-09 00:00").date()
+    text = summary.material(None, day, day, [_block("11-09", *said)], {})
+    assert sum(map(len, said)) > 200_000 and len(text) <= summary.MATERIAL
+    n = int(text.split("shortened to its first ")[1].split()[0])
+    assert 0 < n < summary.SAID and text.count("[each entry below") == 1
+    assert "entry 0 " in text and "entry 168 " in text and "last entry: released to production" in text
+    assert all(len(line) <= n for line in text.splitlines() if line.startswith("entry "))
+
+
+def test_every_day_shares_one_length_and_a_small_window_is_whole():
     small, huge = "small day " + "s" * 100, ["huge day " + "h" * 1000] * 100
     text = summary.material(None, at("11-01 00:00").date(), at("11-02 00:00").date(),
                             [_block("11-01", small), _block("11-02", *huge)], {},
                             {at("11-02 00:00").date(): ["Task t delivered (merge) at 22:00: shipped"]})  # fmt: skip
-    assert small in text and 0 < text.count("huge day ") < len(huge)
-    assert text.count("[cut: ") == 1 and "Task t delivered (merge) at 22:00: shipped" in text
-    assert len(text) <= summary.MATERIAL + 200
-    # A small window is whole, with no cut line.
+    # The small day's entry is under the length, so it is whole; each huge one is cut.
+    assert small in text and text.count("huge day ") == len(huge) and ("huge day " + "h" * 1000) not in text
+    assert text.count("[each entry below") == 1 and "Task t delivered (merge) at 22:00: shipped" in text
+    assert len(text) <= summary.MATERIAL
     whole = summary.material(
         None, at("11-01 00:00").date(), at("11-01 00:00").date(), [_block("11-01", small)], {}
     )
-    assert small in whole and "[cut: " not in whole
+    assert small in whole and "[each entry below" not in whole
 
 
-def test_reports_past_material_stay_whole_and_every_day_says_it_was_cut():
+def test_reports_past_material_stay_whole_and_entries_go_empty():
     many = {at(f"11-0{d} 00:00").date(): [f"Task t{d} delivered: " + "r" * 30_000] for d in (1, 2)}
     text = summary.material(None, at("11-01 00:00").date(), at("11-02 00:00").date(),
                             [_block("11-01", "first"), _block("11-02", "second")], {}, many)  # fmt: skip
     assert all(lines[0] in text for lines in many.values())
-    assert text.count("[cut: ") == 2
+    assert "shortened to its first 0 characters" in text and "first\n" not in text
+
+
+def test_a_merge_the_kernel_made_after_the_last_turn_shows_as_merged(fresh, tmp_path):
+    """The task's last turn says "ready to merge" on 11-01 and the night's
+    summary covers it; the kernel merges on 11-02 with no turn that day.
+    The next night still runs a call for the project, and it says merged."""
+    model = Model(tmp_path)
+    with bridges.operator(tmp_path):
+        projects(tmp_path)
+
+        async def go():
+            up, url = await model.upstream()
+            run = summary.runner(claude=str(model.claude), gateway=lambda d: _Gateway(d, upstream=url))
+            async with await db.connect(fresh) as conn:
+                t = await tasks.start(
+                    conn, tasks.Brief(instruction="[alpha] rule", project={"name": "alpha"})
+                )
+                await turn(conn, t, "11-01 10:00", "11-01 11:00", "Built the rule, ready to merge")
+                await row(conn, t, "effect.intent", at("11-01 11:01"), {"effect_id": "m1", "action_type": "merge",
+                          "payload": {"head_sha": "abc1234", "target_branch": "main"}})  # fmt: skip
+                for now in ("11-02 03:00", "11-03 03:00"):
+                    if now == "11-03 03:00":
+                        await row(conn, t, "effect.outcome", at("11-02 09:00"), {"effect_id": "m1", "kind": "done",
+                                  "result": {"squash_sha": "feed9876"}})  # fmt: skip
+                    await routines.run(
+                        conn, "summary", {"summary": run}, now=at(now).astimezone(UTC), dsn=fresh
+                    )
+            await up.cleanup()
+
+        asyncio.run(go())
+
+    first, second = model.prompts
+    assert "ready to merge" in first and "merged" not in first
+    assert "Summary of alpha #1" in second and "## 2026-11-02" in second
+    assert "merged feed9876 to main at 09:00" in second and "ready to merge" not in second
 
 
 def test_reports_are_the_windows_and_the_reachs_only(fresh):

@@ -8,8 +8,11 @@ summary's `through` (at most `DAYS` back) to yesterday, and its material
 is the record over the project's reach: each day's deliveries, merges and
 ended reports first and whole (`reports`), then its blocks (`record.blocks`:
 the hours, the instructions of the tasks worked on, and what their turns
-said), cut to what `MATERIAL` leaves, with a line where a day is cut. A project with no block in its window gets no call and no row, so a
-quiet week adds nothing; no project with one starts no run.
+said), every entry shortened to one length when the whole is past
+`MATERIAL`, so the end of a busy day is kept. A project with neither a
+block nor a report in its window gets no call and no row, so a quiet week
+adds nothing, and a merge or delivery the kernel made after a task's last
+turn still reaches a summary; no project due starts no run.
 
 Otherwise one run, and per project one call on the routine's seat through a
 gateway this runner starts, metered on the run, given the previous summary
@@ -50,7 +53,7 @@ def _window(through: date | None, today: date) -> tuple[date, date]:
     return first, today - timedelta(days=1)
 
 
-CUT = "[cut: {n} of {m} characters of this day's record not shown; its deliveries, merges and ended reports are whole above]"
+SHORT = "[each entry below is shortened to its first {n} characters to fit; deliveries, merges and ended reports are whole]"
 
 
 async def reports(conn, task_ids: list[str], first: date, last: date) -> dict[date, list[str]]:
@@ -91,6 +94,17 @@ async def reports(conn, task_ids: list[str], first: date, last: date) -> dict[da
     return days
 
 
+def _length(lengths: list[int], room: int) -> int:
+    """The largest `n` (at most `SAID`) for which entries of `lengths`,
+    each cut to `n`, fit in `room` characters."""
+    left = max(0, room)
+    for i, size in enumerate(sorted(min(x, SAID) for x in lengths)):
+        if size * (len(lengths) - i) > left:
+            return left // (len(lengths) - i)
+        left -= size
+    return SAID
+
+
 def material(
     previous: dict[str, Any] | None,
     first: date,
@@ -100,43 +114,38 @@ def material(
     reported: dict[date, list[str]] | None = None,
 ) -> str:
     """What the call is given: the previous summary, then each day: its
-    deliveries, merges and ended reports whole, then its blocks. The blocks
-    share what `MATERIAL` leaves after the rest, each day an equal share
-    (a short day's unused share passing on); a day cut to its share keeps
-    its start and says how much was not shown (`CUT`)."""
+    deliveries, merges and ended reports whole, then its blocks. The
+    entries (each task's instruction line and each turn's words) are cut
+    to one length, the most that lets everything fit `MATERIAL`, so every
+    turn of a busy day, its last included, keeps its start; a cut says so
+    once (`SHORT`)."""
     reported = reported or {}
     head = [f"# Previous summary (through {previous['through']})", "", previous["text"][:PREVIOUS]] if previous else [
         "# Previous summary", "", "(none: this is the first)"]  # fmt: skip
     head += ["", f"# The record from {first} to {last}"]
-    worked: dict[date, list[str]] = {}
+    worked: dict[date, list[str | list[str]]] = {}  # a one-item list is an entry
     for b in found:
         lines = worked.setdefault(b.start.date(), [])
         lines += ["", f"### {b.start:%H:%M}-{b.end:%H:%M} ({b.shown()['hours']}h)"]
         for t in b.tasks:
             body = bodies.get(t) or {}
             if not body.get("chat"):  # a chat session's instruction is its chat's id
-                lines.append(f"Task {t}: {str(body.get('instruction') or '')[:SAID]}")
-        lines += [s[:SAID] for s in b.said]
+                lines.append([f"Task {t}: {body.get('instruction') or ''}"])
+        lines += [[s] for s in b.said]
     days = sorted(set(worked) | set(reported))
-    tops = {
-        d: ["", f"## {d}"] + (["", "### Delivered, merged and ended", *reported[d]] if d in reported else [])
-        for d in days
-    }
-    texts = {d: "\n".join(worked.get(d, [])) for d in days}
-    budget = max(0, MATERIAL - len("\n".join(head)) - sum(len("\n".join(x)) for x in tops.values()))
-    shares, left = {}, budget
-    for i, d in enumerate(sorted(days, key=lambda d: len(texts[d]))):
-        shares[d] = min(len(texts[d]), left // (len(days) - i))
-        left -= shares[d]
-    out = head
+    out = list(head)
     for d in days:
-        out += tops[d]
-        text = texts[d]
-        if len(text) > shares[d]:
-            text = text[: shares[d]] + "\n" + CUT.format(n=len(text) - shares[d], m=len(text))
-        if text:
-            out.append(text)
-    return "\n".join(out)
+        out += ["", f"## {d}"] + (
+            ["", "### Delivered, merged and ended", *reported[d]] if d in reported else []
+        )
+        out += worked.get(d, [])
+    entries = [x[0] for x in out if isinstance(x, list)]
+    fixed = len("\n".join(x if isinstance(x, str) else "" for x in out))
+    n = _length([len(e) for e in entries], MATERIAL - fixed - len(SHORT) - 1)
+    text = [x[0][:n] if isinstance(x, list) else x for x in out]
+    if any(len(e) > n for e in entries) and n < SAID:
+        text.insert(len(head), SHORT.format(n=n))
+    return "\n".join(text)
 
 
 def runner(
@@ -155,9 +164,11 @@ def runner(
             previous = await record.latest_summary(ctx.conn, spec.name)
             first, last = _window(date.fromisoformat(previous["through"]) if previous else None, today)
             bodies = await record.reach(ctx.conn, spec)
-            found = await record.blocks(ctx.conn, list(bodies), first, last) if first <= last else []
-            if found:
-                reported = await reports(ctx.conn, list(bodies), first, last)
+            if first > last:
+                continue
+            found = await record.blocks(ctx.conn, list(bodies), first, last)
+            reported = await reports(ctx.conn, list(bodies), first, last)
+            if found or reported:
                 due.append((spec, last, material(previous, first, last, found, bodies, reported)))
         if not due:
             return Ran(None, "nothing_due", "no project placed here had work since its summary")
