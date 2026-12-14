@@ -213,7 +213,7 @@ def test_a_busy_days_evening_delivery_and_merge_reach_the_summary(fresh, tmp_pat
     """The 9 Dec shape (task 4d917881cb75): a day's record far past
     MATERIAL, its release delivered and merged in the evening, past where
     the old cut fell. The delivery, the merge and the ended report reach the
-    call whole, and the day says where its record was cut."""
+    call, and every turn keeps its start, the day's last turn included."""
     model = Model(tmp_path)
     with bridges.operator(tmp_path):
         projects(tmp_path)
@@ -295,12 +295,19 @@ def test_every_day_shares_one_length_and_a_small_window_is_whole():
     assert small in whole and "[each entry below" not in whole
 
 
-def test_reports_past_material_stay_whole_and_entries_go_empty():
+def test_reports_past_material_are_shortened_like_every_entry():
+    """Two deliveries of 30,000 characters each, a day apart: the material
+    fits, each delivery and each turn keeps its start, and a merge line,
+    short, is whole."""
     many = {at(f"11-0{d} 00:00").date(): [f"Task t{d} delivered: " + "r" * 30_000] for d in (1, 2)}
+    many[at("11-02 00:00").date()].append("Task t2 merged feed9876 to main at 22:00")
     text = summary.material(None, at("11-01 00:00").date(), at("11-02 00:00").date(),
                             [_block("11-01", "first"), _block("11-02", "second")], {}, many)  # fmt: skip
-    assert all(lines[0] in text for lines in many.values())
-    assert "shortened to its first 0 characters" in text and "first\n" not in text
+    assert len(text) <= summary.MATERIAL and text.count("[each entry below") == 1
+    assert "Task t1 delivered: rrr" in text and "Task t2 delivered: rrr" in text and "r" * 30_000 not in text
+    assert (
+        "\nfirst\n" in text and text.endswith("second") and "Task t2 merged feed9876 to main at 22:00" in text
+    )
 
 
 def test_a_merge_the_kernel_made_after_the_last_turn_shows_as_merged(fresh, tmp_path):

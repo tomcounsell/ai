@@ -6,10 +6,10 @@ not posted to the team or to Tom).
 For each `Spec.here()`, the window is the Bangkok days after the last
 summary's `through` (at most `DAYS` back) to yesterday, and its material
 is the record over the project's reach: each day's deliveries, merges and
-ended reports first and whole (`reports`), then its blocks (`record.blocks`:
-the hours, the instructions of the tasks worked on, and what their turns
-said), every entry shortened to one length when the whole is past
-`MATERIAL`, so the end of a busy day is kept. A project with neither a
+ended reports first (`reports`), then its blocks (`record.blocks`: the
+hours, the instructions of the tasks worked on, and what their turns said),
+every entry shortened to one length when the whole is past `MATERIAL`, so
+the end of a busy day is kept. A project with neither a
 block nor a report in its window gets no call and no row, so a quiet week
 adds nothing, and a merge or delivery the kernel made after a task's last
 turn still reaches a summary; no project due starts no run.
@@ -53,7 +53,7 @@ def _window(through: date | None, today: date) -> tuple[date, date]:
     return first, today - timedelta(days=1)
 
 
-SHORT = "[each entry below is shortened to its first {n} characters to fit; deliveries, merges and ended reports are whole]"
+SHORT = "[each entry below is shortened to its first {n} characters to fit]"
 
 
 async def reports(conn, task_ids: list[str], first: date, last: date) -> dict[date, list[str]]:
@@ -114,11 +114,11 @@ def material(
     reported: dict[date, list[str]] | None = None,
 ) -> str:
     """What the call is given: the previous summary, then each day: its
-    deliveries, merges and ended reports whole, then its blocks. The
-    entries (each task's instruction line and each turn's words) are cut
-    to one length, the most that lets everything fit `MATERIAL`, so every
-    turn of a busy day, its last included, keeps its start; a cut says so
-    once (`SHORT`)."""
+    deliveries, merges and ended reports, then its blocks. The entries
+    (each report, each task's instruction line and each turn's words) are
+    cut to one length, the most that lets everything fit `MATERIAL`, so
+    every entry of a busy day, its last included, keeps its start; a cut
+    says so once (`SHORT`)."""
     reported = reported or {}
     head = [f"# Previous summary (through {previous['through']})", "", previous["text"][:PREVIOUS]] if previous else [
         "# Previous summary", "", "(none: this is the first)"]  # fmt: skip
@@ -136,14 +136,14 @@ def material(
     out = list(head)
     for d in days:
         out += ["", f"## {d}"] + (
-            ["", "### Delivered, merged and ended", *reported[d]] if d in reported else []
+            ["", "### Delivered, merged and ended", *[[r] for r in reported[d]]] if d in reported else []
         )
         out += worked.get(d, [])
     entries = [x[0] for x in out if isinstance(x, list)]
     fixed = len("\n".join(x if isinstance(x, str) else "" for x in out))
     n = _length([len(e) for e in entries], MATERIAL - fixed - len(SHORT) - 1)
     text = [x[0][:n] if isinstance(x, list) else x for x in out]
-    if any(len(e) > n for e in entries) and n < SAID:
+    if any(len(e) > n for e in entries):
         text.insert(len(head), SHORT.format(n=n))
     return "\n".join(text)
 
