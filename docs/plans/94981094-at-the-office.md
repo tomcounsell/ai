@@ -20,14 +20,20 @@ No check, gate or guard is added; this moves where an existing notice lands.
    kept with their date, so Tom's Claude can confirm what was done; it reads
    `to do` rows. The Sheet's id is a constant in `core/office.py`, as the
    event id is in `core/restart.py`.
-2. **`core/office.py`**: `reconcile(host, needs)` reads the Sheet once, adds a
-   row for each need with no open row of its key, marks done each open
-   watch row of that host whose need is gone, and writes only when something
-   changed; then `publish()` patches event `restart.EVENT`'s description
-   (`sendUpdates: none`) with the Sheet's link and the open rows grouped by
-   Mac. A need's text splits at its first `: ` into Why and Step (dropping
-   `at the Mac, `). gws is the invites routine's helper, generalised to name
-   the service, not a second one.
+2. **`core/office.py`**: `reconcile({host: needs})` reads the Sheet once,
+   adds a row for each need with no open row of its key, marks done each
+   open watch row of a passed host whose need is gone (hosts not passed are
+   untouched), and writes only when something changed; then `publish()`
+   patches event `restart.EVENT`'s description (`sendUpdates: none`) with
+   the Sheet's link and the open rows grouped by Mac, whenever that text
+   differs from the event's current description, so CLI rows and Tom's own
+   edits reach it too. A need splits at its first `: ` into Why and Step
+   (dropping `at the Mac, `); every `needs` item is written `<why>: <step>`,
+   so the restart items get real steps: failed → "restart it from the Apple
+   menu"; done without the update → "System Settings > General > Software
+   Update, install it"; password missing → "add it to 1Password as <ref>".
+   One gws helper, `core/gws.py`, naming the service, replaces the two
+   calendar copies in `routines/hours` and `routines/invites`.
 3. **The watch** (`routines/watch/runner.py`): `_needs` stops calling
    `notices.request`. On the main Mac only (`operator_chat()` set, no
    session started), after the per-target loop (holds, `--fix`, repairs
