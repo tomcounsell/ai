@@ -28,17 +28,24 @@ today, made by hand, named "<Project> - <Product>".
    clause: the goal is drafted from the product's business model. No other
    text repeats the rule.
 3. **`sheet.py model PROJECT PRODUCT [--backlog SHEET] --share EMAIL`**:
-   - copies `MODEL_TEMPLATE` (the template's id) as "<Project> - <Product>",
-     marked `appProperties` `valor=business-model`, into the backlog
-     Sheet's folder (or My Drive when no `--backlog`, as the existing one
-     sits);
-   - shares the copy itself with each `--share` as writer (Tom asked for
-     editor on the sheet, not the folder);
+   - keeps every model sheet in Valor's own private folder "Valor business
+     models" (found by `appProperties` `valor=models-folder`, made on first
+     use), never the backlog's folder: that folder is what the skill's
+     Sharing gives people, and a client given the backlog must not get the
+     map. Same pattern as `notes` and its "Valor working notes" folder;
+   - reuse first: a spreadsheet named "<Project> - <Product>" that Valor
+     can see (marked or not, so the hand-made one is found) gets the marker
+     `valor=business-model`, is moved into the private folder (it sits in
+     My Drive, which shares nothing, so the move changes no access) and is
+     linked; only with none found is `MODEL_TEMPLATE` copied there under
+     that name with the marker. The template is owned by valor@yuda.me
+     (checked 2026-12-15), so the copy is Valor's own;
+   - shares the sheet file alone with each `--share` as writer (Tom asked
+     for editor on the sheet); never the folder;
    - with `--backlog`, writes a Goal-tab row `Business model: <Product>`
-     → the sheet's URL, replacing that row in place when present, as `doc`
-     does for "Companion Doc";
-   - idempotent: a marked sheet of that name already in the folder is
-     reused, not copied again. Prints JSON (sheet URL, shared, goal row).
+     → the sheet's URL, rewritten in place when present, as `doc` does
+     for "Companion Doc". The link grants no access by itself;
+   - prints JSON (sheet URL, made or reused, shared, goal row).
 4. **Listing, in the report only**: each active project in the private
    specs and whether it has a business-model sheet (Drive search by the
    marker and by the "<Project> - " name). None is filled in this task.
@@ -51,16 +58,24 @@ changing the template; sharing with anyone but Tom.
 
 ## Tests (`tests/test_product_sheet.py`, the fake `Drive`)
 
-- `model` with `--backlog`: copies the template into the backlog's folder
-  under "<Project> - <Product>" with the marker, shares the copy (not the
+- `model` with `--backlog`: copies the template into the private models
+  folder (its parent is never the backlog's folder) under
+  "<Project> - <Product>" with the marker, shares the copy (not any
   folder) as writer, appends the Goal row with the URL.
+- The private folder is made once and reused on the next run.
 - A Goal tab already holding that product's row: rewritten in place, no
   second row; another product's row is left alone (two products, two rows).
-- A sheet already made: no second copy; share and Goal row still done.
+- A sheet already made, marked: no second copy; share and Goal row done.
+- A hand-made sheet of that name, unmarked, in My Drive: no copy; it gets
+  the marker, is moved into the private folder and linked.
 - No `--backlog`: copied with no parent given, no Sheets call made.
 - The rule's words are in `conduct.md` and the skill names `model`
   (one assertion beside the existing ops-text test in `test_kernel.py`).
-Full suite run; rollout is the ordinary update on each Mac (text and a
+Full suite run. One real run before rollout is called done: `model` for
+the one project with a hand-made sheet, against its backlog Sheet, which
+must link the existing sheet with no new copy; the report gives the result.
+Also a real copy check of the template, made in the private folder and
+trashed after. Rollout is the ordinary update on each Mac (text and a
 script, no restart).
 
 ## Governance
