@@ -56,8 +56,7 @@ is linked where it is), else copies the template into that folder; shares
 the file alone with Tom as editor; and writes a `Business model:
 <Product>` row on the backlog's Goal tab. It never sits in the backlog's
 folder, which is what Sharing gives people. Without a backlog Sheet, leave
-out `--backlog`. Anyone given the backlog sees that row: a request for
-access to the business model is declined unless Tom says otherwise.
+out `--backlog`.
 
 ## Ranking
 

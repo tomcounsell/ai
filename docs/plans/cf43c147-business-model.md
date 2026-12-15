@@ -49,9 +49,8 @@ today, made by hand, named "<Project> - <Product>".
      for editor on the sheet); never the folder;
    - with `--backlog`, writes a Goal-tab row `Business model: <Product>`
      → the sheet's URL, rewritten in place when present, as `doc` does
-     for "Companion Doc". The link grants no access by itself, but anyone
-     given the backlog sees it; the skill says a request for access to a
-     business-model sheet is declined unless Tom says otherwise;
+     for "Companion Doc". The link grants no access by itself; who may see
+     the sheet is the persona's rule (never sent to the client unasked);
    - prints JSON (sheet URL, made or reused, shared, goal row).
 4. **Listing, in the report only**: each active project in the private
    specs and whether it has a business-model sheet (Drive search by the

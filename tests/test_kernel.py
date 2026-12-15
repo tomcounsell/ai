@@ -2021,7 +2021,7 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
     assert "keep one business-model sheet per product beside its backlog Sheet (Tom, 2026-12-15)" in conduct
     assert "is your own working, and is never sent to the client unasked" in conduct
     skill = " ".join((REPO / "skills/valor/skills/product-sheet/SKILL.md").read_text().split())
-    assert "python3 sheet.py model" in skill and "declined unless Tom says otherwise" in skill
+    assert "python3 sheet.py model" in skill
 
 
 def test_the_ops_agents_are_defined_for_their_one_job():
