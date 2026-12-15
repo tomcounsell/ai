@@ -64,7 +64,7 @@ interpretation.
 | `kind` | `message` |
 | `text` | The body as the platform delivered it, unaltered |
 | `reply_to` | The `message_id` this message replies to, if any |
-| `thread` | The ancestors the bridge could fetch, oldest first, each `{id, text, attachments}`, nothing downloaded |
+| `thread` | The ancestors the bridge could fetch, oldest first, each `{id, text, valor, attachments}` (`valor`: Valor sent it), nothing downloaded |
 | `topic_id` | The Telegram forum topic, when the message is in one; for Slack, the thread root of a reply |
 | `attachments` | Files the bridge downloaded, each `{name, mime, bytes, path}`, or `{name, mime, bytes, skipped}` with the reason it could not fetch the file; an `audio/*` file also has `transcript`, or `transcript_failed` with the reason |
 | `headers` | Channel facts with no field above: for Telegram, `grouped_id` of an album; for email, the raw headers |
@@ -198,10 +198,14 @@ is collected, every message with 👀 it read (those that arrived since the
 last turn that took the steering, and the steers it took mid-turn; a fresh
 or compaction turn reads none) owes a done reaction, which the classifier
 picks (`reaction.completed`) from the message, what the turn did (the
-effects it requested and the tool calls in its transcript, read as `task`,
+effects it requested and the tool calls in its transcript, read as `call`, `task`,
 `code`, `web_search`, `lookup`, `document`, `present`, `issue`,
 `schedule`, or `send`), and whether it sent text: a plain yes answered by
-👍 alone, 🔍 after a web search, 🫡 for work handed to a task. A turn that
+👍 alone, 🔍 after a web search, 🫡 for work handed to a task, 📞 for a
+call joined (`meet.join`). The reply chain reaches the classifier with
+whose each line is (`Valor: ` or `them: `), so it reacts to the message,
+not to Valor's own line above it; a request to act now gets on it or the
+activity it asks for, never a joke, and a complaint no playful emoji. A turn that
 ended in an error leaves a `stalled` reaction, which the next turn's done
 replaces. A message that starts a task, and one that could not be bound,
 owe their done at once; a `stop` gets 👌. An abstain, a failed judgement,
@@ -212,7 +216,7 @@ The outbox yields each as a `ReactionDue`, and the bridge sets it with
 `Wire.react` (`SendReactionRequest` with one reaction). An emoji on
 Telegram's reaction list (`GetAvailableReactionsRequest`, read and logged
 on the first reaction) is sent as `ReactionEmoji`; any other (🔍 🧐 📤 🎫
-📊 📅 ✅ 🚀 ⏳ 📝) as `ReactionCustomEmoji`, the first custom emoji
+📊 📅 📞 ✅ 🚀 ⏳ 📝) as `ReactionCustomEmoji`, the first custom emoji
 Telegram's search gives for the glyph (`SearchCustomEmojiRequest`, logged
 and kept), which needs the account's Premium (logged on connect). Setting
 the account's list replaces its earlier reaction, so the message shows one;

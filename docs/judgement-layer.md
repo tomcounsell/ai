@@ -435,13 +435,18 @@ Notes per shape:
 13. Two `pick` questions over one palette (`core/reactions.py`,
     `PALETTE`), asked by the resident kernel's reaction jobs and metered on
     the message's task. The handling one reads the message, its reply chain
-    and what it was bound as; the completed one also reads the handling on
+    (each line marked `Valor: ` or `them: ` where the bridge said whose it
+    is) and what it was bound as; the completed one also reads the handling on
     it, what the turn did (`reactions.did`), what it sent, and how it ended.
     Several emoji often fit one message and split the probability, so the
     floor is 0.08 (a `pick` floor may sit under 0.5: the top label is taken
     unless the split is near flat); a wrong pick costs a mark. An activity
-    emoji's rubric says it fits only work done or plainly asked for, and the
-    completed question says that no text sent means agreement. Rows are
+    emoji's rubric says it fits only work the message asked for, and for a
+    done only work `did` names too, and the completed question says that no
+    text sent means agreement. Both say to react to the message itself, never
+    to Valor's own line in the chain; a request to act now (a link to join,
+    "get ready") gets on it or the activity, never a joke, and a complaint
+    no playful, doubtful or waiting emoji (Tom, 2026-12-15). Rows are
     quiet (`ledger.QUIET_SITES`).
 14. Retired 2026-11-05: the call's own model decides when Valor speaks
     (docs/plans/gemini-live.md). Until then it was asked by a call's own process (`core/call.py`) at the end of each turn
