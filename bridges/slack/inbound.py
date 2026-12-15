@@ -189,14 +189,15 @@ async def _before(wire: SlackWire, channel: str, msg: dict[str, Any]) -> list[di
 
 def thread(wire: SlackWire, top: str, before: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The thread before this reply, oldest first: the root and the last
-    replies, `THREAD` in all, Valor's own posts included; nothing
-    downloaded."""
+    replies, `THREAD` in all, Valor's own posts included and marked
+    (`valor`); nothing downloaded."""
     first = [m for m in before if m["ts"] == top]
     rest = [m for m in before if m["ts"] != top][-(THREAD - len(first)) :]
     return [
         {
             "id": m["ts"],
             "text": said(m, wire.user_id),
+            "valor": m.get("user") == wire.user_id,
             "attachments": [skipped(f, "earlier message") for f in files_of(m)],
         }
         for m in first + rest

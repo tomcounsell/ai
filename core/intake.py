@@ -161,7 +161,7 @@ class Inbound:
     kind: str = "message"  # or "reaction": Tom's reaction on Valor's Slack post, its text the emoji's name
     text: str = ""  # email: the subject, a blank line, then the body
     reply_to: str | None = None  # Telegram: replied message id; email: In-Reply-To; Slack: thread root
-    thread: list[dict] = field(default_factory=list)  # {id, text, attachments}, oldest first
+    thread: list[dict] = field(default_factory=list)  # {id, text, valor, attachments}, oldest first
     topic_id: str | None = None  # Telegram forum topic; Slack: `thread_ts`
     # {name, mime, bytes, path} or {..., skipped}; audio also has transcript or transcript_failed
     attachments: list[dict] = field(default_factory=list)

@@ -554,7 +554,9 @@ def test_slack_labels_valors_own_tag_in_a_message_and_its_thread(tmp_path):
         "<@UVALOR|valor> already",
         "and?",
     ]
-    assert got[3].thread == [{"id": "1792000019.000100", "text": "<@UVALOR|valor> look", "attachments": []}]
+    assert got[3].thread == [
+        {"id": "1792000019.000100", "text": "<@UVALOR|valor> look", "valor": False, "attachments": []}
+    ]
 
 
 # -- email -----------------------------------------------------------------------

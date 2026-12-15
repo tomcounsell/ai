@@ -58,9 +58,10 @@ async def attachment(wire: Wire, msg: Msg, inbound_dir: Path, progress=None) -> 
 
 
 async def thread(wire: Wire, msg: Msg) -> list[dict[str, Any]]:
-    """The messages this one replies to, oldest first: `{id, text,
-    attachments}`, nothing downloaded. The walk goes to the root of the
-    chain, and stops early at a deleted message or a cycle."""
+    """The messages this one replies to, oldest first: `{id, text, valor,
+    attachments}` (`valor`: Valor sent it), nothing downloaded. The walk
+    goes to the root of the chain, and stops early at a deleted message or
+    a cycle."""
     chain: list[dict[str, Any]] = []
     seen = {msg.id}
     nxt = topic_and_reply(msg)[1]
@@ -70,7 +71,9 @@ async def thread(wire: Wire, msg: Msg) -> list[dict[str, Any]]:
             break
         seen.add(found.id)
         files = [skipped(found, "earlier message")] if found.media else []
-        chain.append({"id": str(found.id), "text": found.text, "attachments": files})
+        chain.append(
+            {"id": str(found.id), "text": found.text, "valor": bool(found.out), "attachments": files}
+        )
         nxt = topic_and_reply(found)[1]
     chain.reverse()
     return chain

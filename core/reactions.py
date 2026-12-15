@@ -67,8 +67,8 @@ from core import channels, judgement, ledger, machine, tasks, transcripts
 # glyph (exact code points, none with the U+FE0F variation selector, which
 # Telegram can refuse), the Slack name, and when it fits. Telegram's
 # standard reaction list (logged by the bridge, 2026-10-25) has all but
-# 🔍 🧐 📤 🎫 📊 📅 ✅ 🚀 ⏳ 📝, which go as Premium custom emoji.
-_DID = "only when `did` names it, or for a handling, when the message plainly asks for it"
+# 🔍 🧐 📤 🎫 📊 📅 📞 ✅ 🚀 ⏳ 📝, which go as Premium custom emoji.
+_DID = "only when the message asks for it, and for a done only when `did` names it too"
 PALETTE = {
     "seen": ("\U0001f440", "eyes", "read"),  # 👀, placed at binding, never picked
     "noted": ("\U0001f4dd", "memo", "noted: nothing else fits"),
@@ -82,6 +82,7 @@ PALETTE = {
     "issue": ("\U0001f3ab", "ticket", f"filing or updating an issue, {_DID}"),
     "schedule": ("\U0001f4c5", "date", f"scheduling a meeting, reminder or routine, {_DID}"),
     "send": ("\U0001f4e4", "outbox_tray", f"sending an email, a file, or a message elsewhere, {_DID}"),
+    "call": ("\U0001f4de", "telephone_receiver", f"joining a call: in the call, {_DID}"),
     "task": ("\U0001fae1", "saluting_face", f"on it: the work handed to a task, {_DID}"),
     "working": ("\u23f3", "hourglass_flowing_sand", "bigger work under way (a handling only)"),
     "thumbs_up": ("\U0001f44d", "+1", "yes, agreed, sounds good, will do"),
@@ -109,7 +110,7 @@ PALETTE = {
     "thinking": ("\U0001f914", "thinking_face", "a question or idea to think over (never with no text sent)"),
     "raised_eyebrow": ("\U0001f928", "face_with_raised_eyebrow", "something odd or suspicious"),
     "sad": ("\U0001f622", "cry", "bad news, a loss, a disappointment"),
-    "oops": ("\U0001f648", "see_no_evil", "an embarrassing slip, a mistake owned up to"),
+    "oops": ("\U0001f648", "see_no_evil", "a light slip the sender owns up to in this message"),
     "angel": ("\U0001f607", "innocent", "a good deed, a sorry, an innocent ask"),
     "shrug": ("\U0001f937", "shrug", "nobody can know (never with no text sent)"),
     "yawn": ("\U0001f971", "yawning_face", "late at night, tired, or dull"),
@@ -130,7 +131,7 @@ NOTED = "noted"
 # later one (`core/bridge.py`). `shape` is a row's of 2026-10-17 to 26.
 RANK = {"seen": 0, "shape": 1, "handling": 1, "stalled": 2, "done": 3, "noted": 4, "kept": 5}
 # The activities, the one a turn shows first: what the sender would see.
-ORDER = ("code", "present", "document", "issue", "schedule", "send", "task", "web_search", "lookup")
+ORDER = ("call", "code", "present", "document", "issue", "schedule", "send", "task", "web_search", "lookup")
 # What a message is bound as for it to get 👀; of those, what owes its
 # done at binding, and what that done is told.
 SEEN = ("start", "answer", "feedback", "steer", "none", "stop")
@@ -142,7 +143,7 @@ REPLY_CHARS = 400
 # An effect's activity by its action type; a chat send is a reply unless it
 # goes to another chat or carries a file other than a voice note.
 EFFECTS = {"task.start": "task", "task.steer": "task", "task.answer": "task", "push_branch": "code",
-           "email.send": "send"}  # fmt: skip
+           "email.send": "send", "meet.join": "call"}  # fmt: skip
 SENDS = (
     "telegram.send_message",
     "slack.send_message",
@@ -464,8 +465,9 @@ async def pending(conn) -> list[dict[str, Any]]:
 
 async def inputs(conn, item: dict[str, Any]) -> dict[str, str]:
     """A classifier question's inputs for a due reaction: the message's
-    text with each voice memo's transcript, its reply chain oldest first, what it was bound as, and for a
-    done what the turn did and sent and the handling on it."""
+    text with each voice memo's transcript, its reply chain oldest first
+    (`_line`), what it was bound as, and for a done what the turn did and
+    sent and the handling on it."""
     rid = item["row"]["received_id"]
     received = await (
         await conn.execute(
@@ -484,7 +486,7 @@ async def inputs(conn, item: dict[str, Any]) -> dict[str, str]:
         )
     ).fetchone()
     p = received[0] if received else {}
-    thread = "\n".join(str(m.get("text") or "") for m in p.get("thread") or [] if isinstance(m, dict))
+    thread = "\n".join(_line(m) for m in p.get("thread") or [] if isinstance(m, dict))
     heard = [f"(voice memo: {a['transcript']})" for a in p.get("attachments") or [] if a.get("transcript")]
     message = "\n".join(t for t in (str(p.get("text") or ""), *heard) if t)
     got = {"message": message, "thread": thread, "bound_as": bound[0] if bound else ""}
@@ -499,6 +501,13 @@ async def inputs(conn, item: dict[str, Any]) -> dict[str, str]:
         "replied": str(owed.get("replied") or "no text sent"),
         "outcome": str(owed.get("outcome") or "done"),
     }
+
+
+def _line(m: dict[str, Any]) -> str:
+    """A reply-chain entry as the classifier reads it: `Valor: ` before his
+    own, `them: ` before another's; bare from a bridge that did not say."""
+    text = str(m.get("text") or "")
+    return text if "valor" not in m else f"{'Valor' if m['valor'] else 'them'}: {text}"
 
 
 async def react(port: judgement.JudgementPort | None, conn, item: dict[str, Any], dsn: str) -> str | None:

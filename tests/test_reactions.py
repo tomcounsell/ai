@@ -19,6 +19,7 @@ team, dm = test_kernel.team, test_kernel.dm
 
 run = asyncio.run
 EYES, MEMO = "\U0001f440", "\U0001f4dd"
+REACTIONS_SLACK = reactions.REACTIONS["slack"]
 LONG_AGO, LATER = "2000-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
 
 
@@ -321,6 +322,50 @@ def test_every_message_a_turn_read_gets_its_own_done(dsn, team):
         f"done, the classifier's pick after your turn (you replied in this chat to message {a['message_id']}; "
         "you did web_search): read as thanks, kindness, something lovely"
     )
+
+
+def test_a_join_link_is_judged_on_its_own_words_and_a_joined_call_is_its_done(dsn, team):
+    """2026-12-15: "Join <link>" under Valor's own apology got 🙈, read from
+    the apology, and the turn that joined the call did nothing as far as its
+    done knew. The thread now names whose each line is, and `meet.join` is
+    the `call` the done is told of."""
+    apology = "Sorry this is later than morning, my reminder didn't fire. Drop a link here."
+    chain = [
+        {"id": "1", "text": "remind me to practice a call with you", "valor": False},
+        {"id": "2", "text": apology, "valor": True},
+        {"id": "3", "text": "from before the bridges said whose"},
+    ]
+
+    async def go():
+        await new_session(dsn)
+        m = await said(dsn, "Join https://zoom.example/j/1", thread=chain)
+        handling = Port(handling="task")
+        await react_all(dsn, handling, m)
+        await worked(dsn, m["task_id"], [effect("meet.join", "https://zoom.example/j/1"),
+                                         send(GROUP, "joining now")])  # fmt: skip
+        done = Port(completed="call")
+        picked = await react_all(dsn, done, m)
+        return (
+            handling.asked,
+            done.asked,
+            picked,
+            await owed(dsn, m["received_id"]),
+            await requested(dsn, m["received_id"]),
+        )
+
+    (h,), (d,), picked, (owing,), rows = run(go())
+    assert h[2]["message"] == "Join https://zoom.example/j/1"
+    assert h[2]["thread"] == (
+        f"them: remind me to practice a call with you\nValor: {apology}\nfrom before the bridges said whose"
+    )
+    assert owing["did"] == ["call"] and d[2]["did"] == "call" and d[2]["thread"] == h[2]["thread"]
+    assert picked == [("done", "call")] and rows[-1]["emoji"] == "\U0001f4de"
+    assert REACTIONS_SLACK["call"] == "telephone_receiver"
+    # Both questions say what to react to, and what a request to act now and a complaint get.
+    for site in (HANDLING, COMPLETED):
+        text = site.questions[0].text
+        assert "React to `message` itself" in text and "A request to act now" in text
+        assert "A complaint, impatience or criticism gets no playful" in text, site.site
 
 
 def test_a_turn_that_sends_no_text_is_answered_by_its_reaction(dsn, team):
@@ -672,6 +717,7 @@ def test_each_activity_from_effects_and_tools():
     here = {"-1001"}
     by_effect = {
         "task": effect("task.start"), "code": effect("push_branch"), "send": effect("email.send"),
+        "call": effect("meet.join", "https://zoom.example/j/1"),
         "present": send("-1001", files=["/w/deck.pptx", "/w/reply.ogg"]),
         "document": send("-1001", files=["/w/brief.pdf"]),
     }  # fmt: skip

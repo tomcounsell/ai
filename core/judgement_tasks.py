@@ -203,9 +203,24 @@ OVERLAP = JudgementTask(
 _REACTION_FLOOR = {"primary": 0.08, "fallback": 0.08}
 _MESSAGE = {
     "message": "the message's text, from its message.received row",
-    "thread": "the earlier messages of its reply chain, oldest first, one per line",
+    "thread": (
+        "the earlier messages of its reply chain, oldest first, one per line, `Valor: ` before his own and "
+        "`them: ` before others' where the chat said"
+    ),
     "bound_as": "what message.bound bound it as: start, answer, feedback, steer, none, or stop",
 }
+# What both reaction questions react to, and the two kinds of message a
+# playful pick misreads (Tom, 2026-12-15: "hardly appropriate emoji reactions
+# to a time sensitive action", after 🙈 on "Join <link>" read from Valor's own
+# apology above it in the thread).
+_REACT_TO = (
+    "React to `message` itself: `thread` is context, and a line marked `Valor:` is his own, never the "
+    "mood to react to. A request to act now (a link to join, join, get ready, do it now) is never met "
+    "with a joke: while handled, on it, or the call for a call to join; once done, the activity `did` "
+    "names, and when `did` names none of the asked-for work, on it or confirmed, never an activity the "
+    "turn did not do. A complaint, impatience or criticism gets no playful, joking, doubtful or waiting "
+    "emoji: on it when it asks for action, else understood."
+)
 HANDLING = JudgementTask(
     site="reaction.handling",
     questions=(
@@ -215,7 +230,8 @@ HANDLING = JudgementTask(
                 "Valor has just read this message and puts one emoji reaction on it while he handles it. "
                 "Pick the reaction that shows he understood what is asked: the mood of the message, or "
                 "the work it plainly asks for (a request for bigger work: that activity, or the "
-                "hourglass). A question or a chat is not work: pick for its mood. Make it fun and fitting."
+                "hourglass). A question or a chat is not work: pick for its mood. Make it fun and fitting. "
+                + _REACT_TO
             ),
             kind=Kind.PICK,
             labels=dict(reactions.PICKS),
@@ -243,10 +259,11 @@ COMPLETED = JudgementTask(
             text=(
                 "Valor has finished handling this message and puts one emoji reaction on it. Pick the "
                 "reaction that shows what came of it, fun and fitting. An activity emoji fits only when "
-                "`did` names that activity (or, for `bound_as` start, the task it was handed to). "
+                "`did` names that activity and the message asked for that work (or, for `bound_as` "
+                "start, the task it was handed to). "
                 "`replied` says whether Valor sent text. No text sent means he agreed or acknowledged "
                 "(he answers anything else in text), so the reaction is his answer: pick an affirmative "
-                "or warm one (a thumbs up for a yes, a heart for thanks), never a doubtful one."
+                "or warm one (a thumbs up for a yes, a heart for thanks), never a doubtful one. " + _REACT_TO
             ),
             kind=Kind.PICK,
             labels=dict(reactions.PICKS),

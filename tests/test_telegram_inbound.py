@@ -104,7 +104,7 @@ def test_reply_chain(emu, dsn, tmp_path, c):
             await until(newest)
             chain = (await newest())["thread"]
             assert [x["text"] for x in chain] == ["first", "second"]
-            assert chain[0] == {"id": str(first), "text": "first", "attachments": []}
+            assert chain[0] == {"id": str(first), "text": "first", "valor": False, "attachments": []}
             assert chain[1]["attachments"][0]["skipped"] == "earlier message"
             assert "path" not in chain[1]["attachments"][0]
 

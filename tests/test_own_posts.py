@@ -71,6 +71,22 @@ def test_a_thread_reply_takes_valors_posts_from_its_thread_and_reads_no_history(
     got = build(wire, m("2.4", "after", "U0KIM", thread_ts="2.0"))
     assert [p["id"] for p in got["posted"]] == ["2.3"] and not wire.calls
     assert [t["id"] for t in got["thread"]] == ["2.0", "2.1", "2.2", "2.3"]
+    assert [t["valor"] for t in got["thread"]] == [False, True, False, True]
+
+
+def test_a_thread_entry_with_no_user_is_not_valors():
+    """A bot's or app's post (`bot_message`) has no `user`: it is recorded,
+    as someone else's."""
+    bot = {
+        "type": "message",
+        "subtype": "bot_message",
+        "ts": "6.1",
+        "text": "Meeting started",
+        "bot_id": "B1",
+    }
+    wire = Wire(thread=[m("6.0", "the call", "U0KIM"), bot])
+    got = build(wire, m("6.2", "join", "U0KIM", thread_ts="6.0"))
+    assert [(t["id"], t["valor"]) for t in got["thread"]] == [("6.0", False), ("6.1", False)]
 
 
 def test_no_post_before_carries_none_and_many_are_cut_to_the_newest():
