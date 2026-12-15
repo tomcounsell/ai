@@ -33,18 +33,25 @@ today, made by hand, named "<Project> - <Product>".
      use), never the backlog's folder: that folder is what the skill's
      Sharing gives people, and a client given the backlog must not get the
      map. Same pattern as `notes` and its "Valor working notes" folder;
-   - reuse first: a spreadsheet named "<Project> - <Product>" that Valor
-     can see (marked or not, so the hand-made one is found) gets the marker
-     `valor=business-model`, is moved into the private folder (it sits in
-     My Drive, which shares nothing, so the move changes no access) and is
-     linked; only with none found is `MODEL_TEMPLATE` copied there under
-     that name with the marker. The template is owned by valor@yuda.me
-     (checked 2026-12-15), so the copy is Valor's own;
+   - reuse first: a spreadsheet Valor owns (`'me' in owners`, spreadsheet
+     mimeType) named "<Project> - <Product>", marked or not, so the
+     hand-made one is found; a same-named sheet someone else owns is left
+     untouched and a fresh copy made. A found sheet gets the marker
+     `valor=business-model`; it is moved into the private folder only when
+     its parent is Valor's My Drive root (checked by `fileId` `root`, as
+     `doc` does), where nothing is shared so the move changes no access;
+     anywhere else it is linked in place and the JSON says where it sits.
+     With none found, `MODEL_TEMPLATE` is copied into the private folder
+     under that name with the marker. The template is owned by
+     valor@yuda.me (checked 2026-12-15), so the copy is Valor's own. Names
+     go into Drive queries with `'` and `\` escaped;
    - shares the sheet file alone with each `--share` as writer (Tom asked
      for editor on the sheet); never the folder;
    - with `--backlog`, writes a Goal-tab row `Business model: <Product>`
      → the sheet's URL, rewritten in place when present, as `doc` does
-     for "Companion Doc". The link grants no access by itself;
+     for "Companion Doc". The link grants no access by itself, but anyone
+     given the backlog sees it; the skill says a request for access to a
+     business-model sheet is declined unless Tom says otherwise;
    - prints JSON (sheet URL, made or reused, shared, goal row).
 4. **Listing, in the report only**: each active project in the private
    specs and whether it has a business-model sheet (Drive search by the
@@ -66,8 +73,13 @@ changing the template; sharing with anyone but Tom.
 - A Goal tab already holding that product's row: rewritten in place, no
   second row; another product's row is left alone (two products, two rows).
 - A sheet already made, marked: no second copy; share and Goal row done.
-- A hand-made sheet of that name, unmarked, in My Drive: no copy; it gets
-  the marker, is moved into the private folder and linked.
+- A hand-made sheet of that name, Valor's, unmarked, at My Drive's root:
+  no copy; it gets the marker, is moved into the private folder, linked.
+- The same, but in another folder: marked and linked in place, not moved;
+  the JSON names its folder.
+- A same-named sheet owned by someone else: the query asks only for
+  Valor's own, so it is untouched and a fresh copy is made.
+- A product name with an apostrophe: the query escapes it.
 - No `--backlog`: still copied into the private folder, no Sheets call made.
 - The rule's words are in `conduct.md` and the skill names `model`
   (one assertion beside the existing ops-text test in `test_kernel.py`).
