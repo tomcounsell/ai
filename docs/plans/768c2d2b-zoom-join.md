@@ -1,73 +1,81 @@
-# Zoom join: "I'm in" only with sound, a stuck join says what Zoom shows (task 768c2d2b)
+# Zoom join: "in" only with sound, a join without sound waits and says what Zoom shows (task 768c2d2b)
 
 Bug fix (a commit with tests; this file is removed in the fix's commit). No new check or guard.
 
 ## What happened (observed, 2026-12-15)
 
-Try 1 (call 3dd97f17e7ba, Tom's meeting 85210344372), Cowboy `meet.log`, the session's ledger:
-the join finished at 08:37:46; `_let_in` read `in` at once (page.js `status()`: Zoom's store
-`meetingJoinStatus === "joined"`, not `bHold`), so `run()` posted "I'm in" at 08:37:56,
-*before* `page.ready()`. `ready()` then looked for Zoom's audio worklet node 60 times, each
-round a heap-wide `Runtime.queryObjects` (~1.9 s), and raised at 08:39:40 (114 s, not 30 s).
-Tom at 08:39:58: "I can't join. You have to join mine": his own meeting had no host in it.
-Nothing recorded what Zoom's page showed. Leading reading (assumed): Zoom's store says joined
-while the page waits on the host (not started, or join-before-host with no audio until the
-host comes), and the `not-started` wording (docs/bridges/zoom.md "Not verified live") never
-matched. Try 2 (host present, waiting room) worked.
+Try 1 (call 3dd97f17e7ba, Tom's free-plan meeting on us05web.zoom.us), Cowboy `meet.log` and
+the session's ledger: the join finished at 08:37:46; `_let_in` read `in` at once (page.js
+`status()`: Zoom's store `meetingJoinStatus === "joined"`, not `bHold`), so `run()` wrote
+`entered()` (the record's "Valor (joined)") and posted "I'm in" at 08:37:56, *before*
+`page.ready()`. `ready()` looked for Zoom's audio worklet node 60 rounds of a heap-wide
+`Runtime.queryObjects` (~1.9 s each) and raised at 08:39:40 (114 s). Tom, 08:39:58: "I can't
+join. You have to join mine." Nothing recorded what Zoom's page showed. Leading reading
+(assumed): the store says joined while the page waits on a host who never came, and no
+`not-started` wording matched. Try 2 (host present, waiting room) worked.
 
-Join timeline (UTC; link post, kernel hears it, chat turn starts/ends, `meet.join` effect,
-Zoom join done, in, audio):
+Join timeline (UTC):
 
-| | posted | heard | turn | turn ends | meet.join | join done | in / audio |
+| | posted | heard | chat turn | turn ends | meet.join | join done | in / heard |
 |---|---|---|---|---|---|---|---|
 | 1 | 08:35:53 | :56 (3 s) | 08:36:42 (46 s) | :57 | 08:37:31 (34 s) | :46 (15 s) | "in" :56, audio never |
-| 2 | 08:52:53 | 08:54:28 (95 s) | 08:58:45 (4 m 17 s) | :58 | 08:59:38 (40 s) | :54 (16 s, lobby) | 09:00:25 admitted, heard 09:00:30 |
+| 2 | 08:52:53 | 08:54:28 (95 s) | 08:58:45 (4 m 17 s) | :58 | 08:59:38 (40 s) | :54 (16 s, lobby) | admitted 09:00:25, heard :30 |
 
-Try 2's time went to the kernel before the chat turn: the link waited 95 s to be heard and
-then 4 m 17 s for a turn, which came only after "What's taking so long?" arrived. Both waits
-sit exactly on another task's two suite runs (08:50-08:54 base, 08:54-08:58 head). Our join
-path itself (meet.join to Zoom's screen) took 15-16 s.
+Try 2's time was before any turn: the link reached the ledger 95 s late, at a Slack gap-fill
+tick (`slack.log` 15:54:41 local), not by the socket as try 1's did in 3 s; "What's taking so
+long?" too (08:56:31, heard 08:58:12, gap-fill tick 15:58:07). Then no turn for the 08:54 steer
+until the next message woke one. Our join path (meet.join to Zoom's screen) took 15-16 s.
 
 ## Build
 
-1. **Find the screen, live.** On Valor's own Zoom account (`VALOR_ZOOM_HOST_PROFILE`, the live
-   test's host), never a client's: a meeting whose host has not started it, join-before-host
-   off and on, joined by `zoom.Page` from the call profile. Record per case Zoom's store
-   (`meetingJoinStatus`, `currentUser`, `bHold`), the page's words and whether the audio node
-   appears. These become the fixtures for `status()`.
-2. **`page.js` `status()`**: the host-not-started states read as `not-started` from what step 1
-   saw (store or words), so `_let_in` waits and says `WAITING["not-started"]` in the thread.
-3. **`core/call.py` `run()`**: "I'm in" is posted after `page.ready()`, so it means heard.
-4. **`zoom.Page.ready()`**: looks for audio for 30 s by the clock, not 60 rounds; on failure
-   it raises `Refused` naming what Zoom shows in plain words: a known status's line (waiting on
-   the host, waiting room), else Zoom's visible dialog text; `run()` ends the call with that
-   message (`leave(str(exc))`), so the thread line says what Zoom is waiting on instead of a
-   `RuntimeError` repr; the same text goes to `meet.log`.
-   A status that turns to `lobby`/`not-started` during `ready()` goes back to `_let_in`.
+1. **Find the screen, live, as Tom's host has it.** Host: a free-plan Zoom account with Zoom's
+   default meeting settings, as Tom's us05web link was (Valor's own; if that account is paid,
+   its settings set to the free plan's defaults, read from Tom's link's behaviour: waiting room
+   on, join-before-host off). Cases: the host has not started the meeting; started; join before
+   host on. Joined by `zoom.Page` from the call profile. Recorded per case: the store
+   (`meetingJoinStatus`, `currentUser`, `bHold`), the visible dialog text, a screenshot, and
+   whether the audio node appears. These become `status()` fixtures.
+   **If the node appears with no host** (premise wrong): the cause of try 1 is reported as not
+   found, the failure path below still ships (it records the store fields, the dialog text and
+   a screenshot path in `meet.log` when audio does not come), and the report does not call
+   Wednesday safe on that point.
+2. **`page.js` `status()`**: the host-not-started states step 1 saw read `not-started`.
+3. **The audio wait is part of `_let_in`** (`core/call.py`), not an end. `ready()` becomes one
+   try (`zoom.Page.audio()`: click Zoom's audio buttons, look for the node, True/False; Meet's
+   `ready()` keeps its own meaning). `_let_in` returns None only once status is `in` *and* the
+   audio is found. While status reads `in` with no audio for 30 s by the clock, it says once in
+   the thread what Zoom shows (`WAITING["no-audio"]`: "I'm in Zoom but its audio hasn't
+   started; Zoom shows: <dialog text, or 'nothing'>"), logs the store fields and a screenshot
+   path, and keeps trying inside the same `LOBBY_S + self.early` budget as the waiting room.
+   Only a recognised end (`ENDS`) or that budget ends it, in plain words. No `RuntimeError`.
+4. **`run()`**: `entered()` and "I'm in" come after `_let_in` returns None, so both mean heard.
+5. **`_rejoin()`**: goes through the same `joined()`/`_let_in`, so a rejoin landing in the
+   waiting room, not-started or no audio waits and says so, or ends with its plain reason.
 
-## Out of scope (named in the report, not fixed here)
+## Join delay: owner and record
 
-The kernel's 95 s / 4 m 17 s wait during another task's suite, and ~35-45 s of kernel work
-on each side of a chat turn. The build measures where the post-turn 34-40 s goes (memory
-ingest runs inside `runs.run_turn` before effects are collected: suspected, unverified) and
-reports it; the fix is its own kernel task. Wednesday's call comes through the `invites`
-wake 12 minutes before the start, so these waits delay prep, not the join.
+Ours, not the call's: Slack's socket not delivering two of Tom's messages (gap fill took
+them), and the chat session not stepped for the 08:54 steer. The build reads the ledger for
+every message this week (sent vs heard, socket vs gap fill) and the kernel's scheduling of the
+08:54 steer, and files a GitHub issue on the ai repo with those times; owner Valor, as a
+kernel task of its own. Not fixed here: Wednesday's call comes from the `invites` wake 12
+minutes before its start, which reads no chat message.
 
 ## Tests
 
-- `test_zoom.py`, fixture pages from step 1's captures: each host-not-started state reads
-  `not-started`; a real "in" still reads `in`; the waiting room still `lobby`.
-- Fake-page call tests: a join whose audio never comes posts no "I'm in" and ends with Zoom's
-  shown text in the thread line; a join whose audio comes posts "I'm in" after `ready()`;
-  status turning `not-started` during `ready()` posts the waiting line once and joins when the
-  host starts; an invited call (`starts`) posts nothing, as today; `ready()` gives up by
-  clock, not by round count.
-- Meet's `run()` path unchanged: its existing link test still passes with the move.
-- Full suite; then live, Valor's own meetings only: host not started then starting (Valor
-  waits, says so, gets audio), and a normal join with Valor heard, on the Cowboy and on the
-  Captain after its update job.
+- `test_zoom.py`, from step 1's captures: each host-not-started state reads `not-started`;
+  "in" still `in`; the waiting room still `lobby`.
+- Fake-page call tests: an invited call whose status stays `in` with no audio node until the
+  host starts, then gets audio: one thread line naming what Zoom shows, no "I'm in" (invited),
+  no early `entered()`, stays in the call; an asked call with no audio for the whole budget
+  ends in plain words with no "I'm in"; an asked call whose audio comes posts "I'm in" after
+  it; a deaf rejoin into `not-started` and into `lobby` waits and says so; a rejoin past the
+  budget ends in plain words, not a `Refused` repr.
+- Meet's call tests unchanged and passing. Full suite.
+- Live, Valor's own meetings only: host not started then starting (Valor waits, says so, is
+  heard), and a normal join, on the Cowboy and on the Captain after its update job.
 
 ## Rollout
 
 Merge; each Mac's own update job (`core update --wait` in the kernel job's launchctl
-environment, detached); confirm the Captain's head. Never interrupt a running call.
+environment, detached); the Captain's head confirmed. Never interrupt a running call.
