@@ -200,6 +200,16 @@ is being wise about timing and communication".
   from the ledger, not tracked (`valor-record waits`, `core/record.py`;
   docs/plans/waits.md). No routine.
 
+- **A business model for each product.** Tom, #valor-product, 2026-12-15:
+  "The valor ops role should be expected to do this business model mapping
+  for all the projects he works in", extending his 2026-11-16 instruction
+  for one project (a sheet per product from the business-model template,
+  shared with him, read before strategy answers, updated rather than left
+  in chat, no borrowed persona). Made with the `product-sheet` skill's
+  `sheet.py model`, kept in Valor's private "Valor business models" folder
+  (`MODELS_FOLDER`), never the backlog's shared one
+  (docs/plans/cf43c147-business-model.md).
+
 - **No surprises.** Ben Balter, "The rule of no surprises" (2026): "if it
   would surprise them later, share it now"; Fred Brooks, *The Mythical
   Man-Month* (1975): a project gets a year late "one day at a time".
