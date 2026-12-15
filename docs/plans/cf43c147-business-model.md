@@ -68,7 +68,7 @@ changing the template; sharing with anyone but Tom.
 - A sheet already made, marked: no second copy; share and Goal row done.
 - A hand-made sheet of that name, unmarked, in My Drive: no copy; it gets
   the marker, is moved into the private folder and linked.
-- No `--backlog`: copied with no parent given, no Sheets call made.
+- No `--backlog`: still copied into the private folder, no Sheets call made.
 - The rule's words are in `conduct.md` and the skill names `model`
   (one assertion beside the existing ops-text test in `test_kernel.py`).
 Full suite run. One real run before rollout is called done: `model` for
