@@ -70,8 +70,19 @@ meeting Valor's own Zoom account hosted, with two guest devices
 - **Chat.** Posted by typing into Zoom's chat box (its panel opened by its
   button's label, `open the chat panel...`, since a headless window hides
   Zoom's toolbar).
-- **Waits and ends.** The waiting room and "waiting for the host to start"
-  each post one line in the thread once (`call.WAITING`) and last
+- **In means heard.** The call is in once Zoom says joined *and* its audio
+  node is found (`zoom.Page.audio`, looked for at each read of `_let_in`);
+  only then are `call.joined` written and "I'm in" posted, and `page.js`
+  hears the node (`zoom.Page.ready`). Joined with no audio for `AUDIO_S`,
+  the thread is told once what Zoom shows (its shown dialogs' words,
+  `page.js` `shown`), and the store's join fields and a screenshot path go
+  to `meet.log`; it waits as the waiting room does. On 2026-12-15 (call
+  3dd97f17e7ba) Zoom's store said joined at once, "I'm in" went out, and
+  the audio never came; the call then failed with an error after 114 s.
+- **Waits and ends.** The waiting room, "waiting for the host to start"
+  (or "the host has another meeting in progress", a free plan's host in
+  another meeting) and joined with no audio
+  each post one line in the thread once per join, a rejoin's again (`call.WAITING`), and last
   `LOBBY_S`, after which the call ends "no one let Valor in"; the join
   screen's `JOIN_S` counts from the last such wait. `browser-off` and
   `encrypted` end the call at once with their reason (`call.ENDS`), and a
@@ -109,6 +120,17 @@ meeting Valor's own Zoom account hosted, with two guest devices
   next try.
 - Leaving: the host closing its browser stayed in Zoom's list about three
   minutes; a person who clicks Leave is gone at once.
+
+- Free-plan host (2026-12-15, Valor's own Basic account, us05web): the
+  host's personal meeting not yet started read `not-started` from its
+  words ("Waiting for the host to start the meeting"), store `init`, no
+  audio; started, it was the waiting room, then in with audio 2 s after
+  admitted. A scheduled meeting with "join anytime" on and no host: in,
+  with audio, 3 s after the join. A link to a meeting while its host had
+  another in progress: "The host has another meeting in progress", the
+  page refreshing every few seconds, now read as `not-started`. None of
+  these reproduced call 3dd97f17e7ba's joined-without-audio; its cause is
+  not known.
 
 ## Not verified live
 

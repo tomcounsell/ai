@@ -1477,7 +1477,13 @@ ENDS = {
 WAITING = {
     "lobby": "I'm in the Zoom waiting room; the host needs to admit me.",
     "not-started": "The Zoom meeting hasn't started yet; I'll be in as soon as the host starts it.",
+    "no-audio": "I'm through Zoom's join screen, but its audio hasn't started, so I can't hear or be heard yet. Zoom shows: {shown}",
 }
+# In Zoom with no audio this long, the thread is told what Zoom shows. Zoom's
+# store said joined at once while its audio never came, and the call said
+# "I'm in" and then failed (call 3dd97f17e7ba, 2026-12-15).
+AUDIO_S = 30.0
+NO_AUDIO = "Zoom's audio never started, so Valor could not hear or be heard"
 # Audio the page could put under no one (`bridges/zoom/page.js`): the
 # person Valor answers while he speaks, so their cutting in stops him.
 UNSHOWN = "?"
@@ -1660,7 +1666,8 @@ class Call:
 
         self.id, self.info, self.page, self.dsn, self.gemini = session_id, info, page, dsn, gemini
         self.kind = platform(info["url"])  # "Meet" or "Zoom", as the call's records name it
-        self.waited: set[str] = set()  # the `WAITING` lines told
+        self.waited: set[str] = set()  # the `WAITING` lines told, this join
+        self.joins = 0  # joins begun (`joined`), the first and a rejoin
         self.held = held  # the call's locks (`core/__main__.py` `_call`), taken again after a restart
         self.judge = judge  # the judgement port, asked whether a group's line is to Valor (`_judged`)
         self.worker, self.worker_ready, self.project = worker, worker_ready, project
@@ -3332,6 +3339,8 @@ class Call:
         its login is in 1Password (`Page.renew`)."""
         from bridges.meet import Refused, SignInNeeded
 
+        self.joins += 1
+        self.waited.clear()
         url = self.info["url"]
         who = call_account(self.info)
 
@@ -3370,17 +3379,27 @@ class Call:
         return await self._let_in()
 
     async def _let_in(self) -> str | None:
-        """Past the join screen, until in: None, else why not. Waiting to be
-        let in, or for the host to start, lasts `LOBBY_S` (from an invited
-        call's start), told once in the thread on Zoom (`WAITING`). The join
-        screen's `JOIN_S` counts from the last such wait: admitted, Zoom's page
-        reads "joining" a second before "in" (2026-12-02), which after a wait
-        past `JOIN_S` ended the call as stuck on the join screen."""
+        """Past the join screen, until in: None, else why not. In, on Zoom,
+        means its audio found too (`zoom.Page.audio`). Waiting to be let in,
+        for the host to start, or in Zoom with no audio, lasts `LOBBY_S` (from
+        an invited call's start), told once in the thread on Zoom (`WAITING`;
+        no audio after `AUDIO_S`, with what Zoom shows). The join screen's
+        `JOIN_S` counts from the last such wait: admitted, Zoom's page reads
+        "joining" a second before "in" (2026-12-02), which after a wait past
+        `JOIN_S` ended the call as stuck on the join screen."""
         start = joining = self.clock()
+        silent = None  # since when Zoom said in with no audio
         while True:
             status = (await self.page.state())["status"]
+            now = self.clock()
             if status == "in":
-                return None
+                if self.kind != "Zoom" or await self.page.audio():
+                    return None
+                silent = now if silent is None else silent
+                if now - silent >= AUDIO_S and "no-audio" not in self.waited:
+                    await self._waiting("no-audio", WAITING["no-audio"].format(shown=await self._shown()))
+            else:
+                silent = None
             if status in ("removed", "denied"):
                 return "Valor was not let in"
             if status == "ended":
@@ -3388,19 +3407,32 @@ class Call:
             if status in ENDS:
                 return ENDS[status]
             if status in WAITING and self.kind == "Zoom" and status not in self.waited:
-                self.waited.add(status)
-                kind, payload, chat = self._copy(WAITING[status])
-                await self._effect(kind, payload, f"meet/waiting/{status}/copy", chat)
-            now = self.clock()
-            if status in ("lobby", "not-started"):
+                await self._waiting(status, WAITING[status])
+            if status in ("lobby", "not-started") or silent is not None:
                 joining = now
                 if now - start >= LOBBY_S + self.early:
-                    return "no one let Valor in"
+                    return NO_AUDIO if silent is not None else "no one let Valor in"
             elif now - joining >= JOIN_S:
                 return f"Valor could not get through {self.kind}'s join screen"
             if self.leaving.is_set():
                 return self.reason
             await asyncio.sleep(1)
+
+    async def _waiting(self, status: str, text: str) -> None:
+        """A wait told once a join in the thread; a rejoin's under its own request."""
+        self.waited.add(status)
+        kind, payload, chat = self._copy(text)
+        again = f"/{self.joins}" if self.joins > 1 else ""
+        await self._effect(kind, payload, f"meet/waiting/{status}{again}/copy", chat)
+
+    async def _shown(self) -> str:
+        """What Zoom shows while its audio has not come, for the thread; its
+        store's join fields and a screenshot's path go to the log."""
+        shot = Path(settings.log_dir) / f"zoom-{self.id}.png"
+        got = await self.page.shown(str(shot))
+        _log(f"call {self.id}: in Zoom with no audio for {AUDIO_S:.0f} s: its store says {got.get('join')!r}, "
+             f"on hold {got.get('hold')!r}; its dialogs say {got.get('words')!r}; screenshot {shot}")  # fmt: skip
+        return f'"{got["words"]}"' if got.get("words") else "no message."
 
     # -- after the call: the recording, its summary, the store --
 
@@ -3565,12 +3597,12 @@ class Call:
             if why is not None:
                 self.leave(why)
             else:
+                await self.page.ready()  # Zoom's: its audio heard, found in `_let_in`
                 async with await db.connect(self.dsn) as conn, conn.transaction():
                     await entered(conn, self.id)
                 if not self.info.get("starts"):  # an invited call's own post has its link
                     kind, payload, chat = self._copy(f"I'm in: {self.info['url']}")
                     await self._effect(kind, payload, "meet/link/copy", chat)
-                await self.page.ready()
                 self.store.parent.mkdir(parents=True, exist_ok=True)
                 self.staging = Path(tempfile.mkdtemp(prefix=".valor-call-", dir=self.store.parent))
                 self.recording = Recording(self.staging / "call.wav")

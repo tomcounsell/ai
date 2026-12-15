@@ -150,19 +150,26 @@ class Page(meet.Page):
             return True
         raise TimeoutError(f"Zoom showed no join screen at {self.page.url}")
 
+    async def audio(self) -> bool:
+        """One look for Zoom's audio once in: its audio buttons clicked, and
+        its worklet node found (`_node`). The call keeps looking while it
+        waits to be let in (`core.call.Call._let_in`)."""
+        await self._run()
+        await self.evaluate("(l) => window.valorZoom.click(l)", list(AUDIO))
+        return await self._node()
+
     async def ready(self) -> None:
-        """Once in: Zoom's audio joined and the microphone on, its worklet
-        node found, and `page.js` hearing it and sending to the socket."""
-        for _ in range(60):
-            await self._run()
-            await self.evaluate("(l) => window.valorZoom.click(l)", list(AUDIO))
-            if await self._node():
-                break
-            await asyncio.sleep(0.5)
-        else:
-            raise RuntimeError("Zoom's audio never started in the page")
+        """Once the audio is found: the microphone on, and `page.js` hearing
+        Zoom's node and sending to the socket."""
         await self.evaluate("window.valorZoom.unmute()")
         await self.evaluate("(port) => window.valorZoom.hear(port, window.valorZoomNode)", self.port)
+
+    async def shown(self, shot: str) -> dict[str, Any]:
+        """What Zoom shows while its audio has not come (`page.js` `shown`),
+        with a screenshot of the page at `shot`."""
+        await self._run()
+        await self.page.screenshot(path=shot)
+        return await self.evaluate("window.valorZoom.shown()")
 
     async def _node(self) -> bool:
         """`window.valorZoomNode`: Zoom's audio worklet node, the newest

@@ -252,6 +252,7 @@ async def hearing(p, heard, chrome):
     await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann'], [3, 'Bob']], 2)")
     await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
     await zp.page.evaluate("window.makeZoomNode()")
+    assert await zp.audio()
     await zp.ready()
     return browser, zp
 
@@ -442,6 +443,8 @@ def test_a_post_opens_zooms_chat_panel_and_types_into_its_box(chrome):
         ("screen('This meeting is end-to-end encrypted. Join from the Zoom app.')", "encrypted"),
         ("screen('The host has disabled joining from a browser.')", "browser-off"),
         ("screen('Waiting for the host to start this meeting')", "not-started"),
+        # Live, a free-plan host's meeting while its host was in another (2026-12-15).
+        ("screen('The host has another meeting in progress')", "not-started"),
         ("screen('Host has joined. We\\'ve let them know you\\'re here.')", "lobby"),
         ("s.meeting.meetingJoinStatus = 'joined'; s.meeting.currentUser.bHold = true", "lobby"),
         ("s.meeting.meetingJoinStatus = 'joined'", "in"),
@@ -535,6 +538,7 @@ class ZoomPage(test_call.Page):
         self.people = [{"id": "1", "name": "Valor Engels", "me": True},
                        {"id": LOGAN, "name": "Logan", "me": False}, {"id": TOMS, "name": "Tom Counsell", "me": False}]  # fmt: skip
         self.waits, self.refuse, self.joins = list(waits), refuse, 0
+        self.sound, self.looks, self.words, self.shots = True, 0, "", []
 
     async def join(self):
         self.joins += 1
@@ -545,15 +549,23 @@ class ZoomPage(test_call.Page):
     async def renew(self, back):
         raise AssertionError("a Zoom call never signs in to Google")
 
+    async def audio(self):
+        self.looks += 1
+        return self.sound
+
+    async def shown(self, shot):
+        self.shots.append(shot)
+        return {"words": self.words, "join": "joined", "hold": False}
+
     async def state(self):
         if self.waits:
             return {"status": self.waits.pop(0), "people": self.people}
         return await super().state()
 
 
-async def zoom_call(dsn, team, page, gemini=None):
+async def zoom_call(dsn, team, page, gemini=None, starts=None):
     gemini = gemini or Gemini()
-    brief, the = await a_call_of(dsn, team, page, gemini, target=LINK)
+    brief, the = await a_call_of(dsn, team, page, gemini, target=LINK, starts=starts)
     return brief, the, gemini
 
 
@@ -730,3 +742,158 @@ def test_a_zoom_call_is_named_zoom_to_the_mind_the_summariser_the_store_and_the_
     assert json.loads((folder / "meta.json").read_text())["app"] == "Zoom"
     assert "a Zoom call Valor Engels" in call.SUMMARY.format(app=call.app("Zoom"), prep="", recorded="")
     assert "live Google Meet call" not in call.system("acme", kind="Zoom")
+
+
+# -- in Zoom with no audio (call 3dd97f17e7ba, 2026-12-15: Zoom's store said
+# joined at once, the call said "I'm in", and Zoom's audio never came) --
+
+
+async def joined_rows(dsn, session_id):
+    return [r for r in await test_call.bridges.rows(dsn, session_id) if r["type"] == "call.joined"]
+
+
+def copies(done_):
+    return [e["payload"]["text"] for e in done_ if e["type"] == "slack.send_message"]
+
+
+def no_audio_line(words):
+    return call.WAITING["no-audio"].format(shown=f'"{words}"')
+
+
+def test_an_invited_call_in_zoom_with_no_audio_waits_says_what_zoom_shows_and_stays_once_it_comes(
+    dsn, team, quick, monkeypatch
+):
+    """The host starts it after more than the join screen's `JOIN_S`: Valor
+    waits, says once what Zoom shows, and is in once the audio comes."""
+    monkeypatch.setattr(call, "JOIN_S", 1.5)
+    monkeypatch.setattr(call, "AUDIO_S", 0.5)
+
+    async def go():
+        page = ZoomPage()
+        page.sound, page.words = False, "Waiting for the host"
+        starts = (call.datetime.now(call.UTC) + call.timedelta(seconds=60)).isoformat()
+        _, the, _ = await zoom_call(dsn, team, page, starts=starts)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: page.shots, 15)
+        assert not await joined_rows(dsn, the.id) and call.JOIN_LINE not in page.posts
+        await asyncio.sleep(call.JOIN_S + 1)
+        assert not running.done()
+        page.sound = True
+        assert await until(lambda: call.JOIN_LINE in page.posts, 15)
+        joined = await joined_rows(dsn, the.id)
+        the.leave("done")
+        reason = await asyncio.wait_for(running, 15)
+        return reason, page, joined, await effects(dsn, the.id, link=True)
+
+    reason, page, joined, done_ = run(go())
+    assert reason == "done" and len(joined) == 1
+    assert copies(done_).count(no_audio_line("Waiting for the host")) == 1
+    assert not any(t.startswith("I'm in: ") for t in copies(done_))  # invited: its own post has the link
+    assert page.shots[0].endswith(".png")
+
+
+def test_an_asked_call_whose_zoom_audio_never_comes_ends_in_plain_words_and_never_says_im_in(
+    dsn, team, quick, monkeypatch
+):
+    monkeypatch.setattr(call, "AUDIO_S", 0.5)
+    monkeypatch.setattr(call, "LOBBY_S", 3)
+
+    async def go():
+        page = ZoomPage()
+        page.sound = False
+        _, the, _ = await zoom_call(dsn, team, page)
+        reason = await asyncio.wait_for(the.run(), 20)
+        return reason, page, await joined_rows(dsn, the.id), await effects(dsn, the.id, link=True)
+
+    reason, page, joined, done_ = run(go())
+    assert reason == call.NO_AUDIO and page.looks > 1 and not joined
+    assert copies(done_).count(call.WAITING["no-audio"].format(shown="no message.")) == 1
+    assert not any(t.startswith("I'm in: ") for t in copies(done_))
+
+
+def test_an_asked_zoom_call_says_im_in_only_after_its_audio_is_found(dsn, team, quick):
+    async def go():
+        page = ZoomPage()
+        said = []
+        found = page.audio
+
+        async def audio():
+            said.append(any(t.startswith("I'm in") for t in copies(await effects(dsn, the.id, link=True))))
+            return await found()
+
+        page.audio = audio
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: call.JOIN_LINE in page.posts, 15)
+        the.leave("done")
+        await asyncio.wait_for(running, 15)
+        return said, await effects(dsn, the.id, link=True)
+
+    said, done_ = run(go())
+    assert said == [False] and any(t.startswith("I'm in: " + LINK) for t in copies(done_))
+
+
+class RejoinZoom(DeafZoom):
+    """A deaf Zoom page whose rejoin shows `again` before it is in."""
+
+    def __init__(self, waits, again, sound=True):
+        super().__init__()
+        self.waits, self.again, self.sound_after = list(waits), list(again), sound
+
+    async def reopen(self, url):
+        await super().reopen(url)
+        self.waits, self.sound = list(self.again), self.sound_after
+        self.to = [LOGAN]  # heard once back in
+
+
+@pytest.mark.parametrize("wait", ["not-started", "lobby"])
+def test_a_deaf_rejoin_that_waits_says_so_again_though_the_first_join_did(
+    dsn, team, quick, monkeypatch, wait
+):
+    monkeypatch.setattr(call, "DEAF_S", 0.5)
+
+    async def go():
+        page = RejoinZoom([wait, wait], [wait, wait])
+        _, the, _ = await zoom_call(dsn, team, page)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: page.rejoins == 1 and not page.waits, 20)
+        await asyncio.sleep(1)
+        the.leave("done")
+        return await asyncio.wait_for(running, 15), await effects(dsn, the.id, link=True)
+
+    reason, done_ = run(go())
+    assert reason == "done" and copies(done_).count(call.WAITING[wait]) == 2
+
+
+def test_a_deaf_rejoin_whose_zoom_audio_never_comes_ends_in_plain_words(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "DEAF_S", 0.5)
+    monkeypatch.setattr(call, "AUDIO_S", 0.5)
+    monkeypatch.setattr(call, "LOBBY_S", 2)
+
+    async def go():
+        page = RejoinZoom([], [], sound=False)
+        _, the, _ = await zoom_call(dsn, team, page)
+        return await asyncio.wait_for(the.run(), 30), page
+
+    reason, page = run(go())
+    assert page.rejoins == 1 and reason == call.NO_AUDIO
+
+
+def test_what_zoom_shows_is_its_dialogs_words_and_its_stores_join_fields(chrome, tmp_path):
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p, chrome)
+            await zp.page.evaluate(
+                "() => { window.fakeStore.state.meeting.meetingJoinStatus = 'joined';"
+                " const d = document.createElement('div'); d.setAttribute('role', 'dialog');"
+                " d.innerText = 'Please wait,\\n the host will start soon'; document.getElementById('root').append(d); }"
+            )
+            got = await zp.shown(str(tmp_path / "shot.png"))
+            await browser.close()
+            return got
+
+    got = run(go())
+    assert got == {"words": "Please wait, the host will start soon", "join": "joined", "hold": False}
+    assert (tmp_path / "shot.png").exists()

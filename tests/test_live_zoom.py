@@ -71,7 +71,7 @@ class Guest(Device):
         await self.page.open(url, self.socket.port)
         await self.page.join()
         for _ in range(60):
-            if (await self.page.state())["status"] == "in":
+            if (await self.page.state())["status"] == "in" and await self.page.audio():
                 break
             await asyncio.sleep(1)
         await self.page.ready()

@@ -94,7 +94,8 @@
         if (ENDED.test(t)) return "ended";
         if (/end-to-end encrypt/i.test(t)) return "encrypted";
         if (/(disabled|turned off|not allowed to) join(ing)? (from|via|using) (a |the |your )?(web )?browser/i.test(t)) return "browser-off";
-        if (/waiting for the host to start|host has not (yet )?started|meeting has not started/i.test(t)) return "not-started";
+        // Live on a free-plan host's meeting (2026-12-15): its host still in another of his meetings.
+        if (/waiting for the host to start|host has not (yet )?started|meeting has not started|host has another meeting in progress/i.test(t)) return "not-started";
         if (/let them know you.re here|the meeting host will let you in soon/i.test(t)) return "lobby";
         return "joining";
     };
@@ -240,5 +241,17 @@
         return null;
     };
 
-    window.valorZoom = { state, hear, stream, stop, click, unmute, status };
+    // What Zoom shows while its audio has not come: its dialogs' words and
+    // the store's join fields, said in the thread and logged (`Call._let_in`).
+    const shown = () => {
+        const s = findStore() && store.getState();
+        const cu = s && s.meeting.currentUser;
+        // Shown ones only, not Zoom's cookie notice (live, 2026-12-15).
+        const words = [...document.querySelectorAll(".ReactModal__Content, [role=dialog], [role=alertdialog]")]
+            .filter((e) => e.offsetParent !== null && !e.closest("#onetrust-consent-sdk"))
+            .map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()).filter((w) => w.length > 1).join(" / ");
+        return { words: words.slice(0, 300), join: s ? String(s.meeting.meetingJoinStatus) : null, hold: cu ? !!cu.bHold : null };
+    };
+
+    window.valorZoom = { state, hear, stream, stop, click, unmute, status, shown };
 })();
