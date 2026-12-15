@@ -5157,26 +5157,32 @@ class Timed(Page):
         return await super().stream(pcm, rate, fresh)
 
 
+def ack_requests(c) -> list[float]:
+    """When each acknowledgement's say is requested, on the loop's clock: its sound follows the broker's
+    round trip, which took 1.5 s with the suite's workers on one Postgres (main fd2797fd4)."""
+    asked, effect = [], c.the._effect
+
+    def timing(action_type, payload, request_id, target=None):
+        reply = c.the.replies.get(payload.get("turn"))
+        if action_type == "meet.say" and reply is not None and reply.ack:
+            asked.append(asyncio.get_running_loop().time())
+        return effect(action_type, payload, request_id, target)
+
+    c.the._effect = timing
+    return asked
+
+
 def test_with_one_person_every_turn_is_acknowledged_once_they_are_quiet_with_no_tool_called(
     dsn, team, quick, acks
 ):
     """Call e83c4ef76ce2 (2026-12-02): 10 of 36 turns called no tool and got no sound for a median
     6.3 s. With one person, the acknowledgement comes `ACK_AFTER_S` after their last sound, the mind
-    still writing, and the same line never twice running. Timed by its say's request: its sound follows
-    the broker's round trip, which took 1.5 s with the suite's workers on one Postgres (main fd2797fd4)."""
+    still writing, and the same line never twice running. Timed by its say's request (`ack_requests`)."""
 
     async def go():
         page = Timed()
         c = await in_call(dsn, team, page)
-        asked, effect = [], c.the._effect
-
-        def timing(action_type, payload, request_id, target=None):
-            reply = c.the.replies.get(payload.get("turn"))
-            if action_type == "meet.say" and reply is not None and reply.ack:
-                asked.append(asyncio.get_running_loop().time())
-            return effect(action_type, payload, request_id, target)
-
-        c.the._effect = timing
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["acks"]) == 2)
         heard_at = []
         for answer in ("Monday.", "Tuesday.", "Wednesday."):
@@ -5270,9 +5276,10 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
     async def go():
         gemini = Gemini()
         gemini.voice_delay, gemini.think_s, gemini.voice_s = 0.8 * SCALE, 10.4 * SCALE, 0.6 * SCALE
-        page = Timed()
+        page = alone()
         page.ahead = 0.6 * SCALE
         c = await in_call(dsn, team, page, gemini)  # the lines are still being made
+        asked = ack_requests(c)
         gemini.minds.append(["Hi Tom, good to hear you."])
         ends = []
         for gap in OPENING_GAPS:
@@ -5281,16 +5288,16 @@ def test_the_opening_hellos_each_get_a_sound_within_the_quiet_rule_and_the_last_
                 await asyncio.sleep(max(0.0, ends[-1] + gap * SCALE - asyncio.get_running_loop().time()))
         await settle(c.the, 8)
         await finish(c)
-        return page, ends, await effects(dsn, c.the.id)
+        return asked, ends, await effects(dsn, c.the.id)
 
-    page, ends, done_ = run(go())
+    asked, ends, done_ = run(go())
     said = [t for t in said_texts(done_) if t]  # a clip a loaded loop began as the answer came is stopped unheard
     assert said[-1] == "Hi Tom, good to hear you." and len(said) == 6  # five acknowledged, then answered
     assert len(set(said[:-1])) == 5
     due = call.ACK_AFTER_S
     for end, gap in zip(ends, OPENING_GAPS, strict=True):
         if gap is None or gap * SCALE > due + 0.15:
-            began = min(b for b in page.began if b > end)
+            began = min(b for b in asked if b > end)
             assert began - end <= due + 0.1 + 0.15, (end, began)
 
 
@@ -5298,9 +5305,10 @@ def test_a_line_said_while_the_acknowledgement_plays_drops_the_turn_and_the_next
     dsn, team, quick, acks
 ):
     async def go():
-        page = Timed()
+        page = alone()
         page.ahead = 0.5  # the "Ok." plays this long
         c = await in_call(dsn, team, page)
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["acks"]) == 2)
         c.gemini.think_s = 1.5
         c.gemini.minds.append(["Hello Tom."])
@@ -5309,11 +5317,11 @@ def test_a_line_said_while_the_acknowledgement_plays_drops_the_turn_and_the_next
         hello = await says(c, TOMS, "Testing again.", 0.2)  # under `BARGE_S`, so it plays on
         await settle(c.the, 6)
         await finish(c)
-        return page, hello, await effects(dsn, c.the.id)
+        return asked, hello, await effects(dsn, c.the.id)
 
-    page, hello, done_ = run(go())
+    asked, hello, done_ = run(go())
     assert said_texts(done_) == ["Ok.", "Sure.", "Hello Tom."]
-    assert page.began[1] - hello <= call.ACK_AFTER_S + 0.3
+    assert asked[1] - hello <= call.ACK_AFTER_S + 0.3
 
 
 @pytest.fixture
@@ -5463,9 +5471,9 @@ def test_in_a_group_bala_judged_to_him_is_acknowledged_once_quiet_and_the_lines_
     judge = Judge(to={to})
 
     async def go():
-        page = Timed()
-        page.people = Page().people
+        page = Page()
         c = await in_call(dsn, team, page, judge=judge)
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["acks"]) == 2)
         await says(c, TOMS, "The slides are nearly ready.")
         await settle(c.the)
@@ -5477,11 +5485,11 @@ def test_in_a_group_bala_judged_to_him_is_acknowledged_once_quiet_and_the_lines_
         ):
             await heard_out(c, who, words, [""], call.ACK_AFTER_S + 0.6)
         await finish(c)
-        return page.began, stopped, await effects(dsn, c.the.id)
+        return asked, stopped, await effects(dsn, c.the.id)
 
-    began, stopped, done_ = run(go())
+    asked, stopped, done_ = run(go())
     assert said_texts(done_) == ["Ok.", "Hi, I'm here."]
-    assert call.ACK_AFTER_S - 0.1 <= began[0] - stopped <= call.ACK_AFTER_S + 0.4
+    assert len(asked) == 1 and call.ACK_AFTER_S - 0.1 <= asked[0] - stopped <= call.ACK_AFTER_S + 0.3
     assert [a["line"] for _, a in judge.asked] == [
         f"Logan: {to}", "Logan: I think Vala joined before me.", "Logan: We kept it here so Valer can be in it.",
         f"{TOM}: Valer is checking that.",
@@ -5531,13 +5539,13 @@ def test_in_a_group_a_late_unsure_or_failed_judgement_and_the_holding_line(dsn, 
     )
 
     async def go():
-        page = Timed()
-        page.people = Page().people
+        page = Page()
         c = await in_call(dsn, team, page, judge=judge)
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["holds"]) == 2)
         judge.delay = call.ACK_AFTER_S + 0.4
         stopped = await heard_out(c, LOGAN, "Valor, the rota?", ["Sam has it."], call.ACK_AFTER_S + 0.8)
-        late = page.began[0] - stopped
+        late = asked[0] - stopped
         judge.delay = 0.0
         await heard_out(c, LOGAN, "Valor, hm?", [""], call.ACK_AFTER_S + 0.6)
         judge.delay = call.ACK_AFTER_S + 0.4
@@ -5772,9 +5780,9 @@ def test_in_a_group_a_question_heard_under_valors_answer_gets_its_clip_once_its_
     silence of a whole model call."""
 
     async def go():
-        page = Timed()
-        page.people = Page().people
+        page = Page()
         c = await in_call(dsn, team, page)
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["thinks"]) == 2)
         going = asyncio.Event()
         c.gemini.minds += [["Monday."], ["Friday", going, " works too."]]
@@ -5785,8 +5793,8 @@ def test_in_a_group_a_question_heard_under_valors_answer_gets_its_clip_once_its_
         await says(c, TOMS, "Valor, what about Friday?", seconds=0.3)
         assert await until(lambda: c.the.out is None and c.the.said_at > 0)
         ended_at = asyncio.get_running_loop().time()
-        assert await until(lambda: len(page.began) == 2)  # the clip, the answer still being written
-        clipped = page.began[1] - ended_at
+        assert await until(lambda: asked)  # the clip, the answer still being written
+        clipped = asked[0] - ended_at
         going.set()
         await settle(c.the, 6)
         await finish(c)
@@ -5895,23 +5903,24 @@ def test_a_question_whose_mind_looks_up_first_has_a_plain_clip_at_two_seconds_an
     are coming, a whole sentence or not ("Still on it." 0.2 s before "Yes, they did.", 12:52:24 UTC)."""
 
     async def go():
-        page = Timed()
+        page = alone()
         c = await in_call(dsn, team, page)
+        asked = ack_requests(c)
         assert await until(lambda: len(c.the.shorts["holds"]) == 2)
         going, c.gemini.then_gate = asyncio.Event(), asyncio.Event()
         c.gemini.minds += [[LOOKUP], ["Yes", going, ", they did."]]
         stopped = await says(c, TOMS, "Did they sign it?")
-        assert await until(lambda: page.began)  # the clip, the lookup's round still out
+        assert await until(lambda: asked)  # the clip, the lookup's round still out
         c.gemini.then_gate.set()  # the answer's first words come
         await asyncio.sleep(call.HOLD_AFTER_S + 0.6)  # past when a hold was due
         going.set()
         await settle(c.the, 6)
         await finish(c)
-        return page.began, stopped, await effects(dsn, c.the.id)
+        return asked, stopped, await effects(dsn, c.the.id)
 
-    began, stopped, done_ = run(go())
+    asked, stopped, done_ = run(go())
     assert said_texts(done_) == ["Ok.", "Yes, they did."]
-    assert call.ACK_AFTER_S - 0.1 <= began[0] - stopped <= call.ACK_AFTER_S + 0.5
+    assert call.ACK_AFTER_S - 0.1 <= asked[0] - stopped <= call.ACK_AFTER_S + 0.5
 
 
 def test_the_call_is_told_to_speak_short_estimate_nothing_and_never_reopen_a_discussed_topic():
