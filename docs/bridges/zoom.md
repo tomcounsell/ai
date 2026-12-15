@@ -83,7 +83,8 @@ meeting Valor's own Zoom account hosted, with two guest devices
   (or "the host has another meeting in progress", a free plan's host in
   another meeting) and joined with no audio
   each post one line in the thread once per join, a rejoin's again (`call.WAITING`), and last
-  `LOBBY_S`, after which the call ends "no one let Valor in"; the join
+  `LOBBY_S`, after which the call ends "no one let Valor in" (with no
+  audio, `call.NO_AUDIO`: Zoom's audio never started); the join
   screen's `JOIN_S` counts from the last such wait. `browser-off` and
   `encrypted` end the call at once with their reason (`call.ENDS`), and a
   meeting already ended (an old link) or a removal shown before the join
@@ -134,8 +135,9 @@ meeting Valor's own Zoom account hosted, with two guest devices
 
 ## Not verified live
 
-- The `not-started`, `browser-off` and `encrypted` screens: their wording
-  is assumed, not seen; tested on a fixture, with no name field shown too.
+- The `browser-off` and `encrypted` screens: their wording is assumed,
+  not seen; tested on a fixture, with no name field shown too. The
+  `not-started` screen was seen on a free-plan host (2026-12-15, above).
 - A passcode-less link, a calendar invite with a Zoom link, and a call
   longer than ten minutes on Zoom.
 - Being removed by the host: its modal's wording is assumed.
