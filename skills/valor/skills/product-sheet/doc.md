@@ -42,8 +42,8 @@ put corrections in the product room instead.
 
 | tab | column | values | meaning |
 |---|---|---|---|
-| Goal | field | Product goal, Outcome metric, Baseline, Target, Measured by, Review on, Set by, Now, Next, Later, Strategy, WIP limit, Companion Doc | The name of the setting on this row. |
-| Goal | value | text | The setting. The goal and metric are drafted by Valor from what the product's owners said and replaced by their word; Set by says whose it is. Strategy holds what an incumbent proves users want (second mover) and what to eliminate, reduce, raise and create (blue ocean). WIP limit is how many items may be approved or building at once (default 2). |
+| Goal | field | Product goal, Outcome metric, Baseline, Target, Measured by, Review on, Set by, Now, Next, Later, Strategy, WIP limit, Companion Doc, Business model: <product> | The name of the setting on this row. |
+| Goal | value | text | The setting. The goal and metric are drafted by Valor from what the product's owners said and replaced by their word; Set by says whose it is. Strategy holds what an incumbent proves users want (second mover) and what to eliminate, reduce, raise and create (blue ocean). WIP limit is how many items may be approved or building at once (default 2). Business model: <product> links that product's business-model sheet, the ops lead's working, which the goal and strategy draw on. |
 | Queue | id | P-001, P-002, ... | The item's id, never reused. |
 | Queue | lane | mandatory, bet | mandatory: a bug that breaks a job, security, compliance, or a dated commitment; it comes before every bet. bet: everything else. |
 | Queue | rank | 1, 2, 3, ... or blank | The order to build in, on ready rows only; blank on every other row. |

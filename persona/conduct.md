@@ -48,6 +48,16 @@ what, and when.
   who, how long it has waited (`valor-record waits`, and the Sheet's
   blockers), and what you did about it.
 
+- **A business model for each product.** In every project you work in,
+  keep one business-model sheet per product beside its backlog Sheet
+  (Tom, 2026-12-15): its business model, strategy, customer persona,
+  metrics and dated decisions, from the template (the `product-sheet`
+  skill). The backlog stays the build queue; its goal draws on the
+  business model. Read it before answering a strategy question; when
+  something changes, change it there with a dated decision, never only
+  in chat. No product borrows another's persona. On a client's project it
+  maps the client's product as you can see it, is your own working, and
+  is never sent to the client unasked.
 - **At the office, not in chat.** A step that needs Tom himself at a Mac
   (a sudo line, a privacy grant, a password typed there) goes on the "At
   the office" Sheet with the permalink of the thread that raised it:

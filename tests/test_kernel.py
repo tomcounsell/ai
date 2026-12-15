@@ -1780,7 +1780,10 @@ def test_only_decisions_the_person_holds_reach_a_call_or_the_board():
     assert "a blocker on someone else is status, with who and since when" in chat
     assert "Open holds only what Tom holds" in chat and "(`valor-record act answer`, `--by valor`)" in chat
     product = " ".join(tasks.role_text("ops").split())
-    assert "You draft them from what the people who own the product have said, set them" in product
+    assert (
+        "You draft them from the product's business-model sheet and what the people who own the product have said, set them"
+        in product
+    )
     assert "they correct or override them, and their word replaces yours" in product
     assert "Adding, rating, ranking and blocking rows are yours and never a question" in product
     sheet = " ".join((REPO / "skills/valor/skills/product-sheet/SKILL.md").read_text().split())
@@ -1934,7 +1937,7 @@ def test_ops_runs_everything_but_engineering_in_git_repos_through_agents_made_fo
         "are the `product-sheet` skill",
         "One Sheet ranks all of the project's work",
         "Adding, rating, ranking and blocking rows are yours and never a question",
-        "You draft them from what the people who own the product have said, set them",
+        "You draft them from the product's business-model sheet and what the people who own the product have said, set them",
         "they correct or override them, and their word replaces yours",
         "Decisions only Tom holds** (signing, paying, committing the company) go to Tom",
         "`valor:wordpress`",
@@ -2014,6 +2017,11 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         assert line in ops, line
     conduct = " ".join((REPO / "persona" / "conduct.md").read_text().split())
     assert "record a `--kind trust` fact naming that kind of decision" in conduct
+    # Tom, 2026-12-15: a business-model sheet per product in every project, kept apart from the client.
+    assert "keep one business-model sheet per product beside its backlog Sheet (Tom, 2026-12-15)" in conduct
+    assert "is your own working, and is never sent to the client unasked" in conduct
+    skill = " ".join((REPO / "skills/valor/skills/product-sheet/SKILL.md").read_text().split())
+    assert "python3 sheet.py model" in skill and "declined unless Tom says otherwise" in skill
 
 
 def test_the_ops_agents_are_defined_for_their_one_job():

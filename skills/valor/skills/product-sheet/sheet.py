@@ -8,6 +8,7 @@
     python3 sheet.py due SHEET_ID [--today YYYY-MM-DD]
     python3 sheet.py lookup SHEET_ID "<how someone described it, or P-004>"
     python3 sheet.py notes PROJECT --share tom@yuda.me < notes.md
+    python3 sheet.py model PROJECT PRODUCT [--backlog SHEET_ID] --share tom@yuda.me
 
 `new` makes the Drive folder "<Product> product", copies the template into
 it as "<Product> product backlog", and does `doc`; `doc` renders `doc.md`
@@ -25,7 +26,12 @@ own loose description, each with its Pitches and Blocked rows; `notes`
 writes markdown from stdin as the project's private working notes (one
 Google Doc per project in Valor's "Valor working notes" folder, never the
 Sheet's shared folder), replacing it in place, and shares that Doc alone
-with each `--share` as a commenter (P-055). It prints
+with each `--share` as a commenter (P-055); `model` keeps one product's
+business-model sheet "<Project> - <Product>" in Valor's private "Valor
+business models" folder (never the backlog's shared folder), reusing one
+Valor owns by that name or copying the template, shares that file alone
+with each `--share` as a writer, and with `--backlog` links it on the
+backlog's Goal tab. It prints
 JSON and changes nothing it does not name."""
 
 from __future__ import annotations
@@ -41,6 +47,9 @@ from pathlib import Path
 
 # "Product sheet template" in valor@yuda.me's Drive.
 TEMPLATE = "1aL39ddaSXTGan43epPbDemccTrLynwyhCoYQ5rYOzkE"
+# The business-model template (Tom, 2026-11-16): tabs Business Model, Strategy, Persona, Metrics Log, Decisions.
+MODEL_TEMPLATE = "1vMxceG7DN9-9sWh-HrxpAsNhFNBlEeYnDJpgs7guqX4"
+SHEET_TYPE = "application/vnd.google-apps.spreadsheet"
 
 QUEUE = ["id", "lane", "rank", "item", "goal", "value", "appetite", "due", "status",
          "blocked by", "issue", "dev thread", "review on", "source"]  # fmt: skip
@@ -59,6 +68,7 @@ DOC_TYPE = "application/vnd.google-apps.document"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
 # The private working notes: a folder of Valor's own, apart from every shared Sheet folder.
 NOTES_FOLDER = "Valor working notes"
+MODELS_FOLDER = "Valor business models"
 ISSUE_URL = re.compile(r"https://github\.com/[^\s,;]+/issues/\d+")
 
 
@@ -172,11 +182,7 @@ def doc(sheet: str, share: list[str]) -> dict[str, str]:
 def notes(project: str, text: str, share: list[str]) -> dict[str, str]:
     """Write the project's private working notes Doc, made on first use;
     idempotent. Only the Doc is shared, and only with `share`."""
-    folder_mark = "appProperties has { key='valor' and value='notes-folder' }"
-    found = gws("drive", "files", "list", params={
-        "q": f"mimeType='{FOLDER_TYPE}' and {folder_mark} and trashed=false", "fields": "files(id)"})  # fmt: skip
-    folder = (found.get("files") or [{}])[0].get("id") or gws("drive", "files", "create", params={"fields": "id"},
-        body={"name": NOTES_FOLDER, "mimeType": FOLDER_TYPE, "appProperties": {"valor": "notes-folder"}})["id"]  # fmt: skip
+    folder = private_folder(NOTES_FOLDER, "notes-folder")
     mark = f"appProperties has {{ key='valor' and value='ops-notes' }} and appProperties has {{ key='project' and value='{project}' }}"  # fmt: skip
     found = gws("drive", "files", "list", params={
         "q": f"'{folder}' in parents and mimeType='{DOC_TYPE}' and {mark} and trashed=false", "fields": "files(id)"})  # fmt: skip
@@ -191,6 +197,64 @@ def notes(project: str, text: str, share: list[str]) -> dict[str, str]:
         gws("drive", "permissions", "create", params={"fileId": doc_id, "sendNotificationEmail": False},
             body={"role": "commenter", "type": "user", "emailAddress": email})  # fmt: skip
     return {"notes": f"https://docs.google.com/document/d/{doc_id}", "shared": share}
+
+
+def quoted(text: str) -> str:
+    """`text` as a Drive query string's inside."""
+    return text.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def private_folder(name: str, mark: str) -> str:
+    """Valor's own folder marked `valor=<mark>`, made on first use."""
+    q = f"mimeType='{FOLDER_TYPE}' and appProperties has {{ key='valor' and value='{mark}' }} and trashed=false"
+    found = gws("drive", "files", "list", params={"q": q, "fields": "files(id)"})
+    return (found.get("files") or [{}])[0].get("id") or gws("drive", "files", "create", params={"fields": "id"},
+        body={"name": name, "mimeType": FOLDER_TYPE, "appProperties": {"valor": mark}})["id"]  # fmt: skip
+
+
+def model(project: str, product: str, backlog: str | None, share: list[str]) -> dict:
+    """Keep the product's business-model sheet: one Valor owns by its name
+    is reused (moved into the private folder only from My Drive's root,
+    where nothing is shared), else the template is copied there. Only the
+    file is shared; the backlog's Goal tab gets a `Business model:` row."""
+    name = f"{project} - {product}"
+    folder = private_folder(MODELS_FOLDER, "models-folder")
+    found = gws("drive", "files", "list", params={"fields": "files(id,parents)", "q":
+        f"name='{quoted(name)}' and mimeType='{SHEET_TYPE}' and 'me' in owners and trashed=false"}).get("files")  # fmt: skip
+    mark = {"appProperties": {"valor": "business-model"}}
+    if found:
+        sheet, parents = found[0]["id"], found[0].get("parents", [])
+        root = gws("drive", "files", "get", params={"fileId": "root", "fields": "id"})["id"]
+        moved = parents == [root]
+        params = (
+            {"fileId": sheet, "addParents": folder, "removeParents": root} if moved else {"fileId": sheet}
+        )
+        gws("drive", "files", "update", params=params, body=mark)
+        made, where = False, folder if moved else (parents or [""])[0]
+    else:
+        sheet = gws("drive", "files", "copy", params={"fileId": MODEL_TEMPLATE},
+                    body={"name": name, "parents": [folder], **mark})["id"]  # fmt: skip
+        made, where = True, folder
+    for email in share:
+        gws("drive", "permissions", "create", params={"fileId": sheet, "sendNotificationEmail": False},
+            body={"role": "writer", "type": "user", "emailAddress": email})  # fmt: skip
+    url = f"https://docs.google.com/spreadsheets/d/{sheet}"
+    out = {
+        "sheet": url,
+        "made": made,
+        "folder": f"https://drive.google.com/drive/folders/{where}",
+        "shared": share,
+    }
+    if backlog:
+        label = f"Business model: {product}"
+        fields = [r[0] if r else "" for r in gws("sheets", "spreadsheets", "values", "get",
+                  params={"spreadsheetId": backlog, "range": "Goal!A:A"}).get("values", [])]  # fmt: skip
+        at = fields.index(label) + 1 if label in fields else len(fields) + 1
+        gws("sheets", "spreadsheets", "values", "update",
+            params={"spreadsheetId": backlog, "range": f"Goal!A{at}:B{at}", "valueInputOption": "RAW"},
+            body={"values": [[label, url]]})  # fmt: skip
+        out["goal row"] = at
+    return out
 
 
 def seeded(queue: list[list[str]], issues: list[dict]) -> list[list[str]]:
@@ -430,6 +494,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.choices["lookup"].add_argument("query")
     sub.add_parser("notes").add_argument("project")
     sub.choices["notes"].add_argument("--share", action="append", default=[])
+    biz = sub.add_parser("model")
+    biz.add_argument("project")
+    biz.add_argument("product")
+    biz.add_argument("--backlog")
+    biz.add_argument("--share", action="append", default=[])
     sub.choices["due"].add_argument(
         "--today", type=date.fromisoformat, default=datetime.now().astimezone().date()
     )
@@ -443,6 +512,8 @@ def main(argv: list[str] | None = None) -> int:
         out = {"id": made["id"], **doc(made["id"], args.share)}
     elif args.command == "doc":
         out = doc(args.sheet, args.share)
+    elif args.command == "model":
+        out = model(args.project, args.product, args.backlog, args.share)
     elif args.command == "notes":
         out = notes(args.project, sys.stdin.read(), args.share)
     elif args.command == "seed":

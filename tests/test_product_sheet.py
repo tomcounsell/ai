@@ -553,3 +553,101 @@ def test_notes_replaces_the_projects_doc_in_place(monkeypatch, capsys):
     assert not drive.made("drive", "files", "create") and not drive.made("drive", "permissions", "create")
     assert [p["fileId"] for p, _, _ in drive.made("drive", "files", "update")] == ["DOC"]
     assert drive.uploads == ["rewritten"]
+
+
+class Models(Drive):
+    """The fake Drive with the private folder found or not, and the sheets Valor owns by name."""
+
+    def __init__(self, folder=None, owned=(), goal=(), **answers):
+        super().__init__(drive_files_create={"id": "MODELS"}, drive_files_copy={"id": "COPY"},
+                         sheets_spreadsheets_values_get={"values": [list(r) for r in goal]}, **answers)  # fmt: skip
+        self.folder, self.owned = folder, list(owned)
+
+    def __call__(self, cmd, **kw):
+        if cmd[1:4] == ["drive", "files", "list"]:
+            self.calls.append(cmd)
+            q = json.loads(cmd[cmd.index("--params") + 1])["q"]
+            files = ([{"id": self.folder}] if self.folder else []) if "models-folder" in q else self.owned
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"files": files}), "")
+        return super().__call__(cmd, **kw)
+
+
+def model(monkeypatch, capsys, drive, *argv):
+    run(monkeypatch, drive, ["model", *argv])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_model_copies_the_template_into_valors_private_folder_shares_only_the_copy_and_links_it_on_goal(
+    monkeypatch, capsys
+):
+    """Tom, 2026-12-15: a business-model sheet per product, beside the backlog; never in its shared folder."""
+    drive = Models(goal=[["field"], ["Product goal"], ["Companion Doc"]])
+    out = model(
+        monkeypatch, capsys, drive, "Acme", "Widgets", "--backlog", "BACKLOG", "--share", "tom@example.com"
+    )
+    ((_, folder, _),) = drive.made("drive", "files", "create")
+    assert folder == {"name": "Valor business models", "mimeType": "application/vnd.google-apps.folder",
+                      "appProperties": {"valor": "models-folder"}}  # fmt: skip
+    ((copied, copy, _),) = drive.made("drive", "files", "copy")
+    assert copied["fileId"] == sheet.MODEL_TEMPLATE
+    assert copy == {
+        "name": "Acme - Widgets",
+        "parents": ["MODELS"],
+        "appProperties": {"valor": "business-model"},
+    }
+    looked = [p["q"] for p, _, _ in drive.made("drive", "files", "list")][1]
+    assert "name='Acme - Widgets'" in looked and "'me' in owners" in looked and "spreadsheet" in looked
+    ((share, who, _),) = drive.made("drive", "permissions", "create")
+    assert share["fileId"] == "COPY" and who["role"] == "writer" and who["emailAddress"] == "tom@example.com"
+    ((goal, row, _),) = drive.made("sheets", "spreadsheets", "values", "update")
+    assert goal["spreadsheetId"] == "BACKLOG" and goal["range"] == "Goal!A4:B4"
+    assert row["values"] == [["Business model: Widgets", "https://docs.google.com/spreadsheets/d/COPY"]]
+    assert out["made"] is True and out["folder"].endswith("/MODELS") and out["goal row"] == 4
+
+
+def test_model_reuses_the_private_folder_and_rewrites_its_products_goal_row_in_place(monkeypatch, capsys):
+    """Two products, two rows: this product's row is rewritten, the other's left alone."""
+    goal = [["field"], ["Business model: Gadgets"], ["Business model: Widgets"]]
+    drive = Models(folder="MODELS", goal=goal)
+    model(monkeypatch, capsys, drive, "Acme", "Widgets", "--backlog", "BACKLOG")
+    assert not drive.made("drive", "files", "create") and not drive.made("drive", "permissions", "create")
+    ((goal, _, _),) = drive.made("sheets", "spreadsheets", "values", "update")
+    assert goal["range"] == "Goal!A3:B3"
+
+
+def test_model_moves_valors_hand_made_sheet_from_my_drives_root_into_the_private_folder_and_copies_nothing(
+    monkeypatch, capsys
+):
+    drive = Models(folder="MODELS", owned=[{"id": "OLD", "parents": ["ROOT"]}])
+    out = model(monkeypatch, capsys, drive, "Acme", "Widgets", "--share", "tom@example.com")
+    assert not drive.made("drive", "files", "copy")
+    ((moved, mark, _),) = drive.made("drive", "files", "update")
+    assert moved == {
+        "supportsAllDrives": True,
+        "fileId": "OLD",
+        "addParents": "MODELS",
+        "removeParents": "ROOT",
+    }
+    assert mark == {"appProperties": {"valor": "business-model"}}
+    assert [p["fileId"] for p, _, _ in drive.made("drive", "permissions", "create")] == ["OLD"]
+    assert out["made"] is False and out["folder"].endswith("/MODELS") and "goal row" not in out
+    assert not drive.made("sheets")
+
+
+def test_model_links_a_sheet_in_another_folder_in_place_and_says_where(monkeypatch, capsys):
+    """Outside My Drive's root a folder may be shared; moving it would change who sees it."""
+    drive = Models(folder="MODELS", owned=[{"id": "OLD", "parents": ["THEIRS"]}])
+    out = model(monkeypatch, capsys, drive, "Acme", "Widgets")
+    ((params, mark, _),) = drive.made("drive", "files", "update")
+    assert params == {"supportsAllDrives": True, "fileId": "OLD"} and mark["appProperties"]
+    assert out["folder"].endswith("/THEIRS") and out["sheet"].endswith("/OLD")
+
+
+def test_model_asks_only_for_valors_own_sheets_and_escapes_the_name(monkeypatch, capsys):
+    """A same-named sheet someone else owns is never listed, so it is left alone and a copy is made."""
+    drive = Models(folder="MODELS")
+    model(monkeypatch, capsys, drive, "O'Brien \\ Co", "Tom's app")
+    looked = [p["q"] for p, _, _ in drive.made("drive", "files", "list")][1]
+    assert "name='O\\'Brien \\\\ Co - Tom\\'s app'" in looked and "'me' in owners" in looked
+    ((_, copy, _),) = drive.made("drive", "files", "copy")
+    assert copy["name"] == "O'Brien \\ Co - Tom's app"

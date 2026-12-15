@@ -38,6 +38,27 @@ product have said, sets them with `Set by` Valor and what they rest on,
 and tells them; they correct or override, and their word replaces the
 draft (`Set by` them).
 
+## The business model, beside it
+
+Each product also has its own business-model sheet (Tom, 2026-12-15, in
+every project Valor works in; the rule is the persona's "Run the
+project"): tabs Business Model, Strategy, Persona, Metrics Log and
+Decisions, from the template `MODEL_TEMPLATE` in `sheet.py`, named
+"<Project> - <Product>". When a product has none, the project's ops
+session makes it and fills it from the record, the code and what its
+people have said, each claim with its evidence tag:
+
+    python3 sheet.py model "<Project>" "<Product>" --backlog SHEET --share tom@yuda.me
+
+It reuses a sheet Valor owns by that name (moving it out of My Drive's
+root into Valor's private "Valor business models" folder; one elsewhere
+is linked where it is), else copies the template into that folder; shares
+the file alone with Tom as editor; and writes a `Business model:
+<Product>` row on the backlog's Goal tab. It never sits in the backlog's
+folder, which is what Sharing gives people. Without a backlog Sheet, leave
+out `--backlog`. Anyone given the backlog sees that row: a request for
+access to the business model is declined unless Tom says otherwise.
+
 ## Ranking
 
 `python3 sheet.py order SHEET` sorts the Queue and numbers the ready rows,

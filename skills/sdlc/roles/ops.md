@@ -57,8 +57,8 @@ it. One Sheet ranks all of the project's work, whatever area it is in.
   A value estimate never rests on you alone.
 - **Product goal first.** Every bet names the product goal it serves and
   how we will know it worked. The goal and its outcome metric sit at the
-  top of the Sheet. You draft them from what the people who own the
-  product have said, set them, and tell them in a line in their terms;
+  top of the Sheet. You draft them from the product's business-model
+  sheet and what the people who own the product have said, set them, and tell them in a line in their terms;
   they correct or override them, and their word replaces yours. They are
   never a question to Tom (Tom, 2026-11-06, in a call: the Sheet is your
   own working, not his).
