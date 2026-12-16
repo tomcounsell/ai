@@ -411,3 +411,25 @@ def test_agreement_reads_a_shadowed_jev_from_its_own_row():
     ]  # fmt: skip
     got = judgement.agreement(found, {GEMINI_FIRST.site: GEMINI_FIRST})[GEMINI_FIRST.site]
     assert (got["judgements"], got["unsettled"], got["questions"], got["action_agree"]) == (1, 0, 2, 2)
+
+
+def test_the_breadth_diff_reads_a_byte_that_is_not_utf8_as_a_replacement(tmp_path):
+    """ai#3691: a candidate committing a non-UTF-8 byte failed the breadth
+    judgement with UnicodeDecodeError; its diff now shows U+FFFD there."""
+    from core import judgement_sites
+    from tests import scripted
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    scripted.git(repo, "init", "-q")
+    base = scripted.commit(repo, "README", "base\n")
+    for name in ("app.py", "tests/test_app.py"):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_bytes(b"caf\xe9\nna\xc3\xafve\n")  # Latin-1 é, then UTF-8 ï
+    scripted.git(repo, "add", "--force", ".")
+    scripted.git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "bytes")
+    head = scripted.git(repo, "rev-parse", "HEAD")
+    for name in ("app.py", "tests/test_app.py"):
+        diff = judgement_sites._diff(str(repo), base, head, [name])
+        assert "+caf�" in diff and "+naïve" in diff
+    assert judgement_sites._diff(str(repo), base, head, []) == ""
