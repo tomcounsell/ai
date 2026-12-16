@@ -2,48 +2,52 @@
 
 Security review finding `security:tomcounsell/ai:config:public-repo-client-details`
 (observed in the tree at 5180b6ec0): the repo is public, and two merged plans
-name client projects and their Slack workspace and channel ids. Real specs live
-in `~/Desktop/Valor/projects`; the repo names roles, as c461aa485 settled.
+name client projects, their channels and their Slack workspace and channel ids.
+Real specs live in `~/Desktop/Valor/projects`.
+
+## Cause
+
+The rule is already written: `skills/sdlc/plan.md` and `skills/sdlc/build.md`
+("A public repository", since 184f0588a, 2026-10-29) forbid client names,
+chat or user ids and people in a public repo's plans, tests and commits. The
+two plans (57c544403, 559616d1a) slipped past it. Fixing the cause is removing
+the instances; no second mechanism (rule 4) and no hook or check (governance).
 
 ## What is built
 
-1. `docs/plans/ops-hears-shipped.md`: the Rollout paragraph's four client
-   projects and their `slack:T…/C…` ids become roles ("each client project's
-   product room, set in its private spec"). The sub-project example in item 1
-   reads "a sub-project's merges reach its parent's room with no line in the
-   sub-project's spec". "mastery's room is the client's Slack" reads "one
-   client's room is in the client's own Slack". The case counts stay.
+1. `docs/plans/ops-hears-shipped.md`, every client mention replaced by a role:
+   - item 1's sub-project example: "a sub-project's merges reach its parent's
+     room with no line in the sub-project's spec";
+   - the Rollout paragraph: the four client projects, their `slack:T…/C…` and
+     channel ids, their channel names, the client product whose items share a
+     Sheet, and "the next … merge" become "each client project's product room,
+     set in its private spec", "a client's own Slack", "the next client merge";
+   - the case counts stay (they name no one).
 2. `docs/plans/720929c0-audit-one-mac-per-repo.md`: the Out-of-scope line's two
    client project names become "a client repo's 404" and "`now` misuse on one
-   client project". The work-vault, yudame-legal and yudame-services names
-   stay: they are Tom's and Yudame's own.
-3. Two test fixtures carry real first names of people on client projects:
-   `tests/test_board.py`'s `ULEWIS` becomes `UPAT`, and
-   `tests/test_email_thread_owner.py`'s `bryan@client.test` / "Bryan" become
-   `pat@client.test` / "Pat". Behaviour unchanged.
+   client project". work-vault, yudame-legal and yudame-services stay: they are
+   Tom's and Yudame's own.
+3. Test fixtures that use real client people's first names (in
+   `tests/test_board.py`, `tests/test_kernel.py` and
+   `tests/test_email_thread_owner.py`) are renamed to made-up ones, the same
+   made-up id across files. Behaviour unchanged. Commit messages name no value.
 
-A last `git grep` over the tree for every spec name in `~/Desktop/Valor/projects`
-that is a client's, and for `[TC]0[A-Z0-9]{8,}` ids, finds only Yudame's own and
-the made-up example's.
+A last `git grep -i` over the tree for the client spec names in
+`~/Desktop/Valor/projects`, the client people named in those specs' comments
+and rooms, the client channel names, and `[TC]0[A-Z0-9]{8,}` ids finds only
+Yudame's own names and made-up ones.
 
 ## Out of scope
 
-Purging these mentions from history. History still holds the October client
-specs themselves (projects/*.toml before d34de8cb6) and many commit messages;
-the stage-3 rewrite planned in October (`docs/plans/private-projects.md`) never
-ran. Rewriting only these two files would leave the rest public, so the
-question goes to Tom in the delivery, not built here. No hook or check against
-committing client names (that would be governance).
-
-## Stakes
-
-Text in docs and two test fixtures; a mistake is a wording slip, undone by a
-commit.
+Purging from history. History also holds the October client specs themselves
+(projects/*.toml before d34de8cb6) and many commit messages; the stage-3
+rewrite planned in October (`docs/plans/private-projects.md`) never ran.
+Rewriting only these files would leave the rest public, so the question goes
+to Tom in the delivery.
 
 ## Tests
 
-- `tests/test_board.py` and `tests/test_email_thread_owner.py` pass unchanged
-  in behaviour with the renamed fixtures; `tests/test_shipped.py` (it cites the
-  plan by path) passes.
+- `tests/test_board.py`, `tests/test_kernel.py`,
+  `tests/test_email_thread_owner.py` and `tests/test_shipped.py` pass.
 - Full suite under 5 minutes; `ruff check` clean.
-- The grep above finds no client name or real Slack id in the tree.
+- The widened grep above.
