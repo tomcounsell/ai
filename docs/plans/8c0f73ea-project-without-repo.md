@@ -68,7 +68,7 @@ connection-name gap.
    - **#operations:** in `mentions` (team chats wait to be mentioned; Tom,
      2026-10-17 and 2026-11-03), with the `intake.addressed` check like the
      other team rooms. Role `product`: Tom's "as a PM" mapped to `product` for
-     another client project's #admin-tools (2026-11-16), and the Sheet he asked for is the one
+     a channel of another client project (2026-11-16), and the Sheet he asked for is the one
      that role keeps.
    - **`slack:<team>/*`:** every DM and group DM, role `teammate`, answered
      with no mention, as another client project's DMs are.

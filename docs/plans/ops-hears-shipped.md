@@ -16,8 +16,8 @@ No new check, gate or mechanism.
    chats, normalised and refused like `board`: the room whose session keeps
    the Sheet. A project is covered by its own spec's `product_room`, else by
    the first spec listing it in `projects` that names one: the same lookup
-   as `board.board_spec`, made generic over the field, so mastery-be's
-   merges reach mastery's room with no line in mastery-be's spec. Absent:
+   as `board.board_spec`, made generic over the field, so a sub-project's
+   merges reach its parent's room with no line in the sub-project's spec. Absent:
    nothing changes.
 2. **The copy, in `notices.owe`, outside the merge's transaction.**
    `report()` and `broker._outcome` stay as they are. `owe` today returns
@@ -67,16 +67,14 @@ the stale 25 Nov question (its ops session closes it once it hears).
 ## Rollout
 
 Merge; each Mac's update job pulls it. Back up `~/Desktop/Valor/projects`
-(dated copy beside it), then: psyoptimal `slack:T0B6E8JPE3C/C0CDZJ2HC20`
-(#psyoptimal-product, with Tom, whose session keeps the Sheet; the Telegram
-product-support group stays as is); mastery `slack:T06N9P4SVSA/C0CEMV9NWFP`
-(#product-strategy, where its rooms say the Sheet is kept; Admin Tools items
-share that Sheet, and their asker in #admin-tools is told by `steer --in`);
-cuttlefish `C0CFK87GF6G`, satsol `C0CQ1CBNZ8E` (their one ops product room).
+(dated copy beside it), then set `product_room` in each client project's
+private spec to the room whose session keeps its Sheet (one room per project;
+a sub-project's items share its parent's Sheet, and an asker in another room
+is told by `steer --in`).
 **Valor left out on purpose:** it merges many times a day, each a
 #valor-product turn, and Tom's question was the client Sheets; one line adds
-it later. No post anywhere as a test; mastery's room is the client's Slack.
-Proof from the Captain's ledger only: the next psyoptimal or mastery merge
+it later. No post anywhere as a test; one client's room is in the client's own Slack.
+Proof from the Captain's ledger only: the next client merge
 has its `ops:` row on the product room's session, and a later turn of that
 session collected it.
 

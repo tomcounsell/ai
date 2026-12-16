@@ -125,10 +125,10 @@ def test_a_listed_senders_reply_is_received_on_the_mac_that_started_the_thread(m
         with on(mac):
             took[mac] = {
                 (who, root): intake.takes_email(who, root)
-                for who in (bridges.OPERATOR_EMAIL, "bryan@client.test", "x@nowhere.test", "valor@yuda.test")
+                for who in (bridges.OPERATOR_EMAIL, "pat@client.test", "x@nowhere.test", "valor@yuda.test")
                 for root in (clients, valors, other)
             }
-    for who in (bridges.OPERATOR_EMAIL, "bryan@client.test"):
+    for who in (bridges.OPERATOR_EMAIL, "pat@client.test"):
         # The incident: Tom (owned on the Delta only) in the client's thread.
         assert took[ALPHA][(who, clients)] and not took[DELTA][(who, clients)]
         assert took[DELTA][(who, valors)] and not took[ALPHA][(who, valors)]
@@ -136,7 +136,7 @@ def test_a_listed_senders_reply_is_received_on_the_mac_that_started_the_thread(m
     assert not any(took[m][("x@nowhere.test", root)] for m in took for root in (clients, valors, other))
     # A thread nobody here started: the sender's owner, as before.
     assert took[DELTA][(bridges.OPERATOR_EMAIL, other)] and not took[ALPHA][(bridges.OPERATOR_EMAIL, other)]
-    assert took[ALPHA][("bryan@client.test", other)] and not took[DELTA][("bryan@client.test", other)]
+    assert took[ALPHA][("pat@client.test", other)] and not took[DELTA][("pat@client.test", other)]
     # Valor's own mail, never.
     assert not any(v for m in took for (who, _), v in took[m].items() if who == "valor@yuda.test")
 
@@ -153,13 +153,13 @@ def test_toms_reply_in_a_project_rooms_thread_steers_the_room_session_on_its_mac
                 room = await session_of(conn, "client", CLIENT_ROOM)
                 root = await sends(conn, room)
                 toms = await replied(conn, root)
-                clients = await replied(conn, root, sender="bryan@client.test", name="Bryan")
+                clients = await replied(conn, root, sender="pat@client.test", name="Pat")
                 none_yet = await email_sessions(conn, root)
                 steered = [
                     r["payload"] for r in await ledger.read(conn, room) if r["type"] == "message.steered"
                 ]
                 await tasks.stop(conn, room, reason="test")
-                after = [await replied(conn, root), await replied(conn, root, sender="bryan@client.test")]
+                after = [await replied(conn, root), await replied(conn, root, sender="pat@client.test")]
                 b = await tasks.brief(conn, after[0]["task_id"])
         return room, root, toms, clients, none_yet, steered, after, b
 
@@ -169,7 +169,7 @@ def test_toms_reply_in_a_project_rooms_thread_steers_the_room_session_on_its_mac
         room,
     )
     assert none_yet == []
-    assert [s["provenance"]["by"] for s in steered] == ["Tom", "Bryan"]
+    assert [s["provenance"]["by"] for s in steered] == ["Tom", "Pat"]
     assert {s["thread_tag"] for s in steered} == {f"an email in the thread {root}"}
     assert [a["as"] for a in after] == ["steer", "steer"] and after[0]["task_id"] == after[1][
         "task_id"

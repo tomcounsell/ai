@@ -742,7 +742,7 @@ def test_in_a_slack_mentions_chat_valors_own_tag_or_a_reply_in_his_thread_wakes_
 
     async def say(text, ts, **kw):
         inbound = intake.Inbound(
-            channel="slack", chat_id=chat, chat_kind="group", message_id=ts, sender_id="T0ABC/ULEWIS",
+            channel="slack", chat_id=chat, chat_kind="group", message_id=ts, sender_id="T0ABC/UPAT",
             sender_name="Logan", sent_at="2026-10-23T11:00:00Z", text=slack_inbound.named(text, "UVALOR"), **kw,
         )  # fmt: skip
         async with await db.connect(dsn) as conn:

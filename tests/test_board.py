@@ -40,7 +40,7 @@ def channel() -> str:
     return f"T0ABC/C{uuid.uuid4().hex[:8].upper()}"
 
 
-async def say(dsn, chat, text, ts, *, sender="T0ABC/ULEWIS", **kw) -> dict:
+async def say(dsn, chat, text, ts, *, sender="T0ABC/UPAT", **kw) -> dict:
     """A message in a team chat, received and bound."""
     inbound = intake.Inbound(channel="slack", chat_id=chat, chat_kind="group", message_id=ts, sender_id=sender,
                              sender_name="Logan", sent_at="2026-10-27T03:00:00Z", text=text, **kw)  # fmt: skip
@@ -472,7 +472,7 @@ class Wire(SimpleNamespace):
     user_id = "UVALOR"
 
     async def user_name(self, user):
-        return "Logan" if user == "ULEWIS" else "Tom Counsell"
+        return "Logan" if user == "UPAT" else "Tom Counsell"
 
 
 def reacted(user="UTOM", item_user="UVALOR", channel_id="C0TEAM", name="+1", ts="1793071000.000100"):
@@ -492,8 +492,8 @@ def test_only_toms_reaction_on_valors_own_post_is_a_record():
     in_dm = run(slack_inbound.reaction(Wire(), reacted(channel_id="D0TOM"), toms))
     assert (in_dm["chat_id"], in_dm["chat_kind"]) == ("T0ABC/UTOM", "dm")
     for other in (
-        reacted(user="ULEWIS"),
-        reacted(item_user="ULEWIS"),
+        reacted(user="UPAT"),
+        reacted(item_user="UPAT"),
         {**reacted(), "item": {"type": "file"}},
     ):
         assert run(slack_inbound.reaction(Wire(), other, toms)) is None
@@ -571,10 +571,10 @@ class CanvasWire(SimpleNamespace):
         return f"https://x.slack.com/docs/T0ABC/{file_id}"
 
     async def members(self, channel):
-        return ["UVALOR", "UTOM", "ULEWIS"]
+        return ["UVALOR", "UTOM", "UPAT"]
 
     async def user_name(self, user):
-        return {"UTOM": "Tom Counsell", "ULEWIS": "Logan Pratt"}[user]
+        return {"UTOM": "Tom Counsell", "UPAT": "Logan Pratt"}[user]
 
 
 def write(wire, markdown="# Valor Decisions"):

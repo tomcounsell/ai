@@ -52,6 +52,6 @@ repository is shared across Macs today (checked every spec's `repo` and
 
 ## Out of scope
 
-The queued fix-task backlog, the gato-os 404, `now` misuse on cuttlefish,
+The queued fix-task backlog, a client repo's 404, `now` misuse on one client project,
 and leftovers counted instead of fixed (all in ed32bd34eb65's report).
 No guard is added; this changes how the owner is chosen.
