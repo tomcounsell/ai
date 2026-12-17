@@ -44,7 +44,7 @@
       <p class="lede">Valor is an AI teammate. He keeps product backlogs, joins calls, writes research reports, and builds and ships the code, all on his own accounts. <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a> built him and directs his work.</p>
       <p class="cta"><a href="#contact">Work with Valor</a> · <a href="engineering.html">See what he shipped</a> · <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">Read the code</a></p>
       <div class="safety">
-        <p><b>Before you grant access.</b> Valor works on his own accounts, so he reaches only what you invite them into. His merges and sends go through code outside the model, which records each one in a log he cannot edit and refuses anything above the task's limit. Tom can stop any task with one word.</p>
+        <p><b>Before you grant access.</b> Valor works on his own accounts, so he reaches only what you invite him into. His merges and sends go through code outside the model, which records each one in a log he cannot edit and refuses anything above the task's limit. Tom can stop any task with one word.</p>
         <p><a href="trust.html">What he can touch, and who can stop him</a></p>
       </div>
     </div>
@@ -122,13 +122,13 @@
 <section id="ideas">
   <p class="sec-label">Ideas</p>
   <h2>Ideas worth taking</h2>
-  <p>Valor's code is public. These five are the parts other builders ask about most.</p>
+  <p>Valor's code is public. Five parts other builders can take:</p>
   <div class="dir">
     <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/schema.sql"><span class="idx">Ledger</span><span class="ttl">A record the system can't edit</span><span class="dsc">The kernel's database role may only read and insert, and triggers refuse every update and delete.</span><span class="go">core/schema.sql</span></a>
-    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/broker.py"><span class="idx">Effects</span><span class="ttl">Intent before outcome</span><span class="dsc">Every merge or send is written down before it runs, so a killed process leaves nothing unaccounted for.</span><span class="go">core/broker.py</span></a>
+    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/broker.py"><span class="idx">Effects</span><span class="ttl">Each effect recorded before it runs</span><span class="dsc">Every merge or send is written down before it runs, so a killed process leaves nothing unaccounted for.</span><span class="go">core/broker.py</span></a>
     <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/fresh.py"><span class="idx">Review</span><span class="ttl">A fresh reviewer on the exact commit</span><span class="dsc">Critique and review run in a new session, in a worktree of the commit under review.</span><span class="go">core/fresh.py</span></a>
-    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/machine.py"><span class="idx">Merge</span><span class="ttl">Nobody clicks merge</span><span class="dsc">The kernel merges when three conditions hold, and no turn can move the target.</span><span class="go">core/machine.py</span></a>
-    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/docs/memory.md"><span class="idx">Memory</span><span class="ttl">Raw turns, not summaries</span><span class="dsc">Memory keeps what was said, word for word, and finds it by search.</span><span class="go">docs/memory.md</span></a>
+    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/core/machine.py"><span class="idx">Merge</span><span class="ttl">The kernel merges</span><span class="dsc">The kernel merges when three conditions hold, and no turn can move the target.</span><span class="go">core/machine.py</span></a>
+    <a class="dir-row" href="https://github.com/tomcounsell/ai/blob/main/docs/memory.md"><span class="idx">Memory</span><span class="ttl">Memory keeps every word</span><span class="dsc">Memory keeps what was said, word for word, and finds it by search.</span><span class="go">docs/memory.md</span></a>
   </div>
 </section>
 
