@@ -29,9 +29,9 @@ else
   WRANGLER=(npx --yes wrangler@latest)
 fi
 
-# /activity.svg reads Valor's merged pull requests from GitHub with this token.
-# It is the signed-in gh account's token and only needs read access to the
-# repositories Valor's pull requests are in.
+# /activity.svg reads Valor's commits from GitHub with this token. It is the
+# signed-in gh account's token (valorengels) and needs read access to the
+# repositories Valor commits to, private ones included, for the counts.
 GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
 [ -n "$GITHUB_TOKEN" ] || { echo "deploy-site: gh auth token is empty; run gh auth login. Nothing deployed" >&2; exit 1; }
 printf '%s' "$GITHUB_TOKEN" | "${WRANGLER[@]}" secret put GITHUB_TOKEN

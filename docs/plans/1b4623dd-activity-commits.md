@@ -21,12 +21,18 @@ that `scripts/deploy-site.sh` sets. The repo is public.
 - **Chosen: per-repo commit history.** One GraphQL call lists the repos
   Valor committed to (`viewer.repositoriesContributedTo(contributionTypes:
   COMMIT, includeUserRepositories: true)`, 33 today, 20 private), each with
-  its default branch's 26-week count by Valor's user id. For each repo with
-  a count above zero, one call with 182 aliases `history(first: 1, author:
-  {id}, since: day, until: day + 1) { totalCount nodes { url } }`, all in
-  parallel. Counts commits Valor authored on each repo's default branch, public
-  and private, in UTC days. Probe: last 30 days = 1,674, the same as commit
-  search's total for that window; cost 2 points a call, ~5 s a call.
+  up to 100 of his default-branch commits since the grid's start (by his
+  user id); that completes every repo with 100 or fewer (19 of 27 active).
+  Each heavier repo (8 today) gets one call with a `history(first: 1,
+  since: day, until: day + 1) { totalCount nodes { url } }` alias per day,
+  all in parallel. Packing several heavy repos into one call was probed and
+  rejected: time grows linearly (~5 s a repo) and four repos time out. So a
+  cold load is ~9 subrequests, under the Workers free plan's 50. Counts
+  commits Valor authored on each repo's default branch, public and private,
+  in UTC days. Live run: last 30 days = 1,674, the same as commit search
+  for that window; 16 s cold, then served from the hour cache.
+- **Errors.** Any failed call draws the unavailable state, uncached, as the
+  PR version did: a partial count would show a wrong number with no sign.
 
 ## What is built
 
@@ -41,8 +47,8 @@ that `scripts/deploy-site.sh` sets. The repo is public.
    "Commits, by day"; "a day links to one of its public commits".
 3. Wording: `site/engineering.html` meta and og descriptions, lede, the
    figure's aria-label and fallback text; `site/index.html` directory row;
-   comments in `scripts/deploy-site.sh` and `wrangler.jsonc`. Nothing in
-   `docs/` describes the graphic.
+   the comment in `scripts/deploy-site.sh`. Nothing in `docs/` describes the
+   graphic except merged plans (e.g. `landscape-tour.md`), left as history.
 4. Merge, run `scripts/deploy-site.sh`, fetch the live `/activity.svg` and
    check it says commits and the numbers look like the probe.
 

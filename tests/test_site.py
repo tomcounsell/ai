@@ -141,42 +141,20 @@ def test_nothing_private_is_published():
     assert not found, found
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node is not on PATH")
-def test_activity_svg_links_public_days_only_and_never_names_a_private_repo():
-    today = datetime.now(UTC).date()
-    yesterday = today - timedelta(days=1)
-    public = {"nameWithOwner": "tomcounsell/ai", "isPrivate": False}
-    private = {"nameWithOwner": "hidden-org/secret-repo", "isPrivate": True}
-    nodes = [
-        {
-            "mergedAt": f"{today}T10:00:00Z",
-            "url": "https://github.com/hidden-org/secret-repo/pull/9",
-            "repository": private,
-        },
-        {
-            "mergedAt": f"{today}T11:00:00Z",
-            "url": "https://github.com/tomcounsell/ai/pull/1",
-            "repository": public,
-        },
-        {
-            "mergedAt": f"{yesterday}T09:00:00Z",
-            "url": "https://github.com/hidden-org/secret-repo/pull/8",
-            "repository": private,
-        },
-    ]
-    github = {
-        "data": {
-            "search": {"issueCount": 3, "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": nodes}
-        }
-    }
+def _activity(github):
+    """Runs the Worker's /activity.svg with fetch answering each GraphQL call by github(query, variables)."""
     script = (
         "globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };"
-        f"globalThis.fetch = async () => new Response({json.dumps(json.dumps(github))});"
+        "const calls = [];"
+        "const answer = " + github + ";"
+        "globalThis.fetch = async (url, init) => { const { query, variables } = JSON.parse(init.body);"
+        " calls.push({ query, variables }); return new Response(JSON.stringify(answer(query, variables))); };"
         "const src = Buffer.from(process.argv[1]).toString('base64');"
         "const worker = (await import('data:text/javascript;base64,' + src)).default;"
         "const res = await worker.fetch(new Request('https://valorengels.com/activity.svg'),"
         " { GITHUB_TOKEN: 't' }, { waitUntil() {} });"
-        "process.stdout.write(res.headers.get('content-type') + '\\n' + await res.text());"
+        "process.stdout.write(JSON.stringify({ type: res.headers.get('content-type'),"
+        " cache: res.headers.get('cache-control'), svg: await res.text(), calls }));"
     )
     out = subprocess.run(
         ["node", "--input-type=module", "-e", script, (ROOT / "src" / "index.js").read_text()],
@@ -184,12 +162,63 @@ def test_activity_svg_links_public_days_only_and_never_names_a_private_repo():
         text=True,
         check=True,
     ).stdout
-    kind, svg = out.split("\n", 1)
-    assert kind.startswith("image/svg+xml") and svg.startswith("<svg")
-    assert (
-        len(re.findall(r"<title>\d{4}-\d\d-\d\d: \d+ merged</title>", svg)) + svg.count('fill="none"') == 182
+    return json.loads(out.splitlines()[-1])  # the Worker's console.log lines come first
+
+
+def _repo(owner, name, private, total, commits):
+    history = {"totalCount": total, "nodes": commits}
+    return {"owner": {"login": owner}, "name": name, "isPrivate": private,
+            "defaultBranchRef": {"target": {"history": history}}}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not on PATH")
+def test_activity_svg_counts_commits_by_day_and_links_only_public_commits():
+    today = datetime.now(UTC).date()
+    yesterday = today - timedelta(days=1)
+    old = today - timedelta(days=40)
+    public_commits = [
+        {"committedDate": f"{today}T11:00:00Z", "url": "https://github.com/tomcounsell/ai/commit/aaa"},
+        {"committedDate": f"{old}T11:00:00Z", "url": "https://github.com/tomcounsell/ai/commit/old"},
+    ]
+    repos = [
+        _repo("tomcounsell", "ai", False, 2, public_commits),
+        _repo("hidden-org", "secret-repo", True, 150, []),
+        _repo("tomcounsell", "quiet", False, 0, []),
+    ]
+    # secret-repo has more than 100 commits, so it is asked day by day: 3 today, 2 yesterday.
+    per_day = {str(today): 3, str(yesterday): 2}
+    github = (
+        "(query, variables) => {"
+        " if (query.includes('repositoriesContributedTo')) return { data: { viewer: { repositoriesContributedTo: { nodes: "
+        + json.dumps(repos) + " } } } };"
+        " const days = " + json.dumps(per_day) + ";"
+        " const target = {};"
+        " for (const m of query.matchAll(/(d\\d+): history\\(first: 1, [^)]*since: \"(\\d{4}-\\d\\d-\\d\\d)/g)) {"
+        "  const n = days[m[2]] || 0;"
+        "  target[m[1]] = { totalCount: n, nodes: n ? [{ url: 'https://github.com/hidden-org/secret-repo/commit/' + m[2] }] : [] }; }"
+        " return { data: { repository: { defaultBranchRef: { target } } } }; }"
     )
-    assert '<a href="https://github.com/tomcounsell/ai/pull/1" target="_top"><rect' in svg
-    assert f"<title>{yesterday}: 1 merged</title>" in svg
+    got = _activity(github)
+    svg = got["svg"]
+    assert got["type"].startswith("image/svg+xml") and svg.startswith("<svg")
+    assert got["cache"] == "public, max-age=3600"
+    listing, *rest = got["calls"]
+    assert "contributionTypes: [COMMIT]" in listing["query"] and "includeUserRepositories: true" in listing["query"]
+    # One per-day call, for the private repo over 100 commits; none for the light or the quiet repo.
+    assert [c["variables"] for c in rest] == [{"owner": "hidden-org", "name": "secret-repo"}]
+    assert "pull request" not in svg and 'aria-label="Commits by day, last 26 weeks"' in svg
+    assert len(re.findall(r"<title>\d{4}-\d\d-\d\d: \d+ commits?</title>", svg)) + svg.count('fill="none"') == 182
+    assert f"<title>{today}: 4 commits</title>" in svg
+    assert '<a href="https://github.com/tomcounsell/ai/commit/aaa" target="_top"><rect' in svg
+    assert f"<title>{yesterday}: 2 commits</title>" in svg
     assert not re.search(rf"<a [^>]*><rect[^>]*><title>{yesterday}", svg)
+    assert f"<title>{old}: 1 commit</title>" in svg
     assert "hidden-org" not in svg and "secret-repo" not in svg
+    headline = re.sub(r"<[^>]+>", "", re.search(r"Last 30 days:.*?</text>", svg).group(0))
+    assert headline == "Last 30 days: 6 commits · 2 repositories · 1 public"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not on PATH")
+def test_activity_svg_says_unavailable_and_is_not_cached_when_github_fails():
+    got = _activity("() => ({ errors: [{ message: 'timeout' }] })")
+    assert "not available right now" in got["svg"] and got["cache"] == "no-store"
