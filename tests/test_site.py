@@ -119,6 +119,39 @@ def test_each_removed_page_redirects_to_a_page_that_exists():
         assert not anchor or anchor in PARSED[target].ids, f"{new}#{anchor}"
 
 
+TOPNAV = [
+    ("product.html", "Product and projects"),
+    ("engineering.html", "Engineering"),
+    ("trust.html", "Trust and safety"),
+    ("index.html#architecture", "How he's built"),
+    ("index.html#contact", "Work with Valor"),
+]
+
+
+def _from_root(page: Path, href: str) -> str:
+    if href.startswith("/"):
+        return href[1:]
+    return (page.parent / href).resolve().relative_to(SITE).as_posix()
+
+
+def _topnav(path: Path) -> tuple[list[tuple[str, str]], list[str]]:
+    """The top nav's links as (href from the site root, text), and which carry aria-current."""
+    nav = re.search(r'<header class="topnav">.*?<nav>(.*?)</nav>', path.read_text(), re.DOTALL).group(1)
+    links = re.findall(r'<a href="([^"]+)"( aria-current="page")?>([^<]+)</a>', nav)
+    current = [_from_root(path, h) for h, cur, _ in links if cur]
+    return [(_from_root(path, h), t) for h, _, t in links], current
+
+
+def test_every_page_carries_the_same_top_nav():
+    for path in PAGES:
+        links, current = _topnav(path)
+        assert links == TOPNAV, path.relative_to(SITE)
+        assert len(current) <= 1, path.relative_to(SITE)
+    for name in ("comparisons.html", "vs/openclaw.html", "index.html", "404.html"):
+        assert _topnav(SITE / name)[1] == [], name
+    assert _topnav(SITE / "trust.html")[1] == ["trust.html"]
+
+
 PRIVATE = {
     "chat id": re.compile(r"-100\d{6,}"),
     "token": re.compile(r"\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{36}|\bops_[A-Za-z0-9]{20,}"),

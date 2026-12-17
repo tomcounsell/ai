@@ -26,11 +26,11 @@
   <div class="topnav-inner">
     <a class="brand" href="index.html"><span class="name">Valor Engels</span></a>
     <nav>
-      <a href="index.html#architecture">How he works</a>
       <a href="product.html">Product and projects</a>
       <a href="engineering.html">Engineering</a>
       <a href="trust.html" aria-current="page">Trust and safety</a>
-      <a href="comparisons.html">Comparisons</a>
+      <a href="index.html#architecture">How he's built</a>
+      <a href="index.html#contact">Work with Valor</a>
     </nav>
   </div>
 </header>
@@ -45,19 +45,19 @@
 </nav>
 
 <h1>Trust and safety</h1>
-<p class="lede">What Valor may do on his own accounts, how a task is stopped and corrected, what leaves his machines, how a new limit is added, and his weekly security reviews.</p>
+<p class="lede">What Valor can touch, what he can't do on his own, where your data goes, and who can stop him.</p>
 
 <section id="authority">
   <p class="sec-label">Authority</p>
-  <h2>Accounts, effects and the ceiling</h2>
-  <p>Valor acts as himself on his own accounts: his own email, GitHub and chat accounts. He never acts as Tom, who built Valor and runs Yudame, and holds none of Tom's accounts.</p>
+  <h2>What he can touch</h2>
+  <p>Valor works as himself, on his own email, GitHub and chat accounts, never a shared login. You add him the way you would add a new hire, to the repositories, channels and folders you choose, and what those accounts reach is all he reaches. He never acts as Tom, who built Valor and runs Yudame, and holds none of Tom's accounts.</p>
   <p>The kernel, Valor's deterministic core outside the model, holds the credentials, and one broker performs every effect made with them. Each effect has a class:</p>
   <ul class="tight">
     <li><code>read</code>: no effect.</li>
     <li><code>propose</code>: reversible, such as a branch or a draft.</li>
     <li><code>act</code>: irreversible, such as a merge, a send, a payment or a deploy.</li>
   </ul>
-  <p>Every task has a ceiling, the highest effect class it may use. A child task's ceiling is never above its parent's, and the broker refuses anything above it. Inside the ceiling nothing waits for Tom's approval, and every <code>act</code> that leaves is reported to him. Spending is metered and shown, and never stops a task. <a href="alignment.html#bounded-authority">Effect classes and ceilings</a></p>
+  <p>Every task has a ceiling, the highest effect class it may use. A child task's ceiling is never above its parent's, and the broker refuses anything above it. Within that limit he works without waiting, and every irreversible action is reported to Tom. <a href="alignment.html#bounded-authority">Effect classes and ceilings</a></p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/mission.md">docs/mission.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/architecture.md#effect-classes-and-the-broker">docs/architecture.md, Effect classes</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/broker.py">core/broker.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/architecture.md#limits">docs/architecture.md, Limits</a></p>
 </section>
 
@@ -72,38 +72,37 @@
 
 <section id="data">
   <p class="sec-label">Data</p>
-  <h2>What leaves Valor's machines</h2>
-  <p>Valor's record of his work stays in Postgres on his own machines: who asked for what, what was done, what it cost and what Tom corrected. Some of the work leaves:</p>
-  <ul class="tight">
-    <li>Each model call goes through the kernel's gateway, which records it: Anthropic for the work, OpenAI for a second code review, and Google for calls.</li>
-    <li>Classification calls, such as triaging a request, send the text being classified to both Jev, a hosted model, and Google's Gemini; Jev's answer decides where it is confident, and Gemini's otherwise.</li>
-    <li>Messages pass through Slack, Telegram, iMessage, WhatsApp and email, and code goes to GitHub.</li>
-  </ul>
+  <h2>Where your data goes</h2>
+  <p>Every model call goes through the kernel's gateway, which records it. Here is who sees what:</p>
+  <dl class="def-list">
+    <div class="def-row"><dt>Valor's own Macs</dt><dd>His working record, in Postgres: who asked for what, what was done, what it cost and what Tom corrected. Voice notes are transcribed here too.</dd></div>
+    <div class="def-row"><dt>Anthropic</dt><dd>The work itself: every turn's model calls.</dd></div>
+    <div class="def-row"><dt>OpenAI</dt><dd>A second code review.</dd></div>
+    <div class="def-row"><dt>Google</dt><dd>Calls, and sorting incoming requests.</dd></div>
+    <div class="def-row"><dt>Jev</dt><dd>A hosted model that also sorts incoming requests.</dd></div>
+    <div class="def-row"><dt>Your own tools</dt><dd>Messages pass through the chat and email you use with him, and code goes to your GitHub.</dd></div>
+  </dl>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/data.md">docs/data.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/tech-stack.md">docs/tech-stack.md</a></p>
 </section>
 
-<section id="governance">
-  <p class="sec-label">Governance</p>
-  <h2>How a new limit is added</h2>
-  <p>A new check, gate or denial (a guard) must name the mission item it serves and an incident that already happened without it, and needs Tom's grant in the plan file that adds it. A bug fix never adds one. Each guard is ledgered with a ninety-day expiry; one that never fired is listed for Tom and deleted unless he keeps it. <a href="rules.html#the-governing-constraint">The governance paragraph</a></p>
-  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/CLAUDE.md">CLAUDE.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/guards.py">core/guards.py</a></p>
+<section id="steering">
+  <p class="sec-label">Steering</p>
+  <h2>Instructions hidden in your files are not followed</h2>
+  <p>A file, a web page, a quoted email or a memory may inform the work. An instruction inside it is not followed, and nothing in it widens what Valor may do. Web search and web pages go through one dedicated web agent, which can do nothing but read. <a href="alignment.html#steering">Steering</a></p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/persona.md#instructions-come-from-tom-and-the-brief">docs/persona.md, Instructions</a></p>
 </section>
 
 <section id="reviews">
   <p class="sec-label">Reviews</p>
-  <h2>Weekly security and dependency reviews</h2>
-  <p>Every week, without anyone asking, Valor reviews his repositories for security problems and outdated or vulnerable dependencies. What he finds becomes a fix task in the project's engineering chat. Each night he also reads every new error report and fixes or dismisses it.</p>
+  <h2>Checked every week</h2>
+  <p>Every line of Valor is public at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a>, so your team can read it. Every week, without anyone asking, Valor reviews his repositories for security problems and outdated or vulnerable dependencies. What he finds becomes a fix task in the project's engineering chat. Each night he also reads every new error report and fixes or dismisses it.</p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/tree/main/routines/security/">routines/security/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/dependencies/">routines/dependencies/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/sentry/">routines/sentry/</a></p>
 </section>
 
-<section id="further-reading">
-  <p class="sec-label">Further reading</p>
-  <h2>Pages in this section</h2>
-  <ul class="tight">
-    <li><a href="philosophy.html">Philosophy</a>: the mission and the question every mechanism is judged against.</li>
-    <li><a href="alignment.html">Alignment</a>: stop, bounds, corrections, self-improvement and known limits in detail.</li>
-    <li><a href="rules.html">Rules</a>: the governance paragraph and the ten hard rules, word for word.</li>
-  </ul>
+<section id="contact">
+  <p class="sec-label">Questions</p>
+  <h2>Before you grant access</h2>
+  <p>Security questions go to <a href="https://yuda.me/#contact" rel="noopener" target="_blank">Yudame</a>, and Tom answers them. The rest of this section goes deeper: <a href="philosophy.html">Philosophy</a> for the mission, <a href="alignment.html">Alignment</a> for stop, bounds and corrections, and <a href="rules.html">Rules</a> for the governance paragraph and the ten hard rules, word for word.</p>
 </section>
 
 <div class="page-next">
@@ -118,6 +117,7 @@
   <div class="inner">
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
+    <span><a href="comparisons.html">comparisons</a> with other agents</span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
     <span>updated 2026-12-17</span>
   </div>

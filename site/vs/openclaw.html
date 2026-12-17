@@ -28,11 +28,11 @@
   <div class="topnav-inner">
     <a class="brand" href="/index.html"><span class="name">Valor Engels</span></a>
     <nav>
-      <a href="/index.html#architecture">How he works</a>
       <a href="/product.html">Product and projects</a>
       <a href="/engineering.html">Engineering</a>
       <a href="/trust.html">Trust and safety</a>
-      <a href="/comparisons.html" aria-current="page">Comparisons</a>
+      <a href="/index.html#architecture">How he's built</a>
+      <a href="/index.html#contact">Work with Valor</a>
     </nav>
   </div>
 </header>
@@ -65,13 +65,13 @@
   <p class="sec-label">Differences</p>
   <h2>Where they differ</h2>
   <h3>Independence</h3>
-  <p>OpenClaw runs on your machine as your assistant. On WhatsApp it can link your personal number or a separate number with its own identity, which its docs recommend. I did not confirm whether it uses your browser logins, email or calendar.</p>
+  <p>OpenClaw runs on your machine as your assistant. On WhatsApp it can link your personal number or a separate number with its own identity, which its docs recommend.</p>
   <p>Valor runs on his own machines and acts as himself on his own accounts: valor@yuda.me, GitHub, Telegram, X and LinkedIn. He holds none of Tom's accounts, so he cannot act as Tom.</p>
   <h3>Data sovereignty</h3>
   <p>OpenClaw keeps sessions in a SQLite file under <code>~/.openclaw</code>, memory as Markdown files in its workspace, and logs in <code>/tmp/openclaw</code>. Session rows are pruned after 30 days by default, and it sends only a daily update check unless you opt in to anonymous statistics. Training use is the model provider's policy; OpenClaw does not say.</p>
   <p>Valor keeps an append-only Postgres ledger of every model call, turn, effect and correction on his machines, with transcripts and memory in the same database. Model calls go to Anthropic for the work, OpenAI for a second code review and Google for calls.</p>
   <h3>How the work gets done</h3>
-  <p>OpenClaw is a general assistant with many more channels, apps and plugins than Valor, and it works with almost any model. Valor runs each task through plan, critique, build, test and review in its own workspace, merges inside each task's effect ceiling, and reports every merge to Tom.</p>
+  <p>OpenClaw is a general assistant that works with almost any model and a long list of apps. Valor is built to ship work: he runs each task through plan, critique, build, test and review in its own workspace, merges inside each task's effect ceiling, and reports every merge to Tom.</p>
 </section>
 
 <section id="at-a-glance">
@@ -118,6 +118,8 @@
   </ul>
 </section>
 
+<p>How Valor is built: <a href="/index.html#architecture">architecture</a> · <a href="/engineering.html">engineering</a> · <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">the code</a>.</p>
+
 <div class="page-next">
   <a href="/vs/firstmate.html"><span class="lbl">Previous comparison</span>← Valor and Firstmate</a>
   <a href="/vs/meta-muse.html"><span class="lbl">Next comparison</span>Valor and Muse →</a>
@@ -130,6 +132,7 @@
   <div class="inner">
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
+    <span><a href="/comparisons.html">comparisons</a> with other agents</span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
     <span>updated 2026-12-17</span>
   </div>
