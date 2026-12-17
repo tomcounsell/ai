@@ -2010,6 +2010,10 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "06:30 the lead's time on working days",
         "never a link to or a quote from your notes",
         "every promise and open loop gets a next step or a date",
+        # A settled question is closed with its answer, so it is never asked again (P-055 review, 2026-12-18).
+        "supersede its `question` fact with a `decision` fact stating the answer and its date",
+        "citing the message or record where it was settled",
+        "every held question the record shows answered is superseded with its answer",
         "whatever else woke it, does that beat and sets the next one",
         "Compute the delay with a command, never in your head",
         "When `valor-record waits` lists no `rhythm` wake for this room",
