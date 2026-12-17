@@ -6,6 +6,7 @@ removed directory)."""
 import asyncio
 import pathlib
 import uuid
+from datetime import timedelta
 
 import pytest
 
@@ -20,7 +21,21 @@ pytestmark = pytest.mark.spend(usd=0)
 run = asyncio.run
 
 
-async def finished(dsn, tmp_path, where: State) -> tuple[str, pathlib.Path]:
+@pytest.fixture(autouse=True)
+def unsandboxed(tmp_path, monkeypatch):
+    """A turn cannot nest sandbox-exec: the stand-in runs what follows `-f <profile>`."""
+    from core import binaries
+
+    shim = tmp_path / "sandbox-exec"
+    shim.write_text('#!/bin/sh\nwhile [ "$1" != "-f" ]; do shift; done\nshift 2\nexec "$@"\n')
+    shim.chmod(0o755)
+    require = binaries.require
+    monkeypatch.setattr(
+        binaries, "require", lambda p: str(shim) if p == binaries.SANDBOX_EXEC else require(p)
+    )
+
+
+async def finished(dsn, tmp_path, where: State, **kw) -> tuple[str, pathlib.Path]:
     """A provisioned task with a commit of its own in its workspace, played to
     `where`; the origin's main gains `merged.txt` (a merge landing)."""
     ws, origin = scripted.workspace(tmp_path)
@@ -28,7 +43,7 @@ async def finished(dsn, tmp_path, where: State) -> tuple[str, pathlib.Path]:
     (pathlib.Path(settings.projects_dir) / f"{name}.toml").write_text(
         f'name = "{name}"\nrepo = "{origin}"\nkind = "plain"\nsuite = "true"\n'
     )
-    task = await new_task(dsn, project={"name": name})
+    task = await new_task(dsn, project={"name": name}, **kw)
     made = await asyncio.to_thread(workspace.provision, task, workspace.Spec.load(name), {})
     scripted.commit(pathlib.Path(made.workspace), "unmerged.txt", "x\n", "unmerged work")
     if where is State.MERGED:
@@ -73,11 +88,17 @@ def test_feedback_after_reclaim_provisions_a_new_workspace_and_a_new_session(dsn
 
     task, b, prompt, resume, again, f = run(go())
     new = pathlib.Path(b.workspace)
-    assert new.is_dir() and (new / "README.md").exists() and not (new / "unmerged.txt").exists()
+    assert new.is_dir() and (new / "README.md").exists()
+    # A merged task's work is on the target branch; an ended one's unmerged
+    # commit was kept at reclaim and is back.
+    assert (new / "unmerged.txt").exists() is (where is State.ENDED)
     assert (new / "merged.txt").exists() is (where is State.MERGED)
     assert f.state is State.PATCH and resume is None
-    assert "Your workspace was rebuilt" in prompt and "work that was not is gone" in prompt
-    assert b.base_sha in prompt and "make it shorter" in prompt
+    assert "Your workspace was rebuilt" in prompt and "make it shorter" in prompt and b.base_sha in prompt
+    if where is State.MERGED:
+        assert "work that was not is gone" in prompt
+    else:
+        assert scripted.git(new, "rev-parse", "HEAD") in prompt and "conversation" in prompt
     assert task in again  # reclaimed again once it finishes
 
 
@@ -114,3 +135,200 @@ def test_a_reprovisioned_tasks_ports_are_taken_and_its_services_swept(dsn, tmp_p
     (gone_taken, gone_swept), (back_taken, back_swept) = run(go())
     assert not gone_taken and gone_swept == []
     assert back_taken and [s["task"] for s in back_swept] == [task]
+
+
+# -- Tom, 2026-12-17: finished within hours, idle after 5 days, revived on contact --
+
+
+class Services:
+    """A step's `services:<task>` claim the kernel holds until the task settles."""
+
+    def __init__(self):
+        self.closed = False
+
+    def down(self):
+        pass
+
+    async def close(self):
+        self.closed = True
+
+
+async def last_at(conn, task):
+    return max(r["at"] for r in await ledger.read(conn, task) if not ledger.quiet(r))
+
+
+async def sweep_at(dsn, conn, at, _monkeypatch, kernel=None):
+    """One `Kernel.reclaim` pass as if the clock read `at`."""
+
+    class Clock(serve.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at
+
+    kernel = kernel or serve.Kernel(None, {}, None, dsn)
+    kernel.reclaimed_at = float("-inf")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(serve, "datetime", Clock)
+        await kernel.reclaim(conn)
+    return kernel
+
+
+def test_a_finished_workspace_goes_after_two_hours_and_not_before(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, old = await finished(dsn, tmp_path, State.MERGED)
+        async with await db.connect(dsn) as conn:
+            at = await last_at(conn, task)
+            await sweep_at(dsn, conn, at + timedelta(hours=1, minutes=55), monkeypatch)
+            early = old.exists()
+            await sweep_at(dsn, conn, at + timedelta(hours=2, minutes=5), monkeypatch)
+            return early, old.exists()
+
+    assert run(go()) == (True, False)
+
+
+def test_a_waiting_task_goes_after_five_days_idle_and_not_before(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, old = await finished(dsn, tmp_path, State.WAITING)
+        async with await db.connect(dsn) as conn:
+            at = await last_at(conn, task)
+            # A reaction is quiet: it is not activity.
+            await ledger.append(conn, task, "reaction.sent", {"emoji": "eyes"})
+            await sweep_at(dsn, conn, at + timedelta(days=4, hours=23), monkeypatch)
+            early = old.exists()
+            busy = serve.Kernel(None, {}, None, dsn)
+            busy.jobs[task] = object()
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch, busy)
+            running = old.exists()
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch)
+            rows = await ledger.read(conn, task)
+            return early, running, old.exists(), rows[-1]
+
+    early, running, still, row = run(go())
+    assert early and running and not still
+    assert row["type"] == "workspace.removed" and row["payload"]["reason"] == "idle"
+
+
+def test_a_quiet_chat_session_holding_its_services_is_settled_and_reclaimed(dsn, tmp_path, monkeypatch):
+    """A chat session is in `clarify` for its whole life and keeps its
+    `services:<task>` claim until it settles, which it never does; chatter
+    not put to it (`message.heard`) is not activity."""
+
+    async def go():
+        task, old = await finished(
+            dsn, tmp_path, State.CLARIFY, chat={"channel": "slack", "chat_id": "T0/C1"}
+        )
+        async with await db.connect(dsn) as conn:
+            at = await last_at(conn, task)
+            await ledger.append(conn, task, "message.heard", {"text": "lunch?", "received_id": 1})
+            kernel = serve.Kernel(None, {}, None, dsn)
+            held = kernel.services[task] = Services()
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch, kernel)
+            return old.exists(), task in kernel.services, held.closed
+
+    assert run(go()) == (False, False, True)
+
+
+def test_a_task_with_a_held_merge_or_a_file_in_a_pending_send_is_kept(dsn, tmp_path, monkeypatch):
+    async def go():
+        held, held_ws = await finished(dsn, tmp_path / "a", State.BUILD)
+        made, made_ws = await finished(dsn, tmp_path / "b", State.BUILD)
+        sender = await new_task(dsn)
+        async with await db.connect(dsn) as conn:
+            await ledger.append(conn, held, "effect.held", {"effect_id": f"{held}-m", "action_type": "merge",
+                                                           "payload": {}})  # fmt: skip
+            await ledger.append(conn, sender, "effect.intent", {"effect_id": f"{sender}-s", "action_type": "slack.send",
+                                "payload": {"files": [str(made_ws / "report.pdf")]}})  # fmt: skip
+            at = max([await last_at(conn, held), await last_at(conn, made)])
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch)
+            return held_ws.exists(), made_ws.exists()
+
+    assert run(go()) == (True, True)
+
+
+def test_a_steer_to_an_idle_reclaimed_task_makes_it_again_with_its_work(dsn, tmp_path, monkeypatch):
+    big = workspace.KEEP_MAX_BYTES + 1
+
+    async def go():
+        task, old = await finished(dsn, tmp_path, State.BUILD)
+        head = scripted.git(old, "rev-parse", "HEAD")
+        (old / "README.md").write_text("edited, not committed\n")
+        (old / "notes.txt").write_text("untracked\n")
+        (old / "dump.bin").write_bytes(b"x" * big)
+        async with await db.connect(dsn) as conn:
+            at = await last_at(conn, task)
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch)
+            gone = not old.exists()
+            kernel = serve.Kernel(None, {}, None, dsn)
+            await kernel._ready(conn, task)
+            quiet = task not in kernel.jobs  # nothing reached it: not made again
+            await ledger.append(conn, task, "message.steered",
+                                {"text": "carry on", "provenance": ledger.provenance("valor", "act", False)})  # fmt: skip
+            await kernel._ready(conn, task)
+            await kernel.jobs[task]
+            b = await tasks.brief(conn, task)
+            prompt, resume, _ = await session.next_prompt(conn, task)
+            return head, gone, quiet, b, prompt, resume
+
+    head, gone, quiet, b, prompt, resume = run(go())
+    new = pathlib.Path(b.workspace)
+    assert gone and quiet and resume is None
+    assert scripted.git(new, "rev-parse", "HEAD") == head and (new / "unmerged.txt").exists()
+    assert (new / "README.md").read_text() == "edited, not committed\n"
+    assert (new / "notes.txt").read_text() == "untracked\n" and not (new / "dump.bin").exists()
+    assert scripted.git(new, "diff", "--cached", "--name-only") == ""  # back unstaged
+    assert scripted.git(pathlib.Path(b.mirror), "rev-parse", "refs/valor/base") == b.base_sha
+    assert "Your workspace was rebuilt" in prompt and head in prompt and "carry on" in prompt
+    assert "dump.bin" in prompt and "conversation" in prompt
+    # It works: a commit in the new workspace comes into its kernel mirror.
+    sha = scripted.commit(new, "more.txt", "y\n", "more work")
+    lay = workspace.Layout(new.parent)
+    assert (
+        workspace.fetch_into_mirror(lay.mirror, new, sha, "refs/valor/t", lay.profiles / "turn.sb", "t")
+        == sha
+    )
+
+
+def test_only_a_message_put_to_a_reclaimed_chat_session_makes_it_again(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, old = await finished(
+            dsn, tmp_path, State.CLARIFY, chat={"channel": "slack", "chat_id": "T0/C1"}
+        )
+        async with await db.connect(dsn) as conn:
+            at = await last_at(conn, task)
+            await sweep_at(dsn, conn, at + timedelta(days=5, minutes=1), monkeypatch)
+            gone = not old.exists()
+            kernel = serve.Kernel(None, {}, None, dsn)
+            await ledger.append(conn, task, "message.heard", {"text": "lunch?", "received_id": 1})
+            await kernel._ready(conn, task)
+            heard = task in kernel.jobs
+            await ledger.append(
+                conn, task, "message.steered", {"text": "Valor, the numbers?", "received_id": 2}
+            )
+            await kernel._ready(conn, task)
+            await kernel.jobs[task]
+            prompt, _, _ = await session.next_prompt(conn, task)
+            return gone, heard, (await tasks.brief(conn, task)).workspace, prompt
+
+    gone, heard, made, prompt = run(go())
+    assert gone and not heard and made and pathlib.Path(made).is_dir()
+    assert "Valor, the numbers?" in prompt and "Your workspace was rebuilt" in prompt
+
+
+def test_a_workspace_whose_keep_fails_stays_and_the_others_still_go(dsn, tmp_path, monkeypatch):
+    async def go():
+        bad, bad_ws = await finished(dsn, tmp_path / "a", State.ENDED)
+        good, good_ws = await finished(dsn, tmp_path / "b", State.ENDED)
+        keep = workspace.keep
+
+        def failing(task_id, lay, cache):
+            if task_id == bad:
+                raise RuntimeError("git failed")
+            return keep(task_id, lay, cache)
+
+        monkeypatch.setattr(workspace, "keep", failing)
+        async with await db.connect(dsn) as conn:
+            at = max([await last_at(conn, bad), await last_at(conn, good)])
+            await sweep_at(dsn, conn, at + timedelta(hours=3), monkeypatch)
+        return bad_ws.exists(), good_ws.exists()
+
+    assert run(go()) == (True, False)

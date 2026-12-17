@@ -927,9 +927,11 @@ def install_tools(bin_dir: Path) -> None:
 
 
 def provision(task_id: str, spec: Spec, ports: dict[str, int], *, base: str | None = None,
-              source: str | None = None, work: Path | None = None) -> Provisioned:  # fmt: skip
-    """Build the task's workspace. Anything that fails removes what was
-    made and raises `Refused`; no task row exists yet."""
+              source: str | None = None, work: Path | None = None,
+              kept: dict[str, Any] | None = None) -> Provisioned:  # fmt: skip
+    """Build the task's workspace; with `kept`, a reclaimed task's again,
+    with what `keep` kept put back (`restore`). Anything that fails removes
+    what was made and raises `Refused`."""
     lay = layout(task_id, work)
     if lay.root.exists() and sorted(p.name for p in lay.root.iterdir()) != [PORTS_FILE]:
         raise Refused(f"{lay.root} already exists")
@@ -940,7 +942,7 @@ def provision(task_id: str, spec: Spec, ports: dict[str, int], *, base: str | No
         # in the thread `provision` runs in: a kernel killed mid-provision
         # leaves git running in its own session, and `remove` reaps it.
         with git.marked(f"provision-{task_id}"):
-            return _provision(lay, task_id, spec, ports, base=base, source=source)
+            return _provision(lay, task_id, spec, ports, base=base, source=source, kept=kept)
     except BaseException as exc:
         stop_services(task_id, lay)
         shutil.rmtree(lay.root, ignore_errors=True)
@@ -950,7 +952,7 @@ def provision(task_id: str, spec: Spec, ports: dict[str, int], *, base: str | No
 
 
 def _provision(lay: Layout, task_id: str, spec: Spec, ports: dict[str, int], *, base: str | None,
-               source: str | None) -> Provisioned:  # fmt: skip
+               source: str | None, kept: dict[str, Any] | None = None) -> Provisioned:  # fmt: skip
     cache = _cache(spec, source, lay.root.parent, credential=_valor_key())
     branch = spec.branch or _remote_head(cache)
     base_sha = _commit_of(cache, base or f"refs/heads/{branch}")
@@ -992,6 +994,8 @@ def _provision(lay: Layout, task_id: str, spec: Spec, ports: dict[str, int], *, 
     git.trusted(lay.root, "init", "-q", "--bare", str(lay.mirror))
     _borrow(lay.mirror, cache)
     git.trusted(lay.mirror, "fetch", "-q", "--no-tags", f"file://{cache}", f"{base_sha}:refs/valor/base")
+    if kept is not None:
+        restore(task_id, lay, cache, kept, work_branch)
     # Home: the profiles.
     kb = knowledge_base(spec)
     _write(lay.profiles / "turn.sb", turn_profile())
@@ -2169,29 +2173,135 @@ def _empty_dir(root: int) -> None:
             os.rmdir(name, dir_fd=root)
 
 
-async def reclaim(conn, task_id: str, *, by: str, via: str, before=None) -> bool:
-    """Remove a stopped, merged, or ended task's workspace under the task's
-    lock and write `workspace.removed`; with `before`, only when the task
-    entered that state before then. False when it did not."""
+async def reclaim(conn, task_id: str, *, by: str, via: str, before=None, idle=None) -> str | None:
+    """Remove the task's workspace under the task's lock and write
+    `workspace.removed`: a stopped, merged, or ended task's (with `before`,
+    only one that entered that state before then), or, with `idle`, an open
+    one `idle` (awaited on the task's rows under its lock) finds idle
+    (`serve.idle`). A task that did not
+    merge has what only its folder holds kept first (`keep`), and the row
+    names it (`kept`). Returns `finished` or `idle`, or None when nothing
+    was removed."""
     from core import ledger, machine, tasks
     from core.machine import State
 
     b = await tasks.brief(conn, task_id)
     if not b.mirror:
-        return False
+        return None
+    lay = Layout(Path(b.mirror).parent)
     async with conn.transaction():
         await ledger.lock(conn, f"task:{task_id}")
         rows = await ledger.read(conn, task_id)
         f = machine.fold(rows)
-        if f.state not in (State.STOPPED, State.MERGED, State.ENDED):
-            return False
-        at = next((r["at"] for r in rows if f.entry and r["id"] == f.entry.get("id")), None)
-        if before is not None and not (at and at < before):
-            return False
-        await git.threaded(remove, task_id, Layout(Path(b.mirror).parent))
-        await ledger.append(conn, task_id, "workspace.removed", {"path": str(Path(b.mirror).parent),
+        if f.state in (State.STOPPED, State.MERGED, State.ENDED):
+            at = next((r["at"] for r in rows if f.entry and r["id"] == f.entry.get("id")), None)
+            if before is not None and not (at and at < before):
+                return None
+            why = "finished"
+        elif idle is not None and await idle(rows):
+            why = "idle"
+        else:
+            return None
+        kept = None
+        if f.state is not State.MERGED and (b.project or {}).get("repo"):
+            kept = await git.threaded(keep, task_id, lay, cache_path(b.project["repo"], lay.root.parent))
+        await git.threaded(remove, task_id, lay)
+        await ledger.append(conn, task_id, "workspace.removed", {"path": str(lay.root), "reason": why,
+                            **({"kept": kept} if kept else {}),
                             "provenance": ledger.provenance(by, via, False)})  # fmt: skip
-    return True
+    return why
+
+
+# An untracked file larger than this stays out of what `keep` keeps: the
+# shared cache never prunes (`_cache`), so what goes in stays for good.
+KEEP_MAX_BYTES = 10 * 1024 * 1024
+
+
+def keep(task_id: str, lay: Layout, cache: Path) -> dict[str, Any]:
+    """Keep in the shared cache, outside the task's folder, what only the
+    folder holds of a task that did not merge, under
+    `refs/valor/kept/<task>/` (replacing what an earlier reclaim kept
+    there): the clone's HEAD (`head`), a snapshot of its uncommitted and
+    untracked files as a commit on HEAD (`wip`, made with an index of its
+    own so the clone's is untouched; an untracked file over
+    `KEEP_MAX_BYTES` is left out and named), the kernel mirror's refs
+    (`mirror/`) and the bare origin's branches (`origin/`). What runs in
+    the clone a turn wrote runs under the turn's profile and comes into the
+    cache as `fetch_into_mirror` brings a candidate. Returns what `restore`
+    needs: the branch, `head`, `wip`, and `left_out`."""
+    prefix = f"refs/valor/kept/{task_id}/"
+    for ref in git.trusted(cache, "for-each-ref", "--format=%(refname)", prefix).split():
+        git.trusted(cache, "update-ref", "-d", ref)
+    kept: dict[str, Any] = {"branch": None, "head": None, "wip": None, "left_out": []}
+    profile = lay.profiles / "turn.sb"
+    if (lay.repo / ".git").is_dir() and profile.is_file():
+        mark = f"reclaim-{task_id}"
+
+        def turn_git(*args: str, env: dict[str, str] | None = None, ok: bool = False) -> str | None:
+            done = git._git(lay.repo, *args, prefix=sandboxed(profile, mark), extra_env=env)
+            if done.returncode != 0:
+                if ok:
+                    return None
+                raise git.GitError(f"git {' '.join(args[:2])}: {git._text(done.stderr).strip()}")
+            return done.stdout.strip()
+
+        try:
+            head = turn_git("rev-parse", "--verify", "HEAD^{commit}")
+            if head and re.fullmatch(r"[0-9a-f]{40}", head):
+                kept["head"] = head
+                kept["branch"] = turn_git("symbolic-ref", "-q", "--short", "HEAD", ok=True)
+                others = (turn_git("ls-files", "-z", "--others", "--exclude-standard") or "").split("\0")
+                for name in filter(None, others):
+                    with contextlib.suppress(OSError):
+                        st = os.lstat(lay.repo / name)
+                        if stat.S_ISREG(st.st_mode) and st.st_size > KEEP_MAX_BYTES:
+                            kept["left_out"].append(name)
+                tmp = tempfile.mkdtemp(prefix="reclaim-index-", dir=lay.root)
+                index = {"GIT_INDEX_FILE": os.path.join(tmp, "index")}
+                turn_git("read-tree", head, env=index)
+                turn_git(
+                    "add", "-A", "--", ".", *(f":(exclude,literal){n}" for n in kept["left_out"]), env=index
+                )
+                tree = turn_git("write-tree", env=index)
+                if tree != turn_git("rev-parse", f"{head}^{{tree}}"):
+                    who = {f"GIT_{r}_{k}": v for r in ("AUTHOR", "COMMITTER")
+                           for k, v in (("NAME", "Valor"), ("EMAIL", "valor@yuda.me"))}  # fmt: skip
+                    kept["wip"] = turn_git("commit-tree", tree, "-p", head, "-m",
+                                           "uncommitted work, kept at reclaim", env={**index, **who})  # fmt: skip
+        finally:
+            runs.reap(mark)
+        for name in ("head", "wip"):
+            if kept[name]:
+                fetch_into_mirror(cache, lay.repo, kept[name], f"{prefix}{name}", profile, mark)
+    for repo, refs, name in ((lay.mirror, "refs", "mirror"), (lay.origin, "refs/heads", "origin")):
+        if repo.is_dir():
+            git.trusted(cache, "fetch", "-q", "--no-tags", "--no-write-fetch-head", f"file://{repo}",
+                        f"+{refs}/*:{prefix}{name}/*")  # fmt: skip
+    return kept
+
+
+def restore(task_id: str, lay: Layout, cache: Path, kept: dict[str, Any], work_branch: str) -> None:
+    """Put back what `keep` kept, into a workspace just provisioned on the
+    task's earlier base: the mirror's refs and the origin's branches, the
+    branch checked out at its kept head, and the snapshot's changes in the
+    working tree, unstaged. The cache keeps its refs until the next
+    reclaim replaces them, so a provisioning that dies can be made again."""
+    prefix = f"refs/valor/kept/{task_id}/"
+    for repo, refs, name in ((lay.mirror, "refs", "mirror"), (lay.origin, "refs/heads", "origin")):
+        git.trusted(repo, "fetch", "-q", "--no-tags", "--no-write-fetch-head", f"file://{cache}",
+                    f"+{prefix}{name}/*:{refs}/*")  # fmt: skip
+    if not kept.get("head"):
+        return
+    names = ["head", *(["wip"] if kept.get("wip") else [])]
+    git.trusted(lay.repo, "fetch", "-q", "--no-tags", "--no-write-fetch-head", f"file://{cache}",
+                *(f"+{prefix}{n}:refs/valor/kept-{n}" for n in names))  # fmt: skip
+    git.trusted(lay.repo, "checkout", "-q", "-B", kept.get("branch") or work_branch, kept["head"])
+    if kept.get("wip"):
+        git.trusted(lay.repo, "read-tree", "-u", "--reset", kept["wip"])
+        git.trusted(lay.repo, "reset", "-q")
+    for n in names:
+        git.trusted(lay.repo, "update-ref", "-d", f"refs/valor/kept-{n}")
+    git.trusted(lay.repo, "fetch", "-q", "origin")
 
 
 CHROME_CLONE_AGE_S = 600.0

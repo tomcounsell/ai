@@ -145,12 +145,20 @@ from core.machine import State
 from core.settings import settings
 
 PROVISION_TRIES = 3
-# A finished task's workspace is removed a day after it merged, stopped or
-# ended (`workspace.reclaim`): feedback on a merge and a restart of ended
-# work use it until then; feedback after that is provisioned a new one, from
-# the target branch (`tasks.brief`, `_ready`). On the main Mac, 2026-10-16, 26 finished
-# workspaces (67 GB) had filled the disk and stopped a client project's turn.
-RECLAIM_AFTER_S = 24 * 3600.0
+# A finished task's workspace is removed two hours after it merged, stopped
+# or ended, and an open task's or chat session's after five days with
+# nothing reaching it (`workspace.reclaim`, `idle`); what only the
+# folder held of work that did not merge is kept in the shared cache
+# (`workspace.keep`). Until then feedback on a merge and a restart of ended
+# work use it; anything that reaches a reclaimed task and gives it a step
+# provisions it again (`_wanted`), from its kept work or the target branch
+# (`tasks.brief`, `_ready`). On the main Mac, 2026-10-16, 26 finished
+# workspaces (67 GB) had filled the disk and stopped a client project's
+# turn; on the Captain, 2026-12-17, 37 finished in one day (38 GB) and 65
+# chat sessions never reclaimed left 3.1 GB free (Tom: "within hours if
+# known for sure ... after 5 days of no activity").
+RECLAIM_AFTER_S = 2 * 3600.0
+IDLE_RECLAIM_AFTER_S = 5 * 86400.0
 RECLAIM_EVERY_S = 600.0
 PROVISION_BACKOFF_S = 60.0
 HARNESS = {State.PLAN, State.CRITIQUE, State.BUILD, State.CHECKS, State.PATCH}
@@ -765,17 +773,40 @@ class Kernel:
 
     async def reclaim(self, conn) -> None:
         """Every `RECLAIM_EVERY_S`, remove the workspace of each task that
-        finished `RECLAIM_AFTER_S` ago and runs no job here, then the copies
-        of Chrome.app its launches left (`workspace.chrome_clones`)."""
+        finished `RECLAIM_AFTER_S` ago, or has been idle
+        `IDLE_RECLAIM_AFTER_S` (`idle`), and runs no job here,
+        then the copies of Chrome.app its launches left
+        (`workspace.chrome_clones`). An open task keeps its services until
+        it settles, so an idle one is settled first."""
         if time.monotonic() - self.reclaimed_at < RECLAIM_EVERY_S:
             return
         self.reclaimed_at = time.monotonic()
-        before = datetime.now(UTC) - timedelta(seconds=RECLAIM_AFTER_S)
+        now = datetime.now(UTC)
+        before = now - timedelta(seconds=RECLAIM_AFTER_S)
+        idle_before = now - timedelta(seconds=IDLE_RECLAIM_AFTER_S)
         for (task_id,) in await (await conn.execute(RECLAIMABLE)).fetchall():
-            if task_id in self.jobs or task_id in self.services:
+            b = await tasks.brief(conn, task_id)
+            if task_id in self.jobs or not b.mirror:
                 continue
-            if await workspace.reclaim(conn, task_id, by="kernel", via="serve", before=before):
-                _log(f"task {task_id}: removed its finished workspace")
+            root = Path(b.mirror).parent
+
+            async def quiet(rows, root=root) -> bool:
+                return await idle(conn, rows, idle_before, root)
+
+            if task_id in self.services:
+                if not await quiet(await ledger.read(conn, task_id)):
+                    continue
+                await self.settle(task_id)
+            try:
+                why = await workspace.reclaim(
+                    conn, task_id, by="kernel", via="serve", before=before, idle=quiet
+                )
+            except Exception as exc:  # noqa: BLE001  one task's removal fails alone; tried on the next pass
+                _log(f"task {task_id}: workspace reclaim failed: {exc!r}")
+                sentry_sdk.capture_exception(exc)
+                continue
+            if why:
+                _log(f"task {task_id}: removed its {why} workspace")
         if gone := await git.threaded(workspace.chrome_clones):
             _log(f"removed {len(gone)} copies of Chrome.app its launches left")
 
@@ -1210,7 +1241,7 @@ class Kernel:
             return None
         b = await tasks.brief(conn, task_id)
         if b.project and not b.workspace:
-            if _provision_due(rows):
+            if _provision_due(rows) and _wanted(rows, f, b.chat):
                 self._start(task_id, self._provision(task_id, b.project.get("name")), latest)
             return None
         if not router.has_step(rows, f, b.chat):
@@ -1289,7 +1320,9 @@ class Kernel:
                         await _unlock(conn, "workspace:ports")
                     # A cancel (the kernel closing) stops its git and setup
                     # commands and waits for its cleanup before the lock goes.
-                    made = await git.threaded(workspace.provision, task_id, spec, ports)
+                    kept, base = _kept(rows)
+                    made = await git.threaded(workspace.provision, task_id, spec, ports,
+                                              base=(base or b.base_sha) if kept else None, kept=kept)  # fmt: skip
                 except Exception as exc:  # noqa: BLE001  any failure is the task's to report, not the kernel's
                     async with conn.transaction():
                         await ledger.lock(conn, f"task:{task_id}")
@@ -1426,6 +1459,68 @@ def _provision_failures(rows: list[dict[str, Any]]) -> int:
             break
         count += r["type"] == "workspace.failed"
     return count
+
+
+async def idle(conn, rows: list[dict[str, Any]], before, root: Path) -> bool:
+    """Whether an open task's workspace can go for want of use: a task the
+    kernel drives (not a routine's run or an older node, which only their
+    own runner steps, nor a calibration), whose latest row other than a
+    quiet one (`ledger.quiet`) or a chat message not put to it
+    (`message.heard`) is from before `before`, with no retry or wake due,
+    no effect of its own unresolved (its performer reads the workspace),
+    and no other task's unresolved effect naming a path in `root` (a
+    session's send of a file its task made)."""
+    f = machine.fold(rows)
+    if f.legacy or f.calibration:
+        return False
+    last = max((r["at"] for r in rows if not ledger.quiet(r) and r["type"] != "message.heard"), default=None)
+    if last is None or last >= before or router.retry_due(rows) or session.wake_due(rows):
+        return False
+    effects: dict[str, bool] = {}
+    for r in rows:
+        if r["type"] in ("effect.held", "effect.intent", "effect.outcome", "effect.refused"):
+            effects[str(r["payload"].get("effect_id"))] = r["type"] in ("effect.held", "effect.intent")
+    if any(effects.values()):
+        return False
+    named = await (
+        await conn.execute(
+            "SELECT 1 FROM events i WHERE i.type IN ('effect.held', 'effect.intent') "
+            "AND strpos(i.payload::text, %s) > 0 AND NOT EXISTS (SELECT 1 FROM events o "
+            "WHERE o.type IN ('effect.outcome', 'effect.refused') "
+            "AND o.payload->>'effect_id' = i.payload->>'effect_id') LIMIT 1",
+            (f"{root}/",),
+        )
+    ).fetchone()
+    return named is None
+
+
+def _wanted(rows: list[dict[str, Any]], f: machine.Fold, chat) -> bool:
+    """Whether a task with no workspace is provisioned one: never yet, or
+    reclaimed (`workspace.removed`) and since given a step
+    (`router.has_step`) by a row that is not quiet and not a chat message
+    put to no one (`message.heard`) — a steer, an answer, feedback, a
+    child's report — or by a retry or a wake falling due. A waiting task
+    is made again once answered, a quiet chat session once addressed."""
+    gone = next((r["id"] for r in reversed(rows) if r["type"] == "workspace.removed"), None)
+    if gone is None:
+        return True
+    if not router.has_step(rows, f, chat):
+        return False
+    if router.retry_due(rows) or session.wake_due(rows):
+        return True
+    return any(r["id"] > gone and not ledger.quiet(r) and r["type"] != "message.heard" for r in rows)
+
+
+def _kept(rows: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
+    """What the latest reclaim kept of the task (`workspace.keep`), and the
+    base its workspace had, to provision it again on; none for a task
+    never reclaimed, or reclaimed once merged."""
+    gone = next((r for r in reversed(rows) if r["type"] == "workspace.removed"), None)
+    kept = (gone or {}).get("payload", {}).get("kept")
+    if not kept:
+        return None, None
+    made = next((r for r in reversed(rows) if r["type"] == "workspace.provisioned"), None)
+    return kept, ((made or {}).get("payload", {}).get("fields") or {}).get("base_sha")
 
 
 def _provision_due(rows: list[dict[str, Any]], now: datetime | None = None) -> bool:

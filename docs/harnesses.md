@@ -205,7 +205,8 @@ why each line is there; a fresh agent would rebuild that context from the
 diff at the cost of a full read and lose the decisions not written down.
 The one exception is feedback on a task whose workspace the kernel reclaimed:
 the session's transcript went with the workspace, so the patch starts a new
-session in a newly provisioned one, told so ([workspace.md](workspace.md)).
+session in a newly provisioned one, with its branch and uncommitted work put
+back, told what was kept and what was lost ([workspace.md](workspace.md)).
 
 **Fresh sessions for critique, review, and docs.** Each runs in a session
 of its own that never resumes, and never reads, the working session. Their

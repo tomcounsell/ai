@@ -1567,6 +1567,32 @@ def _entry_prompt(entry: dict[str, Any] | None, rows: list[dict]) -> str | None:
     return None
 
 
+def rebuilt(rows: list[dict], b) -> str:
+    """What a task reclaimed and provisioned again is told: what was kept
+    (`workspace.keep`) and what went with the folder, so it carries on
+    from its record."""
+    gone = next(r for r in reversed(rows) if r["type"] == "workspace.removed")
+    kept = gone["payload"].get("kept") or {}
+    if not kept.get("head"):
+        return (
+            "# Your workspace was rebuilt\n\nThe earlier workspace and session were removed after the task "
+            f"finished. This is a fresh checkout of {b.target_branch or 'the target branch'} at "
+            f"{b.base_sha or 'its head'}: work that was merged is in it, and work that was not is gone."
+        )
+    lost = ["this session's conversation", "the task's database", "the checks' logs"]
+    if kept.get("left_out"):
+        lost.append("these untracked files, each over 10 MB: " + ", ".join(kept["left_out"]))
+    return (
+        "# Your workspace was rebuilt\n\nThe earlier workspace was removed to free disk "
+        f"({gone['payload'].get('reason') or 'reclaimed'}) and has been made again. Kept: your branch "
+        f"{kept.get('branch') or ''} at {kept['head']} on its base {b.base_sha or ''}"
+        + (", with your uncommitted changes back, unstaged" if kept.get("wip") else "")
+        + "; and the record: the ledger, memory and facts (`valor-record`), and the chat "
+        "(`valor-slack read`, `valor-telegram read`). Lost: " + "; ".join(lost) + ". This is a new session: "
+        "carry on from the record and the branch, not from memory of the earlier session."
+    )
+
+
 async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[str, str | None, int]:
     """The next turn's prompt, the harness session it resumes, and the last
     row it read (`turn.started` `read_upto`): a steer after it is owed to
@@ -1578,6 +1604,8 @@ async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[
     b = await tasks.brief(conn, task_id)
     if b.chat:
         first = b.instruction if f.session is None else None
+        if first and any(r["type"] == "workspace.removed" for r in rows):
+            first = f"{first}\n\n{rebuilt(rows, b)}"
         places = await _send_places(conn, rows, b.chat, f.last_collected)
         report = _effects_report(f.last_collected, (await tasks.status(conn, task_id))["effects"], places)
         woken = _wake_report(owed(rows, now or datetime.now(UTC)))
@@ -1586,12 +1614,7 @@ async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[
         return "\n\n".join(x for x in parts if x) or "Continue.", f.session, read_upto
     if f.session is None and any(r["type"] == "workspace.removed" for r in rows):
         # Reopened after reclaim: a new session in a new workspace.
-        rebuilt = (
-            "# Your workspace was rebuilt\n\nThe earlier workspace and session were removed after the task "
-            f"finished. This is a fresh checkout of {b.target_branch or 'the target branch'} at "
-            f"{b.base_sha or 'its head'}: work that was merged is in it, and work that was not is gone."
-        )
-        prompt = "\n\n".join(x for x in (b.instruction, rebuilt, _entry_prompt(f.entry, rows)) if x)
+        prompt = "\n\n".join(x for x in (b.instruction, rebuilt(rows, b), _entry_prompt(f.entry, rows)) if x)
     elif f.session is None:
         prompt = b.instruction
     else:

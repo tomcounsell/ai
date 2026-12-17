@@ -336,9 +336,10 @@ The kinds of scheduled work this design carries:
 - **Failure triage.** Reading error reports from deployed work, grouping
   them, and starting a task per new failure. Mission item 6 (Valor
   "investigates failures").
-- **Workspace reclaim.** Removing task workspaces whose branches have merged
-  and whose commits exist on the origin, which keeps the machine's disk usable.
-  `propose`, since nothing removed is unrecoverable.
+- **Workspace reclaim.** Not a routine: the resident kernel's own pass
+  (`Kernel.reclaim`, [workspace.md](workspace.md)) removes a finished
+  task's workspace after two hours and an idle one's after five days, and
+  makes it again when something reaches the task.
 - **The expiry sweep.** Described below. Mission item 5 and the governance
   constraint.
 - **Watched conditions.** Checking each committed decision's conditions for

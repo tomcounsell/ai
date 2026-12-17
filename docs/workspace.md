@@ -81,13 +81,56 @@ Each runs under `service.sb`, marked `valor.service.<task id>`. A port is the lo
 no unremoved task and no task directory's `ports.json` names, chosen under the
 `workspace:ports` lock. `python -m core workspace remove TASK` (stopped,
 merged, or ended only) stops the services, deletes the directory, and frees the ports.
-The resident kernel does the same itself a day after a task stopped, merged,
-or ended (`serve.RECLAIM_AFTER_S`), once it runs no job for it: until then
-feedback on a merge and a restart of ended work can use it. Feedback after
-that gets a new workspace, provisioned from the target branch's head (work
-that merged is in it, work that did not is gone), and a new session whose
-first prompt says so. A task's latest workspace row decides: a
-`workspace.provisioned` after a `workspace.removed` is a live workspace again.
+The resident kernel does the same itself, every ten minutes (`Kernel.reclaim`), for
+two kinds of task, once it runs no job for them (Tom, 2026-12-17: "within hours if
+known for sure ... after 5 days of no activity"):
+
+- **Finished.** Two hours after a task stopped, merged, or ended
+  (`serve.RECLAIM_AFTER_S`). Until then feedback on a merge and a restart of ended
+  work use the same folder.
+- **Idle.** Five days after the last row that is not quiet (`ledger.quiet`) and not
+  a chat message put to no one (`message.heard`) (`serve.IDLE_RECLAIM_AFTER_S`,
+  `serve.idle`). This covers a task waiting on an answer, a delivered task gone
+  quiet, and a chat session. It does not cover a task with a retry or wake due, an
+  effect of its own unresolved (a held merge, a send in flight: its performer reads
+  the workspace), or a path in its folder named by another task's unresolved effect
+  (a session's pending send of a task's PDF). Routine runs and older nodes are
+  never reclaimed for idleness: only their runner steps them. An idle task holding
+  its services is settled first (services down, `services:<task>` released).
+
+Before removing a task that did not merge, `workspace.keep` keeps what only its
+folder holds in the shared cache (`cache/<repo>.git`), under
+`refs/valor/kept/<task>/`:
+
+- the clone's HEAD and branch;
+- a snapshot commit on HEAD of its uncommitted and untracked files, made with an
+  index of its own under the turn's profile. Untracked files over 10 MB
+  (`KEEP_MAX_BYTES`) are left out and named;
+- the kernel mirror's refs and the bare origin's branches.
+
+The `workspace.removed` row names what was kept. The refs stay until the task's
+next reclaim replaces them. The cache never prunes, so their objects stay for good:
+the task's own commits and changed files, kilobytes to a few megabytes, against a
+folder of 0.7 to 2 GB.
+
+A reclaimed task gets a workspace again (`serve._wanted`) once something gives it a
+step (`router.has_step`): a steer (`valor-record act steer`), an answer, feedback, a
+child's report, a message put to a chat session, or a retry or wake falling due.
+Chatter in a group chat that is not put to Valor does not count, and a waiting task
+waits for its answer. A failed provisioning keeps `_provision_due`'s backoff.
+
+- **Kept work.** The workspace is provisioned on the task's earlier base, with the
+  kept refs put back (`workspace.restore`): the branch at its kept head and the
+  snapshot's changes unstaged in the working tree.
+- **Merged task.** It kept nothing, so it gets the target branch's head, with work
+  that merged in it.
+- **The new session.** Its first prompt says what was kept and what went: the
+  conversation (the transcript was in the folder), the task's database, the checks'
+  logs, and any untracked file left out. The session carries on from the record and
+  the branch.
+
+A task's latest workspace row decides: a `workspace.provisioned` after a
+`workspace.removed` is a live workspace again.
 It also takes the directory a provisioning that died left for a task with no
 workspace, once the task is stopped or merged and its provisioning is not
 live (otherwise "being provisioned now"), and records `workspace.removed`.

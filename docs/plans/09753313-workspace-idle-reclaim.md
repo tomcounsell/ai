@@ -135,6 +135,20 @@ orphan folders were found.
 command). No new check, gate or guard: this widens what an existing
 cleanup removes and adds a re-make path.
 
+## Built differently from the above (build stage)
+
+- **Routine runs** (item 9): `open_node` is unchanged. Routine runs and
+  older nodes are not driven by the state machine (`fold` is `legacy`),
+  so `_ready` could never revive one; `idle` excludes them instead, which
+  leaves `open_node`'s reading right.
+- **Kept refs** (item 5): they are not deleted on revival. They stay until
+  the task's next reclaim replaces them, so a revival whose provisioning
+  dies can be made again. The cache never prunes, so deleting refs frees
+  nothing.
+- **The idle clock** ignores `message.heard`, as revival does.
+- **`idle`** lives in `serve.py`: `workspace` importing `router` would put
+  the kernel in the bridges' import closure.
+
 ## Out of scope
 
 - Caches (uv, Homebrew, pnpm), models, Postgres data, backups, apps and

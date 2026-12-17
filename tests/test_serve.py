@@ -493,7 +493,26 @@ def test_a_finished_tasks_workspace_is_removed_a_day_after_it_finished(dsn, tmp_
                 await workspace.reclaim(conn, task, by="t", via="t", before=day + timedelta(days=2)),
             )
 
-    assert run(go()) == (False, False, True) and not (tmp_path / "w").exists()
+    assert run(go()) == (None, None, "finished") and not (tmp_path / "w").exists()
+
+
+def test_a_routine_run_or_older_node_is_never_reclaimed_for_idleness(dsn, tmp_path):
+    """Only the kernel's own steps make a reclaimed task again (`serve._wanted`);
+    a routine's run is a node its runner steps, which would find no workspace."""
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            (tmp_path / "w" / "kernel.git").mkdir(parents=True)
+            task = await tasks.start(
+                conn,
+                tasks.Brief(instruction="x", mirror=str(tmp_path / "w" / "kernel.git")),
+                marker={"objective": "verify"},  # a routine's run, as `routines.open_node` reads it
+            )
+            later = datetime.now(UTC) + timedelta(days=30)
+            rows = await ledger.read(conn, task)
+            return await serve.idle(conn, rows, later, tmp_path / "w")
+
+    assert run(go()) is False
 
 
 def test_the_kernel_reclaims_a_workspace_recorded_in_the_task_document(dsn, tmp_path, monkeypatch):
