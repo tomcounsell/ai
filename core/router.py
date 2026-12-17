@@ -91,7 +91,7 @@ async def run(
     """Run the task until it settles, or a runner that does not exist.
     `performers` builds the task's own from its Brief (the composition
     root's factory); without it the task has none.
-    Returns `status` (`waiting`, `delivered`, `merged`, `ended`, `stopped`, `no
+    An idle turn that set a wake returns `idle`. Returns `status` (`waiting`, `delivered`, `merged`, `ended`, `stopped`, `no
     runner`, `legacy`, `calibration task`, `already running`, `lock lost`,
     `parked` (a merge whose facts git could not read, whose push has no
     answer yet, or whose try again is not due), or what a runner returned:
@@ -106,9 +106,13 @@ async def run(
             out = await step(gateway, task_id, runners, dsn, performers, services, sweep=first)
             first = False
             # One task, no other work to give the slot to: an idle turn's
-            # step is followed by the next.
+            # step is followed by the next, unless it set a wake (`session.asleep`).
             if out.get("status") not in ("moved", "idle"):
                 return out
+            if out["status"] == "idle":
+                async with await db.connect(dsn) as conn:
+                    if session.asleep(await ledger.read(conn, task_id)):
+                        return out
     finally:
         await asyncio.to_thread(services.down)
         await services.close()
@@ -323,17 +327,25 @@ def _past_reset(rows: list[dict[str, Any]]) -> int:
     return count
 
 
-def has_step(rows: list[dict[str, Any]], f: machine.Fold, chat: bool | dict[str, str] | None) -> bool:
-    """Whether an open task has a step to run on its new rows: not waiting
-    on an answer, and for a chat session (`chat`, its Brief's chat), a
+def has_step(
+    rows: list[dict[str, Any]],
+    f: machine.Fold,
+    chat: bool | dict[str, str] | None,
+    now: datetime | None = None,
+) -> bool:
+    """Whether an open task has a step to run on its new rows at `now`: not
+    waiting on an answer; for a chat session (`chat`, its Brief's chat), a
     message or report to answer (`session.chat_waiting`), a wake it asked
-    for due (`session.wake_due`), or a failed step due again. A Meet call's
+    for due (`session.wake_due`), or a failed step due again; for any other
+    task, not asleep on a wake its turn set (`session.asleep`). A Meet call's
     session never has one: its call's own process is Valor there
     (`core/call.py`). The kernel schedules by it, and the queue line counts
     only these as ahead."""
     if f.state is State.WAITING or (isinstance(chat, dict) and chat.get("channel") == "meet"):
         return False
-    return not chat or session.chat_waiting(rows) or session.wake_due(rows) or retry_due(rows)
+    if not chat:
+        return not session.asleep(rows, now)
+    return session.chat_waiting(rows) or session.wake_due(rows, now) or retry_due(rows, now)
 
 
 async def queue_line(conn, task_id: str) -> str:

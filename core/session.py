@@ -6,7 +6,10 @@ Mission item 6 (Tom's answer lands in the context that asked). `run` runs
 one state's turns until the task leaves that state, or until there is
 something for Tom: a failed turn, a stop. A turn that finishes without its
 stage's signal ends the run (`idle`); the next step resumes it, prompted
-`Continue.`. When it left only `.valor/advice.md`, the run goes on: the
+`Continue.`, at once or, when it left `.valor/wake.md`, once that wake is
+due or a steer, feedback or a child's report reaches it (`asleep`); that
+turn's prompt opens with `# Your wake-up`, and it spends the task's wakes.
+When it left only `.valor/advice.md`, the run goes on: the
 advisor (`fresh.advise`) answers first and the next turn opens with that
 answer, quoted. `.valor/stop.md` ends the work from any working state.
 The router (`core/router.py`) decides what runs next.
@@ -160,8 +163,10 @@ async def run(
             if asked is None:
                 now_at = datetime.now(UTC)
                 prompt, resume, read_upto = await next_prompt(conn, task_id, now_at)
-                if b.chat:
-                    woke = [spent_as(w) for w in owed(await ledger.read(conn, task_id), now_at)]
+                got = await ledger.read(conn, task_id)
+                # A chat spends the wakes owed now; a task's turn spends every
+                # pending one, so a task has at most the wake its latest turn set.
+                woke = [spent_as(w) for w in (owed(got, now_at) if b.chat else wakes(got))]
             rows = await ledger.read(conn, task_id) if state is State.PATCH and asked is None else []
         if asked is not None:
             advised = await advise(gateway, task_id, dsn, alive, asked)
@@ -590,6 +595,23 @@ def wake_due(rows: list[dict], now: datetime | None = None) -> bool:
     return any(not any(at >= w["due"] for at in started) for w in owed(rows, now or datetime.now(UTC)))
 
 
+TASK_WAKES = ("feedback.given", "child.reported")
+
+
+def asleep(rows: list[dict], now: datetime | None = None) -> bool:
+    """Whether a task (not a chat session) waits on a wake its turn set: one
+    is pending and not yet due at `now`, and nothing is owed to it since the
+    prompt of its last finished turn: steering the fold still owes, or
+    feedback or a child's report. Those wake it at once."""
+    now = now or datetime.now(UTC)
+    if not any(w["due"] is not None and now < w["due"] for w in wakes(rows)):
+        return False
+    f = machine.fold(rows)
+    return not f.steering and not any(
+        r["type"] in TASK_WAKES and int(r.get("id") or 0) > f.steer_since for r in rows
+    )
+
+
 def _delay(seconds: int) -> str:
     for unit, size in (("hour", 3600), ("minute", 60)):
         if seconds >= size and seconds % size == 0:
@@ -629,7 +651,7 @@ def working_hours(lo: datetime, hi: datetime) -> float:
     return round(total / timedelta(hours=1), 1)
 
 
-def _wake_report(owed_wakes: list[dict[str, Any]]) -> str:
+def _wake_report(owed_wakes: list[dict[str, Any]], waits: bool = True) -> str:
     """`# Your wake-up`: each owed wake, what became of its post, and its note."""
     lines = []
     for w in owed_wakes:
@@ -653,7 +675,7 @@ def _wake_report(owed_wakes: list[dict[str, Any]]) -> str:
         lines.append(line + (f" Your note: {w['note']}" if w.get("note") else ""))
     if not lines:
         return ""
-    return "\n".join(["# Your wake-up", "", *lines, "", WAITS])
+    return "\n".join(["# Your wake-up", "", *lines, *(["", WAITS] if waits else [])])
 
 
 WAITS = (
@@ -869,14 +891,21 @@ def _stage_verdict(
     for name in ("no_question", "plan", "done"):
         if name not in meant and getattr(found, name) is not None:
             errors.append(f"{name} means nothing in {state}; ignored")
-    for name in ("compact", "wake"):
-        if getattr(found, name) is not None:
-            errors.append(f"{name} means nothing outside a chat session; ignored")
+    if found.compact is not None:
+        errors.append("compact means nothing outside a chat session; ignored")
     # `stop.md` ends the work from any working state, unless another of the
     # state's signals is beside it.
     beside = any(getattr(found, name) is not None for name in meant)
     if found.stop is not None and beside:
         errors.append(STOP_BESIDE)
+    if found.wake is not None:
+        # A task's turn waiting on something outside sleeps until its wake
+        # (`asleep`); beside a signal that ends the stage it means nothing.
+        wake, why = _wake(found.wake) if finished and not beside and found.stop is None else (None, None)
+        if wake is not None:
+            extra["wake"] = wake
+        else:
+            errors.append(why or "wake.md from a turn that did not finish or ended its stage; not set")
     if found.plan_error:
         errors.append(found.plan_error)
     if found.question is not None:
@@ -1639,7 +1668,8 @@ async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[
     failed = _failure_report(rows)
     report = _effects_report(f.last_collected, (await tasks.status(conn, task_id))["effects"])
     children = _children_report(await tasks.reports(conn, task_id))
-    parts = (prompt, failed, advice, steering, notes, report, children)
+    woken = _wake_report(owed(rows, now or datetime.now(UTC)), waits=False)
+    parts = (prompt, woken, failed, advice, steering, notes, report, children)
     return "\n\n".join(x for x in parts if x), f.session, read_upto
 
 

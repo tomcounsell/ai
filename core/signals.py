@@ -19,8 +19,8 @@ task's workspace, read when the turn ends.
 - `.valor/compact.md`: from a chat session's turn, a request to compact
   its conversation before its next turn; any text in it is added to the
   compaction's instructions.
-- `.valor/wake.md`: from a chat session's turn, a request to be stepped
-  again after a delay, watching one post: a delay (`20m`), optionally
+- `.valor/wake.md`: from a chat session's turn, or a task's turn that ends
+  no stage, a request to be stepped again after a delay, watching one post: a delay (`20m`), optionally
   `post: <effect file or message id>`, or `outcome post: <effect file>`
   (stepped once that effect has its outcome), then a note to itself.
 - `.valor/screens/<name>.png|.html`: what `look` kept of a page, recorded

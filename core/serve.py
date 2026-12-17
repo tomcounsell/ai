@@ -43,9 +43,9 @@ it is ready, outside that count. A turn also holds one of the machine's turn slo
 (`core/slot.py`), which `python -m core run` shares.
 
 A task is stepped again when it moved, when its turn finished `idle`
-(behind every ready task that did not go idle, and among idle tasks the
-oldest latest row first, so an idle task never holds the slot from other
-work, whatever its queue place), or when a row it did not write
+(once the wake it set is due, if it set one, `session.asleep`; behind
+every ready task that did not go idle, and among idle tasks the oldest
+latest row first, so an idle task never holds the slot from other work, whatever its queue place), or when a row it did not write
 lands on its stream (an answer, a steer, a stop, an effect's outcome); a
 chat session only when a message wakes it or one of its tasks reports
 (`session.chat_waiting`), or a wake it asked for falls due with no new

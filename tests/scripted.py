@@ -105,6 +105,8 @@ elif act == "stop":
         (v / cfg["beside"]).write_text("beside the stop")
 elif act == "nothing":
     pass
+elif act == "wake":  # a task's turn waiting on something outside
+    (v / "wake.md").write_text(cfg.get("wake", "30m\nWaiting on the render quota."))
 elif stage == "clarify":
     if "# Tom's answer" in prompt or act == "proceed":
         (v / "no_question.md").write_text("Nothing material is open; I will write the greeting.")

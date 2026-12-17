@@ -66,4 +66,4 @@ stakes are high), then de-slop.
   built so it is safe to land first (behind a flag, say).
 
 A turn that ends with none of the files its stage names is resumed with
-"Continue."
+"Continue.", at once, or once the `.valor/wake.md` it left is due.

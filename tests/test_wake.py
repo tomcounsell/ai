@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from core import db, ledger, session, signals, tasks
+from core import db, ledger, machine, router, session, signals, tasks
 from core.machine import State
 from tests import bridges, scripted
 from tests.test_compaction import say, turns, wake
@@ -60,8 +60,6 @@ def test_a_delay_is_seconds_minutes_or_hours_and_names_its_post():
 
 def test_wake_md_counts_only_from_a_chat_turn_that_finished():
     found = signals.Signals(wake="5m")
-    _, extra, errors = session._stage_verdict(State.BUILD, found, None, "t", True)
-    assert "wake" not in extra and errors == ["wake means nothing outside a chat session; ignored"]
     _, extra, errors = session._stage_verdict(State.CLARIFY, found, None, "t", False, CHAT)
     assert "wake" not in extra and errors == ["wake.md from a turn that did not finish; not set"]
     _, extra, errors = session._stage_verdict(
@@ -391,3 +389,210 @@ def test_a_message_turn_after_a_named_wake_is_due_spends_it_and_is_told_to_do_th
     # The beat sets the next rhythm wake in the same turn: it is kept.
     beat = collected("t2", named(after_s=86400, note="next brief"), woke=[session.spent_as(owed[0])])
     assert [w["note"] for w in session.wakes(rows_of(set_, beat)) if w.get("name")] == ["next brief"]
+
+
+# A task's turn (docs/plans/205ea673-task-wake.md): on the Bald, 2026-12-17, a
+# cuttlefish build turn polled a render quota in-turn for eight hours and
+# held the Mac's update behind it, since a task could not sleep outside a turn.
+
+QUOTA = "30m\nWaiting on the render quota."
+
+
+def test_a_task_turn_that_ends_no_stage_sets_its_wake_and_one_beside_a_signal_does_not():
+    found = signals.Signals(wake=QUOTA)
+    verdict, extra, errors = session._stage_verdict(State.BUILD, found, None, "t", True)
+    assert verdict == "idle" and extra["wake"] == asked(after_s=1800, note="Waiting on the render quota.")
+    assert errors == []
+    verdict, extra, errors = session._stage_verdict(State.PATCH, found, None, "t", False)
+    assert verdict == "failed" and "wake" not in extra and "not set" in errors[0]
+    for beside in ("question", "stop"):
+        verdict, extra, errors = session._stage_verdict(
+            State.BUILD, signals.Signals(wake=QUOTA, **{beside: "x"}), None, "t", True
+        )
+        assert "wake" not in extra and any("wake.md" in e and "not set" in e for e in errors), beside
+    _, extra, errors = session._stage_verdict(State.BUILD, signals.Signals(wake="soon"), None, "t", True)
+    assert "wake" not in extra and "not a delay" in errors[0]
+
+
+def asleep_build(*after: tuple, read_upto: int | None = None) -> list[dict]:
+    """A build task whose turn ended with a 30-minute wake at T0, then `after`;
+    `read_upto` the row its prompt read, else its start."""
+    from tests.test_machine import Ledger
+
+    led = Ledger().plan().critique("sound")
+    assert led.state is State.BUILD
+    led.add("turn.started", {"turn_id": "b1", "state": "build",
+                             **({"read_upto": read_upto} if read_upto is not None else {})})  # fmt: skip
+    for kind, payload in after[:1] if read_upto is not None else ():
+        led.add(kind, payload)  # written while the turn ran, after its last step
+    led.add("turn.ended", {"turn_id": "b1", "outcome": "done", "result": {"session_id": "s"}})
+    led.add("turn.collected", {"turn_id": "b1", "state": "build", "verdict": "idle",
+                               "wake": asked(after_s=1800, note="quota"), "effects": [], "woke": []})  # fmt: skip
+    for kind, payload in after[1:] if read_upto is not None else after:
+        led.add(kind, payload)
+    return [{**r, "at": T0} for r in led.rows]
+
+
+def test_a_task_asleep_on_its_wake_has_no_step_until_it_is_due():
+    rows = asleep_build()
+    f = machine.fold(rows)
+    assert not router.has_step(rows, f, None, T0 + timedelta(minutes=29))
+    assert router.has_step(rows, f, None, T0 + timedelta(minutes=30))
+    assert session.asleep(rows, T0 + timedelta(minutes=29)) and not session.asleep(
+        rows, T0 + timedelta(minutes=30)
+    )
+    # A chat session's step is unchanged: a wake it is owed, not its absence.
+    assert not router.has_step(rows, f, CHAT.chat, T0 + timedelta(minutes=29))
+    assert router.has_step(rows, f, CHAT.chat, T0 + timedelta(minutes=30))
+
+
+STEER = ("message.steered", {"text": "the quota is back", "provenance": {"by": "tom"}})
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        STEER,
+        ("feedback.given", {"text": "shorter", "provenance": {"by": "tom"}}),
+        ("child.reported", {"child_id": "c", "text": "rendered"}),
+    ],
+)
+def test_a_steer_feedback_or_a_childs_report_wakes_a_sleeping_task_at_once(row):
+    rows = asleep_build(row)
+    assert router.has_step(rows, machine.fold(rows), None, T0 + timedelta(minutes=1))
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        ("effect.outcome", {"effect_id": "e9", "kind": "done", "result": {}}),
+        ("message.heard", {"message_id": "5", "text": "lunch?", "sender_name": "Ann"}),
+    ],
+)
+def test_an_effects_outcome_or_a_heard_message_leaves_it_asleep(row):
+    rows = asleep_build(row)
+    assert not router.has_step(rows, machine.fold(rows), None, T0 + timedelta(minutes=1))
+
+
+def test_a_steer_written_as_the_turn_finished_and_never_taken_wakes_it_at_once():
+    """The steer is before the wake was set, after the prompt the turn read."""
+    from tests.test_machine import Ledger
+
+    upto = len(Ledger().plan().critique("sound").rows) + 1  # the turn's own start row
+    rows = asleep_build(STEER, read_upto=upto)
+    f = machine.fold(rows)
+    assert [p["text"] for p in f.steering] == ["the quota is back"]
+    assert router.has_step(rows, f, None, T0 + timedelta(minutes=1))
+    # Its next prompt carries it (`next_prompt` renders `f.steering`).
+    assert "the quota is back" in session._steering(f.steering, {})
+
+
+def test_a_task_turn_spends_every_pending_wake_due_or_not():
+    rows = asleep_build(STEER)
+    woke = [session.spent_as(w) for w in session.wakes(rows)]
+    after = [*rows, {"id": len(rows) + 1, "type": "turn.collected", "at": T0 + timedelta(minutes=2),
+             "payload": {"turn_id": "b2", "verdict": "idle", "wake": None, "effects": [], "woke": woke}}]  # fmt: skip
+    assert session.wakes(after) == [] and not session.asleep(after, T0 + timedelta(minutes=3))
+
+
+def test_a_task_woken_by_its_wake_is_told_why_without_the_chats_waits():
+    (w,) = session.owed(asleep_build(), T0 + timedelta(minutes=30))
+    text = session._wake_report([w], waits=False)
+    assert text.startswith("# Your wake-up") and "30 minutes after" in text and "Your note: quota" in text
+    assert session.WAITS not in text
+
+
+async def built_to_sleep(dsn, ws, wake_text: str) -> str:
+    """A scripted task in build whose next turn ends with `wake_text` as its wake.md."""
+    task = await scripted.start(dsn, ws)
+    scripted.steer(ws)
+    gateway = await bridges.gateway(dsn)
+    try:
+        await scripted.route(gateway, task, dsn=dsn)
+        await scripted.critique(dsn, task)
+        scripted.steer(ws, build="wake", wake=wake_text, turns=1)
+        out = await router.step(gateway, task, scripted.RUNNERS, dsn, scripted.performers)
+    finally:
+        await gateway.close()
+    assert out["status"] == "idle", out
+    return task
+
+
+async def step(dsn, task) -> dict:
+    gateway = await bridges.gateway(dsn)
+    try:
+        return await router.step(gateway, task, scripted.RUNNERS, dsn, scripted.performers)
+    finally:
+        await gateway.close()
+
+
+def test_a_sleeping_build_task_starts_no_job_holds_no_update_and_wakes_with_its_note(dsn, tmp_path):
+    """Through the kernel's own scheduling: asleep, `_ready` gives it no step,
+    so `schedule` starts nothing and a held merge sees no job (`_holding`);
+    once due, it is stepped, its prompt opens with the wake, and it spends it."""
+    from core import serve
+
+    ws, _ = scripted.workspace(tmp_path)
+
+    async def go():
+        task = await built_to_sleep(dsn, ws, "2s\nWaiting on the render quota.")
+        k = serve.Kernel(None, {}, None, dsn)
+        k.restart_due = object()  # a merge waiting on the running jobs
+        k.active = lambda conn: asyncio.sleep(0, [task])
+        async with await db.connect(dsn) as conn:
+            asleep = await k._ready(conn, task)
+            await k.schedule(conn)
+            holding = k._holding()
+            await asyncio.sleep(2.1)
+            due = await k._ready(conn, task)
+        woken = await step(dsn, task)
+        return task, asleep, holding, k.jobs, due, woken, await bridges.rows(dsn, task)
+
+    task, asleep, holding, jobs, due, woken, rows = asyncio.run(go())
+    assert asleep is None and jobs == {} and not holding
+    assert due is not None and due[2] == task  # a harness step, for `schedule` to rank
+    assert woken["status"] == "moved"
+    prompt = turns(ws)[-1]["prompt"]
+    assert "# Your wake-up" in prompt and "Your note: Waiting on the render quota." in prompt
+    last = [r["payload"] for r in rows if r["type"] == "turn.collected"][-1]
+    assert last["woke"] and session.wakes(rows) == []
+
+
+def test_a_steer_reaches_a_sleeping_task_at_once_and_its_turn_spends_the_wake(dsn, tmp_path):
+    ws, _ = scripted.workspace(tmp_path)
+
+    async def go():
+        task = await built_to_sleep(dsn, ws, "30m\nWaiting on the render quota.")
+        rows = await bridges.rows(dsn, task)
+        before = router.has_step(rows, machine.fold(rows), None)
+        async with await db.connect(dsn) as conn:
+            await ledger.append(conn, task, "message.steered",
+                                {"text": "the quota is back", "provenance": ledger.provenance("tom", "chat", False)})  # fmt: skip
+        rows = await bridges.rows(dsn, task)
+        after = router.has_step(rows, machine.fold(rows), None)
+        woken = await step(dsn, task)
+        return before, after, woken, await bridges.rows(dsn, task)
+
+    before, after, woken, rows = asyncio.run(go())
+    assert not before and after and woken["status"] == "moved"
+    prompt = turns(ws)[-1]["prompt"]
+    assert "the quota is back" in prompt and "# Your wake-up" not in prompt
+    assert session.wakes(rows) == [] and not session.asleep(rows)
+
+
+def test_core_run_stops_at_a_turn_that_set_a_wake(dsn, tmp_path):
+    ws, _ = scripted.workspace(tmp_path)
+
+    async def go():
+        task = await built_to_sleep(dsn, ws, "2s\nWaiting on CI.")
+        scripted.steer(ws, build="wake", wake="30m\nStill waiting on CI.", turns=1)
+        await asyncio.sleep(2.1)
+        gateway = await bridges.gateway(dsn)
+        try:
+            return await scripted.route(gateway, task, dsn=dsn)
+        finally:
+            await gateway.close()
+
+    out = asyncio.run(go())
+    assert out["status"] == "idle" and [t["stage"] for t in turns(ws)] == ["plan", "build", "build"]
+    assert "Still waiting" not in turns(ws)[-1]["prompt"] and "Waiting on CI." in turns(ws)[-1]["prompt"]
