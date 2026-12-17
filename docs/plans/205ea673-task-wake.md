@@ -26,12 +26,20 @@ One wake mechanism, extended to tasks. No second scheduler, no new check.
    The "compact/wake means nothing outside a chat session" error keeps only
    `compact`.
 2. **`core/session.py` `asleep(rows, now)`.** A task is asleep while it has a
-   pending wake (`wakes`) not yet due and no row since that wake was set of a
-   kind that wakes a task: `message.steered`, `question.answered`,
-   `feedback.given`, `child.reported`. Effect outcomes, heard messages and
-   quiet rows do not wake it.
-3. **`core/router.py` `has_step`.** A task that is not a chat session has a
-   step unless `asleep`. `serve._ready` already returns before starting
+   pending wake (`wakes`) not yet due at `now` and nothing owed to it since the
+   prompt of its last finished turn, by the rule `chat_waiting` uses for a
+   chat: steering the fold still owes (`machine.Fold.steering`: id past
+   `steer_since`, not taken mid-turn), or a `feedback.given` or
+   `child.reported` row with id past `steer_since`. So a steer written while
+   the turn was finishing, after its last tool step and before its
+   `turn.collected`, still wakes it at once. Effect outcomes, heard messages
+   and quiet rows do not wake it. (`question.answered` cannot arise while a
+   task sleeps: a wake beside `question.md` is not set, and a waiting task
+   already has no step.)
+3. **`core/router.py` `has_step(rows, f, chat, now=None)`.** A task that is
+   not a chat session has a step unless `asleep`; `now` is passed to
+   `asleep`, `wake_due` and `retry_due`, as those already take it, so tests
+   set the clock. `serve._ready` already returns before starting
    anything when `has_step` is false, so the kernel starts no job, holds no
    turn slot, and `_holding` sees nothing for the task: a held update rolls.
    `queue_line` counts it as not ahead. When the wake falls due, `has_step`
@@ -47,7 +55,7 @@ One wake mechanism, extended to tasks. No second scheduler, no new check.
    something outside (a quota, a render, CI, someone else's deploy) ends the
    turn with `.valor/wake.md` (a delay such as `30m`, then a note of what it
    waits on and how to check) instead of sleeping or polling in-turn; a
-   steer or an answer wakes it sooner; a wake beside `done.md` or a question
+   steer, feedback or a child's report wakes it sooner; a wake beside `done.md` or a question
    is ignored. `skills/sdlc/channel.md`'s last line says a turn with no
    signal is resumed with `Continue.`, or after the wake it set.
 6. **Docs.** The `wake.md` line in `core/signals.py`, the chat-session and
@@ -66,11 +74,14 @@ parse for a task as for a chat, but the stage texts teach only a delay.
   `done.md` or `question.md` beside it, or unfinished, it records none and
   says why. (Replaces `test_wake_md_counts_only_from_a_chat_turn_that_finished`'s
   task half.)
-- `has_step` is false for that task at +29 min and true at +30 min; a chat
-  session's behaviour is unchanged.
-- A `message.steered`, `question.answered`, `feedback.given` or
-  `child.reported` after the wake makes `has_step` true at once; an
-  `effect.outcome` or `message.heard` does not.
+- `has_step(..., now=)` is false for that task at +29 min and true at
+  +30 min; a chat session's behaviour is unchanged.
+- A `message.steered`, `feedback.given` or `child.reported` after the wake
+  makes `has_step` true at once; an `effect.outcome` or `message.heard` does
+  not.
+- A steer written during the turn that `mid_turn` never took (`turn.started`
+  read_upto N, `message.steered` N+1, then `turn.collected` with wake 30m):
+  `has_step` is true at once and the next prompt carries the steer.
 - The woken turn's prompt carries `# Your wake-up` with the note; its
   collected row spends the wake, so the task is not asleep after it, and a
   steered early turn spends the not-yet-due wake too.
