@@ -212,7 +212,8 @@ lockfile, no schema), carries the verdicts to the candidate replayed onto the ne
 which the status page shows (tested at one sha, merged at another); any other move sends the work
 to `patch` to rebase onto the new tip, as often as it moves, spending no review round; a merge
 through a pull request (a spec with `merge = "pr"`) whose checks have not finished waits, tried every
-minute without spending a try, for up to two hours; a refusal ends the
+minute without spending a try, for up to two hours, and one whose checks failed (a red CI) sends the
+work to `patch` to fix them (`checks.failed`), spending no try and no round; a refusal ends the
 task, and so does a push GitHub's repository rules refused (`GH013`, a branch that takes only pull
 requests), at its first try, its report saying the project has to land through a pull request. A merge that needs the push credential is the one case that reaches Tom, through its session, as a request for the
 token, and it is tried again on its own until the token works. Each try is one request (`request_id`
