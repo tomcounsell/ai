@@ -63,12 +63,12 @@ reports.
 
 ## Tests (`tests/test_site.py`, node, mocked `fetch` answering by query)
 
-Replaces the PR test. Fixture: one public and one private repo listed, a
-third with a zero 26-week count. Asserts: SVG content type; 182 cells
-(titled "N commits" or future-blank); a day with commits in both repos
-links the public commit and counts both; a private-only day is counted with
-no link; the private owner and repo name appear nowhere; the zero-count repo
-gets no per-day call; headline totals (commits, 2 repositories, 1 public),
+Replaces the PR test. Fixture: a light public repo, a private repo over
+100 commits, and a third with a zero 26-week count. Asserts: SVG content
+type; 182 cells (titled "N commits" or future-blank); a day with commits in
+both repos links the public commit and counts both; a private-only day is
+counted with no link; the private owner and repo name appear nowhere; only
+the heavy repo gets per-day calls, at most 61 days each, covering the grid; headline totals (commits, 2 repositories, 1 public),
 with a commit older than 30 days in the grid but not the headline; a GitHub
 error draws the unavailable state with no-store. Existing
 `test_nothing_private_is_published` covers the page wording. Full suite
