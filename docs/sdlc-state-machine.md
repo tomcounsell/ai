@@ -430,7 +430,9 @@ any run that finds the task in `merge` without one, so a crash between the two s
 **Goal.** Every finding the join sent back is resolved or answered with a reason, and the result is
 a new candidate.
 
-**Entry.** The join sent work back, a merge's target moved (`rebase.requested`), or Tom gave
+**Entry.** The join sent work back, a merge's target moved (`rebase.requested`), a merge's pull
+request's own checks failed (`checks.failed`: the turn fixes them, reruns a flake and writes
+`done.md` with no new commit, or stops; it spends no round), or Tom gave
 feedback in `merge`, `merged`, or `ended`.
 
 **What runs.** The working session, resumed, with all of the join's findings or Tom's feedback as
@@ -493,7 +495,8 @@ why (`verdicts.ensure_merge`): a failure is tried again after a delay doubling f
 the fifth ends the task; a push the moved target rejected, or a pull request that conflicts with
 it, is a carry or a rebase; a pull request whose checks have not finished (`waiting`, a project whose
 spec sets `merge = "pr"`) is tried every minute without spending a try, and ends the task two hours
-after the candidate first waited; a refusal ends the task, as does a push GitHub's repository
+after the candidate first waited; one whose checks failed (a red CI) sends the work to `patch`
+(`checks.failed`), spending no try and no round; a refusal ends the task, as does a push GitHub's repository
 rules refused (`GH013`, `verdicts.RULES`), at its first try; a missing or refused push credential,
 which only Tom holds, sends him one request for it per candidate and is tried every ten minutes. Each try is its own request
 (`merge:<digest>:<grants>:<tries>`). A merge whose performing process died leaves an intent with no

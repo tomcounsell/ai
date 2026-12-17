@@ -358,7 +358,8 @@ def _pr_body(f: machine.Fold, b: tasks.Brief) -> str:
 # and is tried again every `CREDENTIAL_RETRY_S` until it lands. A merge
 # through a pull request whose checks are still running (`waiting`) is
 # tried again every `MERGE_BACKOFF_S` without spending a try, until
-# `MERGE_WAIT_MAX_S` after the candidate's first wait.
+# `MERGE_WAIT_MAX_S` after the candidate's first wait; one whose checks
+# failed sends the work to patch (`checks.failed`), spending no round.
 MERGE_TRIES = 5
 MERGE_BACKOFF_S = 60.0
 MERGE_BACKOFF_MAX_S = 3600.0
@@ -367,6 +368,9 @@ MERGE_WAIT_MAX_S = 7200.0
 # The first words of a merge whose pull request is not ready to merge yet
 # (`tools/push_branch.PullRequestMerge`).
 WAITING = "the pull request is waiting"
+# The words of a merge whose pull request's own checks failed (a red CI):
+# no try changes them, so the work goes to patch (`checks.failed`).
+CHECKS_FAILED = "checks failed"
 # Git's words for a push the target refused because its branch moved on.
 MOVED = ("[rejected]", "non-fast-forward", "fetch first")
 # GitHub's words for a push its repository rules refused (a ruleset that
@@ -428,7 +432,8 @@ def merge_tries(rows: list[dict[str, Any]], candidate: machine.Candidate) -> lis
 def merge_failure(t: MergeTry) -> str:
     """Why a merge did not land, as the kernel acts on it: `credential`
     (the push credential is missing or refused), `waiting` (its pull
-    request's checks have not finished), `rules` (GitHub's repository
+    request's checks have not finished), `checks` (its pull request's
+    checks failed), `rules` (GitHub's repository
     rules refused the push, such as a branch that takes only pull
     requests), `moved` (the target's branch moved on), `refused` (the broker or the predicate refused it; a
     try again gets the same answer), or `transient`."""
@@ -436,6 +441,8 @@ def merge_failure(t: MergeTry) -> str:
         return "credential"
     if t.state == "failed" and WAITING in t.reason:
         return "waiting"
+    if t.state == "failed" and CHECKS_FAILED in t.reason:
+        return "checks"
     if t.state == "failed" and any(m in t.reason for m in RULES):
         return "rules"
     if t.state == "failed" and any(m in t.reason for m in MOVED):
@@ -477,7 +484,8 @@ async def ensure_merge(
     A merge that did not land is acted on by why (`merge_failure`): a
     moved target first carries the verified candidate onto the new tip
     (`_carry`, `verdicts.carried`) and requests its merge at once, else
-    writes `rebase.requested`; a
+    writes `rebase.requested`; a pull request whose checks failed writes
+    `checks.failed`, which sends the work to patch to fix them; a
     credential is reported to the session once per candidate (`notices.credential`)
     and is tried again every `CREDENTIAL_RETRY_S`; a transient failure is
     tried again after `_backoff`; a refusal, a push GitHub's repository
@@ -514,6 +522,9 @@ async def ensure_merge(
             if not_carried is None:
                 return await ensure_merge(conn, performers, task_id, now=now)
             await _rebase(conn, task_id, b, f.candidate, last, not_carried)
+            return None
+        if why == "checks":
+            await _checks_failed(conn, task_id, b, f.candidate, last)
             return None
         transient = [t for t in tries if merge_failure(t) == "transient"]
         if why in ("refused", "rules") or (why == "transient" and len(transient) >= MERGE_TRIES):
@@ -637,6 +648,31 @@ async def _rebase(
                 "tip": tip,
                 "reason": _first_line(failed.reason),
                 "not_carried": not_carried,
+            },
+        )
+
+
+async def _checks_failed(conn, task_id: str, b: tasks.Brief, c: machine.Candidate, failed: MergeTry) -> None:
+    """Send the work on candidate `c` back to patch: its pull request's own
+    checks failed (a red CI), which no try of the merge changes. Nothing
+    once the task left `merge` on `c`."""
+    import re
+
+    pr = re.search(r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+", failed.reason)
+    async with conn.transaction():
+        await ledger.lock(conn, f"task:{task_id}")
+        now = machine.fold(await ledger.read(conn, task_id))
+        if now.state is not State.MERGE or now.candidate != c:
+            return
+        await ledger.append(
+            conn,
+            task_id,
+            "checks.failed",
+            {
+                "effect_id": failed.effect_id,
+                "target_branch": b.target_branch,
+                "pr": pr.group(0) if pr else None,
+                "reason": _first_line(failed.reason),
             },
         )
 

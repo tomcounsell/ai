@@ -152,7 +152,8 @@ def test_failing_checks_fail_the_merge_at_once_though_github_says_blocked(hub):
     hub.set(view={"mergeStateStatus": "BLOCKED", "statusCheckRollup": red})
     with pytest.raises(gitlib.GitError, match="checks failed: admin-e2e") as raised:
         hub.performer()._perform(hub.action(head))
-    assert fail(str(raised.value)) == "transient" and hub.main() == hub.base
+    assert "https://github.com/acme/app/pull/1" in str(raised.value)
+    assert fail(str(raised.value)) == "checks" and hub.main() == hub.base
 
 
 def test_a_conflicting_pull_request_takes_the_moved_targets_path(hub):
@@ -400,6 +401,62 @@ def test_a_push_the_repository_rules_refused_is_read_as_rules_not_transient_or_m
     assert fail("fatal: unable to access: Could not resolve host: github.com") == "transient"
     assert fail(" ! [rejected] main -> main (non-fast-forward)") == "moved"
     assert fail(push_branch.PR_CREDENTIAL) == "credential"
+
+
+def test_a_red_ci_reads_checks_and_every_other_reason_reads_as_before():
+    red = "pull request https://github.com/acme/app/pull/3's checks failed: test"
+    assert fail(red) == "checks"
+    assert fail(f"{verdicts.WAITING}: #3's checks are running: test") == "waiting"
+    assert fail(f"{push_branch.PR_CREDENTIAL}: checks failed") == "credential"
+    assert fail("pull request #3 conflicts with its base ([rejected] non-fast-forward)") == "moved"
+    assert fail("gh pr merge: HTTP 502") == "transient"
+    refused = verdicts.MergeTry("e", "refused", "checks failed", None)
+    assert verdicts.merge_failure(refused) == "refused"
+
+
+def test_a_red_ci_sends_the_work_to_patch_once_with_a_prompt_to_fix_rerun_or_stop(dsn, tmp_path, monkeypatch):
+    from core import session
+    from tests.test_pipeline import drive, fold, to_checks
+
+    pr = "https://github.com/acme/app/pull/7"
+
+    def red(self, action):
+        raise gitlib.GitError(f"pull request {pr}'s checks failed: test, lint")
+
+    monkeypatch.setattr(push_branch.Merge, "_perform", red)
+    ws, _ = scripted.workspace(tmp_path)
+
+    async def go():
+        task = await to_checks(dsn, ws)
+        await scripted.checks(dsn, task)  # the merge is asked for; the PR's CI is red
+        async with await db.connect(dsn) as conn:
+            assert await scripted.ensure_merge(conn, task) is None  # no second try asked
+            assert await scripted.ensure_merge(conn, task) is None
+            rows = await ledger.read(conn, task)
+            f = machine.fold(rows)
+            prompt = session._entry_prompt(f.entry, rows)
+        monkeypatch.undo()  # the next merge lands
+        await drive(dsn, task)  # the patch turn's candidate goes to its checks
+        await scripted.checks(dsn, task)
+        return f, rows, prompt, await fold(dsn, task)
+
+    f, rows, prompt, after = asyncio.run(go())
+    (row,) = [r["payload"] for r in rows if r["type"] == "checks.failed"]
+    assert row["pr"] == pr and "test, lint" in row["reason"] and row["target_branch"] == "main"
+    assert f.state is State.PATCH and f.counts == machine.FRESH_COUNTS  # no round spent
+    assert not [r for r in rows if r["type"] == "task.ended"]
+    assert len([r for r in rows if r["type"] == "effect.outcome"]) == 1
+    for said in (pr, "gh pr checks", "gh run view RUN -R acme/app --log-failed",
+                 "gh run rerun RUN --failed -R acme/app", "no new commit", "done.md", "stop.md"):  # fmt: skip
+        assert said in prompt
+    assert after.state is State.MERGED
+
+
+def test_checks_failed_outside_merge_is_an_error_row():
+    rows = [{"id": 1, "type": "task.started", "payload": {"sdlc": 1, "instruction": "x"}},
+            {"id": 2, "type": "checks.failed", "payload": {"reason": "checks failed"}}]  # fmt: skip
+    f = machine.fold(rows)
+    assert f.state is State.JUDGE and f.ignored
 
 
 def test_a_rules_refusal_ends_the_task_at_its_first_try_saying_a_pull_request_is_needed(

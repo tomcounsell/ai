@@ -359,7 +359,7 @@ TYPES = [
     "task.started", "task.stopped", "judge.decided", "turn.started", "turn.ended", "turn.collected",
     "question.asked", "question.answered", "plan.written", "critique.decided", "test.decided",
     "review.decided", "docs.decided", "task.delivered", "feedback.given",
-    "task.ended", "rebase.requested", "verdicts.carried", "effect.held", "effect.intent", "effect.outcome", "effect.refused", "something.else",
+    "task.ended", "rebase.requested", "checks.failed", "verdicts.carried", "effect.held", "effect.intent", "effect.outcome", "effect.refused", "something.else",
 ]  # fmt: skip
 MISSING = object()  # a row with no payload key at all
 RAISED = st.sampled_from([

@@ -588,6 +588,14 @@ def _apply(f: Fold, row: dict[str, Any], started: bool) -> str | None:
         f.rebase_tip = p.get("tip") or f.rebase_tip
         _enter(f, State.PATCH, entry)
         return None
+    if kind == "checks.failed":
+        # The merge's pull request's own checks failed (a red CI,
+        # `verdicts._checks_failed`): the working session fixes them.
+        # Spends no round.
+        if s is not State.MERGE:
+            return f"checks failed in {s}"
+        _enter(f, State.PATCH, entry)
+        return None
     if kind == "verdicts.carried":
         return _carry(f, p)
     if kind in ("effect.held", "effect.intent", "effect.outcome", "effect.refused"):

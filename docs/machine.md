@@ -553,8 +553,10 @@ its head a commit the task added) and pushes the head to its branch when
 that is a fast-forward, or pushes to `valor/<task id>` under an explicit
 lease and closes the superseded one naming the new one; it opens a pull
 request when there is none and marks a draft ready. It merges only once the
-pull request's own checks have passed: a failed check fails the try (tried
-again on the usual backoff), a conflict takes the moved target's path, and
+pull request's own checks have passed: a failed check (a red CI) sends the
+work to `patch` (`checks.failed`, naming the pull request and the checks,
+spending no round), whose next candidate fast-forwards the same pull
+request, so its CI runs again; a conflict takes the moved target's path, and
 checks still running, none registered yet on a new pull request, or a
 state GitHub has not settled (`BLOCKED`, `UNKNOWN`) leave the merge
 `waiting`, tried every minute without spending a try, and ended two hours

@@ -1562,6 +1562,20 @@ def _entry_prompt(entry: dict[str, Any] | None, rows: list[dict]) -> str | None:
             f"done.md.\n\nWhy the kernel could not carry it across: {p.get('not_carried') or 'unknown'}"
             f"\n\nWhat git said: {p.get('reason') or ''}".strip()
         )
+    if kind == "checks.failed":
+        pr = p.get("pr") or "the task's pull request"
+        repo = pr.split("/pull/")[0].removeprefix("https://github.com/") if p.get("pr") else "OWNER/REPO"
+        return (
+            f"# The pull request's checks failed\n\nThe merge into {p.get('target_branch')} goes through "
+            f"{pr}, and its checks failed, so it was not merged.\n\nWhat the merge said: "
+            f"{p.get('reason') or ''}\n\nRead them: gh pr checks {pr}, then gh run view RUN -R {repo} "
+            "--log-failed. Then one of:\n"
+            "- the work broke them: fix it on the work branch, run the tests, commit, and write done.md;\n"
+            f"- a flake (a cancelled, timed-out or flaky run): gh run rerun RUN --failed -R {repo}, and "
+            "write done.md with no new commit;\n"
+            "- the failure is not this work's and it cannot fix it: write stop.md saying so (the pull "
+            "request stays open)."
+        )
     if kind == "turn.collected" and p.get("verdict") == "no_material_question":
         return f"# No material question; on to the plan\n\n{p.get('no_question') or ''}".strip()
     return None

@@ -38,7 +38,7 @@ after the push was reaped.
 from pathlib import Path
 
 from core import broker, credentials, git, targets
-from core.verdicts import WAITING
+from core.verdicts import CHECKS_FAILED, WAITING
 
 
 class PushBranch:
@@ -361,7 +361,8 @@ class PullRequestMerge(Merge):
 
     def _ready(self, slug: str, number: str) -> None:
         """Return when the pull request may merge: its checks passed and
-        GitHub calls it clean. Else raise: failing checks name themselves;
+        GitHub calls it clean. Else raise: failing checks name themselves
+        and the pull request (`CHECKS_FAILED`, which sends the work to patch);
         a conflict carries git's `non-fast-forward`, so the merge takes the
         moved target's path; anything still running, or not yet computed,
         raises `WAITING`. The order matters: GitHub reports failing required
@@ -386,7 +387,10 @@ class PullRequestMerge(Merge):
             r.get("name") or r.get("context") for r in rollup if said(r, ("conclusion", "state")) in _FAILED
         ]
         if failed:
-            raise git.GitError(f"pull request #{number}'s checks failed: {', '.join(map(str, failed))}")
+            raise git.GitError(
+                f"pull request https://github.com/{slug}/pull/{number}'s {CHECKS_FAILED}: "
+                + ", ".join(map(str, failed))
+            )
         pending = [r.get("name") or r.get("context") for r in rollup if said(r, ("status", "state")) in _PENDING
                    and said(r, ("conclusion",)) == ""]  # fmt: skip
         if pending:

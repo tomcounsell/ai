@@ -279,6 +279,7 @@ PROGRESS = frozenset(
         "message.steered",
         "task.delivered",
         "rebase.requested",
+        "checks.failed",
         "verdicts.carried",
         "workspace.provisioned",
         "task.ended",
