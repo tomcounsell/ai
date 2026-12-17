@@ -314,7 +314,10 @@ starts, corrections included. Effects beyond the workspace are requests to the b
   with nothing to merge (an effect performed), and Tom's report says so; any other is work stopped.
 - `idle`: the turn finished with none of these. The task stays in `build` and the step ends, so the
   kernel can give the turn slot to any other ready task (oldest latest row first) before the task's
-  next turn, resumed with the prompt `Continue.` and what made any signal not count. There is no
+  next turn, resumed with the prompt `Continue.` and what made any signal not count. A turn waiting on
+  something outside leaves `.valor/wake.md` (a delay, then a note): the task then has no step, and
+  holds no slot or update, until the wake is due or a steer, feedback or a child's report reaches it
+  (`session.asleep`), and that turn opens with `# Your wake-up`. There is no
   bound on idle turns (Tom, 2026-10-03, `idle_turns` removed). An `idle` turn that left
   `.valor/advice.md` goes on in the same step: it first gets the advisor's answer (`advice.given`),
   quoted in the next turn.
