@@ -29,7 +29,7 @@ that `scripts/deploy-site.sh` sets. The repo is public.
   under the Workers free plan's 50. Live on 2026-12-17 one 182-day call
   per repo hit GitHub's 10 s limit (502) on 3 of ~8 cold loads; 61 days
   takes ~2 s. Packing several repos into one call was slower still. Counts
-commits Valor authored on each repo's default branch, public and private,
+  commits Valor authored on each repo's default branch, public and private,
   in UTC days. Live run: last 30 days = 1,674, the same as commit search
   for that window; 8-12 s cold, then served from the hour cache.
 - **Errors.** Any failed call draws the unavailable state, uncached, as the
