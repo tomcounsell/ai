@@ -230,8 +230,11 @@ built on Facts with no model of its own:
   `decision`, `trust` (a kind of decision they let Valor make alone,
   P-055), `question` (one held for them, asked only when it blocks work),
   `owed`, `delivered`; any other kind follows. A send of
-  something owed supersedes the `owed` fact with a `delivered` one, so
-  the live dossier says what was sent and when.
+  something owed supersedes the `owed` fact with a `delivered` one, and
+  an answered `question` is superseded with a `decision` stating the
+  answer, citing where it was settled (the ops role's end-of-day sweep
+  closes any left open), so the live dossier says what was sent and
+  settled, and when.
 - **Internal** is a live `team` fact `internal`, or the operator by name
   or alias (`persona/identity.toml`); anyone else, unmarked included, is
   external. Internal ranks 0.5 higher on a loose match.
