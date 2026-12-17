@@ -1159,6 +1159,7 @@ async def _hold_kernel(dsn, *task_ids: str) -> serve.Kernel:
     def record(kind):
         async def job(task_id, *_):
             k.started.append((kind, task_id))
+
         return job
 
     k.active = active
