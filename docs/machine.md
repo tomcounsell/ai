@@ -281,8 +281,8 @@ scheduler, supervisor, or watchdog on the machine.
   settles what the outage ended without killing anything (`recover` with
   `live`). The bridges exit on their lost connection and launchd starts
   them; their catch-up retakes what failed to record. When Homebrew moves
-  the kernel's Python, the kernel holds new jobs, waits for the running
-  ones, restarts, and its next start restarts every other service
+  the kernel's Python, the kernel holds new jobs but chat sessions'
+  steps, waits for the running ones, restarts, and its next start restarts every other service
   (`kernel.kicked`). The `watch` routine (every 30 minutes, the Macs in
   `VALOR_WATCH`) reads each peer's `python -m core health` over ssh,
   writes `~/.config/brew-nightly/hold-<host>` on both while it is broken
