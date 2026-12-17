@@ -71,15 +71,13 @@
 
 <section id="rooms">
   <p class="sec-label">Rooms</p>
-  <h2>Team, engineering and product chats</h2>
+  <h2>Ops and engineering chats</h2>
   <div class="cols-2">
-    <div><h3>Team chats</h3><p>Valor waits to be mentioned, and no engineering work starts there. He can still search the web or file a GitHub issue.</p></div>
+    <div><h3>Ops chats</h3><p>Most team chats are ops rooms. Anyone there can ask Valor for work; he keeps the backlog and sends approved work to engineering, a company site or marketing. <a href="product.html#rooms">Product rooms</a></p></div>
     <div><h3>Engineering chats</h3><p>Every message reaches the session, and engineering work starts there.</p></div>
   </div>
-  <p>In an ops room, Valor is the ops lead. He keeps the backlog and sends each approved item's parts to engineering, a company site or marketing. <a href="product.html#rooms">Product rooms</a></p>
-  <p>Each chat's purpose is written down and included in every turn's prompt.</p>
-  <p>A message Valor reads gets 👀 at once. When the turn finishes, the emoji changes to show the outcome.</p>
-  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/bridges/telegram.md">docs/bridges/telegram.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/reactions.py">core/reactions.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/bridges/slack.md">docs/bridges/slack.md</a></p>
+  <p>Valor works on Slack, Telegram, iMessage, WhatsApp and email. A message he reads gets 👀 at once, and the emoji changes to show the outcome when he is done.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/bridges/telegram.md">docs/bridges/telegram.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/reactions.py">core/reactions.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/bridges/slack.md">docs/bridges/slack.md</a> · <a href="https://github.com/tomcounsell/ai/tree/main/skills/sdlc/roles/">skills/sdlc/roles/</a></p>
 </section>
 
 <section id="attention">
@@ -99,11 +97,14 @@
 <section id="routines">
   <p class="sec-label">Routines</p>
   <h2>Routines</h2>
-  <p>The macOS service manager, launchd, decides when a routine runs. The kernel, the deterministic code that runs every task, provides everything else, so each run has a ceiling on what it may do, a meter and a ledger, and can be stopped.</p>
+  <p>Some work starts without anyone asking. Each routine runs through the kernel like any other task.</p>
   <div class="table-wrap"><table class="doc">
-    <tr><td class="mono">verify</td><td>runs a project's suite and starts a fix task for each new group of failing tests</td></tr>
-    <tr><td class="mono">expiry</td><td>lists for Tom the guards past their ninety-day expiry; deletes nothing itself</td></tr>
-    <tr><td class="mono">conditions</td><td>puts a business decision whose watched condition was met on the next agenda</td></tr>
+    <tr><td class="mono">security</td><td>each week, a security review of every active repository; fixes start on their own</td></tr>
+    <tr><td class="mono">dependencies</td><td>each week, a dependency review of every repository; fixes start on their own here too</td></tr>
+    <tr><td class="mono">sentry</td><td>each night, every new error report read and fixed or dismissed</td></tr>
+    <tr><td class="mono">summary</td><td>each night, a page on where each project stands</td></tr>
+    <tr><td class="mono">invites</td><td>calendar invites accepted, and the call joined on time after reading up</td></tr>
+    <tr><td class="mono">verify</td><td>a project's tests run, and a fix task started for each new failure</td></tr>
   </table></div>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/routines.md">docs/routines.md</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/">routines/</a></p>
 </section>
@@ -121,7 +122,7 @@
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
-    <span>updated 2026-11-04</span>
+    <span>updated 2026-12-17</span>
   </div>
 </footer>
 </body>

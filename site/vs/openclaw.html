@@ -55,7 +55,7 @@
   <p class="sec-label">In common</p>
   <h2>What it shares with Valor</h2>
   <ul class="tight">
-    <li>You talk to both in chat apps you already use, including Telegram and Slack.</li>
+    <li>You talk to both in chat apps you already use, including WhatsApp, iMessage, Telegram and Slack.</li>
     <li>Both run on machines their owner controls instead of a vendor's cloud.</li>
     <li>Both keep conversations and memory on that machine and send model calls to a provider.</li>
   </ul>
@@ -69,7 +69,7 @@
   <p>Valor runs on his own machines and acts as himself on his own accounts: valor@yuda.me, GitHub, Telegram, X and LinkedIn. He holds none of Tom's accounts, so he cannot act as Tom.</p>
   <h3>Data sovereignty</h3>
   <p>OpenClaw keeps sessions in a SQLite file under <code>~/.openclaw</code>, memory as Markdown files in its workspace, and logs in <code>/tmp/openclaw</code>. Session rows are pruned after 30 days by default, and it sends only a daily update check unless you opt in to anonymous statistics. Training use is the model provider's policy; OpenClaw does not say.</p>
-  <p>Valor keeps an append-only Postgres ledger of every model call, turn, effect and correction on his machines, with transcripts and memory in the same database. Model calls go to Anthropic by default.</p>
+  <p>Valor keeps an append-only Postgres ledger of every model call, turn, effect and correction on his machines, with transcripts and memory in the same database. Model calls go to Anthropic for the work, OpenAI for a second code review and Google for calls.</p>
   <h3>How the work gets done</h3>
   <p>OpenClaw is a general assistant with many more channels, apps and plugins than Valor, and it works with almost any model. Valor runs each task through plan, critique, build, test and review in its own workspace, merges inside each task's effect ceiling, and reports every merge to Tom.</p>
 </section>
@@ -131,7 +131,7 @@
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
-    <span>updated 2026-11-04</span>
+    <span>updated 2026-12-17</span>
   </div>
 </footer>
 </body>

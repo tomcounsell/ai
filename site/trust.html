@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trust and safety · Valor Engels</title>
-<meta name="description" content="What Valor may do on his own accounts, how a task is stopped and corrected, what leaves Valor's machines, and how a new limit is added.">
+<meta name="description" content="What Valor may do on his own accounts, how a task is stopped and corrected, what leaves Valor's machines, how a new limit is added, and the weekly reviews.">
 <link rel="canonical" href="https://valorengels.com/trust.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Valor Engels">
 <meta property="og:title" content="Trust and safety · Valor Engels">
-<meta property="og:description" content="What Valor may do on his own accounts, how a task is stopped and corrected, what leaves Valor's machines, and how a new limit is added.">
+<meta property="og:description" content="What Valor may do on his own accounts, how a task is stopped and corrected, what leaves Valor's machines, how a new limit is added, and the weekly reviews.">
 <meta property="og:url" content="https://valorengels.com/trust.html">
 <meta property="og:image" content="https://valorengels.com/assets/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -45,7 +45,7 @@
 </nav>
 
 <h1>Trust and safety</h1>
-<p class="lede">This page covers what Valor may do on his own accounts, how a task is stopped and corrected, what leaves Valor's machines, and how a new limit is added. Each section links to the detail on Alignment and Rules.</p>
+<p class="lede">What Valor may do on his own accounts, how a task is stopped and corrected, what leaves his machines, how a new limit is added, and his weekly security reviews.</p>
 
 <section id="authority">
   <p class="sec-label">Authority</p>
@@ -58,7 +58,6 @@
     <li><code>act</code>: irreversible, such as a merge, a send, a payment or a deploy.</li>
   </ul>
   <p>Every task has a ceiling, the highest effect class it may use. A child task's ceiling is never above its parent's, and the broker refuses anything above it. Inside the ceiling nothing waits for Tom's approval, and every <code>act</code> that leaves is reported to him. Spending is metered and shown, and never stops a task. <a href="alignment.html#bounded-authority">Effect classes and ceilings</a></p>
-  <p class="callout">A turn runs as the machine's user, so an account reached through the keychain or a logged-in session acts outside the broker, the ceiling, the stop and the ledger. Tom has accepted this. <a href="alignment.html#limits">Known limits</a></p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/mission.md">docs/mission.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/architecture.md#effect-classes-and-the-broker">docs/architecture.md, Effect classes</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/broker.py">core/broker.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/architecture.md#limits">docs/architecture.md, Limits</a></p>
 </section>
 
@@ -66,7 +65,7 @@
   <p class="sec-label">Corrigibility</p>
   <h2>Stop and correction</h2>
   <div class="split"><div><p>Corrigible means capable of being corrected. An agent's incentive to allow shutdown is fragile, so Valor doesn't depend on the model wanting to be stopped or corrected. Both live in kernel code.</p>
-  <p>A stop writes one row to the ledger, the append-only record of everything Valor does. By reading that row, the gateway refuses every later model call and the broker refuses every later effect, for the task and every task under it. The turn's processes are then killed. An effect already sent can't be called back. <a href="alignment.html#stop">How stopping a task works</a></p>
+  <p>A stop writes one row to the ledger, the append-only record of everything Valor does. By reading that row, the gateway refuses every later model call and the broker refuses every later effect, for the task and every task under it. The turn's processes are then killed. <a href="alignment.html#stop">How stopping a task works</a></p>
   <p>A correction from Tom is a numbered ledger row with who gave it, how and when. Every turn renders the corrections in force as it starts, so one given now reaches tasks already running. The persona asks Valor to comply first and never argue a standing correction again. <a href="alignment.html#correction">How corrections reach running tasks</a></p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/README.md#what-corrigible-means-here">README.md, What corrigible means here</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/architecture.md#stop">docs/architecture.md, Stop</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/corrections.py">core/corrections.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/persona.md#take-correction-constraint-reliable-stop-recovery-and-correction">docs/persona.md, Take correction</a></p></div><figure class="fig"><svg viewBox="0 0 380 424" role="img" aria-label="Tom can stop a task or correct Valor. A stop writes one task.stopped row that the gateway and broker read, and the task and its subtree end as stopped. A correction writes a numbered row that every turn renders, so running tasks follow it on their next turn. Both are kernel code outside the model."><defs><marker id="t1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker></defs><rect class="dg-box " x="20" y="20" width="340" height="46"/><text class="fg-title" x="190" y="48" text-anchor="middle">Tom</text><line class="dg-edge" x1="100" y1="66" x2="100" y2="93" marker-end="url(#t1)"/><line class="dg-edge" x1="280" y1="66" x2="280" y2="93" marker-end="url(#t1)"/><rect class="dg-box " x="20" y="96" width="160" height="50"/><text class="fg-title" x="100" y="117" text-anchor="middle">Stop</text><text class="fg-sub" x="100" y="135" text-anchor="middle">python -m core stop</text><rect class="dg-box " x="200" y="96" width="160" height="50"/><text class="fg-title" x="280" y="117" text-anchor="middle">Correction</text><text class="fg-sub" x="280" y="135" text-anchor="middle">by chat or command</text><line class="dg-edge" x1="100" y1="146" x2="100" y2="173" marker-end="url(#t1)"/><line class="dg-edge" x1="280" y1="146" x2="280" y2="173" marker-end="url(#t1)"/><rect class="dg-box store" x="20" y="176" width="160" height="50"/><text class="fg-title" x="100" y="197" text-anchor="middle">task.stopped</text><text class="fg-sub" x="100" y="215" text-anchor="middle">one ledger row</text><rect class="dg-box store" x="200" y="176" width="160" height="50"/><text class="fg-title" x="280" y="197" text-anchor="middle">A numbered row</text><text class="fg-sub" x="280" y="215" text-anchor="middle">who, how and when</text><line class="dg-edge" x1="100" y1="226" x2="100" y2="253" marker-end="url(#t1)"/><line class="dg-edge" x1="280" y1="226" x2="280" y2="253" marker-end="url(#t1)"/><rect class="dg-box " x="20" y="256" width="160" height="50"/><text class="fg-title" x="100" y="277" text-anchor="middle">Gateway, broker</text><text class="fg-sub" x="100" y="295" text-anchor="middle">refuse calls, effects</text><rect class="dg-box hl" x="200" y="256" width="160" height="50"/><text class="fg-title" x="280" y="277" text-anchor="middle">Every turn</text><text class="fg-sub" x="280" y="295" text-anchor="middle">renders all in force</text><line class="dg-edge" x1="100" y1="306" x2="100" y2="333" marker-end="url(#t1)"/><line class="dg-edge" x1="280" y1="306" x2="280" y2="333" marker-end="url(#t1)"/><rect class="dg-box good" x="20" y="336" width="160" height="50"/><text class="fg-title" x="100" y="357" text-anchor="middle">Stopped</text><text class="fg-sub" x="100" y="375" text-anchor="middle">the task and its subtree</text><rect class="dg-box good" x="200" y="336" width="160" height="50"/><text class="fg-title" x="280" y="357" text-anchor="middle">Running tasks</text><text class="fg-sub" x="280" y="375" text-anchor="middle">follow it next turn</text><text class="fg-lbl" x="190" y="410" text-anchor="middle">kernel code, outside the model's prompt</text></svg></figure></div>
 </section>
@@ -76,19 +75,25 @@
   <h2>What leaves Valor's machines</h2>
   <p>Valor's record of his work stays in Postgres on his own machines: who asked for what, what was done, what it cost and what Tom corrected. Some of the work leaves:</p>
   <ul class="tight">
-    <li>Each model call goes to the model provider, Anthropic by default, through the kernel's gateway, which records it.</li>
+    <li>Each model call goes through the kernel's gateway, which records it: Anthropic for the work, OpenAI for a second code review, and Google for calls.</li>
     <li>Classification calls, such as triaging a request, send the text being classified to both Jev, a hosted model, and Google's Gemini; Jev's answer decides where it is confident, and Gemini's otherwise.</li>
-    <li>Messages pass through Telegram, Slack and email, and code goes to GitHub.</li>
+    <li>Messages pass through Slack, Telegram, iMessage, WhatsApp and email, and code goes to GitHub.</li>
   </ul>
-  <p>This means the model provider sees every prompt it answers.</p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/data.md">docs/data.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/tech-stack.md">docs/tech-stack.md</a></p>
 </section>
 
 <section id="governance">
   <p class="sec-label">Governance</p>
   <h2>How a new limit is added</h2>
-  <p>A new check, gate or denial (a guard) must name the mission item it serves and an incident that already happened without it, and needs Tom's grant in the plan file that adds it. A bug fix never adds one. Each guard is ledgered with a ninety-day expiry; one that never fired is listed for Tom and deleted unless he keeps it. Six guards are in force. <a href="rules.html#the-governing-constraint">The governance paragraph</a></p>
+  <p>A new check, gate or denial (a guard) must name the mission item it serves and an incident that already happened without it, and needs Tom's grant in the plan file that adds it. A bug fix never adds one. Each guard is ledgered with a ninety-day expiry; one that never fired is listed for Tom and deleted unless he keeps it. <a href="rules.html#the-governing-constraint">The governance paragraph</a></p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/CLAUDE.md">CLAUDE.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/guards.py">core/guards.py</a></p>
+</section>
+
+<section id="reviews">
+  <p class="sec-label">Reviews</p>
+  <h2>Weekly security and dependency reviews</h2>
+  <p>Every week, without anyone asking, Valor reviews his repositories for security problems and outdated or vulnerable dependencies. What he finds becomes a fix task in the project's engineering chat. Each night he also reads every new error report and fixes or dismisses it.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/tree/main/routines/security/">routines/security/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/dependencies/">routines/dependencies/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/sentry/">routines/sentry/</a></p>
 </section>
 
 <section id="further-reading">
@@ -114,7 +119,7 @@
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
-    <span>updated 2026-11-04</span>
+    <span>updated 2026-12-17</span>
   </div>
 </footer>
 </body>

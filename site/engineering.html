@@ -86,7 +86,6 @@
     <li>A small reversible change in well-tested code gets no extra rounds.</li>
     <li>A change to stored data, money, authentication, migrations or the kernel gets two critique rounds and one review round.</li>
     <li>Critique can raise these counts but never lower them.</li>
-    <li>When the rounds are spent, Valor patches once more or stops. If that candidate fails too, the task ends and Tom gets one report.</li>
   </ul>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/sdlc-state-machine.md#loops">docs/sdlc-state-machine.md, Loops</a></p>
 </section>
@@ -99,11 +98,7 @@
     <li><b>Test passed, or showed only breadth gaps with the rounds spent.</b></li>
     <li><b>Review passed.</b></li>
   </ol>
-  <ul class="tight">
-    <li>The broker, the one component that performs effects, reads the predicate in the same transaction that writes the request to merge.</li>
-    <li>The target repository and branch are fixed when the task starts. No turn can change them.</li>
-    <li>If the branch has moved and the work replays cleanly onto it, the kernel replays it without a turn. Otherwise the work goes back for a rebase.</li>
-  </ul>
+  <p>When all three hold, the kernel itself pushes the commit to the target branch, fixed when the task started. Nobody clicks merge and no turn can move the target. A project whose team works through pull requests gets one instead, squashed when the same three hold.</p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/machine.py">core/machine.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/broker.py">core/broker.py</a></p>
 </section>
 
@@ -135,7 +130,7 @@
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
-    <span>updated 2026-11-04</span>
+    <span>updated 2026-12-17</span>
   </div>
 </footer>
 </body>

@@ -70,7 +70,7 @@
   <h2>How effects are recorded</h2>
   <div class="split"><div><p>An effect is an action outside the kernel, such as a push, merge or send. Its intent is committed to the ledger, the append-only table above, before the effect runs, and its outcome is committed after.</p>
   <p>If the process is killed between the two, the ledger shows an intent with no outcome, so no effect goes unrecorded.</p>
-  <p>On restart the kernel asks the target what happened (for example, whether the branch holds the commit) and writes the answer. If the target doesn't answer, nothing is written.</p>
+  <p>On restart the kernel asks the target what happened (for example, whether the branch holds the commit) and writes the answer.</p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/data.md#intent-before-outcome">docs/data.md, Intent before outcome</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/broker.py">core/broker.py</a></p></div><figure class="fig"><svg viewBox="0 0 380 410" role="img" aria-label="An effect&#x27;s intent commits before it runs and its outcome after. A kill in between leaves an intent with no outcome; on restart the kernel asks the target and writes done, failed, or leaves it in flight."><defs><marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker><marker id="m7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#818b98"/></marker></defs><rect class="dg-box " x="20" y="20" width="340" height="50"/><text class="fg-title" x="190.0" y="41.0" text-anchor="middle">1. effect.intent committed</text><text class="fg-sub" x="190.0" y="59.0" text-anchor="middle">the action, written before it runs</text><line class="dg-edge" x1="190" y1="70" x2="190" y2="97" marker-end="url(#m7)"/><rect class="dg-box " x="20" y="100" width="340" height="50"/><text class="fg-title" x="190.0" y="121.0" text-anchor="middle">2. The performer runs</text><text class="fg-sub" x="190.0" y="139.0" text-anchor="middle">a push, a merge, or a send</text><line class="dg-edge" x1="100" y1="150" x2="100" y2="177" marker-end="url(#m7)"/><line class="dg-edge" x1="280" y1="150" x2="280" y2="177" marker-end="url(#m7)"/><rect class="dg-box good" x="20" y="180" width="160" height="50"/><text class="fg-title" x="100.0" y="201.0" text-anchor="middle">3. effect.outcome</text><text class="fg-sub" x="100.0" y="219.0" text-anchor="middle">committed after</text><rect class="dg-box warn" x="200" y="180" width="160" height="50"/><text class="fg-title" x="280.0" y="201.0" text-anchor="middle">Killed before 3</text><text class="fg-sub" x="280.0" y="219.0" text-anchor="middle">intent, no outcome</text><line class="dg-edge" x1="280" y1="230" x2="280" y2="257" marker-end="url(#m7)"/><rect class="dg-box " x="200" y="260" width="160" height="50"/><text class="fg-title" x="280.0" y="281.0" text-anchor="middle">On restart</text><text class="fg-sub" x="280.0" y="299.0" text-anchor="middle">ask the target</text><line class="dg-edge" x1="280" y1="310" x2="72" y2="338" marker-end="url(#m7)"/><rect class="dg-box good" x="20" y="340" width="104" height="50"/><text class="fg-title" x="72.0" y="361.0" text-anchor="middle">done</text><text class="fg-sub" x="72.0" y="379.0" text-anchor="middle">target has it</text><line class="dg-edge" x1="280" y1="310" x2="190" y2="338" marker-end="url(#m7)"/><rect class="dg-box " x="138" y="340" width="104" height="50"/><text class="fg-title" x="190.0" y="361.0" text-anchor="middle">failed</text><text class="fg-sub" x="190.0" y="379.0" text-anchor="middle">target lacks it</text><line class="dg-edge" x1="280" y1="310" x2="308" y2="338" marker-end="url(#m7)"/><rect class="dg-box " x="256" y="340" width="104" height="50"/><text class="fg-title" x="308.0" y="361.0" text-anchor="middle">in flight</text><text class="fg-sub" x="308.0" y="379.0" text-anchor="middle">no answer yet</text></svg></figure></div>
 </section>
 
@@ -87,12 +87,11 @@
   </ul>
   <p>After that, it wakes each time a new row lands in the ledger.</p>
   <dl class="def-list">
-    <div class="def-row"><dt>Retries</dt><dd>A failed step is retried after a minute, then after twice as long each time; four failures in a row end the task with a report.</dd></div>
-    <div class="def-row"><dt>Turn slots</dt><dd>Two turns run at a time by default, which keeps memory use in bounds.</dd></div>
-    <div class="def-row"><dt>Tom's answers</dt><dd>A turn uses up an answer from Tom, who built Valor and runs Yudame, only if the turn finishes, so a failed turn can't lose it.</dd></div>
-    <div class="def-row"><dt>Backups</dt><dd>The newest 30 database dumps are kept, and each is checked by restoring it into a scratch cluster.</dd></div>
+    <div class="def-row"><dt>Failed updates</dt><dd>Each Mac watches the others. When one fails to update, a peer starts a task that repairs it, without being asked.</dd></div>
+    <div class="def-row"><dt>Signing back in</dt><dd>When a Google sign-in lapses, Valor renews it himself through his own browser, with no one at the Mac.</dd></div>
+    <div class="def-row"><dt>Backups</dt><dd>The database is dumped every night, and each dump is checked by restoring it.</dd></div>
   </dl>
-  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/README.md#entry-points">core/README.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/serve.py">core/serve.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/backup.py">core/backup.py</a></p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/README.md#entry-points">core/README.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/serve.py">core/serve.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/backup.py">core/backup.py</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/watch/">routines/watch/</a></p>
 </section>
 
 <section id="harnesses">
@@ -102,7 +101,7 @@
   <p>The kernel never knows which agent it runs. A harness, the agent program that does a turn's work (Claude Code, Pi or Codex), hands the kernel the command for one turn, normally <code>claude -p</code>, and a gateway meters every model call that turn makes.</p>
   <p>A turn talks back only through files it leaves under <code>.valor/</code>.</p>
   <h3>Bridges</h3>
-  <p>Each channel (Telegram, Slack, email and the local chat) has a bridge, a process that records inbound messages and performs the sends the broker releases. The kernel's loop drives all the work.</p>
+  <p>Each channel (Slack, Telegram, iMessage, WhatsApp, email, and calls on Google Meet and Zoom) has a bridge, a process that records inbound messages and performs the sends the broker releases. The kernel's loop drives all the work.</p>
   <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/harnesses.md">docs/harnesses.md</a> · <a href="https://github.com/tomcounsell/ai/tree/main/harnesses/">harnesses/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/docs/bridges/">docs/bridges/</a></p>
 </section>
 
@@ -130,7 +129,7 @@
     <span>valor engels · product manager and engineer at yudame</span>
     <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
     <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
-    <span>updated 2026-11-04</span>
+    <span>updated 2026-12-17</span>
   </div>
 </footer>
 </body>
