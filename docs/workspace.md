@@ -108,8 +108,9 @@ folder holds in the shared cache (`cache/<repo>.git`), under
   (`KEEP_MAX_BYTES`) are left out and named;
 - the kernel mirror's refs and the bare origin's branches.
 
-The `workspace.removed` row names what was kept. The refs stay until the task's
-next reclaim replaces them. The cache never prunes, so their objects stay for good:
+The `workspace.removed` row names what was kept. The refs stay after a revival, so a
+provisioning that dies can be made again; the task's next unmerged reclaim replaces
+them, and a merged reclaim leaves them. The cache never prunes, so their objects stay for good:
 the task's own commits and changed files, kilobytes to a few megabytes, against a
 folder of 0.7 to 2 GB.
 
