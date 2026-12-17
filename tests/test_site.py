@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -204,8 +204,12 @@ def test_activity_svg_counts_commits_by_day_and_links_only_public_commits():
     assert got["cache"] == "public, max-age=3600"
     listing, *rest = got["calls"]
     assert "contributionTypes: [COMMIT]" in listing["query"] and "includeUserRepositories: true" in listing["query"]
-    # One per-day call, for the private repo over 100 commits; none for the light or the quiet repo.
-    assert [c["variables"] for c in rest] == [{"owner": "hidden-org", "name": "secret-repo"}]
+    # Per-day calls only for the private repo over 100 commits, at most 61 days each (2026-12-17's
+    # 182-day call timed out at GitHub); none for the light or the quiet repo.
+    assert len(rest) == 3 and all(c["variables"] == {"owner": "hidden-org", "name": "secret-repo"} for c in rest)
+    assert all(c["query"].count("history(first: 1,") <= 61 for c in rest)
+    assert sum(c["query"].count("history(first: 1,") for c in rest) == (today - date.fromisoformat(
+        re.search(r'since: "(\d{4}-\d\d-\d\d)', rest[0]["query"]).group(1))).days + 1
     assert "pull request" not in svg and 'aria-label="Commits by day, last 26 weeks"' in svg
     assert len(re.findall(r"<title>\d{4}-\d\d-\d\d: \d+ commits?</title>", svg)) + svg.count('fill="none"') == 182
     assert f"<title>{today}: 4 commits</title>" in svg

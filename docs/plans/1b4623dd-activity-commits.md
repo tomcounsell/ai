@@ -23,14 +23,15 @@ that `scripts/deploy-site.sh` sets. The repo is public.
   COMMIT, includeUserRepositories: true)`, 33 today, 20 private), each with
   up to 100 of his default-branch commits since the grid's start (by his
   user id); that completes every repo with 100 or fewer (19 of 27 active).
-  Each heavier repo (8 today) gets one call with a `history(first: 1,
-  since: day, until: day + 1) { totalCount nodes { url } }` alias per day,
-  all in parallel. Packing several heavy repos into one call was probed and
-  rejected: time grows linearly (~5 s a repo) and four repos time out. So a
-  cold load is ~9 subrequests, under the Workers free plan's 50. Counts
-  commits Valor authored on each repo's default branch, public and private,
+  Each heavier repo (8 today) is asked day by day, `history(first: 1,
+  since: day, until: day + 1) { totalCount nodes { url } }` aliases, in
+  calls of at most 61 days, all in parallel: 25 subrequests a cold load,
+  under the Workers free plan's 50. Live on 2026-12-17 one 182-day call
+  per repo hit GitHub's 10 s limit (502) on 3 of ~8 cold loads; 61 days
+  takes ~2 s. Packing several repos into one call was slower still. Counts
+commits Valor authored on each repo's default branch, public and private,
   in UTC days. Live run: last 30 days = 1,674, the same as commit search
-  for that window; 16 s cold, then served from the hour cache.
+  for that window; 8-12 s cold, then served from the hour cache.
 - **Errors.** Any failed call draws the unavailable state, uncached, as the
   PR version did: a partial count would show a wrong number with no sign.
 

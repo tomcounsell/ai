@@ -114,19 +114,27 @@ async function github(token, query, variables) {
   return body.data;
 }
 
-// A repository with more than 100 commits in the window: one call asks each day
-// for its count and newest commit. About 5 s each, so they run in parallel.
+// A repository with more than 100 commits in the window is asked each day's count
+// and newest commit, CHUNK days a call, all in parallel. A 182-day call on
+// tomcounsell/ai took 6 s and at times hit GitHub's 10 s limit (502, 2026-12-17);
+// 61 days takes about 2 s. Three calls a heavy repo keeps a load near 25 subrequests.
+const CHUNK = 61;
 async function commitsByDay(token, repo, start, asOf) {
-  const parts = [];
-  for (let t = start, i = 0; isoDate(t) <= asOf; t += DAY_MS, i++) {
-    parts.push(`d${i}: history(first: 1, author: { id: "${AUTHOR}" }, since: "${isoDate(t)}T00:00:00Z", ` +
-      `until: "${isoDate(t + DAY_MS)}T00:00:00Z") { totalCount nodes { url } }`);
-  }
-  const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-    defaultBranchRef { target { ... on Commit { ${parts.join(" ")} } } } } }`;
-  const data = await github(token, query, { owner: repo.owner.login, name: repo.name });
-  const target = data.repository.defaultBranchRef.target;
-  return parts.map((_, i) => ({ date: isoDate(start + i * DAY_MS), count: target[`d${i}`].totalCount, url: target[`d${i}`].nodes[0]?.url }));
+  const dates = [];
+  for (let t = start; isoDate(t) <= asOf; t += DAY_MS) dates.push(isoDate(t));
+  const chunks = [];
+  for (let i = 0; i < dates.length; i += CHUNK) chunks.push(dates.slice(i, i + CHUNK));
+  const results = await Promise.all(chunks.map(async (chunk) => {
+    const parts = chunk.map((date, i) =>
+      `d${i}: history(first: 1, author: { id: "${AUTHOR}" }, since: "${date}T00:00:00Z", ` +
+      `until: "${isoDate(Date.parse(date) + DAY_MS)}T00:00:00Z") { totalCount nodes { url } }`);
+    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+      defaultBranchRef { target { ... on Commit { ${parts.join(" ")} } } } } }`;
+    const data = await github(token, query, { owner: repo.owner.login, name: repo.name });
+    const target = data.repository.defaultBranchRef.target;
+    return chunk.map((date, i) => ({ date, count: target[`d${i}`].totalCount, url: target[`d${i}`].nodes[0]?.url }));
+  }));
+  return results.flat();
 }
 
 async function readActivity(token, asOf) {
