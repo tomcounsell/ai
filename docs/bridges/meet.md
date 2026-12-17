@@ -288,7 +288,7 @@ against a new Meet with a second device of Valor's account
   Each whole sentence goes to the voice as it is written
   (`settings.call_voice_model`, voice `settings.call_voice`), with only
   the names it says wrong respelled in what it is sent (`call.SAYS`:
-  Yudame as "Yoo-dah-may", Tom, 2026-11-30; the present skill's `tts.py`
+  Yudame as "Yoodah May", Tom, 2026-11-30, respelled 2026-12-17; the present skill's `tts.py`
   has the same table); a turn is
   one `meet.say`, requested at its first sound, its audio held until
   released and settled with what played; the answer to a typed line is

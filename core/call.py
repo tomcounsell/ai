@@ -1135,10 +1135,11 @@ async def first_of(starts: list[Callable[[], Any]]):
 
 
 # Names Gemini's voice says wrong (Yudame came out "Udemy", 2026-11-30; Tom: as
-# Spanish "ayudame" without the a), respelled in the text it is sent only: the
+# Spanish "ayudame" without the a; "Yoo-dah-may" still said "Udemy" in 4 of 9 in
+# Alnilam, cuttlefish's measure, 2026-12-17), respelled in the text it is sent only: the
 # model takes no phonemes and refuses a system instruction. The present skill's
 # tts.py (yudame/skills) speaks voice notes and videos through the same table.
-SAYS = {"yudame": "Yoo-dah-may"}
+SAYS = {"yudame": "Yoodah May"}
 SAYS_NAMES = re.compile("|".join(map(re.escape, SAYS)), re.IGNORECASE)
 
 

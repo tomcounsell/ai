@@ -1776,12 +1776,12 @@ def test_what_valor_hears_is_transcribed_as_english_told_his_name_at_the_transcr
 @pytest.mark.parametrize(
     "said, sent",
     [
-        ("This is Valor from Yudame.", "This is Valor from Yoo-dah-may."),
+        ("This is Valor from Yudame.", "This is Valor from Yoodah May."),
         (
             "Yudame Tools and YUDAME Research are ours.",
-            "Yoo-dah-may Tools and Yoo-dah-may Research are ours.",
+            "Yoodah May Tools and Yoodah May Research are ours.",
         ),
-        ("Yudame's plan is in yudame/skills.", "Yoo-dah-may's plan is in Yoo-dah-may/skills."),
+        ("Yudame's plan is in yudame/skills.", "Yoodah May's plan is in Yoodah May/skills."),
         ("Valor Engels, at yuda.me.", "Valor Engels, at yuda.me."),
     ],
 )
