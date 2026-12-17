@@ -44,7 +44,9 @@ in the code by the builder.
      invite his accounts into; merges and sends go through code outside the
      model that records each one and refuses what's above the task's limit;
      Tom can stop any task with one word. Link to trust.
-   - Card role "AI product manager and engineer · Yudame".
+   - Card role "AI product manager and engineer · Yudame". The card's
+     `mailto:valor@yuda.me` row (index.html:59) goes: a stranger's mail is
+     never read. Replace it with "Work with Valor" → index.html#contact.
    - Meta/OG description: what he does, not "this site explains".
 3. **Home order:**
    - Hero.
@@ -53,7 +55,9 @@ in the code by the builder.
      voice, building and shipping the code.
    - A "Shipped, live" strip with the existing activity.svg object.
    - Who built him: Provenance, opening "Valor is an AI…".
-   - How he's built: the architecture plus tech stack, moved down.
+   - How he's built: the architecture plus tech stack, moved down. Its
+     "local models transcribe voice notes" line stays: checked true
+     (docs/local-models.md:22, tools/voice.py:75, Parakeet on all four Macs).
    - "Ideas worth taking": the `.dir` rows linking schema.sql, broker,
      fresh.py, the merge predicate and memory.
    - New #contact "Work with Valor": prospects talk to Yudame (yuda.me);
@@ -92,9 +96,13 @@ limits" stays (Tom kept the safety model; trust stops pointing to it).
   #contact and #architecture targets from every page; sources name real files;
   sitemap; nothing private.
 - No copy assertions exist today. Add one that every page's topnav carries the
-  same five links in order. It documents the nav and is a test, not a guard.
-- Full suite. Grep the site for "email valor@yuda.me" used as a public call to
-  action and for client names.
+  same five links in order, comparing hrefs normalized to the site root (root
+  pages write `index.html#architecture`, vs/ and 404 write
+  `/index.html#architecture`), not raw HTML. aria-current, where present,
+  is on the link to the page itself; comparisons.html and vs/ carry none in the
+  topnav. No other copy assertions. A test, not a guard.
+- Full suite. Grep the site for any `mailto:` and any "email valor@yuda.me"
+  call to action (expect none), and for client names.
 - Screenshots at desktop and phone width: home, product, trust.
 - After `scripts/deploy-site.sh`, fetch the changed pages live and check the
   new H1, nav and #contact.
