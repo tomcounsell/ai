@@ -479,7 +479,7 @@ and recovery, and Mission item 1: Tom never coordinates the gaps between steps.
 The kernel rolls itself forward to its own merges (`core/rollout.py`): a merge whose outcome names
 the push URL and branch of the checkout it runs from. A merge that changes only `persona/`,
 `skills/`, `docs/`, `tests/` or top-level `*.md` is fast-forwarded at once, since those are read per
-turn or never. Any other holds new jobs until the running ones end (one `rollout.held` row, which
+turn or never. Any other holds new jobs but chat sessions' steps until the running ones end (one `rollout.held` row, which
 `python -m core health` shows and counts as broken past 6 h), then cancels the background
 turn, backs up the database when the diff from the running commit to the one the restart would run
 (the checkout's head when it is already past the merge) changes `core/schema.sql`, fast-forwards the

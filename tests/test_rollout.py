@@ -93,7 +93,7 @@ def kernel(dsn, repo: Repo, task: str) -> serve.Kernel:
     async def active(conn):
         return [task]
 
-    async def ready(conn, task_id):
+    async def ready(conn, task_id, chats_only=False):
         k.ready.append(task_id)
 
     k.active, k._ready = active, ready
@@ -1142,3 +1142,112 @@ def test_a_held_merge_a_later_restart_covers_is_not_held(fresh, tmp_path):
         assert await _held_now(fresh) is None
 
     run(go())
+
+
+# -- chats answered during a hold (task fa7d1f33) ---------------------------------------
+
+
+async def _hold_kernel(dsn, *task_ids: str) -> serve.Kernel:
+    """A real kernel scheduling `task_ids`, its job starts recorded in
+    `k.started` (kind, task) instead of run."""
+    k = serve.Kernel(None, {}, None, dsn)
+    k.started = []
+
+    async def active(conn):
+        return list(task_ids)
+
+    def record(kind):
+        async def job(task_id, *_):
+            k.started.append((kind, task_id))
+        return job
+
+    k.active = active
+    k._step, k._recollect, k._provision = record("step"), record("recollect"), record("provision")
+    return k
+
+
+async def _schedule(k: serve.Kernel, dsn: str) -> list[tuple[str, str]]:
+    async with await db.connect(dsn) as conn:
+        await k.schedule(conn)
+    await asyncio.gather(*k.jobs.values())
+    k.jobs.clear()
+    return sorted(k.started)
+
+
+async def _chat_waiting(dsn) -> str:
+    """A chat session with a message to answer."""
+    chat = await new_task(dsn, chat={"channel": "slack", "chat_id": "T1/C1"})
+    async with await db.connect(dsn) as conn:
+        await ledger.append(conn, chat, "message.steered", {"text": "hello?", "by": "tom", "via": "slack"})
+    return chat
+
+
+@pytest.mark.parametrize("why", ["restart_due", "python_moved"])
+def test_a_chat_is_answered_while_a_restart_waits_and_no_other_task_starts(fresh, why):
+    """The Bald, 2026-12-17: a merge held new jobs behind one build turn
+    for over six hours, and Tom's four messages in a team chat got no answer.
+    While a merge or a moved interpreter waits on the running jobs, a chat
+    session's step starts; a task in judge, an uncollected one, and one
+    waiting to be provisioned start nothing, though each starts with no
+    restart due."""
+
+    async def go():
+        chat = await _chat_waiting(fresh)
+        judge = await new_task(fresh)
+        uncollected = await new_task(fresh)
+        unprovisioned = await new_task(fresh, project={"name": "nowhere"})
+        k = await _hold_kernel(fresh, chat, judge, uncollected, unprovisioned)
+        k.uncollected.add(uncollected)
+        if why == "restart_due":
+            k.restart_due = rollout.Merge("e", "t", 1, "u", "main", "s")
+        else:
+            k.python_moved = True
+        held = await _schedule(k, fresh)
+        k.restart_due, k.python_moved, k.started = None, False, []
+        free = await _schedule(k, fresh)
+        return chat, judge, uncollected, unprovisioned, held, free
+
+    chat, judge, uncollected, unprovisioned, held, free = run(go())
+    assert held == [("step", chat)]
+    assert free == sorted([("step", chat), ("step", judge), ("recollect", uncollected),
+                           ("provision", unprovisioned)])  # fmt: skip
+
+
+def test_no_chat_starts_while_a_restart_request_drains(fresh):
+    """After an open restart request drains, the update routine restarts the
+    Mac, so a chat turn started then would be killed: nothing starts."""
+
+    async def go():
+        chat = await _chat_waiting(fresh)
+        k = await _hold_kernel(fresh, chat)
+        k.restarting = {"request_id": "r", "drained": False, "at": datetime.now(UTC)}
+        return await _schedule(k, fresh)
+
+    assert run(go()) == []
+
+
+def test_a_chat_running_keeps_the_merge_held_and_the_merge_applies_before_the_next_chat(fresh, tmp_path):
+    """A chat job started during a hold is a running job: the merge waits
+    for it. Once every job has ended, the wake that finds a chat waiting
+    restarts first (`roll` before `schedule`), so chats never postpone it."""
+    repo = Repo(tmp_path)
+    sha = repo.land("core/b.py")
+
+    async def go():
+        task = await new_task(fresh)
+        await landed(fresh, task, repo.url, sha)
+        k = kernel(fresh, repo, task)
+        _busy(k)  # the long build turn
+        assert await tick(k, fresh) is None
+        del k.jobs["busy"]
+        k.jobs["chat"] = asyncio.get_running_loop().create_future()  # a chat started during the hold
+        assert await tick(k, fresh) is None
+        assert ("migrate", repo.head()) not in k.ran and repo.head() == repo.base
+        del k.jobs["chat"]
+        k.ready.clear()
+        restarted = await tick(k, fresh)
+        return restarted, list(k.ready)
+
+    restarted, ready = run(go())
+    assert restarted == sha
+    assert ready == []  # no chat was started on the wake that restarted

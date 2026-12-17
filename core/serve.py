@@ -68,7 +68,8 @@ kernel goes on.
 A merge of the kernel's own code (its outcome names the checkout's push
 URL and branch) rolls the running kernel forward. One that changes only
 `persona/`, `skills/`, `docs/`, `tests/` or top-level `*.md` is
-fast-forwarded at once. Any other first holds `schedule` until every job
+fast-forwarded at once. Any other first holds `schedule` (every job but a
+chat session's step) until every job
 but the background turn's has ended (one `rollout.held` row when the hold
 starts, which `health` reports, ended like a failed one), then cancels the background turn,
 backs up the database when the merge changes `core/schema.sql` (`python -m
@@ -841,7 +842,7 @@ class Kernel:
 
     async def drain(self, conn) -> None:
         """When Homebrew moved the interpreter this process runs on, hold new
-        jobs (`schedule`), and once only background turns run, cancel them,
+        jobs but chat sessions' steps (`schedule`), and once only background turns run, cancel them,
         write `kernel.restarting` and raise `rollout.Restart`: launchd starts
         the kernel on the new interpreter, and its start restarts this Mac's
         other services (`kick_services`). The nightly's `kickstart -k`
@@ -1187,15 +1188,19 @@ class Kernel:
             except Exception as exc:  # noqa: BLE001  one task's settling fails alone
                 _log(f"task {task_id}: settling failed: {exc!r}")
                 sentry_sdk.capture_exception(exc)
-        if self.restart_due is not None or self.python_moved or self.restarting is not None:
-            return  # a restart is due: no new job until the running ones end
+        if self.restarting is not None:
+            return  # this Mac restarts once drained: no new job until the running ones end
+        # A merge or a moved interpreter waiting on the running jobs starts
+        # no task's job, but a chat session is still answered: on the Bald,
+        # 2026-12-17, one eight-hour build turn left Tom's chat unanswered.
+        chats_only = self.restart_due is not None or self.python_moved
         open_ids: list[str] = []
         for task_id in active:
             if task_id in self.jobs:
                 open_ids.append(task_id)
                 continue
             try:
-                found = await self._ready(conn, task_id)
+                found = await self._ready(conn, task_id, chats_only=chats_only)
             except Exception as exc:  # noqa: BLE001  one task's scheduling fails alone
                 _log(f"task {task_id}: scheduling failed: {exc!r}")
                 sentry_sdk.capture_exception(exc)
@@ -1221,11 +1226,16 @@ class Kernel:
             (self.background if background else self.harness).add(task_id)
             self._start(task_id, self._step(task_id, latest), latest)
 
-    async def _ready(self, conn, task_id: str) -> tuple[bool, int, str] | bool | None:
+    async def _ready(
+        self, conn, task_id: str, *, chats_only: bool = False
+    ) -> tuple[bool, int, str] | bool | None:
         """Start the task's job if it has one now; a harness step is
         returned instead, for `schedule` to choose: foreground before
         background, then queue order. False: the task is closed (merged,
-        ended, stopped, calibration, or legacy) and has no queue place."""
+        ended, stopped, calibration, or legacy) and has no queue place.
+        With `chats_only`, a task that is not a chat session starts nothing."""
+        if chats_only and not (await tasks.brief(conn, task_id)).chat:
+            return None
         rows = await ledger.read(conn, task_id)
         f = machine.fold(rows)
         if f.legacy or f.calibration or f.state in tasks.TERMINAL:
