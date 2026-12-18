@@ -144,7 +144,7 @@ The same pass then removes the copies of Chrome.app that Chrome leaves under
 `X/com.google.Chrome.code_sign_clone` beside the user's temp dir
 (`workspace.chrome_clones`). Chrome copies its bundle at each launch and deletes
 the copy only on a clean exit, so every Chrome stopped by a signal (a reaped
-turn's, a call's, one a Homebrew upgrade kills) leaves one of about 730 MB. A
+turn's, a call's) leaves one of about 730 MB. A
 copy is removed once it is ten minutes old and no process holds it open, by
 `lsof`; a failure is logged to Sentry and tried again on the next pass.
 
