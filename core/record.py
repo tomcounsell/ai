@@ -35,6 +35,7 @@ Facts): a POST of writes appends them on the memory stream through
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -550,6 +551,8 @@ def link(
             return None
         url = f"https://slack.com/archives/{room}"
         if not message:
+            return url
+        if not re.fullmatch(r"\d+\.\d+", str(message)):  # a post known only by its file: the chat
             return url
         url += "/p" + str(message).replace(".", "")
         return url + (f"?thread_ts={thread}&cid={room}" if thread and thread != message else "")

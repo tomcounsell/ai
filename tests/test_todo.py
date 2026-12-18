@@ -6,7 +6,7 @@ spend: none."""
 
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from core import restart, todo
 
@@ -431,3 +431,41 @@ def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_a_post_wait_shows_a_week_and_nudges_in_one_thread_are_one_row(fresh, tmp_path):
+    """Tom's tab, 2026-12-18 07:20 UTC: 45 rows, most asks of October and November long settled whose
+    wakes were never cleared, and several one ask nudged again in its thread."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s", channel="slack"))
+                for eid, ts, root in (("e1", "1790000000.1", None), ("e2", "1797000000.1", "1796900000.1"),
+                                      ("e3", "1797100000.1", "1796900000.1")):  # fmt: skip
+                    await ledger.append(conn, mine, "effect.outcome", {"effect_id": eid, "kind": "done", "result": {
+                        "sent": [{"channel": "slack", "chat_id": dm, "message_id": ts, "thread_ts": root,
+                                  "conversation": "D9"}]}})  # fmt: skip
+                await _wakes(conn, mine, "1790000000.1", "Tom: the Meet build, go or no-go?")
+                fresh_ = await todo.asks(conn)
+                week = await todo.asks(conn, now=datetime.now(UTC) + timedelta(days=7, minutes=1))
+                await _wakes(conn, mine, "1797000000.1", "Tom: long pages, yes or no?")
+                await _wakes(conn, mine, "1797100000.1", "Tom: nudge, long pages, yes or no?")
+                return fresh_, week, await todo.asks(conn)
+
+        fresh_, week, rows = asyncio.run(go())
+    assert [r[0] for r in fresh_] == ["Tom: the Meet build, go or no-go?"] and week == []
+    assert [r[0] for r in rows] == ["Tom: the Meet build, go or no-go?", "Tom: nudge, long pages, yes or no?"]
+    assert rows[1][6] == "https://slack.com/archives/D9/p17971000001?thread_ts=1796900000.1&cid=D9"
+
+
+def test_a_post_known_only_by_a_turn_id_links_to_its_chat_not_a_broken_message():
+    from core.record import link
+
+    assert link("slack:T1/C1", "1576636b0246") == "https://slack.com/archives/C1"
