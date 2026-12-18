@@ -354,7 +354,8 @@ scheduler, supervisor, or watchdog on the machine.
 
   On its turn a Mac skips while a call is live. It skips as `not set up`
   when `sudo -n -l` says the restart's sudoers line is missing or its
-  login password is not in 1Password; a Mac not set up is given its turn
+  login password does not read from 1Password (Tom's one Login item for
+  all four Macs, `restart.PASSWORD_REF`, by id); a Mac not set up is given its turn
   again in the same slot once every other due Mac has had one, and no
   sooner than five minutes after its last.
   Otherwise it downloads the pending macOS updates of the running release
@@ -372,8 +373,8 @@ scheduler, supervisor, or watchdog on the machine.
   `restart.restarting` carries `not_updated` (the labels, the step, and
   softwareupdate's output), and the request ends `done` with it after the
   boot. A restart that still fails ends the request `failed`, its reason
-  naming each failure, and lifts the hold; health reports a failure or `not set up`
-  as a need (below), the one path on all four Macs. The kernel ends the
+  naming each failure, and lifts the hold; health reports a failure as a need
+  (below), the one path on all four Macs. The kernel ends the
   request `done` only after a boot later than it, and one open 90 minutes
   holds nothing. The slot is in the afternoon, so no nightly job is
   missed.
@@ -394,7 +395,7 @@ scheduler, supervisor, or watchdog on the machine.
   when refused: a row that says no, or Valor.app's Full Disk Access when
   the system database will not open. A grant with no row is shown, not
   reported, and reads `unknown` while a database will not open (one Mac
-  has no per-user one). A last turn that failed or was `not set up`
+  has no per-user one). A last turn that failed
   (`restart.last`, with its reason) is a need too, and so is one `done`
   without its macOS update (the labels and the step that did not happen,
   softwareupdate's output left on the ledger): the routine sends no
@@ -402,9 +403,10 @@ scheduler, supervisor, or watchdog on the machine.
   minor's patches and its .0, so a fresh 2.2.0 is one behind. Each thing
   that needs a person is a `needs` item, written `<why>: <step>`. `sudo`
   says whether `sudo -n -l` lets the restart's `fdesetup` run with no
-  password; when it does not, the sudoers line itself is a need, read live,
-  so it clears as soon as the line is in (the restart's own `not set up`
-  for sudo is then not a second one). A failed restart, or one done without
+  password. The restart's setup (the sudoers line, a `not set up` turn) is
+  shown and is no need: the restart is optional, done when Tom is at the
+  Macs (Tom, 2026-12-18: "a nice to have if Tom happens to be around to
+  help, never a requirement"). A failed restart, or one done without
   its update, needs no one once the Mac has booted since. None is part of
   `healthy`: none holds an upgrade, and `--fix` does nothing about them.
   The main Mac's watch, for itself and the three it reads, keeps them on

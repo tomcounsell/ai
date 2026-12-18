@@ -35,8 +35,8 @@ branch `realign` kept local commits on (`health`'s `kept`) gets one task
 to land or drop it.
 
 Each item of a health's `needs` (what needs a person at a Mac: logged
-out, an app not open, a privacy grant lost, the restart's sudoers line,
-Claude Code behind) goes on the "At Valor's Macs" Sheet (`core/todo.py`),
+out, an app not open, a privacy grant lost, a weekly restart that
+failed, Claude Code behind) goes on the "At Valor's Macs" Sheet (`core/todo.py`),
 not to chat (Tom, 2026-12-14: read on the go, it is forgotten by the time he
 is at a Mac): only on the main Mac, which reads the other three, for
 its own health and each target read, in one reconcile after the run's other

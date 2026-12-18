@@ -246,7 +246,18 @@ def test_a_mac_whose_setup_is_not_done_is_skipped_with_what_to_do(fresh, mac):
     turn(fresh, Mac(fresh), secret=lambda ref: None)
     assert ends(fresh)[-1] == {"request_id": None, "outcome": "not set up",
                                "reason": "its login password is not in 1Password as "
-                               "op://Valor env/Mac login - Valor the Alpha/password"}  # fmt: skip
+                               "op://m-valor/li6s55dhyhih4b6ntvumk3cjfe/password"}  # fmt: skip
+
+
+def test_every_mac_reads_toms_one_login_item_by_id(fresh, mac, monkeypatch):
+    """docs/rollout.md, the weekly restart's step 1: one Login item in m-valor,
+    read by its id, the same for all four Macs."""
+    assert restart.PASSWORD_REF == "op://m-valor/li6s55dhyhih4b6ntvumk3cjfe/password"
+    read: list[str] = []
+    for name in ("Valor the Alpha", "Valor the Bravo"):
+        monkeypatch.setattr(mac.runner, "settings", replace(settings, machine=name, restart_order=()))
+        turn(fresh, Mac(fresh), secret=lambda ref: read.append(ref) or None)
+    assert read == [restart.PASSWORD_REF] * 2
 
 
 def test_an_update_of_this_release_is_downloaded_before_the_hold_then_installed_with_the_password_on_stdin(
@@ -1062,22 +1073,19 @@ def report(dsn, monkeypatch, tmp_path):
     return run(health.report(dsn, agents=tmp_path))
 
 
-def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_otherwise(
+def test_a_failed_turn_is_a_need_in_health_until_a_later_one_ends_otherwise_and_not_set_up_is_none(
     fresh, mac, monkeypatch, tmp_path
 ):
     """A Mac's own notice no session hears (the Alpha, the Bravo, the Charlie):
-    its health carries it as a need, which the Delta's watch puts on the Sheet,
-    each a why and a step (`todo.split`)."""
+    its health carries a failed turn as a need, which the Delta's watch puts on
+    the Sheet, each a why and a step (`todo.split`). A turn `not set up` is shown
+    and needs no one: the restart is optional (Tom, 2026-12-18)."""
     from core import todo
 
     turn(fresh, Mac(fresh), secret=lambda ref: None)  # the runner's own text
     h = report(fresh, monkeypatch, tmp_path)
     assert h["restart"]["last"]["outcome"] == "not set up" and h["restart"]["booted"]
-    (need,) = h["needs"]
-    assert todo.split(need) == (
-        "its weekly restart was skipped, its login password is not in 1Password",
-        "in 1Password, save this Mac's login password as op://Valor env/Mac login - Valor the Alpha/password",
-    )
+    assert h["needs"] == []
 
     async def ended(outcome, reason="exit 1: fdesetup: nope"):
         async with await db.connect(fresh) as conn:
@@ -1097,28 +1105,14 @@ def test_a_failed_or_not_set_up_turn_is_a_need_in_health_until_a_later_one_ends_
     assert report(fresh, monkeypatch, tmp_path)["needs"] == []
 
 
-def test_sudo_without_the_restarts_line_is_one_need_read_live_naming_the_line_byte_for_byte(
-    fresh, mac, monkeypatch, tmp_path
-):
-    from core import todo
-
+def test_sudo_without_the_restarts_line_is_shown_and_needs_no_one(fresh, mac, monkeypatch, tmp_path):
+    """The restart is optional (Tom, 2026-12-18): its missing sudoers line is no need."""
     turn(fresh, Mac(fresh, refuse="-inputplist"))  # the runner's own `not set up` for sudo
     assert ends(fresh)[-1]["reason"].startswith("sudo asks for a password")
-    monkeypatch.setattr(health, "sudo", lambda: False)
-    (need,) = report(fresh, monkeypatch, tmp_path)["needs"]
-    why, step = todo.split(need)
-    assert why == "sudo asks for a password for the weekly restart"
-    assert step == (
-        "in Terminal there, run `sudo visudo -f /etc/sudoers.d/valor-restart`, paste this one line, then save "
-        f"and quit: {restart.user()} ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, "
-        "/usr/sbin/softwareupdate"
-    )
-    # Installed: the need clears at once, though the last try still says not set up.
-    monkeypatch.setattr(health, "sudo", lambda: True)
-    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
-    # sudo that cannot be asked says nothing.
-    monkeypatch.setattr(health, "sudo", lambda: None)
-    assert report(fresh, monkeypatch, tmp_path)["needs"] == []
+    for read in (False, True, None):
+        monkeypatch.setattr(health, "sudo", lambda read=read: read)
+        h = report(fresh, monkeypatch, tmp_path)
+        assert h["sudo"] is read and h["needs"] == []
 
 
 def test_every_kind_of_need_splits_into_a_why_with_no_colon_and_a_step(monkeypatch):
@@ -1138,7 +1132,7 @@ def test_every_kind_of_need_splits_into_a_why_with_no_colon_and_a_step(monkeypat
     h["restart"]["last"] = {"outcome": "done", "at": "2026-12-10T07:00:00+00:00",
                             "not_updated": {"labels": ["macOS 27.2.1"], "step": "install"}}  # fmt: skip
     found += health.needs(h)[-2:-1]
-    assert len(found) == 8
+    assert len(found) == 7
     for need in found:
         why, step = todo.split(need)
         assert why and step and ": " not in why and not step.startswith("at the Mac")

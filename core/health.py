@@ -51,8 +51,7 @@ permissions check Tom asked for after a restart): whether this user is
 logged in, Yudame Tools and everyday Chrome are open (`apps`), Tailscale
 waits for a sign-in, Valor.app's and Chrome's privacy grants hold
 (`grants`), and Claude Code is more than `CLAUDE_BEHIND` releases behind
-(`claude`), and sudo lets the weekly restart run without a password
-(`sudo`, the sudoers line `restart.SUDOERS`). Each is `<why>: <step>`, the
+(`claude`), and a weekly restart that failed or left its update. Each is `<why>: <step>`, the
 "At Valor's Macs" Sheet's two columns (`core/todo.py`). ssh cannot read the privacy databases, so the kernel reads the
 grants (`Grants`) and `report` shows its latest row with its time, current
 only when written since this boot. Only a grant refused (a row that says
@@ -62,7 +61,10 @@ it (a call's Chrome is started by the kernel, through Valor.app), so it is
 shown and not reported. macOS's periodic "keep recording the
 screen?" approval is not in those databases, so a grant that reads allowed
 can still wait on it. None of it is part of `healthy`: it holds no upgrade
-and `--fix` does nothing about it. `report` also gives this Mac's boot time,
+and `--fix` does nothing about it. The restart's setup (`sudo`, whether the
+sudoers line `restart.SUDOERS` is in, and a `not set up` try) is shown and
+needs no one: the restart is optional, done when Tom is at the Macs (Tom,
+2026-12-18). `report` also gives this Mac's boot time,
 open restart request and latest ended try (`core/restart.py`).
 
 `services` lists this Mac's launchd services (a loaded `com.valor.*` job
@@ -525,10 +527,6 @@ def needs(h: dict[str, Any]) -> list[str]:
                 if ok is False:
                     found.append(f"{app} is not allowed {name}: at the Mac, System Settings > Privacy & "
                                  f"Security > {name}, turn on {app}")  # fmt: skip
-    if h.get("sudo") is False:
-        found.append("sudo asks for a password for the weekly restart: in Terminal there, run `sudo visudo -f "
-                     f"{restart.SUDOERS_FILE}`, paste this one line, then save and quit: "
-                     f"{restart.SUDOERS.format(user=restart.user())}")  # fmt: skip
     r = h.get("restart") or {}
     last = r.get("last") or {}
     # Each `<why>: <step>` (`todo.split`): the why carries no ": ".
@@ -539,10 +537,6 @@ def needs(h: dict[str, Any]) -> list[str]:
     if last.get("outcome") == "failed" and not since:
         found.append(f"its weekly restart failed ({reason}): at the Mac, restart it from the Apple menu, "
                      "typing its password if it asks")  # fmt: skip
-    elif last.get("outcome") == "not set up" and reason.startswith("its login password"):
-        # Not sudo's: the line above is read live, so it clears as soon as it is installed.
-        found.append("its weekly restart was skipped, its login password is not in 1Password: in 1Password, "
-                     f"save this Mac's login password as {reason.rpartition(' as ')[2]}")  # fmt: skip
     elif last.get("outcome") == "done" and last.get("not_updated") and not since:
         # The update's outcome only: softwareupdate's output (often a disk-space message,
         # and Tom wants no low-disk alerts) stays on the ledger's `restart.restarting`.

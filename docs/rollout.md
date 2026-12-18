@@ -412,13 +412,17 @@ The Macs restart with Tom in the room, in the slot of the weekly event
 (`routines/weekly_restart`, [machine.md](machine.md#launchd)). One Mac at
 a time, in `VALOR_RESTART_ORDER`, the main Mac last. A Mac whose setup is not
 done is skipped and tried again once every other Mac has had its turn
-(at least five minutes later), so the first accepted
-session is also the setup visit. At each Mac, in Terminal, before its turn:
+(at least five minutes later). The restart is optional (Tom, 2026-12-18:
+"a nice to have if Tom happens to be around to help, never a
+requirement"): a Mac not set up raises no need and no row on the "At
+Valor's Macs" Sheet, and these steps are done when Tom is at the Macs.
 
-1. **Its password in 1Password.** In the `Valor env` vault, add a Login
-   item titled `Mac login - <this Mac's name>` (its `VALOR_MACHINE`), with this
-   Mac's login password in its `password` field.
-2. **Let the routine restart without a password.** Run `sudo visudo -f
+1. **Its password in 1Password: done once for all four.** Tom's Login item
+   `Mac login - Valor` in the `m-valor` vault (id
+   `li6s55dhyhih4b6ntvumk3cjfe`, 2026-12-18) holds the one login that
+   every Mac takes. The routine reads it by id (`restart.PASSWORD_REF`),
+   so a rename does not break it.
+2. **Let the routine restart without a password.** At each Mac, in Terminal, run `sudo visudo -f
    /etc/sudoers.d/valor-restart` and paste this one line, exactly:
 
        valorengels ALL=(root) NOPASSWD: /usr/bin/fdesetup authrestart -inputplist, /usr/sbin/softwareupdate
@@ -434,8 +438,6 @@ session is also the setup visit. At each Mac, in Terminal, before its turn:
    the restart still failing, for example a wrong password in 1Password:
    that turn ends `failed`, with the command's own error, reported as a need,
    and the Mac keeps running.
-   Until it is in, the Mac's row on the "At Valor's Macs" Sheet carries this
-   step; it is marked done at the main Mac's next watch run after.
 3. **A Mac whose health `grants` shows Valor's Full Disk Access off.**
    System Settings > Privacy & Security > Full Disk Access: turn on Valor.
 4. **The main Mac only.** Check the old Tailscale system job: `sudo launchctl

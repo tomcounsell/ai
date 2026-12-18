@@ -80,7 +80,7 @@ def runner(
         if (await shell([*restart.SUDO, "-l", *restart.FDESETUP], None))[0] != 0:
             return await ended(ctx, None, "not set up", "sudo asks for a password: at the Mac, `sudo visudo -f "
                                f"{restart.SUDOERS_FILE}` needs: {restart.SUDOERS.format(user=who)}")  # fmt: skip
-        ref = restart.PASSWORD_REF.format(machine=settings.machine)
+        ref = restart.PASSWORD_REF
         password = secret(ref)
         if not password:
             return await ended(ctx, None, "not set up", f"its login password is not in 1Password as {ref}")

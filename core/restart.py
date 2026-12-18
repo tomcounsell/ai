@@ -28,7 +28,7 @@ A Mac given `GO` (`local`):
 1. skips when a call is live here (`call.in_progress`);
 2. skips, `not set up`, when sudo would ask for a password for the restart
    (`sudo -n -l`: the one sudoers line, `SUDOERS`, not yet installed) or
-   its login password is not in Valor's 1Password (`PASSWORD_REF`); a Mac
+   its login password does not read from 1Password (`PASSWORD_REF`); a Mac
    not set up is tried again in the same slot once every other Mac due
    has had its turn, and no sooner than `RETRY` after the walker's
    firing that gave its last turn;
@@ -56,8 +56,10 @@ fails is not known; in the second case `NOT_BACK_UPDATE` reports it.
 
 FileVault stays on: `authrestart` unlocks the disk once for the next boot.
 A failure ends the request `failed`, which lifts the hold; health's
-`restart.last` carries a failure or `not set up`, with its reason, as a
-need the watch reports. The kernel's first wake after the boot ends the
+`restart.last` carries a failure, with its reason, as a need the watch
+reports. `not set up` is shown in health and is no need: the restart is
+optional, done when Tom is at the Macs (Tom, 2026-12-18: "a nice to have
+if Tom happens to be around to help, never a requirement"). The kernel's first wake after the boot ends the
 request `done` (`kern.boottime` later than the request); a kernel that
 restarted without a boot (a rollout, a Python move) still holds. A request
 open `LAPSE` holds nothing, so a routine that died never holds a Mac.
@@ -94,7 +96,9 @@ RETRY = timedelta(minutes=5)
 WAIT = timedelta(minutes=5)
 CANCEL_AFTER = timedelta(minutes=4)
 LAPSE = timedelta(minutes=90)
-PASSWORD_REF = "op://Valor env/Mac login - {machine}/password"
+# Tom's one Login item for every Mac (2026-12-18: "has login to all 4 macs"), by id so a rename
+# keeps it; the user is this Mac's own (`user`).
+PASSWORD_REF = "op://m-valor/li6s55dhyhih4b6ntvumk3cjfe/password"
 SUDO = ("/usr/bin/sudo", "-n")
 FDESETUP = ("/usr/bin/fdesetup", "authrestart", "-inputplist")
 SOFTWAREUPDATE = "/usr/sbin/softwareupdate"
