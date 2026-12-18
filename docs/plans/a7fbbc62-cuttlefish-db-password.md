@@ -75,14 +75,14 @@ This is operations on the Macs and production. The only repo change is this plan
 ## Out of scope (no-gos)
 
 - Production data: no read beyond `select 1`, no write, no copy to a Mac.
-- Anything of Cyndra's (its databases stay); other projects' databases; the Pirate's and the Captain's `cuttlefish` dev databases.
+- Anything of the paused client's (its databases stay); other projects' databases; the Pirate's and the Captain's `cuttlefish` dev databases.
 - No Cuttlefish PR (see Cause), no new check or gate, no message to anyone.
 - The dead Supabase token in `.env.local` is reported, not replaced.
 
 ## Tests that show it worked
 
 - The old password matches zero files on all four Macs and zero values in the Render group; the new one matches every place listed.
-- On each Mac, no database name matches `postgres(ql)?:|@|oqtand`, and none matches `test_cuttlefish%`/`cuttlefish_wt_%` on the Bald, the Captain or the Pirate.
+- On each Mac, no database name matches `postgres(ql)?:|@` or the hosted project's ref, and none matches `test_cuttlefish%`/`cuttlefish_wt_%` on the Bald, the Captain or the Pirate.
 - Every health line in step 5 passes. The outage, from the Supabase PATCH until the new deploy is live, is measured and reported.
 - On the Bald's Postgres 18, `cuttlefish` has `vector` and every migration on main applied. `manage.py check` and one local page load against it pass.
 - Edge cases: the worktrees' and the backup `.env` files are rotated too; a cron that is suspended still reads the group, so it is right if it is ever resumed; a skipped database (an active connection) is left and named.
