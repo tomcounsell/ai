@@ -425,7 +425,8 @@ scheduler, supervisor, or watchdog on the machine.
   above it kept, with no notification. Its "At Tom's laptop" tab is every
   wait on Tom that `valor-record waits` shows in any project on any Mac (a
   task's question; a post awaiting his reply in his DM, or whose wake note
-  names him, for a week after its wake was set, the posts in one thread
+  names him, while its wake is pending (the nightly review,
+  `routines/review`, closes a settled one), the posts in one thread
   one row, the latest): what is needed, context, recommendation, command,
   project, since, and a link to where he answers (a board post, the post
   relaying it, else the first post its session sent after it was asked; a

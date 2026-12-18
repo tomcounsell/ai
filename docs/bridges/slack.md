@@ -74,14 +74,10 @@ that project, rewritten whole from the ledger (`core/board.py`,
 writes into it. Tom answers in the channel, or with 👍 on a decision's
 post, which the bridge receives (below). The board session answers and
 stops any task of its project, wherever it started (Tom, 2026-11-06: "an
-emoji reaction by me is enough to keep it alive or close it out"): a
-question open 7 days or more gets one post asking whether it is still
-worth doing, and Tom's 👍 keeps it waiting, his 👎 stops the task. The
-post goes in the chat the question was asked in (Tom, 2026-11-06:
-"shouldn't that come through the DM tho?"): asked in the channel, the
-board session posts it; asked elsewhere (his DM), that chat's session gets
-a `stale:<id>` report, asks it there with the question's context, and may
-stop the task, while the canvas only points there.
+emoji reaction by me is enough to keep it alive or close it out").
+Whether an open question still stands is decided by the nightly review
+(`routines/review`, Tom, 2026-12-18), in the chat it was asked in; the
+canvas only points there.
 
 **A channel over several repositories** (Tom, 2026-10-28: "scope this
 channel to several repositories"; 2026-10-29: "fold the yudame-skills
@@ -370,7 +366,7 @@ is a target, owned or not. Its payload:
 | `text` | Sent as written |
 | `reply_to` | A message `ts`; the post goes in that message's thread |
 | `files` | Each a path in the task's workspace and its sha256; a voice reply is an `.mp3` from the present skill's `tts.py`, uploaded like any file, which Slack plays in the message |
-| `about` | `question:<id>` on a board session's post of an open question, `stale:<id>` on its post asking whether a question open 7+ days is still worth doing; stored, not read by the bridge, so the next board row knows the question's post (`core/board.py`) |
+| `about` | `question:<id>` on a board session's post of an open question; stored, not read by the bridge, so the next board row knows the question's post (`core/board.py`) |
 
 A target in a workspace with no pair in `slack-keys` is `broker.Failed`
 ("`<team>` is not a connected workspace"), and nothing is posted; so is one
