@@ -32,8 +32,12 @@ governance is added, and two mechanisms are removed.
 ## What is built
 
 1. **`routines/review`** (02:00 Mac time, every Mac, `ceiling = "read"`,
-   starts no turn). Its runner reads this Mac's record (`tasks.open_ids`,
-   every project, wherever it is placed). First it finds each report's
+   starts no turn). Its runner reads this Mac's record for every spec,
+   wherever it is placed (`Spec.all()`, since this Mac's ledger also holds
+   tasks of projects placed elsewhere, like b0f888c6): open tasks from
+   `tasks.open_ids`, and each spec's post wakes from `record.waits` over
+   `record.reach`, which already lists the wakes of every session not
+   stopped, ended ones included (`open_ids` returns no ended session). First it finds each report's
    hearer, opening a chat's session where one is needed, outside any
    transaction (as `shipped` does). Then it writes every `review` report in
    one transaction (`notices.request` with `session=`, about key
@@ -51,10 +55,18 @@ governance is added, and two mechanisms are removed.
      session on another Mac's project ends itself (`stop.md`) unless it is
      still talking. A live session with no wakes on a project of this Mac
      is the chat's current session, which the next message wakes anyway: it
-     is left out on purpose;
+     is left out on purpose. Before it ends, it drops its settled wakes; any
+     still open are handed on by the next review (below);
    - **each ended chat session holding pending post wakes**, once per
-     session ever (about key `wakes:<session>`), to its chat's live session.
-     That session sets again the wakes still open.
+     session ever (about key `wakes:<session>`): for a project placed here,
+     to its chat's live session (opened when it has none), which sets again
+     the wakes still open; for a project placed on another Mac, to the
+     operator session here.
+   **A chat whose project is placed on another Mac is never opened here**,
+   on any path. Its reports go to the operator session, which closes what
+   is settled, and keeps a wait on Tom as its own wake (the operator chat is
+   placed here, so the wait reaches the Desk). Or it hands the asking message
+   to that project's chat (`act steer --in --from`), whose Mac asks again.
    `review` joins `ACTED`. In `request`, `child_id` is never the hearer
    itself.
 2. **`notices.hears`**: a terminal chat session, whether it is the reporter
@@ -62,7 +74,9 @@ governance is added, and two mechanisms are removed.
    `hears` only looks it up (`intake.chat_session`); it never opens one,
    because `record.waits` calls it on a read path (`valor-record waits`, the
    Desk sync). `request`, and the review runner before its transaction, open
-   it (`intake.session_for`) when the lookup finds none. `ended` keeps its
+   it (`intake.session_for`) when the lookup finds none, but only for a
+   project placed here; for one placed elsewhere the hearer is the operator
+   session. `ended` keeps its
    rule that it is heard only when a message is unanswered.
 3. **`record.waits`** lists no wake of a terminal session once its
    `wakes:<id>` report exists. Before that, the wake stays listed, so it
@@ -135,6 +149,14 @@ it (rule 4), and the delivery names that removal for him (rule 2).
     with no wakes;
   - the sessions it needs are opened before the transaction, and all the
     reports go in one transaction.
+- **Another Mac's project:** an ended session of a project placed
+  elsewhere, holding post wakes, opens no session here: its `wakes:` report
+  is on the operator session. The same holds for `request` on a task under
+  such a session.
+- **Deadlines in the text:** the report for a question to Tom gives its
+  wall-clock hours, its Tom-working hours and its deadline (9 working
+  hours, or the stated one); for anyone else, its hours and the 24 h
+  deadline. Both say a one-way door keeps waiting past it.
 - **Ended session:** its wake is listed by `waits` before the review and not
   after. Its `wakes:` report goes to the chat's live session, or to one
   opened, once ever.
@@ -156,9 +178,13 @@ it (rule 4), and the delivery names that removal for him (rule 2).
 ## Rollout and done
 
 Merge, `/update` on the four Macs (which installs the routine's launchd job),
-then run `python -m core routine review` once by hand on each Mac, so the old
-ended sessions' wakes are handed on the same day and not left on the Desk
-until 02:00. Done when a nightly run on each Mac has closed or kept every
+then at once run `python -m core routine review` by hand on each Mac. The
+cut's removal shows the old orphaned rows on the Desk from the first watch
+sync. The hand-run removes the ended sessions' wakes at once, and each live
+session drops its settled wakes on the turn its report wakes, within
+minutes. Tom is asked to open the Desk only after those turns have run and
+the Desk has been read back. The delivery says a Desk opened in that window
+may show old rows. Done when a nightly run on each Mac has closed or kept every
 item, and Tom has opened Tom's Desk and found every wait on him there,
 recorded with the date (rule 5).
 
