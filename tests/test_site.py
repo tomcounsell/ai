@@ -181,7 +181,7 @@ def test_each_ability_page_is_a_problem_and_one_figure(name):
     assert 'role="img"' in svg and re.search(r'aria-label="[^"]{20,}"', svg)
     assert 'viewBox="0 0 360 ' in svg  # drawn for a phone's width
     sizes = [float(s) for s in re.findall(r'font-size="([\d.]+)"', page.split("<svg", 1)[1].split("</svg>")[0])]
-    assert sizes and min(sizes) >= 12
+    assert sizes and min(sizes) >= 14
     assert '<p class="problem">' in page and 'href="index.html' in page
 
 

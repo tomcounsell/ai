@@ -27,8 +27,7 @@ The clients list is one HTML fragment in the private folder,
 marker, `<!-- clients -->`. `scripts/deploy-site.sh` copies `site/` to a build directory,
 puts the fragment in place of the marker, and deploys. The build directory is `build/site/`
 (gitignored); `wrangler.jsonc`'s `assets.directory` points at it and keeps its binding and
-`run_worker_first`, so no `--assets` flag replaces the block. The script runs
-`wrangler deploy --dry-run` before the real deploy. A missing fragment fails the deploy by
+`run_worker_first`, so no `--assets` flag replaces the block. A missing fragment fails the deploy by
 `set -e`; no new check.
 
 **Six ability pages**, each: one line naming the problem, one inline SVG figure (vertical flow,

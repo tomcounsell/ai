@@ -126,7 +126,7 @@ Everything runs Mac native on a MacBook Air M4 with 16 GB of RAM: launchd for sc
 - [`tools/`](tools/README.md): non-core and vendor-dependent tooling, each declaring its effect class and acting through the broker.
 - [`api/`](api/README.md): programmatic interfaces such as MCP servers and HTTP surfaces; reserved.
 - [`ui/`](ui/README.md): the read-only dashboard.
-- [`site/`](site/index.html): the public site, valorengels.com, served by the Cloudflare Worker in `src/index.js` (`wrangler.jsonc`) and deployed by hand with `scripts/deploy-site.sh`.
+- [`site/`](site/index.html): the public site, valorengels.com, served by the Cloudflare Worker in `src/index.js` (`wrangler.jsonc`) from `build/site/`, which `scripts/build-site.sh` assembles from `site/` plus the client list in the private Valor folder, and deployed by hand with `scripts/deploy-site.sh`. `site/old/` is the site before 2026-12-18, served at /old/ unindexed.
 - [`docs/`](docs/README.md): the governing docs ([architecture](docs/architecture.md), [mission](docs/mission.md), and the rest listed there), plans, and records.
 - [`tests/`](tests/README.md): integration first, no mocks, real Postgres, real bridges on test accounts.
 

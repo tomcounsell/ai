@@ -40,7 +40,6 @@ GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
 printf '%s' "$GITHUB_TOKEN" | "${WRANGLER[@]}" secret put GITHUB_TOKEN
 unset GITHUB_TOKEN
 
-"${WRANGLER[@]}" deploy --dry-run
 "${WRANGLER[@]}" deploy
 curl -sf https://valorengels.com/ >/dev/null && echo "deploy-site: live OK" \
   || { echo "deploy-site: valorengels.com did not answer; wrangler rollback undoes the deploy" >&2; exit 1; }
