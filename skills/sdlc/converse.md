@@ -506,7 +506,7 @@ wake: only a newer wake of that name replaces it and no reply drops it
 `wake.md` as sections split by a line `---`. On a wait, the note says who it waits on and what
 it holds up (and a relayed task question's task id), which `valor-record
 waits` shows with the time waited and Tom's working hours in it. On a wait
-on Tom, the note is his row on the "At my laptop" tab of his to-do Sheet:
+on Tom, the note is his row on the "At Tom's laptop" tab of his to-do Sheet:
 its first line says in plain words what he must decide or do and what it
 holds up, with no bare ids; then a line `Recommend: <your
 recommendation>`, and `Command: <the command>` when his part is one to

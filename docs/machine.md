@@ -420,7 +420,7 @@ scheduler, supervisor, or watchdog on the machine.
   core todo add` (key `hand:<n>`) and closes it with `todo done`. Done
   rows stay, with their day. Each change rewrites the open list, grouped by
   Mac, under its heading in the weekly restart event's description, the text
-  above it kept, with no notification. Its "At my laptop" tab is every
+  above it kept, with no notification. Its "At Tom's laptop" tab is every
   wait on Tom that `valor-record waits` shows in any project on any Mac (a
   task's question; a post awaiting his reply in his DM, or whose wake note
   names him, for a week after its wake was set, the posts in one thread

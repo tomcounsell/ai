@@ -44,7 +44,7 @@ work. A need gone is marked done there; a Mac not read keeps its rows. A
 `watch.needs` row records each Mac's list when it changes. Then every Mac
 saves what waits on Tom in its own projects (`todo.asks`) to its file in
 the synced Valor folder, and the main Mac puts every Mac's on the Sheet's
-"At my laptop" tab (`todo.reconcile_laptop`), last, so a failure there
+"At Tom's laptop" tab (`todo.reconcile_laptop`), last, so a failure there
 holds up nothing before it. An ask not yet worded as Tom's row is worded by
 one call on the light seat (`todo.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its

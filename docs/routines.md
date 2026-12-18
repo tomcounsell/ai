@@ -229,7 +229,7 @@ The routines the kernel holds:
   row, a need gone is marked done, a Mac not read keeps its rows; nothing
   goes to chat. Then each Mac saves what waits on Tom in its projects to
   `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
-  the Sheet's "At my laptop" tab, a row deleted once its ask is gone. An
+  the Sheet's "At Tom's laptop" tab, a row deleted once its ask is gone. An
   ask not yet worded as Tom's row costs one light-seat call, on a run task
   of the watch's objective through a gateway started only then; the
   wording is kept in that file, so each ask is worded once, and again only when the prompt changes. `watch.needs` records each Mac's list when it changes

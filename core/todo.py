@@ -44,7 +44,7 @@ from core.settings import settings
 
 SHEET = "1tBSX_WRBUatqHqEhC7UvxoxqQAoztHzjPNRKk1y_F04"
 URL = f"https://docs.google.com/spreadsheets/d/{SHEET}/edit"
-MACS, LAPTOP = "At Valor's Macs", "At my laptop"
+MACS, LAPTOP = "At Valor's Macs", "At Tom's laptop"
 HEADER = ["Mac", "Step", "Command", "Why", "Status", "Added", "Done", "Context", "Key"]
 MAC, STEP, COMMAND, WHY, STATUS, DONE, KEY = map(
     HEADER.index, ("Mac", "Step", "Command", "Why", "Status", "Done", "Key")
@@ -201,7 +201,7 @@ async def done(key: str, today: date, google: Google = own) -> bool:
     return bool(found)
 
 
-# -- At my laptop ---------------------------------------------------------------------------
+# -- At Tom's laptop ------------------------------------------------------------------------
 
 # A bare id in a note or question: a task's or turn's (12 hex) or a Slack
 # message's ts. Ids belong in links and commands only.
