@@ -166,7 +166,7 @@ def test_tom_editing_the_sheet_reaches_the_event_at_the_next_reconcile():
     assert g.description.endswith("Nothing open.")
 
 
-# -- At my laptop ---------------------------------------------------------------------------
+# -- At Tom's laptop ---------------------------------------------------------------------------
 
 ROW = ["Decide: x", "ctx", "yes", "", "a", "2026-12-18 10:00", "https://t.me/c/1/5"]
 
@@ -543,3 +543,128 @@ def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_a
     assert row["Recommendation"] == "No recommendation was given in the ask."
     # A changed prompt words each ask again.
     assert todo.digest("x") != __import__("hashlib").sha256(b"x").hexdigest()[:24]
+
+
+def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
+    """Tom's tab, 2026-12-18 10:05 UTC: the PsyOptimal stage key twice, a hand row and the DM session's."""
+    link = "https://slack.com/archives/D9/p17975?thread_ts=1797.1&cid=D9"
+    hand = ["Roll the key", "", "Roll it", "", "psyoptimal", "2026-12-17 10:53", link, "hand:ask:stage-key"]
+    other = [
+        "Purge history?",
+        "",
+        "No",
+        "",
+        "valor",
+        "2026-12-16 20:56",
+        "https://slack.com/archives/C1/p1",
+        "hand:ask:h",
+    ]
+    g = Google(laptop=[todo.LAPTOP_HEADER, hand, other])
+    mac = ask("Valor the Alpha", 1)
+    mac[todo.LINK] = link.replace("p17975", "p17976")
+    run(todo.reconcile_laptop({"Valor the Alpha": [mac]}, g))
+    assert [r[-1] for r in g.tabs[todo.LAPTOP][1:] if any(r)] == ["hand:ask:h", "Valor the Alpha:q:t1:q1"]
+
+
+def test_tom_saying_more_since_reaches_the_wording_and_later_nudges_carry_the_default(fresh, tmp_path):
+    """Tom's tab, 2026-12-18 10:05 UTC: popoto's 'PRs or direct pushes' still listed after Tom said PRs in the
+    channel; email sign-in's 'No recommendation' though a later post in its thread gave the default."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "T1/C1"
+    word = Wording({"move back to PRs": {"ask": False, "needed": "", "context": "", "recommendation": "", "command": ""},
+                    "Default if you leave it": {"ask": True, "needed": "Finish the console", "context": "a\nb",
+                                                "recommendation": "Keep sign-in off until done.", "command": ""}})  # fmt: skip
+    with bridges.operator(tmp_path, operator_slack_ids=("T1/U42",)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{room}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s", channel="slack"))
+
+                async def send(eid, ts, root, text):
+                    await ledger.append(
+                        conn,
+                        s,
+                        "effect.intent",
+                        {
+                            "effect_id": eid,
+                            "action_type": "slack.send_message",
+                            "target": room,
+                            "payload": {"text": text},
+                        },
+                    )
+                    await ledger.append(
+                        conn,
+                        s,
+                        "effect.outcome",
+                        {
+                            "effect_id": eid,
+                            "kind": "done",
+                            "result": {
+                                "sent": [
+                                    {"channel": "slack", "chat_id": room, "message_id": ts, "thread_ts": root}
+                                ]
+                            },
+                        },
+                    )
+
+                async def wake(turn, eid, file):
+                    await ledger.append(
+                        conn,
+                        s,
+                        "turn.collected",
+                        {
+                            "turn_id": turn,
+                            "state": "clarify",
+                            "verdict": "idle",
+                            "woke": [],
+                            "effects": [{"file": file, "effect_id": eid}],
+                            "wake": {"after_s": 0, "post": file, "note": "Tom: waiting"},
+                        },
+                    )
+
+                await send("p1", "1797.1", None, "Tom: PRs or direct pushes for popoto? :+1: for PRs.")
+                await wake("t1", "p1", "pr.json")
+                await send("e1", "1798.2", "1798.1", "Tom, can you finish the email sign-in console?")
+                await wake("t2", "e1", "signin.json")
+                await send("e2", "1798.3", "1798.1", "Nudge. Default if you leave it: sign-in stays off.")
+                await ledger.append(conn, "slack", "message.received", {
+                    "received_id": "r1", "channel": "slack", "chat_id": room, "message_id": "1799.1", "verified": True,
+                    "sender_id": "T1/U42", "text": "yeah, we should probably move back to PRs", "reply_to": None})  # fmt: skip
+                return await todo.asks(conn, word)
+
+        rows = asyncio.run(go())
+    assert [r[0] for r in rows] == ["Finish the console"]
+    assert rows[0][2] == "Keep sign-in off until done."
+    pr = next(t for t in word.asked if "PRs or direct" in t)
+    assert "What Tom has said there since:\nyeah, we should probably move back to PRs" in pr
+    signin = next(t for t in word.asked if "email sign-in" in t)
+    assert (
+        "Default if you leave it: sign-in stays off." in signin
+        and "move back to PRs" not in signin.split("posted")[0]
+    )
+
+
+def test_a_task_question_in_toms_own_chat_stays_listed_whatever_the_wording_says(fresh, tmp_path):
+    """Tom's tab, 2026-12-18 10:05 UTC: the Cuttlefish Supabase token question, open in his DM, had dropped off."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _asks
+
+    word = Wording(
+        {"Supabase": {"ask": False, "needed": "", "context": "", "recommendation": "", "command": ""}}
+    )
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats='"telegram:-1005"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                task = await tasks.start(conn, tasks.Brief(instruction="Rotate it", project={"name": "a"}))
+                await _asks(conn, task, "I have no way into Supabase. Can you make a token?")
+                return await todo.asks(conn, word)
+
+        rows = asyncio.run(go())
+    assert [r[6] for r in rows] == ["Tom's DM on Telegram"]

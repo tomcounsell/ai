@@ -59,7 +59,7 @@ LAPTOP_HEADER = [
     "Answer here",
     "Key",
 ]
-SINCE, ASK_KEY = LAPTOP_HEADER.index("Waiting since"), LAPTOP_HEADER.index("Key")
+SINCE, LINK, ASK_KEY = (LAPTOP_HEADER.index(h) for h in ("Waiting since", "Answer here", "Key"))
 TODO, CLOSED = "to do", "done"
 HAND = "hand:"
 MARK = "AT VALOR'S MACS (open items on the Sheet, kept current by Valor):"
@@ -274,12 +274,14 @@ WORDING = (
     'Reply with JSON only: {"ask": true or false, "needed": "...", "context": "...", "recommendation": "...", '
     '"command": "..."}. '
     "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
-    "someone else or on an event, says there is no question, or is a note the writer keeps for itself. "
+    "someone else or on an event, says there is no question, is a note the writer keeps for itself, or what "
+    "Tom has said since already answers it. "
     "needed: one line under 120 characters, starting with a verb, saying what Tom must decide or do and what "
     "it unblocks, in plain words; no ids, task or turn numbers, timestamps or file names. "
     "context: two plain lines (a newline between) Tom needs to decide without opening anything: what it is "
     "and why it matters now, then what happens if he does nothing; no ids, no markdown. "
-    "recommendation: Valor's recommendation or stated default as the text gives it, in one or two plain "
+    "recommendation: Valor's recommendation or stated default as the text gives it anywhere (the question, a "
+    "later nudge, a 'default if you leave it open' line, a 'thumbs-up for X'), in one or two plain "
     'sentences; when it gives none, "No recommendation was given in the ask." command: the exact command Tom is to run, when his part is to run '
     'one; else "".'
 )
@@ -372,6 +374,9 @@ async def asks(
             if not (recommend and rest):
                 said_text = (r or {}).get("text") if w["kind"] == "question" else w.get("text")
                 posted = f"What was posted to Tom:\n{said_text}" if said_text else ""
+                since = ((r or {}) if w["kind"] == "question" else w).get("tom_since") or []
+                if since:
+                    posted += "\n\nWhat Tom has said there since:\n" + "\n---\n".join(since)
                 text = "\n\n".join(x for x in (f"Project: {spec.name}", note, posted, context) if x)
                 said = used.get(digest(text)) or words.get(digest(text))
                 if said is None and word is not None:
@@ -381,7 +386,12 @@ async def asks(
                         said = None
                 if said is not None:
                     used[digest(text)] = said
-                if said is not None and not said["ask"]:
+                # A task's question in Tom's own chat waits on him until it is answered.
+                if (
+                    said is not None
+                    and not said["ask"]
+                    and not (w["kind"] == "question" and toms(w["asked_in"]))
+                ):
                     continue
                 if said is not None:
                     first, recommend, cmd = (
@@ -439,13 +449,26 @@ def load(folder: Path) -> dict[str, list[list[str]]]:
     return found
 
 
+def _thread(link: str) -> str:
+    """The thread a link opens: its `thread_ts`, else the link itself."""
+    m = re.search(r"thread_ts=([\d.]+)", link)
+    return m[1] if m else link
+
+
 async def reconcile_laptop(macs: dict[str, list[list[str]]], google: Google = own) -> None:
     """The laptop tab to `macs`, each Mac's asks: a passed Mac's rows are
     its asks now (a gone ask's row deleted, a changed one rewritten); a Mac
     not passed, and a row with no Mac in its key (Tom's own), keep theirs.
     Oldest first; written only when it differs."""
     rows, current = await _table(LAPTOP, LAPTOP_HEADER, google)
-    kept = [r for r in rows if r[ASK_KEY].partition(":")[0] not in macs]
+    # A row added by hand goes once a Mac's row answers in the same thread: one ask, one row.
+    threads = {_thread(r[LINK]) for items in macs.values() for r in items if r[LINK].startswith("http")}
+    kept = [
+        r
+        for r in rows
+        if r[ASK_KEY].partition(":")[0] not in macs
+        and not (r[ASK_KEY].startswith(HAND) and _thread(r[LINK]) in threads)
+    ]
     new = sorted(kept + [r for items in macs.values() for r in items], key=lambda r: r[SINCE])
     if new != rows or not current:
         await _put(LAPTOP, LAPTOP_HEADER, new, len(rows), google)

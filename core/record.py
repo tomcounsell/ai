@@ -561,18 +561,49 @@ def link(
     return None
 
 
-async def _posted(conn, effect_id: str | None) -> str | None:
-    """The text a session's send carried, by its effect id."""
+async def _posted(conn, session: str, part: dict[str, Any], effect_id: str | None) -> str | None:
+    """What the session said of this ask: the text of its send (`effect_id`)
+    and of every later send of its in the same thread, oldest first (a
+    default or recommendation often comes in a nudge after the question)."""
     if not effect_id:
         return None
-    row = await (
+    root = part.get("thread_ts") or part.get("message_id")
+    rows = await (
         await conn.execute(
-            "SELECT payload->'payload'->>'text' FROM events WHERE type = 'effect.intent' "
-            "AND payload->>'effect_id' = %s LIMIT 1",
-            (effect_id,),
+            "SELECT i.payload->'payload'->>'text' FROM events o "
+            "JOIN events i ON i.type = 'effect.intent' AND i.payload->>'effect_id' = o.payload->>'effect_id' "
+            "WHERE o.task_id = %s AND o.type = 'effect.outcome' AND (o.payload->>'effect_id' = %s OR "
+            "(%s::text IS NOT NULL AND o.id >= (SELECT min(id) FROM events WHERE type = 'effect.outcome' "
+            "AND payload->>'effect_id' = %s) AND jsonb_typeof(o.payload->'result'->'sent') = 'array' AND EXISTS ("
+            "SELECT 1 FROM jsonb_array_elements(o.payload->'result'->'sent') s WHERE s->>'thread_ts' = %s))) "
+            "ORDER BY o.id LIMIT 6",
+            (session, effect_id, part.get("thread_ts") and root, effect_id, root),
         )
-    ).fetchone()
-    return row[0] if row else None
+    ).fetchall()
+    return "\n\n---\n\n".join(t for (t,) in rows if t) or None
+
+
+async def _since(conn, chat: str, ids: set[str], at: datetime, threaded: bool) -> list[str]:
+    """What Tom said in `chat` after `at`, at most the last five: in the
+    post's thread (`ids`), and for a post not in a thread, at the top level
+    too; the wording call judges whether it answers the ask."""
+    from core import intake
+
+    channel, _, chat_id = chat.partition(":")
+    rows = await (
+        await conn.execute(
+            "SELECT payload FROM events WHERE type = 'message.received' AND payload->>'channel' = %s "
+            "AND payload->>'chat_id' = %s AND at > %s ORDER BY id",
+            (channel, chat_id, at),
+        )
+    ).fetchall()
+    said = [
+        p.get("text") or ""
+        for (p,) in rows
+        if intake._from_operator(p)
+        and (str(p.get("reply_to")) in ids or (p.get("reply_to") is None and not threaded))
+    ]
+    return [s for s in said if s.strip()][-5:]
 
 
 async def _told(conn, session: str | None, at: datetime) -> str | None:
@@ -699,7 +730,8 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
                 "kind": "post", "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
                 "status": w["status"], "note": w.get("note"), "since": w["set_at"], "due": w["due"],
                 "link": link(chat, message, part.get("thread_ts"), part.get("conversation") or dm),
-                "text": await _posted(conn, w.get("effect_id")), **_waited(w["set_at"], now),
+                "text": await _posted(conn, task_id, part, w.get("effect_id")),
+                "tom_since": await _since(conn, chat, w["ids"], w["set_at"], bool(part.get("thread_ts"))), **_waited(w["set_at"], now),
             }  # fmt: skip
             relays = next((q for t, q in questions.items() if t in (w.get("note") or "")), None)
             if relays is not None:
