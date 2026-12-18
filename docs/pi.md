@@ -30,7 +30,7 @@ and `VALOR_TURN` mark as Claude Code.
   the project's `AGENTS.md` and `CLAUDE.md` are appended to it. Skills load
   from the project's `.pi/skills` and `.agents/skills`, the operator's
   `~/.agents/skills`, and `--skill <plugin>/skills` for each of
-  `settings.plugin_dirs`. Project skills, `.pi/settings.json` and
+  `settings.plugin_dirs`, then of the project's spec `plugins`. Project skills, `.pi/settings.json` and
   `.pi/mcp.json` are behind Pi's project trust, which JSON mode cannot ask
   for, so the turn passes `--approve`. `--no-extensions --no-prompt-templates
   --no-themes` keep the clone's extensions, prompts, and themes out;

@@ -367,7 +367,7 @@ dispatched text (persona, then Brief) re-rendered every turn
 between turns, with what changed in the turn's prompt: `docs/persona.md`), resumes the task's session, and runs with:
 
 - the project's own `CLAUDE.md`, settings, hooks, skills, and MCP servers, and the plugins in
-  `settings.plugin_dirs` (Valor's own first, then yudame's), each passed as `--plugin-dir`: a turn
+  `settings.plugin_dirs` (Valor's own first, then yudame's), then the project's spec `plugins`, each passed as `--plugin-dir`: a turn
   runs as a developer's Claude Code would, with WebFetch and WebSearch inside the web agent alone;
 - `--permission-mode bypassPermissions`: nobody is there to answer a permission prompt;
 - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, because a `-p` turn that stops

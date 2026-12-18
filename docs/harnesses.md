@@ -108,7 +108,7 @@ Its arguments:
 |---|---|---|
 | `-p --output-format json` | one non-interactive turn; one JSON result on stdout | the port's `parse` |
 | `--permission-mode bypassPermissions` | edits files and runs commands without asking | Mission item 6: nobody is there to answer a prompt, and the kernel bounds the turn |
-| `--plugin-dir DIR`, once per existing `settings.plugin_dirs` entry | loads Valor's plugin, then the yudame plugins | developer parity (C18); the web guard |
+| `--plugin-dir DIR`, once per existing `settings.plugin_dirs` entry, then per existing spec `plugins` entry | loads Valor's plugin, then the yudame plugins, then the project's own (its onboarding plugin, while it onboards) | developer parity (C18); the web guard |
 | `--settings '{"disableAllHooks": false}'` | keeps Valor's plugin hooks on: command-line settings outrank the project's and any the turn writes, which Claude Code reloads mid-turn | the web guard (Skill rendering) |
 | `--system-prompt-snapshot off` with `--append-system-prompt` | keeps Claude Code's own system prompt and tools, and appends the dispatched text (persona first; a chat session's Brief with its `Room:` line), re-rendered every turn; a chat session's working turn gets its last snapshot's Brief byte for byte, and what changed since (`news`) follows the prompt after `--` | correctable: a correction recorded mid-task reaches the next turn; a chat session keeps its prompt cache |
 | `--effort LEVEL` | the turn's effort: a task's own turns the `Brief.effort` it started with (the `frontier` entry of `settings.EFFORT`, or `core start --effort`), a chat turn the `chat` entry each turn, critique, docs and review their stage's entry; a turn with none gets its model's level from `settings.MODEL_EFFORT` (Opus 5.5 at medium, also in `gateway.ask`), and on any other model passes none, Claude Code's default | cost: Tom's rule that less thinking wins a tie, and "Keep Opus on Medium all the time" (2026-11-17; docs/research/effort-levels.md) |
@@ -731,7 +731,8 @@ Its home is the turn's own (`codex_home`: `state/work/codex`, or
   `web_search`, which the price table prices.
 - **Context and skills.** `project_doc_fallback_filenames = ["CLAUDE.md"]`,
   so a project with no `AGENTS.md` gives its `CLAUDE.md`. Each yudame
-  plugin's `skills` directory is linked into `<codex_home>/skills`, which
+  plugin's `skills` directory, then each of the project's spec `plugins`
+  (a name already linked keeps the first), is linked into `<codex_home>/skills`, which
   Codex searches beside the project's `.agents/skills` and
   `~/.agents/skills`; the stub run listed all 31 yudame skills.
 - **MCP.** The operator's user MCP servers (`claude_code.user_mcp_servers`)
