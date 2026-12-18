@@ -35,7 +35,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from core import intake, ledger, machine, notices, record, remote, tasks, todo, workspace
+from core import desk, intake, ledger, machine, notices, record, remote, tasks, workspace
 from core.machine import State
 from core.record import TZ
 from core.routines import Context, Ran
@@ -113,7 +113,7 @@ async def _task_item(
     if waiting:
         hearer = await notices.hears(conn, task_id, "question")
         heard = (await tasks.brief(conn, hearer)).chat if hearer else None
-        on_tom = heard is None or todo.toms(f"{heard['channel']}:{heard['chat_id']}")
+        on_tom = heard is None or desk.toms(f"{heard['channel']}:{heard['chat_id']}")
         lines += [
             f"Open question, asked {asked['at'].astimezone(TZ):%Y-%m-%d %H:%M} Bangkok, "
             + waited(asked["at"], now, on_tom)
@@ -124,7 +124,7 @@ async def _task_item(
 
 
 def _post_line(w: dict[str, Any], now: datetime) -> str:
-    on_tom = todo.toms(w["chat"]) or todo._mentions_tom(w["note"])
+    on_tom = desk.toms(w["chat"]) or desk._mentions_tom(w["note"])
     due = f", due {w['due'].astimezone(TZ):%Y-%m-%d %H:%M}" if w.get("due") else ""
     return "\n".join(
         x
