@@ -47,6 +47,12 @@ def machine_of(message_id: str) -> str | None:
     return m.group(1) if m else None
 
 
+def _header_text(value: str) -> str:
+    """A payload's free text as a header: its line breaks collapsed to single
+    spaces, so a header cannot put another on a line of its own."""
+    return re.sub(r"[\r\n]+", " ", value)
+
+
 def email_message(
     payload: dict[str, Any],
     blobs: list[tuple[str, bytes]],
@@ -57,13 +63,14 @@ def email_message(
 ) -> EmailMessage:
     """The MIME for an `email.send` payload: a UTF-8 `text/plain` body and
     one part per file, `blobs` holding each file's name and the bytes to
-    send. The subject and `References` are the payload's, unchanged."""
+    send. The subject is the payload's with its line breaks collapsed to
+    spaces; `References` is the payload's, unchanged."""
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = ", ".join(payload["to"])
     if payload.get("cc"):
         msg["Cc"] = ", ".join(payload["cc"])
-    msg["Subject"] = payload.get("subject") or ""
+    msg["Subject"] = _header_text(payload.get("subject") or "")
     msg["Date"] = format_datetime(date.astimezone(UTC))
     msg["Message-ID"] = message_id
     if payload.get("in_reply_to"):
