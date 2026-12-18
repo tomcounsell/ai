@@ -175,6 +175,18 @@ def no_launch_agents(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_chrome_files(tmp_path_factory, monkeypatch):
+    """Nor this Mac's Homebrew Don't-update list, which holds Chrome already
+    unless the test says not, nor its Chrome tab snapshot."""
+    from core import chrome
+
+    own = tmp_path_factory.mktemp("chrome")
+    (own / "frozen.txt").write_text(chrome.CASK + "\n")
+    monkeypatch.setattr(chrome, "FROZEN", own / "frozen.txt")
+    monkeypatch.setattr(chrome, "SNAPSHOT", own / "chrome-tabs.json")
+
+
+@pytest.fixture(autouse=True)
 def no_google_login(monkeypatch):
     """Valor's Google login in 1Password (`bridges/meet/google.py`) is never
     read by a test: none is held unless the test gives one."""

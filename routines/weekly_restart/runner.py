@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from core import call, credentials, ledger, notices, restart
+from core import call, chrome, credentials, ledger, notices, restart
 from core.remote import host, ssh
 from core.routines import Context, Ran
 from core.settings import settings
@@ -64,8 +64,9 @@ def runner(
     calendar: Calendar = _calendar,
     wait: timedelta = restart.WAIT,
     poll_s: float = 10.0,
+    tabs: Callable[[], Awaitable[object]] = chrome.snapshot,
 ):
-    """The `restart` runner; tests give their own shell, secret, ssh, calendar and wait."""
+    """The `restart` runner; tests give their own shell, secret, ssh, calendar, wait and tabs."""
 
     async def ended(ctx: Context, request_id: str | None, outcome: str, why: str) -> Ran:
         # Reported by health's `restart.last`, which the main Mac's watch reads for every Mac.
@@ -104,6 +105,11 @@ def runner(
             await asyncio.sleep(poll_s)
         if await call.in_progress(ctx.conn):
             return await ended(ctx, request_id, "skipped", "a call began while work ended")
+        # Chrome's tabs, for the chrome routine to check after the boot; the restart goes on without them.
+        try:
+            await tabs()
+        except Exception as exc:  # noqa: BLE001
+            print(f"restart: Chrome's tabs not kept: {exc}", flush=True)
         failed: list[str] = []
         for attempt in [update, []] if update else [[]]:
             argv = restart.restart_argv(attempt, who)

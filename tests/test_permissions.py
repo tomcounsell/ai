@@ -104,7 +104,7 @@ def test_ensure_loads_a_job_whose_plist_is_in_place_but_not_loaded(exe, tmp_path
     argv = [str(exe), "/bin/bash", "brew-nightly-update.sh"]
     for label in ("com.valor.brew-nightly", "com.valor.backup"):
         (tmp_path / f"{label}.plist").write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": argv}))
-    up = {"com.valor.backup", permissions.CHROME_JOB}
+    up = {"com.valor.backup"}
     reloaded = []
 
     def reload(label, plist, own):
@@ -135,9 +135,7 @@ def test_ensure_takes_a_deleted_routines_job_off_the_mac_and_keeps_every_other(e
         argv = [str(exe), "/bin/true"]
         (agents / f"{label}.plist").write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": argv}))
     monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(held)))
-    up = set(labels) - {"com.valor.routine.invoices", "com.valor.routine.update-old"} | {
-        permissions.CHROME_JOB
-    }
+    up = set(labels) - {"com.valor.routine.invoices", "com.valor.routine.update-old"}
     reloaded, booted = [], []
 
     def ensure():
@@ -196,7 +194,7 @@ def test_ensure_installs_and_loads_each_routines_missing_job_and_leaves_a_presen
     gone.write_bytes(plistlib.dumps({"Label": gone.stem, "ProgramArguments": [str(exe), "/bin/true"]}))
     before = present.read_bytes()
     monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(held)))
-    loaded, reloaded, booted = {present.stem, permissions.CHROME_JOB}, [], []
+    loaded, reloaded, booted = {present.stem}, [], []
 
     def ensure():
         return permissions.ensure(
@@ -227,11 +225,11 @@ def test_ensure_installs_every_committed_routines_job_on_a_mac_with_none(exe, tm
     monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(ROOT / "routines")))
     failed = permissions.ensure("com.valor.kernel", tmp_path, exe, lambda *a: "refused", lambda label: False)
     labels = [f"{routines.LABEL}.{n}" for n in routines.names()]
-    assert sorted(p.stem for p in tmp_path.glob("*.plist")) == [permissions.CHROME_JOB, *labels]
+    assert sorted(p.stem for p in tmp_path.glob("*.plist")) == labels
     assert "com.valor.routine.summary" in labels and "com.valor.routine.weekly_restart" in labels
     assert failed == {
-        "fixed": [f"{permissions.CHROME_JOB}: not loaded", *(f"{lb}: installed" for lb in labels)],
-        "failed": [f"{lb}: refused" for lb in [permissions.CHROME_JOB, *labels]],
+        "fixed": [f"{lb}: installed" for lb in labels],
+        "failed": [f"{lb}: refused" for lb in labels],
     }
 
 

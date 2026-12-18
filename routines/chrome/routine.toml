@@ -1,0 +1,14 @@
+name = "chrome"
+runner = "chrome"
+ceiling = "act"
+model = "frontier"  # required by every routine; this one calls no model
+mission_item = "Tom's ask (rule 2): browser control never waits on someone at the Mac"
+need = [
+  "Tom, 2026-12-18 (Slack DM): \"Waiting for someone to be standing in front of the Mac to select a profile is a major blocker if that means BYOB and browser control is down in the meantime. So, we should only do software updates on Chrome and restarts of Chrome. If we know we can get all the way back to where the browser was before, with its tabs still available, and BYOB running on all the profiles that need it to have availability.\"",
+]
+created = 2026-12-18
+instruction = "Keep everyday Chrome open with every profile a turn can name running byob, with no one at the Mac: open a missing profile by name, once until it comes back; apply an update Google's updater staged between 06:00 and 07:00, with no call and no restart open, by quitting Chrome and reopening every profile with its tabs; and after a relaunch or the weekly restart, reopen any tab that did not come back."
+
+[schedule]
+interval = 300
+at_load = true

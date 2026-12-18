@@ -33,8 +33,9 @@ settings, and loaded, so a new routine reaches every Mac at its next update
 already in place is left as it is. With no routines directory none is
 removed or installed.
 
-It writes `com.valor.chrome` when it is missing (`chrome`): everyday
-Chrome, opened at login so browser automation returns after a restart.
+Chrome is the `chrome` routine's alone (`chrome`): the old login job
+`com.valor.chrome` is removed, and `google-chrome` is added to Yudame
+Tools' Don't-update list, so neither Homebrew nightly quits and swaps it.
 `granted` reads any app's grants: the kernel reads Valor.app's and
 Chrome's call grants hourly for `python -m core health` (`core/health.py`),
 since ssh cannot read the privacy databases.
@@ -87,7 +88,8 @@ GRANTS = (
 # Everyday Chrome's grants a call needs (docs/browser.md), read like Valor.app's.
 CHROME = "com.google.Chrome"
 CHROME_APP = "/Applications/Google Chrome.app"
-CHROME_JOB = "com.valor.chrome"
+CHROME_JOB = "com.valor.chrome"  # the old login job, removed by `chrome`
+FROZEN_HEAD = "# Apps the nightly Homebrew update never updates, one Homebrew cask name per line. Lines starting with # are notes."
 CHROME_GRANTS = (
     ("kTCCServiceMicrophone", "UNUSED", "Privacy_Microphone", "Microphone"),
     ("kTCCServiceScreenCapture", "UNUSED", "Privacy_ScreenCapture", "Screen & System Audio Recording"),
@@ -142,7 +144,7 @@ def ensure(
     slack(agents, reload, fixed, failed)
     imessage(agents, reload, fixed, failed)
     whatsapp(agents, reload, fixed, failed)
-    chrome(agents)
+    chrome(agents, bootout, fixed)
     jobs = sorted(agents.glob("com.valor.*.plist"), key=lambda p: p.stem == own)
     for plist in jobs:
         job = plistlib.loads(plist.read_bytes())
@@ -279,19 +281,26 @@ def _bridge_job(
         failed.append(f"{label}: {why}")
 
 
-def chrome(agents: Path) -> None:
-    """Everyday Chrome opened at login (`CHROME_JOB`), so browser automation
-    returns after a restart: its plist written when missing, never
-    rewritten; `ensure` loads it as any job not loaded. By path, since
-    LaunchServices may name a copy of Chrome.app a call's launch left."""
+def chrome(
+    agents: Path, bootout: Callable[[str], object], fixed: list[str], frozen: Path | None = None
+) -> None:
+    """Chrome is the `chrome` routine's alone (`core/chrome.py`): the old
+    login job `CHROME_JOB` booted out and deleted, and `google-chrome` in
+    Yudame Tools' Don't-update list, which both Homebrew nightlies read, so
+    neither quits and swaps Chrome; the rest of the list kept."""
+    from core import chrome as browser
+
     plist = agents / f"{CHROME_JOB}.plist"
-    if not plist.exists():
-        job = {
-            "Label": CHROME_JOB,
-            "ProgramArguments": ["/usr/bin/open", "-g", "-a", CHROME_APP],
-            "RunAtLoad": True,
-        }
-        plist.write_bytes(plistlib.dumps(job))
+    if plist.exists():
+        bootout(CHROME_JOB)
+        plist.unlink()
+        fixed.append(f"{CHROME_JOB}: removed, the chrome routine opens Chrome")
+    frozen = frozen or browser.FROZEN
+    lines = frozen.read_text().splitlines() if frozen.exists() else [FROZEN_HEAD]
+    if browser.CASK not in (line.split("#")[0].strip() for line in lines):
+        frozen.parent.mkdir(parents=True, exist_ok=True)
+        frozen.write_text("\n".join([*lines, browser.CASK]) + "\n")
+        fixed.append(f"{browser.CASK}: frozen for Homebrew, the chrome routine updates it")
 
 
 def gone(agents: Path, bootout: Callable[[str], object], fixed: list[str]) -> None:

@@ -806,6 +806,7 @@ async def _routine_project(
 
 def _routine_runners() -> dict:
     from routines.audit import runner as audit
+    from routines.chrome import runner as chrome
     from routines.conditions import runner as conditions
     from routines.hours import runner as hours
     from routines.invites import runner as invites
@@ -821,6 +822,7 @@ def _routine_runners() -> dict:
     return {
         routines.EXPIRY_RUNNER: routines.expiry_runner,
         "audit": audit.runner(),
+        "chrome": chrome.runner(),
         "conditions": conditions.runner({}, credential=settings.github_keyfile),
         "verify": verify.run,
         "hours": hours.runner(),

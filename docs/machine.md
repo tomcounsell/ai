@@ -446,10 +446,46 @@ scheduler, supervisor, or watchdog on the machine.
   `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
   deletes a row once its ask is gone, and a row added there by hand (key
   `hand:`) once a Mac's row links to the same thread.
-- **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
-  when it is missing (`permissions.ensure`). It is `open -g -a
-  "/Applications/Google Chrome.app"`, run at load, so browser automation
-  returns after a restart. It runs no Python, so it is not on the launcher.
+- **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
+  2026-12-18: a Chrome restarted to its profile picker leaves browser
+  control down until someone is at the Mac). The routine is the only thing
+  that quits or opens everyday Chrome. It runs at load and every 5 minutes.
+  - **Bring back:** Chrome down (after a boot, a crash, a quit) opens every
+    profile open at its last quit (`Local State`'s
+    `last_active_profiles`) and every needed one. A needed profile is one
+    signed in as Valor's own Google account or one this Mac's projects
+    name, with byob's extension. Each is opened by name: `open -na
+    "/Applications/Google Chrome.app" --args --profile-directory=<p>
+    --restore-last-session`. That never shows the picker, and restores that
+    profile's windows and tabs whatever its startup setting. Chrome running
+    with a needed profile unbridged (the picker case) opens just that one.
+    One still unbridged after 30 s is not opened again while Chrome's
+    process is the same, and one notice says so.
+  - **The picker:** before opening a downed Chrome, the routine turns off
+    the picker's own "Show on startup" box in `Local State`, for launches it
+    does not make (a login's reopen, Chrome's own relaunch). The
+    `RestoreOnStartup` key the vault's Homebrew script writes with
+    `defaults` is ignored: `chrome://policy` shows it "Recommended, Error,
+    Ignored" on these unmanaged Macs (the main Mac, 2026-12-18).
+  - **Updates:** Google's updater (`GoogleUpdater`) downloads and stages a
+    new version, and does not restart Chrome. Between 06:00 and 07:00 local,
+    with no call live and no restart request open, the routine applies a
+    staged version (`Last Version` older than the app's):
+    1. It keeps each bridged profile's tabs in
+       `~/.config/valor/chrome-tabs.json`.
+    2. It quits Chrome with SIGTERM (Chrome's clean quit; on 2026-12-17
+       AppleScript's quit hung the main Mac's Homebrew run) and waits 60 s.
+       Chrome still running is left as it is and said once.
+    3. It brings Chrome back as above, then reopens through byob any tab
+       not restored, and records `chrome.opened`.
+  - **Weekly restart:** the restart keeps the same tab file just before
+    `authrestart`. The routine's first firing after the boot checks it the
+    same way, then deletes it.
+  - **Homebrew:** `permissions.ensure` adds `google-chrome` to
+    `~/.config/brew-status/frozen.txt`, Yudame Tools' Don't-update list,
+    which both Homebrew nightlies read. It also removes the old login job
+    `com.valor.chrome`. Chrome stays in the vault Brewfile, so a new Mac
+    still installs it.
 - **The Valor folder's history** (`core/snapshot.py`): the `update`
   routine on the Mac whose job sets `VALOR_SNAPSHOT_DIR` (the main Mac:
   `~/work-vault/_valor-desktop_`) copies `~/Desktop/Valor` into that

@@ -49,8 +49,9 @@ of the profile signed in as its project's Google account (the spec's
 profile's account; byob's `~/.byob/bridges.json` the live bridges; the
 device id stored in a profile's extension storage, which bridge is its.
 Neither profile running, the turn gets none and byob takes its only
-bridge. A client's profile whose window is closed is no bridge, so its
-project's turns get Valor's own profile until it is opened. `python -m core
+bridge. A client's profile whose window is closed is no bridge; the `chrome`
+routine opens it within 5 minutes ([machine.md](machine.md), Everyday Chrome),
+and until then its project's turns get Valor's own profile. `python -m core
 google-sign-in` uses the same lookup but never falls back: it opens the
 account's closed profile itself and waits up to 30 s for its bridge, else
 stops and says so. Codex clears

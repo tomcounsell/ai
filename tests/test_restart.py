@@ -1,6 +1,6 @@
 """The weekly restart (docs/plans/e1a05a13-weekly-restart.md): the kernel's
 hold, a Mac's turn, the Delta's walk of Tom's accepted slot, the permissions check health gives after a
-start, the watch's reports of it, and Chrome at login. Made-up Macs."""
+start, the watch's reports of it, and Chrome's tabs kept before it. Made-up Macs."""
 
 import asyncio
 import json
@@ -180,6 +180,10 @@ def mac(monkeypatch, tmp_path):
     return SimpleNamespace(runner=runner)
 
 
+async def no_tabs():
+    return {}
+
+
 def turn(dsn, shell, *, update=True, until=None, secret=lambda ref: PASSWORD, **kw):
     """The Alpha's routine fired once with its turn given (`update=None`: none given)."""
     from routines.weekly_restart import runner
@@ -193,7 +197,10 @@ def turn(dsn, shell, *, update=True, until=None, secret=lambda ref: PASSWORD, **
         async with await db.connect(dsn) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=NOW)
             return await runner.runner(
-                shell=shell, secret=secret, poll_s=0, **{"wait": timedelta(seconds=0.05), **kw}
+                shell=shell,
+                secret=secret,
+                poll_s=0,
+                **{"wait": timedelta(seconds=0.05), "tabs": no_tabs, **kw},
             )(ctx)
 
     return run(go())
@@ -368,6 +375,25 @@ def test_an_install_and_then_authrestart_that_both_exit_end_the_turn_failed_and_
         "then /usr/bin/fdesetup authrestart exited 1: Error: not enough free space"
     )
     assert PASSWORD not in ended["reason"]
+
+
+def test_chromes_tabs_are_kept_after_work_ends_and_before_the_restart_and_one_that_fails_restarts_anyway(
+    fresh, mac
+):
+    """For the chrome routine to check after the boot (core/chrome.py)."""
+    shell, kept = Mac(fresh), []
+
+    async def tabs():
+        kept.append(len(shell.calls))
+        return {"Default": ["https://example.com/"]}
+
+    assert turn(fresh, shell, update=False, tabs=tabs).outcome == "finished"
+    assert kept == [1] and shell.calls[1][0][:3] == ["/usr/bin/sudo", "-n", "/usr/bin/fdesetup"]
+
+    async def broken():
+        raise RuntimeError("byob did not start")
+
+    assert turn(fresh, Mac(fresh), update=False, tabs=broken).summary == "restarting"
 
 
 def test_a_plain_restart_that_exits_ends_the_turn_failed_and_lifts_the_hold(fresh, mac):
@@ -1031,37 +1057,6 @@ def test_a_laptop_tab_that_cannot_be_written_holds_up_nothing_before_it(fresh, h
 
 async def _empty():
     return {}
-
-
-# -- Chrome at login ------------------------------------------------------------------------
-
-
-def test_ensure_writes_the_chrome_login_job_once_and_never_rewrites_it(tmp_path, monkeypatch):
-    monkeypatch.setattr(permissions, "settings", replace(settings, routines_dir=str(tmp_path / "absent")))
-    exe = tmp_path / "Valor.app/Contents/MacOS/valor-run"
-    exe.parent.mkdir(parents=True)
-    exe.touch()
-    up, reloaded = set(), []
-
-    def reload(label, plist, own):
-        reloaded.append(label)
-        up.add(label)
-
-    assert permissions.ensure("com.valor.kernel", tmp_path, exe, reload, up.__contains__) == {
-        "fixed": ["com.valor.chrome: not loaded"]
-    }
-    job = plistlib.loads((tmp_path / "com.valor.chrome.plist").read_bytes())
-    assert job["RunAtLoad"] and job["ProgramArguments"] == [
-        "/usr/bin/open",
-        "-g",
-        "-a",
-        "/Applications/Google Chrome.app",
-    ]
-    (tmp_path / "com.valor.chrome.plist").write_bytes(plistlib.dumps({**job, "Kept": True}))
-    assert permissions.ensure("com.valor.kernel", tmp_path, exe, reload, up.__contains__) == {}
-    assert plistlib.loads((tmp_path / "com.valor.chrome.plist").read_bytes())["Kept"] and reloaded == [
-        "com.valor.chrome"
-    ]
 
 
 def report(dsn, monkeypatch, tmp_path):

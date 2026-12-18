@@ -38,6 +38,7 @@ from aiohttp import web
 from bridges.meet import google
 from bridges.meet.google import Account
 from core import runs
+from core.permissions import CHROME_APP
 from core.settings import settings
 
 # gws's sign-in: Workspace only, never a Cloud scope (Yudame's Cloud session
@@ -131,22 +132,34 @@ def device(email: str) -> str | None:
     """The live byob bridge in the Chrome profile signed in as `email`:
     the device id its extension storage holds. None when that profile
     runs none, or nothing can be read."""
+    try:
+        profiles = _profiles()
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        return None
+    found = bridges()
+    return next((found[n] for n, a in profiles.items() if a == email.lower() and n in found), None)
+
+
+def bridges() -> dict[str, str]:
+    """Each Chrome profile running a live byob bridge, and that bridge's
+    device id (the one its extension storage holds); none when nothing can
+    be read."""
     chrome = Path(settings.chrome_dir)
+    found: dict[str, str] = {}
     try:
         live = {
             e["deviceId"]
             for e in json.loads(Path(settings.byob_registry).read_text())
             if runs.alive(e["pid"])
         }
-        for name, account in _profiles().items():
-            if account != email.lower():
-                continue
+        for name in _profiles():
             for f in (chrome / name / "Local Extension Settings").glob("*/*"):
                 if f.is_file() and (d := next((d for d in live if d.encode() in f.read_bytes()), None)):
-                    return d
+                    found[name] = d
+                    break
     except OSError, ValueError, KeyError, TypeError, AttributeError:
-        return None
-    return None
+        return found
+    return found
 
 
 def profile_dir(email: str) -> str | None:
@@ -189,7 +202,11 @@ async def bridge(email: str, opener=None) -> str:
 
 
 def _open(profile: str) -> None:
-    subprocess.run(["open", "-na", "Google Chrome", "--args", f"--profile-directory={profile}"], check=False)
+    """Chrome on `profile`, by path: LaunchServices may name a copy of
+    Chrome.app a call's launch left."""
+    subprocess.run(
+        ["/usr/bin/open", "-na", CHROME_APP, "--args", f"--profile-directory={profile}"], check=False
+    )
 
 
 @contextlib.asynccontextmanager

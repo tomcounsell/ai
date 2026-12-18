@@ -90,6 +90,7 @@ class Routine:
     interval: int | None
     digest: str
     project: str | None = None
+    at_load: bool = False
     branch: str | None = None
 
 
@@ -120,6 +121,9 @@ def load(name: str, directory: str | Path | None = None) -> Routine:
         raise Refused(f"{path}: [schedule] is a table")
     schedule = dict(found.get("schedule") or {})
     interval = schedule.pop("interval", None)
+    at_load = schedule.pop("at_load", False)
+    if type(at_load) is not bool:
+        raise Refused(f"{path}: [schedule] at_load is true or false")
     unknown = sorted(set(schedule) - set(SCHEDULE_KEYS))
     if unknown or not (schedule or interval):
         raise Refused(f"{path}: [schedule] takes {', '.join([*SCHEDULE_KEYS, 'interval'])}")
@@ -154,6 +158,7 @@ def load(name: str, directory: str | Path | None = None) -> Routine:
         digest=hashlib.sha256(raw).hexdigest(),
         project=found.get("project"),
         branch=found.get("branch"),
+        at_load=at_load,
     )
 
 
@@ -207,6 +212,8 @@ def plist(routine: Routine, *, python: str | None = None, root: Path = ROOT) -> 
         job["StartInterval"] = routine.interval
     else:
         job["StartCalendarInterval"] = {SCHEDULE_KEYS[k]: v for k, v in routine.schedule.items()}
+    if routine.at_load:
+        job["RunAtLoad"] = True
     return plistlib.dumps(job)
 
 
