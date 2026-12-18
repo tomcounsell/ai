@@ -1,88 +1,97 @@
-# At my laptop: Tom's decisions on the "At the office" Sheet
+# At my laptop: Tom's decisions beside "At Valor's Macs"
 
-Tom, #valor-product, 2026-12-18 03:34 UTC: "I need a decision and action board
-for when I'm at my laptop... at the desktop I can't find all the threads to act
-on unless the list is in one place"; 03:37: "same as the at the office action
-board with tabs for filtering based on whether I'm at the office or just at my
-laptop"; 03:38: "Make it very flexible so that I can copy a terminal command or
-see all the context without listing naked id numbers." Mission: rule 2
-(capability on Tom's ask). Nothing blocks, refuses or approves anything: no
-governance is added. It extends the one mechanism already listing what waits
-on Tom (`core/record.py` `waits`) and the one putting rows on this Sheet (the
-watch's `office.reconcile`).
+Tom, #valor-product, 2026-12-18: 03:34 "I need a decision and action board for
+when I'm at my laptop... I can't find all the threads to act on unless the list
+is in one place"; 03:37 "same as the at the office action board with tabs";
+03:38 "copy a terminal command or see all the context without listing naked id
+numbers"; 03:43 "change at the office to at-valors-macs because that's actually
+the distinction for todo items". Mission: rule 2 (capability on Tom's ask).
+Nothing blocks, refuses or approves: no governance added. It extends the one
+list of what waits on Tom (`core/record.py` `waits`) and the one writer of this
+Sheet (the watch's reconcile).
 
 ## What is built
 
-1. **Two tabs.** At rollout, by hand: the Sheet's tab `To do` is renamed `At
-   the office`; a tab `At my laptop` is added; each tab's Key column hidden.
-   `core/office.py` names each range by its tab.
-2. **Office tab: a Command cell.** `HEADER` gains `Command` after `Step`: the
-   first backticked span of the step (`sudo visudo -f ...`), ready to copy;
-   blank when the step is not a command. `read` maps columns by the header
-   row's names, so today's 8-column rows (and a column Tom moves) carry over;
-   `office add` takes `--command`.
-3. **This Mac's asks** (`office.asks(conn)`): for each spec placed here,
-   `record.waits` over its reach, kept when it waits on Tom:
+1. **Rename.** "At the office" becomes "At Valor's Macs" everywhere: the Sheet's
+   title and first tab, `core/office.py` → `core/todo.py` (the Sheet, both tabs),
+   `python -m core office add|done` → `todo add|done`, the restart event's
+   `MARK`, the persona's "At the office, not in chat" (same word count), the
+   watch, `core/health.py`, docs and tests.
+2. **Tabs.** "At Valor's Macs" (today's rows) and "At my laptop", each range
+   named by its tab; each tab's Key column hidden.
+3. **Macs tab: a Command cell** after Step: the step's first backticked span,
+   ready to copy; blank when none. `read` maps columns by the header row's
+   names, so today's 8-column rows carry over. `todo add` takes `--command`.
+4. **Writes clear what they drop.** `write` pads with blank rows to the length
+   it read, so a deleted row leaves no cells behind (today's `update` from A1
+   would leave old trailing rows).
+5. **This Mac's asks** (`todo.asks(conn)`): for each spec placed here,
+   `record.waits` over its reach, kept when it waits on Tom, de-duplicated by
+   Key (a task in two specs' reach is one row):
    - a task's open question, unless a post relaying it waits on someone else;
-   - a post's pending wake in Tom's own chat (operator chat, his DMs), or whose
-     note names Tom; a `gone` post and named wakes are left out.
-   Each is one row: **Needed** (the note's first line; for a question "Decide:
-   <the task's request>"), **Context** (the rest of the note, or the full
-   question text with the request), **Recommendation** (the note's
-   `Recommend:` line; for a question its stated defaults, else "in the
-   thread"), **Command** (the note's `Command:` line), **Project**, **Waiting
-   since** (Bangkok time), **Answer here** (a link: Slack
-   `https://slack.com/archives/<C>/p<ts>`, with `?thread_ts=<root>&cid=<C>` in
-   a thread; Telegram `https://t.me/c/<id>/<msg>` in a group; else the chat's
-   room name, e.g. "Tom's DM on Telegram"), **Key** (`<Mac>:q:<task>:<qid>` or
-   `<Mac>:post:<chat>:<ts>`). A relayed question takes its post's note and
-   link. Task ids and message ts are stripped from text cells; ids appear only
-   in links, commands and the hidden Key. `record.waits`' post entry gains the
-   sent part's thread root, which the link needs.
-4. **The watch, on every Mac**, first in each run: writes this Mac's asks to
-   `~/Desktop/Valor/asks/<Mac>.json` (iCloud, which every Mac syncs: specs are
-   unreadable over ssh, checked 2026-12-18 on all four), only when they
-   changed. **On the main Mac**, with the office reconcile:
-   `office.reconcile_laptop(files)` reads every Mac's file and the laptop tab,
-   adds a row per new ask, rewrites a changed one, **deletes** a row of a
-   read Mac whose ask is gone (answered anywhere: the question answered, the
-   wake dropped by a reply or not set again); rows of a Mac with no file are
-   kept. Oldest first. One read, at most one write.
-5. **Sessions fill the row.** `skills/sdlc/converse.md`'s wake paragraph: on a
-   wait on Tom, the note's first line says in plain words what he needs to
-   decide or do and what it holds up, then `Recommend: ...`, and `Command:
-   ...` when his action is a command; these become his laptop row. No change
-   to `persona/conduct.md` (at its word cap).
-6. **Docs**: `core/office.py` and `routines/watch/runner.py` docstrings,
-   `docs/machine.md`'s Sheet entry, `python -m core` help.
+   - a post's pending wake in Tom's own chat (operator chat, his DMs) or whose
+     note names Tom; `gone` posts and named wakes left out. A post row also
+     leaves once Tom (`intake._from_operator`) sends a message after its
+     `set_at` in that chat, or in its thread for a threaded post: a reply
+     without reply-to does not drop the wake (`session.wakes`), so without
+     this it would stay until due.
+   Columns: **Needed** (the note's first line; for a question "Decide: <the
+   task's request>"), **Context** (rest of the note, or the question's full
+   text), **Recommendation** (the note's `Recommend:` line; for a question its
+   stated defaults), **Command** (the note's `Command:` line), **Project**,
+   **Waiting since** (Bangkok), **Answer here**, **Key**. The link is the board
+   post Tom reacts to when there is one (`board._posts`' `question:<id>`), else
+   the relaying post, else the chat. Slack: `https://slack.com/archives/<C>/p<ts
+   without dot>`, plus `?thread_ts=<root>&cid=<C>` in a thread. Telegram group:
+   the stored `-100<n>` id loses `-100`, `https://t.me/c/<n>/<msg>`. Else the
+   room's name ("Tom's DM on Telegram"). Task ids and message ts are stripped
+   from text cells; ids live only in links, commands and the hidden Key
+   (`<Mac>:q:<task>:<qid>`, `<Mac>:post:<chat>:<ts>`). `waits`' post entry gains
+   the sent part's thread root.
+6. **The watch, on every Mac**, writes this Mac's asks to
+   `~/Desktop/Valor/asks/<Mac>.json` when they changed (iCloud; specs are
+   unreadable over ssh, checked on all four Macs 2026-12-18). **On the main
+   Mac**, after the Macs reconcile and its publish, so a laptop failure never
+   holds up those: `todo.reconcile_laptop(files)` reads every Mac's file and the
+   tab; adds new asks, rewrites changed ones, deletes a read Mac's rows whose
+   ask is gone; a Mac with no file keeps its rows; oldest first; one read, at
+   most one write.
+7. **Sessions fill the row.** `skills/sdlc/converse.md`'s wake paragraph: on a
+   wait on Tom, the note's first line says in plain words what he must decide
+   or do and what it holds up, then `Recommend: ...`, and `Command: ...` when
+   his action is a command.
 
 ## Out of scope
 
-No message to anyone; the restart event's description keeps only office rows;
-no laptop rows a session adds by hand (the wake is the one way); `question`
-facts a lead holds unasked (no thread to answer in); no change to who answers
-or how; no cleanup of a retired Mac's asks file.
+No message to anyone; the restart event keeps only Macs rows; no laptop rows
+added by hand; held `question` facts (no thread to answer in); no cleanup of a
+retired Mac's asks file.
 
 ## Tests (fake Google, fixture ledgers; no live spend)
 
-- asks: open question → row with its request, full text, chat link; answered,
-  stopped, or not waiting → none; relayed by a post naming Tom → one row with
-  that post's link, Recommend and Command lines, no task id in any text cell;
-  relayed to someone else → none; post in Tom's DM → row; team-chat post whose
-  note does not name Tom → none; named wake, gone post, post replied to → none.
-- links: Slack top level and in a thread, Telegram group, a DM with none.
-- reconcile_laptop: new ask added; unchanged writes nothing; changed text
-  rewritten in place; gone ask's row deleted; a Mac with no file keeps rows;
-  rows sorted oldest first.
-- office tab: old 8-column rows read by header into the new header; Command
-  from a backticked step, blank without one; `add --command`; existing tests
-  updated for the new column.
-- watch: a Mac with no targets still writes its file; only the main Mac
-  reconciles the laptop tab; the file is not rewritten when unchanged.
+- asks: open question → row; answered, stopped, not waiting → none; relayed by
+  a post naming Tom → one row with that post's link, Recommend and Command, no
+  task id in text cells; relayed to someone else → none; DM post → row; post
+  then a later message from Tom in that chat (and in its thread) → none; a
+  message from someone else, or Tom's before `set_at` → row stays; team-chat
+  post not naming Tom, named wake, gone post → none; a task in two specs → one
+  row; a board question with a board post links that post.
+- links: Slack top level and in a thread; Telegram `-1001234567890` →
+  `t.me/c/1234567890/<msg>`; a DM with no link.
+- reconcile_laptop: add; unchanged writes nothing; changed rewritten; gone
+  ask's row deleted and its cells blank on the fake Sheet; a Mac with no file
+  keeps rows; oldest first; a laptop write that fails leaves the Macs tab and
+  event written.
+- Macs tab: 8-column rows read by header; Command from a backticked step,
+  blank without; `todo add --command`; renamed `MARK`; existing tests updated.
+- watch: a Mac with no targets writes its file; only the main Mac reconciles
+  the laptop tab; an unchanged file is not rewritten.
 
 ## Rollout and done
 
-Merge; each Mac's own update job; the tabs set up by hand; after a watch run on
-each Mac, compare the laptop tab with `valor-record waits` of each project and
-open three links in the browser. Done when Tom opens it at his laptop and finds
+Before merge, safe under the old code (which reads the first tab unnamed): by
+hand rename the Sheet and its first tab, add "At my laptop", and replace the
+old `MARK` block in the restart event. Then merge; each Mac's own update job;
+after a watch run on each Mac, compare the tab with each project's `valor-record
+waits` and open three links. Done when Tom opens it at his laptop and finds
 today's open asks with working links (rule 5), recorded with the date.
