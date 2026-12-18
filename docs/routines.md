@@ -232,7 +232,7 @@ The routines the kernel holds:
   the Sheet's "At Tom's laptop" tab, a row deleted once its ask is gone. An
   ask not yet worded as Tom's row costs one light-seat call, on a run task
   of the watch's objective through a gateway started only then; the
-  wording is kept in that file, so each ask is worded once, and again only when the prompt changes. `watch.needs` records each Mac's list when it changes
+  wording is kept in that file, so each ask is worded once, and again only when the prompt changes or something new is said in its thread. `watch.needs` records each Mac's list when it changes
   ([machine.md](machine.md#launchd), The permissions check after a start).
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project
