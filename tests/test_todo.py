@@ -655,7 +655,16 @@ def test_a_task_question_in_toms_own_chat_stays_listed_whatever_the_wording_says
     from tests.test_record import SPEC, _asks
 
     word = Wording(
-        {"Supabase": {"ask": False, "needed": "", "context": "", "recommendation": "", "command": ""}}
+        {
+            "Supabase": {
+                "ask": False,
+                "needed": "Create a Supabase token so Valor can rotate the password",
+                "context": "",
+                "recommendation": "Short expiry.",
+                "command": "",
+            },
+            "Stripe": {"ask": False, "needed": "", "context": "", "recommendation": "", "command": ""},
+        }
     )
     with bridges.operator(tmp_path):
         (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats='"telegram:-1005"'))
@@ -664,12 +673,18 @@ def test_a_task_question_in_toms_own_chat_stays_listed_whatever_the_wording_says
             async with await db.connect(fresh) as conn:
                 task = await tasks.start(conn, tasks.Brief(instruction="Rotate it", project={"name": "a"}))
                 await _asks(conn, task, "I have no way into Supabase. Can you make a token?")
+                other = await tasks.start(conn, tasks.Brief(instruction="Bill it", project={"name": "a"}))
+                await _asks(conn, other, "Stripe refuses the key. Can you widen it?")
                 return await todo.asks(conn, word)
 
         rows = asyncio.run(go())
-    assert [r[6] for r in rows] == ["Tom's DM on Telegram"]
+    assert [r[6] for r in rows] == ["Tom's DM on Telegram"] * 2
     # Its own words, never an empty line (review of 24a81df5c).
-    assert [r[0] for r in rows] == ["I have no way into Supabase."]
+    # The call is told it is his to answer; what it wrote is used, the raw text only where it wrote nothing.
+    assert all("This task is stopped until Tom answers this question" in t for t in word.asked)
+    by = {r[0]: r for r in rows}
+    assert by["Create a Supabase token so Valor can rotate the password"][2] == "Short expiry."
+    assert "Stripe refuses the key." in by
 
 
 def test_a_default_given_in_a_nudge_in_a_top_level_posts_thread_reaches_the_wording(fresh, tmp_path):

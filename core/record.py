@@ -576,11 +576,13 @@ async def _posted(conn, session: str, part: dict[str, Any], effect_id: str | Non
             "(%s::text IS NOT NULL AND o.id >= (SELECT min(id) FROM events WHERE type = 'effect.outcome' "
             "AND payload->>'effect_id' = %s) AND jsonb_typeof(o.payload->'result'->'sent') = 'array' AND EXISTS ("
             "SELECT 1 FROM jsonb_array_elements(o.payload->'result'->'sent') s WHERE s->>'thread_ts' = %s))) "
-            "ORDER BY o.id LIMIT 6",
+            "ORDER BY o.id",
             (session, effect_id, root, effect_id, root),
         )
     ).fetchall()
-    return "\n\n---\n\n".join(t for (t,) in rows if t) or None
+    # The first send, then the latest five: a default often comes in a later nudge.
+    texts = [t for (t,) in rows if t]
+    return "\n\n---\n\n".join(texts[:1] + texts[1:][-5:]) or None
 
 
 async def _since(conn, chat: str, ids: set[str], at: datetime, threaded: bool) -> list[str]:
@@ -592,9 +594,9 @@ async def _since(conn, chat: str, ids: set[str], at: datetime, threaded: bool) -
     channel, _, chat_id = chat.partition(":")
     rows = await (
         await conn.execute(
-            "SELECT payload FROM events WHERE type = 'message.received' AND payload->>'channel' = %s "
-            "AND payload->>'chat_id' = %s AND at > %s ORDER BY id",
-            (channel, chat_id, at),
+            "SELECT payload FROM events WHERE task_id = %s AND type = 'message.received' "
+            "AND payload->>'channel' = %s AND payload->>'chat_id' = %s AND at > %s ORDER BY id",
+            (channel, channel, chat_id, at),
         )
     ).fetchall()
     said = [

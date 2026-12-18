@@ -377,7 +377,13 @@ async def asks(
                 since = ((r or {}) if w["kind"] == "question" else w).get("tom_since") or []
                 if since:
                     posted += "\n\nWhat Tom has said there since:\n" + "\n---\n".join(since)
-                text = "\n\n".join(x for x in (f"Project: {spec.name}", note, posted, context) if x)
+                # A task's question in his own chat is his to answer: worded as one (review, 2026-12-18).
+                stopped = (
+                    "This task is stopped until Tom answers this question; it is an ask."
+                    if w["kind"] == "question" and toms(w["asked_in"])
+                    else ""
+                )
+                text = "\n\n".join(x for x in (f"Project: {spec.name}", stopped, note, posted, context) if x)
                 said = used.get(digest(text)) or words.get(digest(text))
                 if said is None and word is not None:
                     try:
@@ -387,16 +393,16 @@ async def asks(
                 if said is not None:
                     used[digest(text)] = said
                 # A task's question in Tom's own chat waits on him until it is answered.
-                if said is not None and not said["ask"]:
-                    if not (w["kind"] == "question" and toms(w["asked_in"])):
-                        continue
-                    said = None  # kept, its reply words nothing: the row is its own first sentence
+                if (
+                    said is not None
+                    and not said["ask"]
+                    and not (w["kind"] == "question" and toms(w["asked_in"]))
+                ):
+                    continue
                 if said is not None:
-                    first, recommend, cmd = (
-                        said["needed"],
-                        recommend or said["recommendation"],
-                        said["command"] or cmd,
-                    )
+                    # Each field the call wrote; the raw text only where it wrote none.
+                    first = said["needed"] or _sentence(question or note)
+                    recommend, cmd = recommend or said["recommendation"], said["command"] or cmd
                     plain = said["context"]
                 else:
                     first = _sentence(question or note)
