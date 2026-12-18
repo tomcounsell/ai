@@ -219,8 +219,10 @@ built by `core/mail.py`'s `email_message`, which the bridge reaches through
 `core.bridge`: a UTF-8 `text/plain` body, files as `multipart/mixed`
 parts (each file's own bytes in base64; a `message/*` type, such as
 `.eml`, goes as `application/octet-stream`, since `message/rfc822` may not be
-base64 and would need its lines rewritten), the subject and `References`
-chain unchanged, and only the headers
+base64 and would need its lines rewritten), each header from the
+payload (`To`, `Cc`, the subject, `In-Reply-To` and the `References` chain)
+as given except that each run of CR or LF reads as one space (`email`
+refuses a header holding a line break), and only the headers
 transport requires added: `From` (Valor's address), `Date`, and
 `Message-ID`.
 
