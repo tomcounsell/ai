@@ -455,7 +455,8 @@ scheduler, supervisor, or watchdog on the machine.
   place by Key and never writes Decision, so no live row moves under a card.
   A Decision is taken only on a row whose Key is the one the main Mac's last
   run left there (`~/Desktop/Valor/asks/desk/rows.json`); one under another
-  Key, on a blank row, or found with no such file is cleared, never sent.
+  Key, on a blank row, or found with no such file is cleared, never sent;
+  one on a row the last run did not place waits for the next run.
   The main Mac saves the filled Decisions to
   `~/Desktop/Valor/asks/desk/decisions.json`, and each Mac's watch delivers
   its own first in its next run: a question's is its answer (by Tom, via
