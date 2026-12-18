@@ -415,7 +415,7 @@ done is skipped and tried again once every other Mac has had its turn
 (at least five minutes later). The restart is optional (Tom, 2026-12-18:
 "a nice to have if Tom happens to be around to help, never a
 requirement"): a Mac not set up raises no need and no row on the "At
-Valor's Macs" Sheet, and these steps are done when Tom is at the Macs.
+Valor's Macs" tab of Tom's Desk, and these steps are done when Tom is at the Macs.
 
 1. **Its password in 1Password: done once for all four.** Tom's Login item
    `Mac login - Valor` in the `m-valor` vault (id
