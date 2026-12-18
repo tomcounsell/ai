@@ -386,7 +386,7 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
     `suite.ran` event of exit 0; a message in each chat the
     specs name gets 👀; a voice note sent to Valor reaches its session with
     a `transcript:` line and is answered with one that plays; `launchctl list | grep com.valor` lists only the
-    jobs of step 9, caffeinate, `com.valor.chrome` and `com.valor.brew-nightly`.
+    jobs of step 9, caffeinate and `com.valor.brew-nightly` (Chrome is the `chrome` routine's).
 
 A Mac with no Telegram session or mailbox can run with only the local
 chat bridge ([bridges/local.md](bridges/local.md)).
