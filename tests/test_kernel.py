@@ -1193,7 +1193,7 @@ def test_with_no_project_to_hold_it_toms_dm_message_starts_a_task(dsn, tmp_path)
 # -- core shape and the queue (docs/plans/ask-reconciliation.md) --------------------
 
 
-def test_queue_order_is_start_order_moved_by_each_placement_in_turn():
+def test_queue_order_is_the_base_order_moved_by_each_placement_in_turn():
     def at(where, task, anchor):
         return {"task": task, "anchor": anchor, "where": where}
 
@@ -1226,6 +1226,7 @@ def test_the_queue_line_counts_ahead_only_tasks_with_a_step_to_run(dsn):
             await ledger.append(conn, b, "task.placed", {"anchor": chat, "where": "before"})
             idle = [await router.queue_line(conn, t) for t in (a, b)]
             await ledger.append(conn, chat, "message.steered", {"text": "hi"})
+            await ledger.append(conn, a, "test.poke", {})  # a ready after the chat's message
             heard = await router.queue_line(conn, a)
             rows = await ledger.read(conn, chat)
         return idle, heard, rows

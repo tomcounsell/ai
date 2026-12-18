@@ -247,6 +247,118 @@ def test_an_idle_task_gives_the_slot_to_other_ready_work(fresh, op, monkeypatch)
     assert calls == [a, a, b, a, b, a]
 
 
+def test_a_task_ready_first_gets_the_next_slot_across_a_rollout_hold(fresh, op, monkeypatch):
+    """The Cowboy, 2026-12-18: one slot, older tasks a and b stepping again
+    and again, and c ready while a's step runs. By start order a and b took
+    every slot for hours; c is served once the step ready before it is, and
+    keeps its place through a rollout hold and the kernel's restart."""
+    monkeypatch.setattr(serve, "settings", dataclasses.replace(serve.settings, max_turns=1))
+    calls, active, ids = [], [], {}
+
+    async def stepping(ctx):
+        calls.append(ctx.task_id)
+        if (
+            ctx.task_id == ids["a"] and calls.count(ctx.task_id) == 2
+        ):  # c becomes ready while a's second step runs
+            ids["c"] = await new_task(fresh)
+            await scripted.run_judge(fresh, ids["c"], "precise")
+            active.append(ids["c"])
+        async with await db.connect(ctx.dsn) as conn:
+            await ledger.append(conn, ctx.task_id, "test.moved", {})  # the step's own rows
+        return {"status": "moved"}
+
+    def kernel():
+        k = serve.Kernel(None, {State.PLAN: stepping}, None, fresh)
+
+        async def listed(conn):
+            return list(active)
+
+        k.active = listed
+        return k
+
+    async def go():
+        for name in "ab":
+            ids[name] = await new_task(fresh)
+            await scripted.run_judge(fresh, ids[name], "precise")
+            active.append(ids[name])
+        k = kernel()
+        await ticks(k, fresh, 2)  # a, then b; then a again, during which c is ready
+        await tick(k, fresh)  # a starts
+        await settled(k)
+        held = len(calls)
+        k.restart_due = object()  # a rollout holds new jobs: nothing starts
+        await ticks(k, fresh, 2)
+        assert len(calls) == held
+        k = kernel()  # the restart: nothing of the old kernel's state
+        await ticks(k, fresh, 3)
+        return ids
+
+    ids = run(go())
+    a, b, c = ids["a"], ids["b"], ids["c"]
+    # b was ready before c, then c, before a's later step and b's.
+    assert calls == [a, b, a, b, c, a]
+
+
+def test_a_placement_anchored_to_a_running_task_holds(fresh, op, monkeypatch):
+    """Two slots, a's step running: c, ready after b, is placed before a,
+    so it takes the free slot ahead of b."""
+    monkeypatch.setattr(serve, "settings", dataclasses.replace(serve.settings, max_turns=2))
+    calls, release = [], asyncio.Event()
+
+    async def stepping(ctx):
+        calls.append(ctx.task_id)
+        if len(calls) == 1:
+            await release.wait()
+        return {"status": "idle"}
+
+    async def go():
+        a, b, c = [await new_task(fresh) for _ in range(3)]
+        await scripted.run_judge(fresh, a, "precise")
+        k = only(serve.Kernel(None, {State.PLAN: stepping}, None, fresh), a, b, c)
+        await tick(k, fresh)  # a runs, holding one slot
+
+        async def running():
+            return calls
+
+        await until(running)
+        for t in (b, c):
+            await scripted.run_judge(fresh, t, "precise")
+        async with await db.connect(fresh) as conn:
+            await ledger.append(conn, c, "task.placed", {"anchor": a, "where": "before"})
+        await tick(k, fresh)
+        started = set(k.jobs)
+        release.set()
+        await settled(k)
+        return a, c, started
+
+    a, c, started = run(go())
+    assert started == {a, c}
+
+
+def test_a_retry_due_keeps_the_place_its_last_row_gave(fresh, op, monkeypatch):
+    """A task stepped again with no new row (a due retry or wake) was ready
+    first: it goes ahead of a step ready since."""
+    monkeypatch.setattr(serve, "settings", dataclasses.replace(serve.settings, max_turns=1))
+    calls = []
+
+    async def stepping(ctx):
+        calls.append(ctx.task_id)
+        return {"status": "failed"}  # no row of its own: only a due retry steps it again
+
+    async def go():
+        a, b = await new_task(fresh), await new_task(fresh)
+        await scripted.run_judge(fresh, a, "precise")
+        k = only(serve.Kernel(None, {State.PLAN: stepping}, None, fresh), a, b)
+        await ticks(k, fresh, 1)
+        await scripted.run_judge(fresh, b, "precise")  # b is ready after a's step
+        monkeypatch.setattr(router, "retry_due", lambda rows: True)
+        await ticks(k, fresh, 1)
+        return a
+
+    a = run(go())
+    assert calls == [a, a]
+
+
 def test_stop_mid_turn_under_serve(fresh, op, tmp_path):
     ws, _ = scripted.workspace(tmp_path)
     scripted.steer(ws, sleep_once=30)

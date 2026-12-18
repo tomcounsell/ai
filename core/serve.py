@@ -37,8 +37,9 @@ rolls the kernel forward to its own merges (`roll`), and schedules jobs
 (`router.step`), a provisioning, or the collection recover could not
 make; one job per
 task at a time, and at most `settings.max_turns` harness jobs at once,
-foreground first, then in queue order (`tasks.queue`: start order, moved
-by the writers' placements); a clarify step (a question to Tom) is started whenever
+foreground first, then in queue order (`tasks.queue`: the order the
+tasks became ready, their latest rows oldest first, moved by the writers'
+placements); a clarify step (a question to Tom) is started whenever
 it is ready, outside that count. A turn also holds one of the machine's turn slots
 (`core/slot.py`), which `python -m core run` shares.
 
@@ -709,6 +710,9 @@ class Kernel:
         self.services: dict[str, router._Services] = {}
         self.swept: set[str] = set()
         self.seen: dict[str, int] = {}  # the latest row a step of the task read or wrote
+        # Each open task's latest row when it was last read for a step: its
+        # place in the queue, so a running task keeps the row it started at.
+        self.since: dict[str, int] = {}
         # Tasks whose job could not start its work, with the latest row then:
         # tried again on a newer row or the next `serve_tick_s` wake.
         self.parked: dict[str, int] = {}
@@ -1212,8 +1216,13 @@ class Kernel:
                 ready.append(found)
         # Foreground before background, then queue order, up to the limit; a
         # task whose last step went idle goes behind the rest, oldest latest
-        # row first (`self.idle`).
-        positions = tasks.queue(open_ids, await tasks.moves(conn, open_ids))
+        # row first (`self.idle`). The queue's order is the order the tasks
+        # became ready, their latest rows oldest first, so a task's step that
+        # wrote rows goes behind one ready since; a task not read yet goes
+        # last, in start order (Cowboy, 2026-12-18: by start order, a fresh
+        # task waited five hours behind older tasks stepping again).
+        order = sorted(open_ids, key=lambda t: (t not in self.since, self.since.get(t, 0)))
+        positions = tasks.queue(order, await tasks.moves(conn, open_ids))
         free = settings.max_turns - len(self.harness) - len(self.background)
 
         def key(r: tuple[bool, int, str]) -> tuple:
@@ -1239,9 +1248,11 @@ class Kernel:
         rows = await ledger.read(conn, task_id)
         f = machine.fold(rows)
         if f.legacy or f.calibration or f.state in tasks.TERMINAL:
+            self.since.pop(task_id, None)
             await self.settle(task_id)
             return False
         latest = max((r["id"] for r in rows if not ledger.quiet(r)), default=0)
+        self.since[task_id] = latest
         if task_id in self.parked:
             if latest <= self.parked[task_id]:
                 return None

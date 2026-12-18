@@ -355,7 +355,8 @@ async def queue_line(conn, task_id: str) -> str:
     project wait on an answer."""
     found = await tasks.open_ids(conn)
     ids = [t for t, _, _ in found]
-    positions = tasks.queue(ids, await tasks.moves(conn, ids))
+    since = {t: max((r["id"] for r in rows if not ledger.quiet(r)), default=0) for t, rows, _ in found}
+    positions = tasks.queue(sorted(ids, key=since.get), await tasks.moves(conn, ids))
     if task_id not in positions:
         return f"queue: task {task_id} is not open"
     project = tasks.project_name(await tasks.brief(conn, task_id))

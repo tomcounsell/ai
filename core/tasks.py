@@ -805,7 +805,7 @@ def project_name(b: Brief) -> str:
 
 
 def queue(order: Sequence[str], moves: Sequence[dict[str, Any]]) -> dict[str, int]:
-    """Each task's queue position: `order` (start order), then every move
+    """Each task's queue position: `order` (the caller's base order), then every move
     (`{"task", "anchor", "where": "before" | "after"}`, in row order) puts
     its task right before or after its anchor, so the latest placement of a
     task wins. A move whose task or anchor is not in `order` is skipped."""
