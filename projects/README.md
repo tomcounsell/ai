@@ -193,6 +193,20 @@ it (they come from settings), and loading a spec names the folder.
   no other project's ([tools/README.md](../tools/README.md), Accessory
   tools). Read live each turn, so a running chat session gets an edit at
   its next turn.
+- `plugins` lists Claude Code plugin directories (`~` expanded; one path
+  is a list of one) that the project's chat sessions and tasks load beside
+  everyone's (`settings.plugin_dirs`), and no other project's: Claude
+  Code's `--plugin-dir`, Pi's `--skill`, Codex's skill links (a name
+  already linked keeps the first). Read live each turn, so adding or
+  removing the line reaches a running session at its next turn; a
+  directory that is not there is skipped, never refused. The line's
+  presence is the project's onboarding state: whoever sets the project up
+  adds it, naming the onboarding plugin in a checkout on the project's
+  Mac, and the setup run removes it when its checklist is done
+  ([product-sheet](../skills/valor/skills/product-sheet/SKILL.md),
+  Onboarding a project). The nightly `update` routine fast-forwards each
+  listed directory that sits in a git checkout, for this Mac's projects
+  (`core/__main__.py` `pull_plugins`); nothing else pulls one.
 - `audit_day` is the weekday (`monday`..`sunday`, the UTC date, from 12:00 UTC)
   the weekly `security` and `dependencies` reviews look at the project's
   repository, or `off` for none (a notes vault, say); absent is

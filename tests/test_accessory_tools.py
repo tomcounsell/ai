@@ -84,11 +84,12 @@ def test_tools_fill_dir_client_and_settings_and_absent_is_none(tmp_path, monkeyp
     (projects / "acme.toml").write_text(SPEC + 'tools.widget = { region = "us \\"east\\"" }\n')
     (projects / "bare.toml").write_text(bridges.VALOR_SPEC.replace("valor", "bare"))
     with bridges.configure(projects_dir=str(projects)):
-        assert tasks.tool_servers("acme") == {"widget": {
+        assert tasks.tool_servers(workspace.Spec.load("acme")) == {"widget": {
             "command": f"{tmp_path / 'tools' / 'widget'}/run",
             "args": ['us "east"', "OP_SERVICE_ACCOUNT_TOKEN_"]}}  # fmt: skip
-        assert workspace.Spec.load("bare").tools == {} and tasks.tool_servers("bare") == {}
-        assert tasks.tool_servers("gone") == {} and tasks.tool_servers(None) == {}
+        bare = workspace.Spec.load("bare")
+        assert bare.tools == {} and tasks.tool_servers(bare) == {}
+        assert tasks.tool_servers(None) == {}
     for bad in ("tools.nothing = {}\n", 'tools = "widget"\n', "tools.widget = { n = 1 }\n"):
         with pytest.raises(workspace.Refused):
             workspace.Spec.from_dict(__import__("tomllib").loads(SPEC + bad))

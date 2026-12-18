@@ -29,6 +29,7 @@ Brief, re-rendered from the ledger, opens the prompt.
 an option.
 """
 
+import contextlib
 import functools
 import json
 import os
@@ -92,9 +93,9 @@ def config_toml(base_url: str, model: str, brief: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def link_skills(codex_home: str) -> None:
+def link_skills(codex_home: str, extra: tuple[str, ...] = ()) -> None:
     """Make `<codex_home>/skills` hold one link per plugin in `settings.plugin_dirs`
-    (Valor's own and yudame's), named by
+    (Valor's own and yudame's) and `extra` (the project's `plugins`), named by
     the plugin, to its `skills` directory. Every link there is the kernel's,
     so each is removed first; what Codex keeps there itself (`.system`) is
     no link. The home and `skills` are opened without following a link."""
@@ -112,9 +113,11 @@ def link_skills(codex_home: str) -> None:
         for entry in os.listdir(skills):
             if stat.S_ISLNK(os.stat(entry, dir_fd=skills, follow_symlinks=False).st_mode):
                 os.unlink(entry, dir_fd=skills)
-        for d in settings.plugin_dirs:
+        for d in (*settings.plugin_dirs, *extra):
             if os.path.isdir(target := os.path.join(d, "skills")):
-                os.symlink(target, os.path.basename(d), dir_fd=skills)
+                # Two plugins with one directory name: the first linked wins.
+                with contextlib.suppress(FileExistsError):
+                    os.symlink(target, os.path.basename(d), dir_fd=skills)
     finally:
         os.close(skills)
 
@@ -193,7 +196,7 @@ def workspace_turn(
         # `subagent` is unused: this harness starts no Claude Code subagents.
         said = f"{prompt}\n\n{news}" if news else prompt
         write_config(codex_home, {"config.toml": config_toml(base_url, model, brief)})
-        link_skills(codex_home)
+        link_skills(codex_home, tuple(harness.get("plugin_dirs", ())))
         env = environment(harness.get("env", {}))
         env["CODEX_HOME"] = codex_home
         env[KEY_VARIABLE] = TURN_TOKEN

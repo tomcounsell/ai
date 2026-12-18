@@ -311,8 +311,14 @@ def _turn_for(prompt: str, resume: str | None, b: tasks.Brief):
         workspace.install_tools(lay.root.parent / "bin")
         harness = {**harness, "env": {**harness.get("env", {}), **_reading_env(b)}}
     if b.project:
+        # The spec read live: its accessory tools and its plugins (the onboarding
+        # ones while its `plugins` line is there); none for a spec that does not load.
+        try:
+            spec = workspace.Spec.load(b.project["name"])
+        except workspace.Refused:
+            spec = None
         harness = {**harness, "env": {**harness.get("env", {}), **_client_env(b)},
-                   "mcp_servers": tasks.tool_servers(b.project["name"])}  # fmt: skip
+                   "mcp_servers": tasks.tool_servers(spec), "plugin_dirs": spec.plugins if spec else ()}  # fmt: skip
         # The project's specialist memory, linked on every turn, so a task or
         # chat session provisioned before it existed has it too.
         if harness.get("claude_config_dir"):
@@ -835,8 +841,10 @@ async def update_runner(ctx: routines.Context) -> routines.Ran:
     once a week while its call profile is not signed in (a Mac was first
     asked mid-call, 2026-11-02). On the Mac with `snapshot_dir` it copies the
     Valor folder into the vault (`core/snapshot.py`) and tells Tom once a day
-    when that commits nothing for a reason."""
+    when that commits nothing for a reason. It pulls this Mac's projects'
+    plugin checkouts (`pull_plugins`)."""
     request_id = await intake.request_update(ctx.conn, by="routine", via="routine")
+    await asyncio.to_thread(pull_plugins, workspace.Spec.here())
     await asyncio.to_thread(subprocess.Popen, [settings.uv, "cache", "prune"], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)  # fmt: skip
     free = shutil.disk_usage(Path.home()).free / 1e9
@@ -872,6 +880,25 @@ async def update_runner(ctx: routines.Context) -> routines.Ran:
                 text=f"Tonight's copy of the Valor folder into the work vault committed nothing: {exc}",
             )
     return routines.Ran(None, "started", summary)
+
+
+def pull_plugins(specs) -> list[subprocess.Popen]:
+    """Start a fast-forward of each project's `plugins` directory that sits in
+    a git checkout (the onboarding plugin's repo, cloned on the project's Mac
+    by its setup run), left to run on its own, so its skills stay current;
+    nothing else pulls one. A pull that cannot fast-forward, or a directory in
+    no checkout, changes nothing."""
+    return [
+        subprocess.Popen(
+            ["git", "-C", d, "pull", "--ff-only", "-q"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        for d in sorted({d for s in specs for d in s.plugins})
+        if os.path.isdir(d)
+    ]
 
 
 # How long `update --wait` waits for its request to end or fail.

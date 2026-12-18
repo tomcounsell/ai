@@ -437,17 +437,13 @@ def client_op_var(client: str) -> str:
     return "OP_SERVICE_ACCOUNT_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", client.upper())
 
 
-def tool_servers(name: str | None) -> dict:
+def tool_servers(spec: workspace.Spec | None) -> dict:
     """The MCP servers of the accessory tools the project's spec names
-    (`tools`, read live each turn): each `tools/<tool>/mcp.json`'s
+    (`tools`, read live each turn by `_turn_for`): each `tools/<tool>/mcp.json`'s
     `mcpServers`, with `{dir}` its directory, `{op_token}` the variable the
     client's 1Password token is in (`client_op_var`, named whether or not
     the token is there yet), and each of the tool's settings by its name.
-    Empty for no project or a spec that does not load."""
-    try:
-        spec = workspace.Spec.load(name) if name else None
-    except workspace.Refused:
-        return {}
+    Empty for no spec."""
     servers = {}
     for tool, opts in (spec.tools if spec else {}).items():
         here = workspace.TOOLS_DIR / tool

@@ -170,6 +170,13 @@ class Spec:
     `tools/<name>/` holding an `mcp.json`, to that tool's settings
     (`tasks.tool_servers`; tools/README.md, Accessory tools).
 
+    `plugins` lists Claude Code plugin directories (`~` expanded) its chat
+    sessions' and tasks' turns load beside `settings.plugin_dirs`, read live
+    each turn; one that is missing is skipped, as those are. While the line
+    is there the project is onboarding: whoever sets the project up adds it,
+    and the setup run removes it when its checklist is done (product-sheet
+    skill, Onboarding a project).
+
     `links` maps a reference prefix to its URL prefix (`{"ENG-" =
     "https://linear.app/<workspace>/issue/ENG-"}`): in a call's saved
     summary, the prefix and its digits link to the URL plus the digits
@@ -213,6 +220,7 @@ class Spec:
     links: dict[str, str] = field(default_factory=dict)
     google: str | None = None
     tools: dict[str, dict[str, str]] = field(default_factory=dict)
+    plugins: tuple[str, ...] = ()
     audit_day: str = "wednesday"
 
     @classmethod
@@ -368,6 +376,8 @@ class Spec:
         for name in tools:
             if not (TOOLS_DIR / name / "mcp.json").is_file():
                 raise Refused(f"tools names {name!r}, which is no tools/<name>/mcp.json")
+        plugins = raw.get("plugins") or ()
+        plugins = (plugins,) if isinstance(plugins, str) else plugins
         audit_day = raw.get("audit_day", "wednesday")
         if audit_day not in AUDIT_DAYS:
             raise Refused(f"audit_day is one of {', '.join(AUDIT_DAYS)}")
@@ -405,6 +415,7 @@ class Spec:
             links=dict(links),
             google=google.strip().lower() if google else None,
             tools={k: dict(v) for k, v in tools.items()},
+            plugins=tuple(os.path.expanduser(p) for p in plugins),
             audit_day=audit_day,
         )
 

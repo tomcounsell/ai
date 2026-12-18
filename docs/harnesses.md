@@ -92,7 +92,7 @@ MCP servers and web tools all load (WebFetch and WebSearch run inside the web ag
 Skill rendering), and so do the plugin directories in `settings.plugin_dirs`: Valor's own,
 `skills/valor` in the kernel's checkout, always first, then `VALOR_PLUGIN_DIRS` (colon-separated;
 by default the yudame and yudame-dev plugins of the yudame marketplace clone under
-`~/.claude/plugins/marketplaces/`, which the vault's nightly job `com.valor.brew-nightly` pulls), each passed as `--plugin-dir` when it exists. The operator's own user-scope MCP servers (`mcpServers` in
+`~/.claude/plugins/marketplaces/`, which the vault's nightly job `com.valor.brew-nightly` pulls), then the project's own spec `plugins` (read live each turn; [projects/README.md](../projects/README.md)), each passed as `--plugin-dir` when it exists. The operator's own user-scope MCP servers (`mcpServers` in
 `settings.claude_json`, `VALOR_CLAUDE_JSON`, default `~/.claude.json`; the logged-in browser
 among them) are passed as `--mcp-config`, since the turn's own config directory holds none, followed by the servers of the accessory tools the project's spec names (`tasks.tool_servers`; [tools/README.md](../tools/README.md), Accessory tools).
 
@@ -756,7 +756,8 @@ spending). A harness on another format needs a route that meters it first.
 
 Skills come from three sources (`skills/README.md`): Valor's own plugin,
 `skills/valor` in the kernel's checkout, always first in
-`settings.plugin_dirs`; the yudame plugins after it; and the project's own
+`settings.plugin_dirs`; the yudame plugins after it; the project's spec
+`plugins` (an onboarding plugin, while it onboards); and the project's own
 skills. A workspace turn loads the plugins and the
 project's skills (The Claude Code wrapper; Pi and Codex under "Pi, Codex,
 and further harnesses"). The stage instructions are plain files in

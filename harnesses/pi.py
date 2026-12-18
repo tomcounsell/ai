@@ -22,7 +22,7 @@ against the task and carries no credential of the turn's.
   and every directory above it) are appended to it, and its skills load:
   the project's `.pi/skills` and `.agents/skills`, the operator's
   `~/.agents/skills`, and each yudame plugin's `skills` (`--skill`, from
-  `settings.plugin_dirs`). Project skills, settings and `.pi/mcp.json` are
+  `settings.plugin_dirs`, then the project's `harness["plugin_dirs"]`). Project skills, settings and `.pi/mcp.json` are
   behind Pi's project trust, which print and JSON modes cannot ask for, so
   the turn trusts its own clone (`--approve`), as a developer has.
   `--no-extensions --no-prompt-templates --no-themes` keep a clone's
@@ -346,7 +346,7 @@ def workspace_turn(
             "--session-dir",
             str(Path(agent_dir) / "sessions"),
         ]
-        for d in settings.plugin_dirs:
+        for d in (*settings.plugin_dirs, *harness.get("plugin_dirs", ())):
             if os.path.isdir(skills := os.path.join(d, "skills")):
                 argv += ["--skill", skills]
         if resume:

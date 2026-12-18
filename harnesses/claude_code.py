@@ -146,7 +146,8 @@ def workspace_turn(
     at its end; `claude_config_dir`, its own Claude Code config directory,
     which holds no login and where its transcript lies; `mcp_servers`, the
     project's accessory tools' MCP servers, loaded after the operator's
-    (`tasks.tool_servers`); `chat_channel`,
+    (`tasks.tool_servers`); `plugin_dirs`, the project's own plugins
+    (its spec's `plugins`), loaded after `settings.plugin_dirs`; `chat_channel`,
     set for a chat session, which Claude Code compacts only past its
     model's forced compaction (`core.settings.compaction`;
     `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
@@ -220,7 +221,7 @@ def workspace_turn(
             "--settings",
             TURN_SETTINGS,
         ]
-        for d in settings.plugin_dirs:
+        for d in (*settings.plugin_dirs, *harness.get("plugin_dirs", ())):
             if os.path.isdir(d):
                 argv += ["--plugin-dir", d]
         # The operator's servers, then the project's accessory tools' (`tasks.tool_servers`).

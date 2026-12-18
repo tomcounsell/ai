@@ -48,3 +48,6 @@ calendar = { id = "example-calendar-id@group.calendar.google.com", since = 2026-
 links = { "EX-" = "https://linear.app/example/issue/EX-" }
 # Accessory tools its turns load (tools/README.md): a setting per tool.
 tools.companycam = { token = "op://Example/CompanyCam/credential" }
+# While onboarding: the onboarding plugin its turns load, in a checkout on
+# its Mac; the setup run removes the line when its checklist is done.
+plugins = ["~/src/example-method/onboarding"]

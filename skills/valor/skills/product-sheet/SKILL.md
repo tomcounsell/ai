@@ -1,6 +1,6 @@
 ---
 name: product-sheet
-description: Keep a project's backlog Sheet (Google Sheets, valor@yuda.me) to Yudame's product standard - create one from the template for a new project, add, rate and rank items, run the readiness review that approves an item for build, chase blockers, and review what shipped. Use in an ops room, or when setting one up.
+description: Keep a project's backlog Sheet (Google Sheets, valor@yuda.me) to Yudame's product standard - onboard a new client project (the one setup checklist, from its spec's plugins line to its first live message), create a Sheet from the template, add, rate and rank items, run the readiness review that approves an item for build, chase blockers, and review what shipped. Use in an ops room, or when setting one up.
 ---
 
 # The product Sheet
@@ -72,15 +72,94 @@ row by hand, say in the room which rows it now sits above and why.
 
 ## Procedures
 
-**Onboarding a project.** Every client project Valor works on gets this
-(Tom, 2026-11-06: "anywhere there is a PM persona active, there should be
-a Google sheet"); Valor-internal, personal, paused and dormant projects
-(no `machine`, no recent push) are left out, and the report says which and
-why. Run it for a new project, or over every spec in
-`~/Desktop/Valor/projects/` (docs/plans/private-projects.md says how a turn
-edits one), and report per project what it had, what it lacked, what was
-filled, and the Sheet, Doc and folder links. It is a list Valor runs and
-reports on; nothing waits on it.
+**Onboarding a project.** The one setup checklist for a new client
+project, from its spec to its first live message, and the Sheet every
+client project Valor works on gets (Tom, 2026-11-06: "anywhere there is a
+PM persona active, there should be a Google sheet"). A business-specific
+plugin (an onboarding method's skills) sits on top of it and points here
+for what is below.
+
+*The onboarding state is the spec's `plugins` line* (projects/README.md):
+whoever sets the project up adds it, naming the onboarding plugin's
+directory in a checkout on the project's Mac; while it is there that
+project's turns load those skills, and the last step below removes it.
+Nothing else marks a project new.
+
+*Ask Tom once.* Before the work, one message, numbered, only what he alone
+holds, each with the default taken when he leaves it open, so "your call"
+is a whole answer:
+1. Which Mac runs it? (default: the one already holding the client's
+   Slack, else the least loaded)
+2. Which rooms did he or the client make? Valor never makes a channel.
+   (default: one ops room, which is also the board)
+3. The client's 1Password vault and its service-account token. (default:
+   he makes both on day one and puts the token on the Mac)
+4. Paid plans the setup meets. (default: none bought; the cost reported)
+5. The client's day-to-day contact. (default: the office manager where
+   there is one, else the owner)
+6. Email and calls. (default: no cc; mail from the client's domain is the
+   ops room's; calls joined as valor@yuda.me)
+7. Sentry and the weekly audit. (default: both off until the repo has code)
+8. The intro. (default: Valor drafts it and sends it on his go)
+
+*Valor does the rest* and reports once, per item: done (with the link or
+the spec diff), or waiting on whom since when. Valor-internal, personal,
+paused and dormant projects (no `machine`, no recent push) are left out of
+the Sheet steps, and the report says which and why. Run the Sheet steps
+(Sheet to Goal) over every spec in `~/Desktop/Valor/projects/` when asked
+(docs/plans/private-projects.md says how a turn edits one), reporting what
+each had, lacked and got.
+
+- **Spec.** `~/Desktop/Valor/projects/<name>.toml` with `name`, `repo`,
+  `kind`, `suite`, `client`, `machine` (Q1), and `plugins` naming the
+  onboarding plugin. On that Mac (`ssh valorengels@<mac>`), clone the
+  plugin's repo to `~/src/<repo>` with Valor's own git login when it is not
+  there; the nightly update pulls it. Load the spec with `Spec.load` on its
+  path; every spec edit below goes in the report as a diff.
+- **Rooms and roles.** Each room from Q2 in `chats` (not `mentions`), its
+  role in `chat_roles` (`ops` for the ops room), a `rooms` line saying who
+  is in it and what it is for, and `board` naming the dev or ops chat.
+- **Slack app and tokens.** A client workspace on that Mac needs its own
+  internal app from `python -m bridges.slack manifest`, installed by Valor's
+  account, and the pair `SLACK_APP_TOKEN_<MACHINE>__<LABEL>` /
+  `SLACK_USER_TOKEN_<MACHINE>__<LABEL>` in the vault `.env`, copied by
+  `python -m bridges.slack keys` on that Mac (docs/bridges/slack.md, The
+  account). A workspace admin's approval, where it needs one, is asked of
+  the contact (Q5).
+- **Vault and service account.** `op-token.<client>` beside the kernel's
+  `claude-token` on that Mac (Q3; docs/machine.md);
+  check it with `op vault list` as the client's account in a turn. Each
+  credential the client sends goes in that vault, never in chat.
+- **Backlog Sheet:** Sheet, Doc and folder; Seed; every room names the
+  Sheet; Ops room; Decision board; Goal (below).
+- **Business-model sheet.** `python3 sheet.py model "<Project>" "<Product>" --backlog SHEET --share tom@yuda.me`, shared
+  with Tom as editor and linked from the Sheet's Goal tab, filled from the
+  room, the repo and the client's own words.
+- **Invites.** `invites` lists the client's addresses or `@domain` (Q6),
+  `call_chat` the room an invited call goes to.
+- **Email senders.** An `email:<address>` or `email:@<domain>` entry in
+  `chats` for each sender whose mail is the project's (Q6); `email_cc` only
+  when Tom names someone.
+- **Google account for calls.** `google` only when the client gave Valor an
+  account in its own domain; without it calls are joined as valor@yuda.me.
+  A new account's call profile is signed in once at the Mac (the update
+  routine says so until it is).
+- **Sentry.** Off until the repo has code (Q7); then a Sentry project for
+  the repo, its DSN in the client's vault, and the repo's errors reviewed as
+  Valor's are.
+- **audit_day.** `audit_day = "off"` until the repo has code (Q7), then the
+  day Tom names, else absent (Wednesday).
+- **Proving it live.** The first new message in each room is answered from
+  the spec's Mac (the bridge's log there shows it taken); a message posted
+  before a room was listed is not taken. A room that stays silent is named
+  in the report as not yet proven.
+- **The intro.** Drafted for the client's room in the contact's terms
+  (who Valor is, what it does first, what it needs from them), sent on
+  Tom's go (Q8).
+- **Done.** Remove the spec's `plugins` line, load the spec again, and
+  report once: what was set up, what waits on whom, and the links.
+
+The Sheet steps:
 1. **Sheet, Doc and folder.** Look for a Sheet URL in the spec's `rooms`
    and for `<Product> product` in the turn's gws account's Drive first: a project
    that has a Sheet gets `python3 sheet.py doc SHEET --share tom@yuda.me`
