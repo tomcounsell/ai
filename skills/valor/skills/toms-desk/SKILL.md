@@ -92,5 +92,7 @@ and writes the data tabs: a card's edit writes its row's cell.
 3. Send `canvas-prompt.txt` (beside this file) as it is.
 
 The prompt binds the Decision field to the row by its Key, and the
-reconcile never moves a live row or writes the Decision column. So a
-decision lands on the card's own row, whichever way the canvas binds it.
+reconcile never moves a live row or writes the Decision column. A
+Decision counts only on a row that still holds the Key the last refresh
+left there; one found under another Key is cleared, and its card shows
+open again.

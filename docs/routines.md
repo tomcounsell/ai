@@ -230,7 +230,8 @@ The routines the kernel holds:
   goes to chat. Then each Mac saves what waits on Tom in its projects to
   `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
   the "At Tom's laptop" tab, a row blanked in place once its ask is gone,
-  and saves the Decisions Tom wrote on its cards to
+  and saves the Decisions Tom wrote on its cards (each only on the row
+  that holds the Key the last run left there, `asks/desk/rows.json`) to
   `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
   what waits on them first in its next run (a question's answer, or a
   "From Tom's Desk" report to the sessions waiting in that thread). An

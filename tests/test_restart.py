@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import db, health, ledger, permissions, restart, serve
+from core import db, desk, health, ledger, permissions, restart, serve
 from core.settings import settings
 from tests.bridges import new_task, rows, typed
 from tests.test_health import Peers, Stand
@@ -884,8 +884,8 @@ def watch(dsn, objective, peers, own, targets=(), sheet=None, laptop=None, asks=
 
     from routines.watch import runner as w
 
-    async def nowhere(macs):
-        pass
+    async def nowhere(macs, placed=None):
+        return {}, {}
 
     async def go():
         async with await db.connect(dsn) as conn:
@@ -1009,7 +1009,7 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
 
     given = []
 
-    order, tabs, delivered = [], [], []
+    order, tabs, delivered, placings = [], [], [], []
 
     async def deliver(conn, decided, macs, mine):
         order.append("deliver")
@@ -1030,10 +1030,11 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
     async def sheet(needs, today):
         order.append("macs")
 
-    async def laptop(macs):
+    async def laptop(macs, placed=None):
         order.append("laptop")
         tabs.append(macs)
-        return decided
+        placings.append(placed)
+        return decided, {"2": "Valor the Bravo:post:c:1"}
 
     ran = watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
     assert ran.run == "words-run"  # the wording calls' run: its spend is the run's
@@ -1043,6 +1044,8 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
     assert delivered[0] == ({}, {"Valor the Bravo"}, True)
     # The main Mac saves the Decisions the tab holds, for every Mac to deliver its own on its next run.
     assert json.loads((tmp_path / "desk" / "decisions.json").read_text()) == decided
+    # And the key it left on each row, which binds the next run's Decisions; none known on the first.
+    assert placings == [None] and desk.read_placed(tmp_path) == {"2": "Valor the Bravo:post:c:1"}
     # A Mac with no operator chat saves its own and puts nothing on the tab.
     heard.chat[0] = None
     mine = [*mine, mine[0][:-1] + [f"{settings.machine}:q:t2:q"]]
@@ -1063,7 +1066,7 @@ def test_a_laptop_tab_that_cannot_be_written_holds_up_nothing_before_it(fresh, h
     async def sheet(needs, today):
         done.append(needs)
 
-    async def refused(macs):
+    async def refused(macs, placed=None):
         raise Failed("gws sheets spreadsheets values get: Unable to parse range")
 
     with pytest.raises(Failed):

@@ -26,6 +26,7 @@ class Google:
         self.description = description
         self.writes: list[str] = []
         self.cells: list[str] = []  # each cell a batch update wrote
+        self.placed: dict[str, str] | None = {}  # the keys the last reconcile left, by row
 
     @property
     def values(self):
@@ -194,6 +195,12 @@ def ask(
     return [needed, *ROW[1:5], since, ROW[6], f"{mac}:q:t{n}:q{n}", rank]
 
 
+def tab(macs, g):
+    """One reconcile of the laptop tab, the keys it leaves kept for the next, as the watch does."""
+    decided, g.placed = run(desk.reconcile_laptop(macs, g, g.placed))
+    return decided
+
+
 def laptop(g) -> list[list[str]]:
     return [r + [""] * (len(desk.LAPTOP_HEADER) - len(r)) for r in g.tabs[desk.LAPTOP][1:]]
 
@@ -217,38 +224,30 @@ def test_the_laptop_tab_holds_every_macs_asks_and_a_gone_ask_is_blanked_where_it
     g = Google()
     # An old tab (no Priority or Decision) is rewritten whole, oldest first.
     g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER[:8], ask("Valor the Alpha", 9)[:8]]
-    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")],
-                               "Valor the Bravo": [ask("Valor the Bravo", 2, "2026-12-17 09:00")]}, g))  # fmt: skip
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")],
+                               "Valor the Bravo": [ask("Valor the Bravo", 2, "2026-12-17 09:00")]}, g)  # fmt: skip
     assert g.tabs[desk.LAPTOP][0] == desk.LAPTOP_HEADER
     assert [r[desk.ASK_KEY] for r in laptop(g) if any(r)] == [
         "Valor the Bravo:q:t2:q2",
         "Valor the Alpha:q:t1:q1",
     ]
     writes = len(g.writes)
-    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g))
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g)
     assert len(g.writes) == writes  # unchanged: nothing written
     # Changed in place; Bravo, not passed (no file), keeps its row.
-    run(
-        desk.reconcile_laptop(
-            {"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00", "Reply: y")]}, g
-        )
-    )
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00", "Reply: y")]}, g)
     assert [r[0] for r in laptop(g)] == ["Decide: x", "Reply: y"]
     # Answered: its row is blanked where it was, and the row below does not move.
-    run(desk.reconcile_laptop({"Valor the Bravo": []}, g))
+    tab({"Valor the Bravo": []}, g)
     assert [r[0] for r in laptop(g)] == ["", "Reply: y"]
     # A new ask takes the first blank row.
-    run(
-        desk.reconcile_laptop(
-            {"Valor the Bravo": [ask("Valor the Bravo", 4, "2026-12-18 12:00", "Pay: z")]}, g
-        )
-    )
+    tab({"Valor the Bravo": [ask("Valor the Bravo", 4, "2026-12-18 12:00", "Pay: z")]}, g)
     assert [r[0] for r in laptop(g)] == ["Pay: z", "Reply: y"]
-    run(desk.reconcile_laptop({"Valor the Alpha": [], "Valor the Bravo": []}, g))
+    tab({"Valor the Alpha": [], "Valor the Bravo": []}, g)
     assert not any(any(r) for r in laptop(g))
     # A row Tom added himself (no Mac in its key) stays.
     g.tabs[desk.LAPTOP][1] = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "", "", ""]
-    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 3)]}, g))
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 3)]}, g)
     assert [r[0] for r in laptop(g) if any(r)] == ["call the bank", "Decide: x"]
 
 
@@ -262,14 +261,10 @@ def test_a_decision_on_a_card_is_never_written_over_and_is_handed_back_by_key():
         ask("Valor the Alpha", 1, "2026-12-18 09:00"),
         ask("Valor the Alpha", 2, "2026-12-18 10:00", "Reply: y"),
     )
-    run(desk.reconcile_laptop({"Valor the Alpha": [alpha, bravo]}, g))
+    tab({"Valor the Alpha": [alpha, bravo]}, g)
     g.tabs[desk.LAPTOP][2][desk.DECISION] = "yes, ship it"
     g.cells.clear()
-    got = run(
-        desk.reconcile_laptop(
-            {"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 09:00", "Decide: w"), bravo]}, g
-        )
-    )
+    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 09:00", "Decide: w"), bravo]}, g)
     assert got == {
         "Valor the Alpha:q:t2:q2": {
             "needed": "Reply: y",
@@ -280,10 +275,10 @@ def test_a_decision_on_a_card_is_never_written_over_and_is_handed_back_by_key():
     assert g.cells == [f"{c}2" for c in "ABCDEFGHI"]  # the changed row, never its Decision
     assert laptop(g)[1][desk.DECISION] == "yes, ship it"
     # The row above it goes: the decided row stays where Tom's card wrote it.
-    run(desk.reconcile_laptop({"Valor the Alpha": [bravo]}, g))
+    tab({"Valor the Alpha": [bravo]}, g)
     assert laptop(g)[1][0] == "Reply: y" and laptop(g)[1][desk.DECISION] == "yes, ship it"
     # Its ask answered: the row is blanked, Decision too.
-    run(desk.reconcile_laptop({"Valor the Alpha": []}, g))
+    tab({"Valor the Alpha": []}, g)
     assert not any(any(r) for r in laptop(g))
 
 
@@ -292,14 +287,54 @@ def test_a_new_ask_in_a_decided_rows_slot_never_takes_its_decision():
     Decision stayed in J under the new key and was delivered as the new question's answer."""
     g = Google()
     g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1)]}, g))
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1)]}, g)
     g.tabs[desk.LAPTOP][1][desk.DECISION] = "Yes, go with the recommendation"
-    got = run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g))
+    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g)
     assert list(got) == ["Valor the Alpha:q:t1:q1"]
     assert laptop(g)[0][0] == "Pay: z" and laptop(g)[0][desk.DECISION] == ""
-    assert (
-        run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g)) == {}
-    )
+    assert tab({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g) == {}
+
+
+def test_a_decision_left_under_another_key_is_cleared_and_never_delivered(tmp_path):
+    """Tom's DM session, 2026-12-18 ~19:10 UTC: the code before the Decision column rewrote A to H
+    only, re-sorted, so his Decisions in J stayed put while rows moved beneath them; the first
+    reconcile after the merge sent each, already routed, as a decision on the row now beside it
+    (a blank row, the reader card, the stage-key card). A Decision is bound to the key the last
+    run left on its row, never to the row's position."""
+    stage = ask("Valor the Alpha", 1, "2026-12-18 09:00", "Roll the stage key")
+    reader = ask("Valor the Alpha", 2, "2026-12-18 10:00", "Say yes or no to the reader")
+    history = ["Decide the history purge", "", "", "", "", "2026-12-16 20:56", "", "hand:ask:history", "", ""]
+    g = Google()
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
+    tab({"Valor the Alpha": [stage, reader]}, g)
+    g.tabs[desk.LAPTOP].append(history)
+    tab({"Valor the Alpha": [stage, reader]}, g)
+    assert g.placed == {"2": stage[desk.ASK_KEY], "3": reader[desk.ASK_KEY], "4": "hand:ask:history"}
+    # Tom decides on the history card; then rows shift by one beneath column J, as the old code did.
+    g.tabs[desk.LAPTOP][3][desk.DECISION] = "client names are ok"
+    g.tabs[desk.LAPTOP][1:] = [
+        [""] * 9 + ["yes, it can name me"],
+        [*stage, "yes yudame/legacy should be the repo"],
+        [*reader, "client names are ok"],
+    ]
+    assert tab({"Valor the Alpha": [stage, reader]}, g) == {}
+    assert [r[desk.DECISION] for r in laptop(g)] == ["", "", ""]  # cleared on the Sheet: the cards are open
+    desk.save_decided({}, tmp_path, {stage[desk.ASK_KEY], reader[desk.ASK_KEY]})
+    assert desk.read_decided(tmp_path) == {}
+    # With no run's keys known (the first run of this code), no Decision is taken: each is cleared.
+    g.tabs[desk.LAPTOP][2][desk.DECISION] = "yes yudame/legacy should be the repo"
+    g.placed = None
+    assert tab({"Valor the Alpha": [stage, reader]}, g) == {}
+    assert laptop(g)[1][desk.DECISION] == ""
+    # A Decision written on a placed card is taken, by its key.
+    g.tabs[desk.LAPTOP][3][desk.DECISION] = "web reader only"
+    assert tab({"Valor the Alpha": [stage, reader]}, g) == {
+        reader[desk.ASK_KEY]: {
+            "needed": reader[0],
+            "since": reader[desk.SINCE],
+            "decision": "web reader only",
+        }
+    }
 
 
 def test_a_decided_row_tom_added_by_hand_is_handed_back_once_and_leaves():
@@ -307,12 +342,14 @@ def test_a_decided_row_tom_added_by_hand_is_handed_back_once_and_leaves():
     hand = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "hand:ask:bank", "2", "done it"]
     other = ["Roll the key", "", "", "", "", "2026-12-18 09:00", "", "hand:ask:key", "2", ""]
     g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER, hand, list(other)]
-    got = run(desk.reconcile_laptop({"Valor the Alpha": []}, g))
+    # Rows no run placed: their Decision waits a run, until the tab's keys are known.
+    assert tab({"Valor the Alpha": []}, g) == {} and laptop(g)[0] == hand
+    got = tab({"Valor the Alpha": []}, g)
     assert got == {
         "hand:ask:bank": {"needed": "call the bank", "since": "2026-12-18 08:00", "decision": "done it"}
     }
     assert laptop(g)[0] == [""] * len(desk.LAPTOP_HEADER) and laptop(g)[1] == other
-    assert run(desk.reconcile_laptop({"Valor the Alpha": []}, g)) == {}
+    assert tab({"Valor the Alpha": []}, g) == {}
 
 
 def test_priority_is_a_note_line_or_the_wording_and_two_when_neither_says():
@@ -690,7 +727,7 @@ def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
     g = Google(laptop=[desk.LAPTOP_HEADER, hand, other])
     mac = ask("Valor the Alpha", 1)
     mac[desk.LINK] = link.replace("p17975", "p17976")
-    run(desk.reconcile_laptop({"Valor the Alpha": [mac]}, g))
+    tab({"Valor the Alpha": [mac]}, g)
     # The Mac's row takes the hand row's place; the other stays where it was.
     assert [r[desk.ASK_KEY] for r in laptop(g)] == ["Valor the Alpha:q:t1:q1", "hand:ask:h"]
 
@@ -1032,17 +1069,13 @@ def test_a_later_wait_on_a_decided_card_takes_its_decision_off_and_the_saved_one
     the row is an ask, for a Mac that has not read it yet. A time only rewritten to the second keeps it."""
     g = Google()
     g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g))
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g)
     g.tabs[desk.LAPTOP][1][desk.DECISION] = "yes"
-    got = run(
-        desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07")]}, g)
-    )
+    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07")]}, g)
     assert (
         got["Valor the Alpha:q:t1:q1"]["since"] == "2026-12-18 10:00" and laptop(g)[0][desk.DECISION] == "yes"
     )
-    got = run(
-        desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g)
-    )
+    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g)
     assert got["Valor the Alpha:q:t1:q1"] == {
         "needed": "Decide: x",
         "since": "2026-12-18 10:00:07",

@@ -38,8 +38,9 @@ A laptop row also has a `Priority` (1 now, 2 soon, 3 whenever) and a
 `Decision`, which Tom writes on the card. The reconcile never writes the
 Decision column and never moves a live row (a card open in the canvas
 writes onto the row it was made on): a row is updated in place by its key,
-a new one takes the first blank row, a gone one is blanked. It returns the
-filled Decisions, which the main Mac saves to `DECIDED` in the asks folder;
+a new one takes the first blank row, a gone one is blanked. A Decision is
+taken only on a row holding the key the last run left there (`PLACED`),
+else cleared. It returns the filled Decisions, which the main Mac saves to `DECIDED` in the asks folder;
 each Mac then `deliver`s its own: a question's is its answer, a post's goes
 to every session waiting in that thread as a `desk` report, and its row's
 post waits set before it are no longer asks. One it cannot place (the ask
@@ -82,6 +83,7 @@ NEEDED, SINCE, LINK, ASK_KEY, DECISION = map(
 )
 WRITTEN = "I"  # the last column the reconcile writes: never Decision
 DECIDED = "desk/decisions.json"  # in the asks folder; a subfolder, so `load` never reads it as a Mac's
+PLACED = "desk/rows.json"  # the key the main Mac's last run left at each row number
 VIA = "Tom's Desk"
 TODO, CLOSED = "to do", "done"
 HAND = "hand:"
@@ -530,8 +532,8 @@ def _thread(link: str) -> str:
 
 
 async def reconcile_laptop(
-    macs: dict[str, list[list[str]]], google: Google = own
-) -> dict[str, dict[str, str]]:
+    macs: dict[str, list[list[str]]], google: Google = own, placed: dict[str, str] | None = None
+) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     """The laptop tab to `macs`, each Mac's asks: a passed Mac's rows are
     its asks now (a gone ask's row blanked, a changed one rewritten in
     place, a new one in the first blank row); a Mac not passed, and a row
@@ -540,13 +542,27 @@ async def reconcile_laptop(
     the Decision column is written only to blank a row, so a card's edit
     lands on its row (the canvas orders the cards). A tab in an older
     layout is rewritten whole, oldest first. Written only where it differs.
-    The filled Decisions, by key (else Needed), with each row's Needed."""
-    rows, current = await _table(LAPTOP, LAPTOP_HEADER, google)
-    decided = {
-        r[ASK_KEY] or r[NEEDED]: {"needed": r[NEEDED], "since": r[SINCE], "decision": r[DECISION].strip()}
-        for r in rows
-        if r[DECISION].strip()
-    }
+
+    A Decision is bound to its row's key (else Needed) by `placed`, the key
+    the last run left at each row number: it is taken only where that key
+    is still the row's. One under another key (the row moved or was
+    refilled beneath it, as the code before the Decision column did on
+    2026-12-18), on a row with neither, or on any row when no run's is known
+    (`placed` None) is cleared, never taken; one on a row no run placed
+    (Tom's own, typed since) waits a run, until it is. The filled Decisions
+    taken, by key, with each row's Needed and Waiting since; and this run's
+    keys by row number, the next run's `placed`."""
+    got, current = await _table(LAPTOP, LAPTOP_HEADER, google)
+    rows = [list(r) for r in got]
+    decided = {}
+    for n, r in enumerate(rows, start=2):
+        key = r[ASK_KEY] or r[NEEDED]
+        if not r[DECISION].strip():
+            continue
+        if key and placed is not None and placed.get(str(n)) == key:
+            decided[key] = {"needed": r[NEEDED], "since": r[SINCE], "decision": r[DECISION].strip()}
+        elif placed is None or str(n) in placed or not key:
+            r[DECISION] = ""
     wanted = {r[ASK_KEY]: r[:DECISION] for items in macs.values() for r in items}
     # A row added by hand goes once a Mac's row answers in the same thread: one ask, one row.
     threads = {_thread(r[LINK]) for r in wanted.values() if r[LINK].startswith("http")}
@@ -558,9 +574,10 @@ async def reconcile_laptop(
             and r[ASK_KEY].partition(":")[0] not in macs
             and not (r[ASK_KEY].startswith(HAND) and _thread(r[LINK]) in threads)
         ]
-        new = [r + [""] * (len(LAPTOP_HEADER) - len(r)) for r in wanted.values()]
-        await _put(LAPTOP, LAPTOP_HEADER, sorted(kept + new, key=lambda r: r[SINCE]), len(rows), google)
-        return decided
+        new = sorted(kept + [r + [""] * (len(LAPTOP_HEADER) - len(r)) for r in wanted.values()],
+                     key=lambda r: r[SINCE])  # fmt: skip
+        await _put(LAPTOP, LAPTOP_HEADER, new, len(got), google)
+        return decided, _placed(new)
     new = [list(r) for r in rows]
     for r in new:
         if r[ASK_KEY] in wanted:
@@ -576,7 +593,7 @@ async def reconcile_laptop(
             and _thread(r[LINK]) in threads
             # A row Tom added by hand, decided: returned once, then gone (`deliver` reports it).
             or not r[ASK_KEY].partition(":")[2].startswith(("q:", "post:"))
-            and r[DECISION].strip()
+            and (r[ASK_KEY] or r[NEEDED]) in decided
         ):
             r[:] = [""] * len(LAPTOP_HEADER)
     for r in sorted(wanted.values(), key=lambda r: r[SINCE]):
@@ -585,7 +602,7 @@ async def reconcile_laptop(
             new.append(slot := [""] * len(LAPTOP_HEADER))
         slot[:DECISION] = r
     data = []
-    for n, (r, was) in enumerate(zip(new, [*rows, *[None] * (len(new) - len(rows))], strict=True), start=2):
+    for n, (r, was) in enumerate(zip(new, [*got, *[None] * (len(new) - len(got))], strict=True), start=2):
         if r == was:
             continue
         # A row blanked, or filled by another ask, writes its Decision cell too (blank:
@@ -602,7 +619,27 @@ async def reconcile_laptop(
     if data:
         await google(VALUES, "batchUpdate", {"spreadsheetId": SHEET},
                      {"valueInputOption": "RAW", "data": data})  # fmt: skip
-    return decided
+    return decided, _placed(new)
+
+
+def _placed(rows: list[list[str]]) -> dict[str, str]:
+    """Each row's key (else Needed) by its row number on the tab."""
+    return {str(n): r[ASK_KEY] or r[NEEDED] for n, r in enumerate(rows, start=2) if r[ASK_KEY] or r[NEEDED]}
+
+
+def save_placed(placed: dict[str, str], folder: Path) -> None:
+    path = folder / PLACED
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(placed, indent=1))
+
+
+def read_placed(folder: Path) -> dict[str, str] | None:
+    """The keys the last run left on the tab, by row number; None when no run's is known."""
+    try:
+        got = json.loads((folder / PLACED).read_text())
+    except OSError, ValueError:
+        return None
+    return got if isinstance(got, dict) else None
 
 
 def save_decided(decided: dict[str, dict[str, str]], folder: Path, live: set[str] | None = None) -> None:

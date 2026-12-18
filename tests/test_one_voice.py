@@ -79,6 +79,10 @@ async def _nowhere(*args):
     pass
 
 
+async def _no_tab(macs, placed=None):
+    return {}, {}
+
+
 async def _no_needs():
     return {}
 
@@ -385,7 +389,7 @@ def test_a_watch_repair_ends_quietly_and_only_its_question_for_tom_reaches_the_o
                                   routine=SimpleNamespace(name="watch", ceiling="act", model="frontier"))  # fmt: skip
             # The Sheet is a stand-in: the real one is Tom's.
             await watch.runner(remote=health, holds=tmp_path, targets=("charlie", "bravo"), own=_no_needs,
-                               sheet=_nowhere, laptop=_nowhere, asks=tmp_path / "asks")(ctx)  # fmt: skip
+                               sheet=_nowhere, laptop=_no_tab, asks=tmp_path / "asks")(ctx)  # fmt: skip
             found = await (
                 await conn.execute(
                     "SELECT task_id, payload->>'repair' FROM events WHERE type = 'task.started' "

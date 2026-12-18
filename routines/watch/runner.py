@@ -302,7 +302,7 @@ def runner(
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
     sheet: Callable[..., Awaitable[None]] = desk.reconcile,
-    laptop: Callable[..., Awaitable[dict | None]] = desk.reconcile_laptop,
+    laptop: Callable[..., Awaitable[tuple[dict, dict]]] = desk.reconcile_laptop,
     asks: Path | None = None,
     word: Callable[[Any], desk.Word] | None = None,
 ):
@@ -329,7 +329,9 @@ def runner(
         if mine:
             macs = desk.load(folder)
             live = {r[desk.ASK_KEY] for rows in macs.values() for r in rows}
-            desk.save_decided(await laptop(macs) or {}, folder, live)
+            decided, placed = await laptop(macs, placed=desk.read_placed(folder))
+            desk.save_placed(placed, folder)
+            desk.save_decided(decided, folder, live)
         return getattr(say, "run_id", None)
 
     async def run(ctx: Context) -> Ran:
