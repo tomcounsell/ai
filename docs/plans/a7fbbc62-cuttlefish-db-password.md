@@ -98,3 +98,4 @@ This is operations on the Macs and production. The only repo change is this plan
   - The vault's saved dashboard session expired.
   - Valor's Chrome cannot be driven: BYOB fails to attach (`cdp_attach_failed`, recurring since May in `~/.byob/bridge.log`), and System Events is denied. So the GitHub → Supabase sign-in could not be completed.
   - The password is unchanged.
+- **Closed 2026-12-19 without rotation** (nightly review's default, Tom silent): the password stays. A fresh task rotates it once a Supabase access token is saved in m-valor.
