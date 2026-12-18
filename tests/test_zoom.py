@@ -361,14 +361,16 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
         async with async_playwright() as p:
             browser, zp = await hearing(p, heard, chrome)
             clock = "window.valorZoomNode.context.currentTime"
-            start = await zp.page.evaluate(clock)
             # Where each chunk ends on the audio clock, read beside what is queued, so time passing
             # between the calls (0.07 s under load) is no gap between the chunks.
             end = f"async ([b, r, f]) => (await window.valorZoom.stream(b, r, f)) + {clock}"
             ends = [await zp.page.evaluate(end, [chunk, call.OUT_RATE, i == 0]) for i in range(3)]
-            # 0.3 s by the audio clock, which a loaded Mac runs behind the wall's (0.11 s played in 0.3 s).
-            await zp.page.wait_for_function(f"{clock} >= {start} + 0.3", timeout=10_000)
+            began = ends[0] - 0.2
+            # 0.3 s of it by the audio clock, which a loaded Mac runs behind the wall's (0.11 s played in
+            # 0.3 s), counted from where it began, not from before the round trips that queued it.
+            await zp.page.wait_for_function(f"{clock} >= {began} + 0.3", timeout=10_000)
             played = await zp.stop()
+            after = await zp.page.evaluate(clock)
             mic = await zp.page.evaluate("window.mic")
             # A fresh turn after what is still queued: a stop reaches both (call 5acb588089e0).
             await zp.page.evaluate("""() => { const ctx = window.valorZoomNode.context;
@@ -381,11 +383,11 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
             stopped = await zp.page.evaluate("window.stopped")
             await browser.close()
             await heard.socket.close()
-            return ends, played, mic, stopped
+            return ends, played, after - began, mic, stopped
 
-    ends, played, mic, stopped = run(go())
+    ends, played, since, mic, stopped = run(go())
     assert ends[2] - ends[0] == pytest.approx(0.4, abs=0.05)  # back to back
-    assert 0.2 <= played <= 0.5 and mic > 0.1
+    assert 0.29 <= played <= min(since, 0.6) + 0.01 and mic > 0.1  # what had played by the stop
     assert stopped == 3
 
 
