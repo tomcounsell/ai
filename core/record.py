@@ -561,6 +561,20 @@ def link(
     return None
 
 
+async def _posted(conn, effect_id: str | None) -> str | None:
+    """The text a session's send carried, by its effect id."""
+    if not effect_id:
+        return None
+    row = await (
+        await conn.execute(
+            "SELECT payload->'payload'->>'text' FROM events WHERE type = 'effect.intent' "
+            "AND payload->>'effect_id' = %s LIMIT 1",
+            (effect_id,),
+        )
+    ).fetchone()
+    return row[0] if row else None
+
+
 async def _told(conn, session: str | None, at: datetime) -> str | None:
     """The link of the first post `session` sent at or after `at`: where it
     told its chat of a question asked then, so where it is answered."""
@@ -685,7 +699,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
                 "kind": "post", "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
                 "status": w["status"], "note": w.get("note"), "since": w["set_at"], "due": w["due"],
                 "link": link(chat, message, part.get("thread_ts"), part.get("conversation") or dm),
-                **_waited(w["set_at"], now),
+                "text": await _posted(conn, w.get("effect_id")), **_waited(w["set_at"], now),
             }  # fmt: skip
             relays = next((q for t, q in questions.items() if t in (w.get("note") or "")), None)
             if relays is not None:

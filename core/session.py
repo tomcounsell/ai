@@ -589,6 +589,7 @@ def _pend(pending, asked, r, p, sent, gone, landed, parts, files=None) -> None:
         got = sent.get(entry.get("effect_id"), [])
         w["ids"] = {str(x) for s in got for x in (s.get("message_id"), s.get("thread_ts")) if x}
         w["part"] = got[0] if got else None
+        w["effect_id"] = entry.get("effect_id")
         w["why"] = entry.get("error") or gone.get(entry.get("effect_id"))
         done = entry.get("effect_id") in landed
         w["status"] = "gone" if w["why"] else "sent" if w["ids"] else "done" if done else "held"

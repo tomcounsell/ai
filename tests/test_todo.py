@@ -422,7 +422,13 @@ def test_a_question_in_toms_slack_dm_links_to_the_dm_a_send_there_recorded(fresh
 
 
 def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_is_refused():
-    row = {"ask": True, "needed": "Approve it", "recommendation": "Yes.", "command": ""}
+    row = {
+        "ask": True,
+        "needed": "Approve it",
+        "context": "It is the invoice.\nUnpaid, it is late.",
+        "recommendation": "Yes.",
+        "command": "",
+    }
     assert todo.parse("```json\n" + json.dumps(row) + "\n```") == row
     assert todo.parse(json.dumps([row])) == row
     for bad in ("no JSON here", '{"needed": "x"}', "[]"):
@@ -469,3 +475,71 @@ def test_a_post_known_only_by_a_turn_id_links_to_its_chat_not_a_broken_message()
     from core.record import link
 
     assert link("slack:T1/C1", "1576636b0246") == "https://slack.com/archives/C1"
+
+
+def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_and_a_recommendation(
+    fresh, tmp_path
+):
+    """#valor-product's read of the tab, 2026-12-18 07:40 UTC: a Context that was a task report cut mid-sentence,
+    empty Contexts on post rows, and a Recommendation of "None given"."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    dm = "T1/U42"
+    word = Wording({"email sign-in": {
+        "ask": True, "needed": "Finish the sign-in client's console clicks and save it to 1Password",
+        "context": "The email sign-in client is half set up in Google's console.\nUntil it is saved, sign-in stays off.",
+        "recommendation": "No recommendation was given in the ask.", "command": ""}})  # fmt: skip
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s", channel="slack"))
+                await ledger.append(
+                    conn,
+                    mine,
+                    "effect.intent",
+                    {
+                        "effect_id": "e7",
+                        "action_type": "slack.send_message",
+                        "target": dm,
+                        "payload": {"text": "Can you finish the email sign-in client in the console?"},
+                    },
+                )
+                await ledger.append(
+                    conn,
+                    mine,
+                    "effect.outcome",
+                    {
+                        "effect_id": "e7",
+                        "kind": "done",
+                        "result": {
+                            "sent": [
+                                {
+                                    "channel": "slack",
+                                    "chat_id": dm,
+                                    "message_id": "1797.5",
+                                    "conversation": "D9",
+                                }
+                            ]
+                        },
+                    },
+                )
+                await ledger.append(conn, mine, "turn.collected", {
+                    "turn_id": "t7", "state": "clarify", "verdict": "idle", "woke": [],
+                    "effects": [{"file": "ask.json", "effect_id": "e7"}],
+                    "wake": {"after_s": 0, "post": "ask.json", "note": "Waiting on Tom"}})  # fmt: skip
+                return await todo.asks(conn, word)
+
+        rows = asyncio.run(go())
+    assert "What was posted to Tom:\nCan you finish the email sign-in client in the console?" in word.asked[0]
+    row = dict(zip(todo.LAPTOP_HEADER, rows[0], strict=True))
+    assert (
+        row["Context"]
+        == "The email sign-in client is half set up in Google's console.\nUntil it is saved, sign-in stays off."
+    )
+    assert row["Recommendation"] == "No recommendation was given in the ask."
+    # A changed prompt words each ask again.
+    assert todo.digest("x") != __import__("hashlib").sha256(b"x").hexdigest()[:24]

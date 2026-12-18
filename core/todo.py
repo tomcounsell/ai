@@ -271,13 +271,16 @@ def _sentence(text: str | None) -> str:
 # text a task or session wrote is rarely a line he can act on.
 WORDING = (
     "You turn one item waiting on Tom (the CEO) into a row of his to-do list, read at his laptop. "
-    'Reply with JSON only: {"ask": true or false, "needed": "...", "recommendation": "...", "command": "..."}. '
+    'Reply with JSON only: {"ask": true or false, "needed": "...", "context": "...", "recommendation": "...", '
+    '"command": "..."}. '
     "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
     "someone else or on an event, says there is no question, or is a note the writer keeps for itself. "
     "needed: one line under 120 characters, starting with a verb, saying what Tom must decide or do and what "
     "it unblocks, in plain words; no ids, task or turn numbers, timestamps or file names. "
+    "context: two plain lines (a newline between) Tom needs to decide without opening anything: what it is "
+    "and why it matters now, then what happens if he does nothing; no ids, no markdown. "
     "recommendation: Valor's recommendation or stated default as the text gives it, in one or two plain "
-    'sentences; "" when it gives none. command: the exact command Tom is to run, when his part is to run '
+    'sentences; when it gives none, "No recommendation was given in the ask." command: the exact command Tom is to run, when his part is to run '
     'one; else "".'
 )
 
@@ -291,13 +294,16 @@ def parse(said: str) -> dict[str, Any]:
     got = got[0] if isinstance(got, list) and got else got
     if not isinstance(got, dict) or "ask" not in got:
         raise ValueError(f"not a row: {said[:200]!r}")
-    return {k: got.get(k) or "" for k in ("needed", "recommendation", "command")} | {"ask": bool(got["ask"])}
+    return {k: got.get(k) or "" for k in ("needed", "context", "recommendation", "command")} | {
+        "ask": bool(got["ask"])
+    }
 
 
 def digest(text: str) -> str:
     import hashlib
 
-    return hashlib.sha256(text.encode()).hexdigest()[:24]
+    # The prompt is in it: a changed prompt words each ask again.
+    return hashlib.sha256((WORDING + text).encode()).hexdigest()[:24]
 
 
 async def asks(
@@ -362,8 +368,11 @@ async def asks(
             if key in found and not key.startswith("post:"):
                 continue
             first, rest, recommend, cmd = _lines(note)
-            if not recommend:
-                text = f"Project: {spec.name}\n\n{note}\n\n{context}".strip()
+            plain = ""
+            if not (recommend and rest):
+                said_text = (r or {}).get("text") if w["kind"] == "question" else w.get("text")
+                posted = f"What was posted to Tom:\n{said_text}" if said_text else ""
+                text = "\n\n".join(x for x in (f"Project: {spec.name}", note, posted, context) if x)
                 said = used.get(digest(text)) or words.get(digest(text))
                 if said is None and word is not None:
                     try:
@@ -375,10 +384,15 @@ async def asks(
                 if said is not None and not said["ask"]:
                     continue
                 if said is not None:
-                    first, recommend, cmd = said["needed"], said["recommendation"], said["command"] or cmd
+                    first, recommend, cmd = (
+                        said["needed"],
+                        recommend or said["recommendation"],
+                        said["command"] or cmd,
+                    )
+                    plain = said["context"]
                 else:
                     first = _sentence(question or note)
-            context = "\n\n".join(x for x in (rest, context) if x) if note else context
+            context = plain or ("\n\n".join(x for x in (rest, context) if x) if note else context)
             found[key] = _row(
                 settings.machine, spec.name, key, w["since"], first, context, recommend, cmd, where
             )
