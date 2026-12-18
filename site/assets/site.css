@@ -1,4 +1,4 @@
-/* valorengels.com: one page, one column. System fonts, GitHub-light palette. */
+/* valorengels.com: a profile home and six one-figure pages. System fonts, GitHub-light palette. */
 
 :root {
   --ink: #1f2328;
@@ -6,9 +6,10 @@
   --faint: #818b98;
   --accent: #0969da;
   --border: #d0d7de;
+  --soft: #f6f8fa;
   --mark: #ffc107;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  --measure: 40rem;
+  --measure: 46rem;
 }
 
 * { box-sizing: border-box; }
@@ -16,8 +17,8 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   font-family: var(--sans);
-  font-size: 16.5px;
-  line-height: 1.65;
+  font-size: 17px;
+  line-height: 1.6;
   color: var(--ink);
   background: #ffffff;
   overflow-x: hidden;
@@ -25,44 +26,68 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+p { margin: 0 0 16px; }
 
-main { max-width: var(--measure); margin: 0 auto; padding: 0 28px 90px; }
+main { max-width: var(--measure); margin: 0 auto; padding: 0 28px 80px; }
+h1 { font-size: 2.5rem; line-height: 1.1; letter-spacing: -0.022em; font-weight: 700; margin: 0 0 6px; }
+.lede { font-size: 1.12rem; color: var(--ink); }
 
-h1 { font-size: 2.4rem; line-height: 1.15; letter-spacing: -0.022em; font-weight: 700; margin: 0 0 18px; }
-h1 a.mark { color: inherit; text-decoration: none; box-shadow: inset 0 -0.09em 0 var(--mark); }
-h1 a.mark:hover { box-shadow: inset 0 -0.18em 0 var(--mark); }
-.lede { font-size: 1.2rem; line-height: 1.6; color: var(--muted); margin: 0; }
-p { margin: 0 0 18px; }
+/* Home, first screen: the profile. */
+.profile { display: grid; grid-template-columns: 220px 1fr; gap: 36px; align-items: start; padding-top: 56px; }
+.profile .portrait { width: 220px; height: 220px; border-radius: 12px; border: 1px solid var(--border); display: block; }
+.profile .role { font-size: 1.1rem; color: var(--muted); margin: 0 0 20px; }
+.profile p:not(.role):not(.lede) { color: var(--muted); }
+ul.links { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+ul.links li { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 0.9rem; }
+ul.links .svc { font-weight: 600; color: var(--ink); }
 
-.hero { padding-top: 48px; }
-.hero .frame { color: var(--muted); font-size: 0.95rem; margin: 0 0 22px; }
-.hero img { display: block; width: 72px; height: 72px; border-radius: 8px; border: 1px solid var(--border); margin: 0 0 16px; }
-.hero .cta { margin: 18px 0 0; font-weight: 600; }
+section { margin-top: 64px; scroll-margin-top: 16px; }
+section > h2 { font-size: 1.45rem; letter-spacing: -0.015em; margin: 0 0 12px; padding-top: 28px; border-top: 1px solid var(--border); }
 
-section { margin-top: 72px; scroll-margin-top: 16px; }
-section > h2 {
-  font-size: 1.42rem;
-  letter-spacing: -0.015em;
-  margin: 0 0 18px;
-  padding-top: 30px;
-  border-top: 1px solid var(--border);
-}
+/* The six ability cards. */
+ul.cards { list-style: none; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+ul.cards a { display: block; height: 100%; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; color: var(--ink); }
+ul.cards a:hover { border-color: var(--accent); text-decoration: none; }
+ul.cards b { display: block; color: var(--accent); margin-bottom: 4px; }
+ul.cards span { color: var(--muted); font-size: 0.95rem; }
 
-ul.plain { list-style: none; padding: 0; margin: 0; }
-ul.plain li { margin-bottom: 14px; }
+/* Clients and open source. */
+ul.work { list-style: none; padding: 0; margin: 18px 0; }
+ul.work li { padding: 14px 0; border-bottom: 1px solid var(--border); }
+ul.work li > b, ul.work li > a { display: inline-block; margin-right: 8px; }
+ul.work .when { color: var(--faint); font-size: 0.88rem; }
+ul.work span { display: block; color: var(--muted); }
+ul.work small { display: block; color: var(--faint); margin-top: 2px; font-size: 0.86rem; }
 
-figure.activity { margin: 22px 0; overflow-x: auto; }
+figure.activity { margin: 18px 0; overflow-x: auto; }
 figure.activity object { display: block; width: 100%; min-width: 600px; height: auto; aspect-ratio: 760 / 150; }
+
+/* An ability page: the problem, one figure, a few lines. */
+header.bar { max-width: var(--measure); margin: 0 auto; padding: 18px 28px 0; }
+header.bar a { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 600; }
+header.bar img { border-radius: 6px; border: 1px solid var(--border); }
+main.ability { padding-top: 32px; max-width: 40rem; }
+.kicker { color: var(--faint); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 6px; }
+.problem { font-size: 1.2rem; margin: 14px 0 8px; }
+.problem span { display: block; font-size: 0.8rem; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+figure.flow { margin: 24px 0 28px; padding: 18px 8px; background: var(--soft); border-radius: 12px; }
+figure.flow svg { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto; }
+.next { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); }
 
 footer.site { border-top: 1px solid var(--border); }
 footer.site .inner { max-width: var(--measure); margin: 0 auto; padding: 26px 28px 40px; font-size: 0.8rem; color: var(--faint); }
 footer.site a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
+  body { font-size: 16.5px; }
   main { padding: 0 18px 60px; }
+  header.bar { padding: 14px 18px 0; }
   footer.site .inner { padding: 22px 18px 32px; }
-  .hero { padding-top: 28px; }
-  h1 { font-size: 1.9rem; }
-  section { margin-top: 64px; }
-  section > h2 { font-size: 1.3rem; }
+  .profile { grid-template-columns: 1fr; gap: 16px; padding-top: 24px; }
+  .profile .portrait { width: 112px; height: 112px; }
+  h1 { font-size: 2rem; }
+  .profile .role { margin-bottom: 14px; }
+  ul.cards { grid-template-columns: 1fr; }
+  figure.flow { margin-left: -6px; margin-right: -6px; padding: 14px 2px; }
+  section { margin-top: 52px; }
 }

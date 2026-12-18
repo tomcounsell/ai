@@ -1,9 +1,11 @@
 """The public site (site/, served by src/index.js): every link lands, every
 source link names a file this checkout has, the sitemap lists the pages, the
-site is one page that opens with its frame line, the removed pages redirect to
-the home page, and nothing private is published."""
+home page is a profile with a portfolio and links six pages that each show one
+figure, the removed pages redirect to the page that covers them, the site as it
+was before 2026-12-18 is kept at /old/ unindexed, and nothing private is published."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,8 +18,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
+OLD = SITE / "old"
 PAGES = sorted(SITE.rglob("*.html"))
+NEW = [p for p in PAGES if OLD not in p.parents]
 REPO = "https://github.com/tomcounsell/ai/"
+ABILITIES = ["product", "engineering", "chat", "judgement", "trust", "durability"]
 
 
 class _Page(HTMLParser):
@@ -60,7 +65,9 @@ def test_every_internal_link_and_anchor_lands():
             if parts.scheme or ref.startswith(("mailto:", "data:", "//")):
                 continue
             target = _target(page, ref)
-            if not target.is_file():
+            if OLD in page.parents and OLD not in target.parents and ref != "/activity.svg":
+                broken.append(f"{page.relative_to(SITE)}: {ref} (leaves /old/)")
+            elif not target.is_file():
                 broken.append(f"{page.relative_to(SITE)}: {ref}")
             elif parts.fragment and parts.fragment not in PARSED[target].ids:
                 broken.append(f"{page.relative_to(SITE)}: {ref} (no #{parts.fragment})")
@@ -69,8 +76,8 @@ def test_every_internal_link_and_anchor_lands():
 
 def test_every_source_link_names_a_path_in_this_checkout():
     missing = []
-    for page, parsed in PARSED.items():
-        for ref in parsed.refs:
+    for page in NEW:
+        for ref in PARSED[page].refs:
             match = re.match(re.escape(REPO) + r"(blob|tree)/main/([^#?]+)", ref)
             if not match:
                 continue
@@ -86,14 +93,14 @@ def test_sitemap_lists_exactly_the_pages():
         re.findall(r"<loc>https://valorengels\.com/([^<]*)</loc>", (SITE / "sitemap.xml").read_text())
     )
     pages = {
-        "" if p == SITE / "index.html" else str(p.relative_to(SITE)) for p in PAGES if p.name != "404.html"
+        "" if p == SITE / "index.html" else str(p.relative_to(SITE)) for p in NEW if p.name != "404.html"
     }
     assert listed == pages
 
 
-def test_each_removed_page_redirects_to_the_home_page():
+def test_each_removed_page_redirects_to_the_page_that_covers_it():
     worker = (ROOT / "src" / "index.js").read_text()
-    moved = re.findall(r'"(/[\w/-]+)":\s*"/(?:#([\w-]+))?"', worker)
+    moved = dict(re.findall(r'"(/[\w/-]+)":\s*"(/[\w.-]*)"', worker))
     research = {
         f"/research/{name}"
         for name in (
@@ -104,46 +111,142 @@ def test_each_removed_page_redirects_to_the_home_page():
         )
     }
     vs = {f"/vs/{name}" for name in ("firstmate", "openclaw", "meta-muse", "openai-dots", "grok-bot")}
-    assert {old for old, _ in moved} == {
-        "/runtime",
-        "/codebase",
-        "/memory",
-        "/reflections",
-        "/work",
-        "/pipeline",
-        "/research",
-        "/product",
-        "/chat",
-        "/engineering",
-        "/trust",
-        "/alignment",
-        "/rules",
-        "/philosophy",
-        "/durability",
-        "/comparisons",
-    } | research | vs
-    assert ("/trust", "trust") in moved and ("/engineering", "shipped") in moved
-    home = PARSED[SITE / "index.html"]
-    for old, anchor in moved:
+    assert moved == {
+        "/rules": "/judgement.html",
+        "/philosophy": "/judgement.html",
+        "/reflections": "/judgement.html",
+        "/memory": "/judgement.html",
+        "/alignment": "/trust.html",
+        "/pipeline": "/engineering.html",
+        "/codebase": "/engineering.html",
+        "/work": "/product.html",
+        "/runtime": "/durability.html",
+        "/comparisons": "/",
+        "/research": "/",
+    } | dict.fromkeys(research | vs, "/")
+    for old, new in moved.items():
         assert not (SITE / (old.lstrip("/") + ".html")).exists(), old
-        assert not anchor or anchor in home.ids, f"/#{anchor}"
+        assert (SITE / (new.lstrip("/") or "index.html")).is_file(), new
 
 
-FRAME = "This page introduces Valor Engels, for anyone who works with him or is thinking about it."
+INTRO = [
+    "started building Valor in March 2024 to codify how a good software engineering team works. Valor now runs"
+    " product and project work as well as engineering: he keeps product backlogs, decides what is ready to build,"
+    " and builds and ships it.",
+    "Valor is built to be aligned and corrigible: he works toward what Tom intends, and seeks correction to clarify"
+    " the business goals. Neither property rests on the model's good intentions. The authority to stop, limit and"
+    " correct Valor sits in code outside the model.",
+]
+PROFILE_LINKS = [
+    "https://github.com/valorengels",
+    "https://x.com/valorengels",
+    "https://www.linkedin.com/in/valorengels",
+    "https://t.me/valorengels",
+]
 
 
-def test_the_site_is_one_page_that_opens_with_its_frame():
-    assert [p.relative_to(SITE).as_posix() for p in PAGES] == ["404.html", "index.html"]
+def _text(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+
+def test_the_home_page_is_a_profile_then_six_pages_then_the_portfolio():
+    assert [p.relative_to(SITE).as_posix() for p in NEW] == sorted(
+        ["404.html", "index.html"] + [f"{name}.html" for name in ABILITIES]
+    )
     home = (SITE / "index.html").read_text()
-    main = home.split("<main>", 1)[1]
-    first_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", main)).strip()
-    assert first_text.startswith(FRAME)
-    assert "product manager and engineer" in home
+    profile, rest = home.split('<section id="how">', 1)
+    assert 'src="assets/valor-hedcut-persona.png"' in profile and "<h1>Valor Engels</h1>" in profile
+    assert "product manager and engineer" in profile
+    for paragraph in INTRO:
+        assert paragraph in _text(profile)
+    for link in PROFILE_LINKS:
+        assert f'href="{link}"' in profile
+    assert "valor@yuda.me" in profile
+    assert [f"{name}.html" for name in ABILITIES] == re.findall(r'<li><a href="(\w+\.html)">', rest.split("</section>")[0])
+    assert rest.index('id="clients"') < rest.index('id="open-source"')
+    assert home.count("<!-- clients -->") == 1
     assert 'data="/activity.svg"' in home
-    assert 'href="https://yuda.me' in home
-    for path in PAGES:
+    assert "10,739 commits" in home and "576 downloads last month" in home
+    for path in NEW:
         text = path.read_text()
         assert "mailto:" not in text and "<script" not in text, path.relative_to(SITE)
+        assert "in/valor-engels" not in text, path.relative_to(SITE)
+
+
+@pytest.mark.parametrize("name", ABILITIES)
+def test_each_ability_page_is_a_problem_and_one_figure(name):
+    page = (SITE / f"{name}.html").read_text()
+    assert page.count("<svg") == 1
+    svg = re.search(r"<svg[^>]*>", page).group(0)
+    assert 'role="img"' in svg and re.search(r'aria-label="[^"]{20,}"', svg)
+    assert 'viewBox="0 0 360 ' in svg  # drawn for a phone's width
+    sizes = [float(s) for s in re.findall(r'font-size="([\d.]+)"', page.split("<svg", 1)[1].split("</svg>")[0])]
+    assert sizes and min(sizes) >= 12
+    assert '<p class="problem">' in page and 'href="index.html' in page
+
+
+OLD_REF = "0c8960476"  # site/ as it was live on 2026-12-18 before this rebuild (5d2717574^)
+
+
+def _archived(blob: bytes, rel: str) -> bytes:
+    if rel.endswith((".html", ".css", ".js")):
+        return re.sub(rb'\b(href|src|data)="/(?!activity\.svg")', rb'\1="/old/', blob)
+    return blob
+
+
+@pytest.mark.skipif(
+    subprocess.run(["git", "cat-file", "-e", OLD_REF], cwd=ROOT, capture_output=True).returncode,
+    reason="the archived commit is not in this checkout",
+)
+def test_old_is_the_site_before_the_rebuild_with_its_links_kept_inside_old():
+    listed = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", OLD_REF, "--", "site"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
+    expected = {p.removeprefix("site/") for p in listed} - {"robots.txt", "sitemap.xml"}
+    assert {p.relative_to(OLD).as_posix() for p in OLD.rglob("*") if p.is_file()} == expected
+    for rel in expected:
+        blob = subprocess.run(["git", "show", f"{OLD_REF}:site/{rel}"], cwd=ROOT, capture_output=True, check=True).stdout
+        assert (OLD / rel).read_bytes() == _archived(blob, rel), rel
+
+
+def _clients():
+    fragment = Path(
+        os.environ.get("VALOR_SITE_CLIENTS", Path.home() / "Desktop/Valor/projects/valorengels-site/clients.html")
+    )
+    if not fragment.is_file():
+        pytest.skip("the private client list is not on this machine")
+    return re.findall(r"<b>([^<→]+?)(?: →[^<]*)?</b>", fragment.read_text())
+
+
+def test_no_client_is_named_in_the_public_repository():
+    names = _clients()
+    assert len(names) >= 6
+    found = []
+    for path in [*SITE.rglob("*"), *(ROOT / "tests").glob("test_site*.py"), ROOT / "src" / "index.js"]:
+        if path.suffix not in (".html", ".css", ".js", ".xml", ".txt", ".py"):
+            continue
+        text = path.read_text()
+        found += [f"{path.relative_to(ROOT)}: {n}" for n in names if re.search(rf"\b{re.escape(n)}\b", text)]
+    assert not found, found
+
+
+def test_the_build_puts_the_client_list_in_place_of_the_marker(tmp_path):
+    fragment = tmp_path / "clients.html"
+    fragment.write_text('  <ul class="work"><li><b>Example Client</b></li></ul>\n')
+    out = tmp_path / "build" / "site"
+    subprocess.run(
+        [str(ROOT / "scripts" / "build-site.sh")],
+        env={**os.environ, "VALOR_SITE_CLIENTS": str(fragment), "VALOR_SITE_OUT": str(out)},
+        check=True,
+        capture_output=True,
+    )
+    home = (out / "index.html").read_text()
+    assert "<b>Example Client</b>" in home and "<!-- clients -->" not in home
+    assert (out / "old" / "index.html").is_file() and (out / "judgement.html").is_file()
+    assert "<!-- clients -->" in (SITE / "index.html").read_text()
+    config = (ROOT / "wrangler.jsonc").read_text()
+    assert '"directory": "./build/site"' in config and '"binding": "ASSETS"' in config
+    assert '"run_worker_first": true' in config
 
 
 PRIVATE = {
@@ -253,3 +356,37 @@ def test_activity_svg_counts_commits_by_day_and_links_only_public_commits():
 def test_activity_svg_says_unavailable_and_is_not_cached_when_github_fails():
     got = _activity("() => ({ errors: [{ message: 'timeout' }] })")
     assert "not available right now" in got["svg"] and got["cache"] == "no-store"
+
+
+def _serve(path):
+    """Runs the Worker's fetch for path, with ASSETS answering 404 for a path with "missing" in it."""
+    script = (
+        "const src = Buffer.from(process.argv[1]).toString('base64');"
+        "const worker = (await import('data:text/javascript;base64,' + src)).default;"
+        "const ASSETS = { fetch: async (req) => new Response('page', { status: new URL(req.url).pathname"
+        ".includes('missing') ? 404 : 200, headers: { 'Content-Type': 'text/html' } }) };"
+        "const res = await worker.fetch(new Request('https://valorengels.com' + process.argv[2]), { ASSETS }, {});"
+        "process.stdout.write(JSON.stringify({ status: res.status, location: res.headers.get('location'),"
+        " robots: res.headers.get('x-robots-tag'), type: res.headers.get('content-type') }));"
+    )
+    out = subprocess.run(
+        ["node", "--input-type=module", "-e", script, (ROOT / "src" / "index.js").read_text(), path],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not on PATH")
+def test_old_pages_are_served_unindexed_and_redirects_land_on_the_new_pages():
+    for path in ("/old/", "/old/trust.html", "/old/assets/site.css", "/old/missing.html"):
+        got = _serve(path)
+        assert got["robots"] == "noindex", path
+    assert _serve("/old/missing.html")["status"] == 404
+    assert _serve("/old/index.html")["type"] == "text/html"
+    for path in ("/", "/trust.html", "/engineering"):
+        got = _serve(path)
+        assert got["robots"] is None and got["status"] == 200, path
+    got = _serve("/rules.html")
+    assert got["status"] == 301 and got["location"] == "https://valorengels.com/judgement.html"

@@ -5,8 +5,10 @@
   "main": "src/index.js",
   // GITHUB_TOKEN, which /activity.svg reads, is a Worker secret that
   // scripts/deploy-site.sh sets on each deploy. No secret lives in this file.
+  // build/site is site/ plus the private client list, assembled by
+  // scripts/build-site.sh, which scripts/deploy-site.sh runs first.
   "assets": {
-    "directory": "./site",
+    "directory": "./build/site",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": true

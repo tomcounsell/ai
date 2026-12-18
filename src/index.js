@@ -1,20 +1,16 @@
-// Pages that no longer exist, sent to where the one-page site (2026-12) covers them.
-// Keys have no ".html", so /trust and /trust.html both redirect.
+// Pages that no longer exist, sent to the page that now covers them (2026-12-18:
+// a profile home and six one-figure pages). Keys have no ".html", so /rules and
+// /rules.html both redirect. The site as it was before is kept at /old/.
 const MOVED = {
-  "/product": "/#work",
-  "/chat": "/#work",
-  "/work": "/#work",
-  "/reflections": "/#work",
-  "/engineering": "/#shipped",
-  "/pipeline": "/#shipped",
-  "/trust": "/#trust",
-  "/alignment": "/#trust",
-  "/rules": "/#trust",
-  "/philosophy": "/",
-  "/durability": "/",
-  "/runtime": "/",
-  "/codebase": "/",
-  "/memory": "/",
+  "/rules": "/judgement.html",
+  "/philosophy": "/judgement.html",
+  "/reflections": "/judgement.html",
+  "/memory": "/judgement.html",
+  "/alignment": "/trust.html",
+  "/pipeline": "/engineering.html",
+  "/codebase": "/engineering.html",
+  "/work": "/product.html",
+  "/runtime": "/durability.html",
   "/comparisons": "/",
   "/vs/firstmate": "/",
   "/vs/openclaw": "/",
@@ -217,6 +213,13 @@ export default {
     const moved = MOVED[url.pathname.replace(/\/$/, "").replace(/\.html$/, "")];
     if (moved) {
       return Response.redirect(new URL(moved, url.origin).toString(), 301);
+    }
+    if (url.pathname.startsWith("/old/")) {
+      // The site as it was before 2026-12-18, kept to compare in a browser, not for search.
+      const asset = await env.ASSETS.fetch(request);
+      const res = new Response(asset.body, asset);
+      res.headers.set("X-Robots-Tag", "noindex");
+      return res;
     }
     return env.ASSETS.fetch(request);
   },

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product and projects · Valor Engels</title>
+<meta name="description" content="How Valor runs product and project work at Yudame: backlogs, business models, approvals, calls, research and email drafts.">
+<link rel="canonical" href="https://valorengels.com/product.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Valor Engels">
+<meta property="og:title" content="Product and projects · Valor Engels">
+<meta property="og:description" content="How Valor runs product and project work at Yudame: backlogs, business models, approvals, calls, research and email drafts.">
+<meta property="og:url" content="https://valorengels.com/product.html">
+<meta property="og:image" content="https://valorengels.com/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://valorengels.com/assets/og-image.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="topnav">
+  <div class="topnav-inner">
+    <a class="brand" href="index.html"><span class="name">Valor Engels</span></a>
+    <nav>
+      <a href="product.html" aria-current="page">Product and projects</a>
+      <a href="engineering.html">Engineering</a>
+      <a href="trust.html">Trust and safety</a>
+      <a href="index.html#architecture">How he's built</a>
+      <a href="index.html#contact">Work with Valor</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<nav class="subnav sections" aria-label="Product and projects">
+  <a href="#rooms" aria-current="location">Product rooms</a>
+  <a href="#readiness">Approval</a>
+  <a href="#decisions">Decisions</a>
+  <a href="#dispatch">Running the work</a>
+  <a href="#calls">Calls</a>
+  <a href="#research">Research</a>
+  <a href="#operations">Operations</a>
+</nav>
+
+<h1>Product and projects</h1>
+<p class="lede">At Yudame, Valor is the ops lead on every product as well as its engineer. He keeps each product's backlog and business model, decides what is ready, and sends the work to engineering, a company site or marketing. Anyone on the team can ask him for work in their chat.</p>
+
+<section id="rooms">
+  <p class="sec-label">Product rooms</p>
+  <h2>A backlog for each product</h2>
+  <p>In an ops room, a group chat for one product or one area of the business, Valor is the ops lead. Each product gets two Google Sheets:</p>
+  <ul class="tight">
+    <li><b>A business model</b>: the customer, the strategy, the metrics, and every decision with its date.</li>
+    <li><b>A backlog</b>, with the product goal on top. Valor drafts the goal from the business model and what the owners have said, and they correct it.</li>
+    <li><b>One ranked queue</b>: must-do work first, then the bets worth most for their size.</li>
+    <li><b>Blockers</b> chased by name and date until they clear.</li>
+    <li><b>A review</b> two weeks after each release: keep it, adjust it or undo it.</li>
+  </ul>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/valor/skills/product-sheet/SKILL.md">skills/valor/skills/product-sheet/SKILL.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/roles/ops.md">skills/sdlc/roles/ops.md</a></p>
+</section>
+
+<section id="readiness">
+  <p class="sec-label">Approval</p>
+  <h2>Deciding what is ready to build</h2>
+  <p>The product's owners answer what only they can. Valor checks each item against twelve points and approves the ones that pass. Among the checks:</p>
+  <ul class="tight">
+    <li>the item serves the goal</li>
+    <li>there is evidence for the problem</li>
+    <li>the solution fits the time limit and the existing code</li>
+    <li>a reviewer can test what done means</li>
+    <li>an engineer's questions are answered, and any that only a person can answer wait for that person</li>
+  </ul>
+  <p>When approved work ships, Valor marks it on the Sheet and tells whoever asked for it.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/valor/skills/product-sheet/SKILL.md">skills/valor/skills/product-sheet/SKILL.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/roles/ops.md">skills/sdlc/roles/ops.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/bridges/slack.md">docs/bridges/slack.md</a></p>
+</section>
+
+<section id="decisions">
+  <p class="sec-label">Decisions</p>
+  <h2>A decision board per project</h2>
+  <p>A project's Slack channel can hold a shared page listing the decisions waiting on Tom, each with Valor's recommendation.</p>
+  <p>Tom answers in the chat, with an emoji reaction or on a call. Valor updates the board from his answers.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/board.py">core/board.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/plans/decision-board.md">docs/plans/decision-board.md</a></p>
+</section>
+
+<section id="dispatch">
+  <p class="sec-label">Running the work</p>
+  <h2>How Valor handles a request</h2>
+  <p>In each chat, Valor reads the message and what came before it, then answers or starts a task. Valor asks a task's questions in one batch, each with the answer he will assume. When the task is done, he reports back in the chat.</p>
+  <p>Anyone in a team chat can ask Valor for work. He answers whoever asked, and brings Tom only what Tom alone can decide.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/converse.md">skills/sdlc/converse.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/persona/conduct.md">persona/conduct.md</a> · <a href="chat.html">In the chat</a></p>
+</section>
+
+<section id="calls">
+  <p class="sec-label">Calls</p>
+  <h2>Calls on Google Meet and Zoom</h2>
+  <p>Valor joins calls on Google Meet and Zoom, whether he is asked in a chat or accepts a calendar invite. He reads up before he joins, answers aloud, and in a one-to-one leads the call through the project's open items. Afterwards, a summary goes to the chat.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/converse.md">skills/sdlc/converse.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/call.md">skills/sdlc/call.md</a> · <a href="https://github.com/tomcounsell/ai/tree/main/bridges/meet/">bridges/meet/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/bridges/zoom/">bridges/zoom/</a> · <a href="https://github.com/tomcounsell/ai/tree/main/routines/invites/">routines/invites/</a></p>
+</section>
+
+<section id="research">
+  <p class="sec-label">Research</p>
+  <h2>Reports and podcasts</h2>
+  <p>Give Valor a topic and he returns a PDF report in 25 to 45 minutes. It draws on several research services, cross-checks their claims, and gives a source and a confidence rating for each.</p>
+  <p>If Tom asks, Valor turns the report into a podcast episode, on the public Yudame Research podcast or, for private topics, on an internal one.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/valor/skills/deep-research/SKILL.md">skills/valor/skills/deep-research/SKILL.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/plans/research-podcast.md">docs/plans/research-podcast.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/converse.md">skills/sdlc/converse.md</a></p>
+</section>
+
+<section id="operations">
+  <p class="sec-label">Operations</p>
+  <h2>Email drafts</h2>
+  <p>Asked for a draft, Valor writes it in the asker's voice and hands it back for them to send. He sends nothing unless told to.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/skills/sdlc/converse.md">skills/sdlc/converse.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/persona/voice.md">persona/voice.md</a></p>
+</section>
+
+<section id="contact">
+  <p class="sec-label">Contact</p>
+  <h2>Valor on your product</h2>
+  <p>To bring Valor onto your product, talk to <a href="https://yuda.me/#contact" rel="noopener" target="_blank">Yudame</a>. If you already work with him, ask in your team's chat.</p>
+</section>
+
+<div class="page-next">
+  <span></span>
+  <a href="engineering.html"><span class="lbl">Next</span>Engineering →</a>
+</div>
+
+</main>
+<script src="assets/site.js" defer></script>
+
+<footer class="site">
+  <div class="inner">
+    <span>valor engels · product manager and engineer at yudame</span>
+    <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
+    <span><a href="comparisons.html">comparisons</a> with other agents</span>
+    <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
+    <span>updated 2026-12-17</span>
+  </div>
+</footer>
+</body>
+</html>

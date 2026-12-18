@@ -9,6 +9,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# wrangler.jsonc serves build/site: site/ plus the private client list.
+scripts/build-site.sh
+
 VAULT_ENV="${VALOR_VAULT_ENV:-$HOME/Desktop/Valor/.env}"
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ -f "$VAULT_ENV" ]; then
   OP_SERVICE_ACCOUNT_TOKEN="$(grep '^OP_SERVICE_ACCOUNT_TOKEN=' "$VAULT_ENV" | cut -d= -f2- | tr -d '"')"
@@ -37,6 +40,7 @@ GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
 printf '%s' "$GITHUB_TOKEN" | "${WRANGLER[@]}" secret put GITHUB_TOKEN
 unset GITHUB_TOKEN
 
+"${WRANGLER[@]}" deploy --dry-run
 "${WRANGLER[@]}" deploy
 curl -sf https://valorengels.com/ >/dev/null && echo "deploy-site: live OK" \
   || { echo "deploy-site: valorengels.com did not answer; wrangler rollback undoes the deploy" >&2; exit 1; }

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparisons · Valor Engels</title>
+<meta name="description" content="How Valor compares with Firstmate, OpenClaw and the hosted agents from Anthropic, Meta, xAI and OpenAI, on independence and data sovereignty.">
+<link rel="canonical" href="https://valorengels.com/comparisons.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Valor Engels">
+<meta property="og:title" content="Comparisons · Valor Engels">
+<meta property="og:description" content="How Valor compares with Firstmate, OpenClaw and the hosted agents from Anthropic, Meta, xAI and OpenAI, on independence and data sovereignty.">
+<meta property="og:url" content="https://valorengels.com/comparisons.html">
+<meta property="og:image" content="https://valorengels.com/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://valorengels.com/assets/og-image.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="topnav">
+  <div class="topnav-inner">
+    <a class="brand" href="index.html"><span class="name">Valor Engels</span></a>
+    <nav>
+      <a href="product.html">Product and projects</a>
+      <a href="engineering.html">Engineering</a>
+      <a href="trust.html">Trust and safety</a>
+      <a href="index.html#architecture">How he's built</a>
+      <a href="index.html#contact">Work with Valor</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<nav class="subnav sections" aria-label="Comparisons">
+  <a href="#inspiration" aria-current="location">Inspiration</a>
+  <a href="#terms">Terms</a>
+  <a href="#at-a-glance">At a glance</a>
+  <a href="#firstmate">Firstmate</a>
+  <a href="#hosted-agents">Hosted agents</a>
+  <a href="#openclaw">OpenClaw</a>
+</nav>
+
+<h1>Comparisons</h1>
+<p class="lede">Several products now offer an agent that works on its own for one person or a team. This page compares Valor with the ones closest to him, on the two things Valor is built around: independence and data sovereignty. Facts about other products were checked on 2026-10-21 and link to their sources.</p>
+
+<section id="inspiration">
+  <p class="sec-label">Inspiration</p>
+  <h2>Projects Valor took ideas from</h2>
+  <p>Valor was built from other people's work as well as his own. Each project below links to its home, with what Valor took from it and the file in Valor's repository that says so.</p>
+  <dl class="def-list">
+    <div class="def-row"><dt><a href="https://github.com/NousResearch/hermes-agent" rel="noopener" target="_blank">Hermes Agent</a><span class="hint">Nous Research</span></dt><dd>One long-lived session per chat, the way chat sessions compact, and parts of the Slack bridge (Socket Mode, the ping watchdog, the catch-all ack).<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/main/docs/harnesses.md" rel="noopener" target="_blank">docs/harnesses.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/plans/team-chat.md" rel="noopener" target="_blank">docs/plans/team-chat.md</a> · <a href="https://github.com/tomcounsell/ai/blob/9ae02bb915b7a95b8d4f6de6a5c3c9f108841648/docs/plans/m2-5-slack.md" rel="noopener" target="_blank">Slack plan</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://github.com/openclaw/openclaw" rel="noopener" target="_blank">OpenClaw</a><span class="hint">OpenClaw Foundation</span></dt><dd>The Slack bridge's crash safety: each event recorded before it is acknowledged, and a marker on every post so a send isn't repeated after a crash.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/9ae02bb915b7a95b8d4f6de6a5c3c9f108841648/docs/plans/m2-5-slack.md" rel="noopener" target="_blank">Slack plan</a> · <a href="https://github.com/tomcounsell/ai/blob/main/bridges/slack/send.py" rel="noopener" target="_blank">bridges/slack/send.py</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://github.com/tomcounsell/cori" rel="noopener" target="_blank">cori</a><span class="hint">Tom Counsell</span></dt><dd>Valor's core idea, authority in a deterministic kernel outside the model's reach, and the corrigibility commitments. It is also one of the four places a component is taken from before one is written.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/main/CLAUDE.md" rel="noopener" target="_blank">CLAUDE.md, rule 10</a> · <a href="https://github.com/tomcounsell/ai/blob/c1eb7b8a78b25ffe977bd7a17fe3aae8ec224c1e/docs/plans/valor-cori-rebuild-setup.md" rel="noopener" target="_blank">cori setup plan</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://github.com/anthropics/claude-code" rel="noopener" target="_blank">Claude Code</a><span class="hint">Anthropic</span></dt><dd>The harness every turn runs in, and the first place to take a component from. Chat compaction is Claude Code's own.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/main/docs/harnesses.md" rel="noopener" target="_blank">docs/harnesses.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/CLAUDE.md" rel="noopener" target="_blank">CLAUDE.md, rule 10</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://github.com/earendil-works/pi" rel="noopener" target="_blank">Pi</a><span class="hint">earendil-works</span></dt><dd>Valor's second harness: a turn can run in Pi instead of Claude Code, behind the same port. Pi's durable package was also studied for orchestration ideas.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/main/docs/pi.md" rel="noopener" target="_blank">docs/pi.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/harnesses.md" rel="noopener" target="_blank">docs/harnesses.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/plans/pi-durable-research.md" rel="noopener" target="_blank">docs/plans/pi-durable-research.md</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://github.com/tomcounsell/popoto" rel="noopener" target="_blank">popoto</a><span class="hint">Tom Counsell</span></dt><dd>The memory layer, and the measurement that raw turns beat model extraction, which is why memory stores raw entries.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/main/REFERENCES.md" rel="noopener" target="_blank">REFERENCES.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/memory.md" rel="noopener" target="_blank">docs/memory.md</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://docs.paperclip.ing" rel="noopener" target="_blank">Paperclip</a><span class="hint">Paperclip</span></dt><dd>The ideas of budget hard-stops, goal-aligned tracing and an immutable audit log, adopted without the platform.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/a1a0aa7f2413d609e6afae5e42a2ad9675947e72/site/research.html" rel="noopener" target="_blank">old research page</a></span></dd></div>
+    <div class="def-row"><dt><a href="https://tinyhumans.gitbook.io/openhuman" rel="noopener" target="_blank">OpenHuman</a><span class="hint">TinyHumans</span></dt><dd>The case for a memory store people can read as files.<br><span class="src"><a href="https://github.com/tomcounsell/ai/blob/a1a0aa7f2413d609e6afae5e42a2ad9675947e72/site/research.html" rel="noopener" target="_blank">old research page</a></span></dd></div>
+  </dl>
+  <h3>Studied, not adopted</h3>
+  <ul class="tight">
+    <li><b><a href="https://github.com/kunchenguid/firstmate" rel="noopener" target="_blank">Firstmate</a></b>: The closest outside system to Valor's shape: one session handing work to agents in isolated checkouts. See the comparison below.</li>
+    <li><b><a href="https://platform.claude.com/docs/en/managed-agents/overview" rel="noopener" target="_blank">Claude Managed Agents</a></b>: Anthropic's hosted agent loop, studied as a place to move execution later; not adopted.</li>
+    <li><b><a href="https://www.perplexity.ai/products/computer" rel="noopener" target="_blank">Perplexity Computer</a></b>: A visual digital worker; it showed why an orchestrator needs an API it can call.</li>
+    <li><b><a href="https://github.com/omnigent-ai/omnigent" rel="noopener" target="_blank">Omnigent</a></b>: An open-source agent control plane; it was a reminder to check maturity claims at the source.</li>
+    <li><b><a href="https://github.com/1jehuang/jcode" rel="noopener" target="_blank">jcode</a></b>: A fast single-author coding runtime with no integration seam; an example of a project to watch rather than adopt.</li>
+  </ul>
+  <p class="src">Sources for the studied list: <a href="https://github.com/tomcounsell/ai/blob/a1a0aa7f2413d609e6afae5e42a2ad9675947e72/site/research.html" rel="noopener" target="_blank">the old research page</a></p>
+</section>
+
+<section id="terms">
+  <p class="sec-label">Terms</p>
+  <h2>Independence and data sovereignty</h2>
+  <dl class="def-list">
+    <div class="def-row"><dt>Independence</dt><dd>Valor runs on his own machines and acts as himself on his own accounts: his own email and Google Workspace seat, his own GitHub and chat accounts. He never acts as Tom, who built Valor and runs Yudame, and holds none of Tom's accounts.</dd></div>
+    <div class="def-row"><dt>Data sovereignty</dt><dd>Valor's record of his work stays on those machines: the ledger of every call, turn and effect, the turn transcripts and the memory store, all in Postgres. The code is public under the GPL.</dd></div>
+  </dl>
+  <p>What still leaves Valor's machines, such as model calls, is listed on <a href="trust.html#data">Trust and safety</a>. Four of the products below run the agent on the vendor's computers, and five act under your account.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/mission.md">docs/mission.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/data.md">docs/data.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/LICENSE">LICENSE</a></p>
+</section>
+
+<section id="at-a-glance">
+  <p class="sec-label">At a glance</p>
+  <h2>Where each agent runs, keeps data, and whose name it uses</h2>
+  <div class="table-wrap"><table class="doc stack">
+    <tr><th>Agent</th><th>Runs on</th><th>Data kept</th><th>Acts as</th><th>Price</th></tr>
+    <tr><td><b>Valor</b></td><td data-label="Runs on">his own machines</td><td data-label="Data kept">Postgres on those machines</td><td data-label="Acts as">his own accounts, as Valor Engels</td><td data-label="Price">works for Yudame's clients; code public</td></tr>
+    <tr><td><b><a href="vs/firstmate.html">Firstmate</a></b></td><td data-label="Runs on">your machine (macOS or Linux)</td><td data-label="Data kept">files on your disk</td><td data-label="Acts as">your GitHub login</td><td data-label="Price">free, MIT license</td></tr>
+    <tr><td><b><a href="vs/openclaw.html">OpenClaw</a></b></td><td data-label="Runs on">your machine or server</td><td data-label="Data kept">your machine</td><td data-label="Acts as">the chat accounts you connect</td><td data-label="Price">free, MIT; you pay for the model</td></tr>
+    <tr><td><b>Claude (Cowork)</b></td><td data-label="Runs on">Anthropic's servers by default</td><td data-label="Data kept">your Claude account</td><td data-label="Acts as">you, through your connectors</td><td data-label="Price">Pro or Max, $20 to $200 a month</td></tr>
+    <tr><td><b><a href="vs/meta-muse.html">Meta Muse</a></b></td><td data-label="Runs on">a virtual machine in Meta's cloud</td><td data-label="Data kept">that virtual machine</td><td data-label="Acts as">its own name and email</td><td data-label="Price">free, with paid plans</td></tr>
+    <tr><td><b><a href="vs/grok-bot.html">Grok Bot</a></b></td><td data-label="Runs on">Cursor-hosted computers in the US</td><td data-label="Data kept">xAI's service</td><td data-label="Acts as">you, the signed-in member</td><td data-label="Price">included with SuperGrok and Cursor plans</td></tr>
+    <tr><td><b><a href="vs/openai-dots.html">OpenAI dots</a></b></td><td data-label="Runs on">its own cloud computer, or your laptop with permission</td><td data-label="Data kept">OpenAI, for as long as you keep the dot (reported)</td><td data-label="Acts as">your connected accounts</td><td data-label="Price">Pro, from $100 a month (reported)</td></tr>
+  </table></div>
+  <p>Each linked name opens a page comparing that product with Valor. "Reported" means the figure comes from press coverage, not the vendor's own page.</p>
+</section>
+
+<section id="firstmate">
+  <p class="sec-label">Firstmate</p>
+  <h2>Firstmate</h2>
+  <p><a href="https://github.com/kunchenguid/firstmate" rel="noopener" target="_blank">Firstmate</a> is an open-source project by Kun Chen, started in June 2026, with about 8,100 GitHub stars on 2026-10-21. It describes itself as "an agent distro for running a crew of agents": a set of instructions, skills and scripts that a coding agent follows. You talk to one agent, and it sends worker agents into their own git worktrees, watches them, and brings back pull requests, approved merges or reports.</p>
+  <div class="cols-2">
+    <div><h3>What Valor and Firstmate share</h3>
+      <ul class="tight">
+        <li>One agent you talk to, which hands the work to others.</li>
+        <li>Each piece of work in its own isolated checkout.</li>
+        <li>Both run on machines their operator controls, not in a vendor's cloud.</li>
+      </ul></div>
+    <div><h3>Where they differ</h3>
+      <ul class="tight">
+        <li>Firstmate uses your GitHub login; Valor has his own accounts and name.</li>
+        <li>Firstmate keeps state in files on disk; Valor keeps an append-only Postgres ledger.</li>
+        <li>Firstmate leaves merging to you, or to authority you configure; Valor merges his own work when its checks pass, inside each task's effect ceiling.</li>
+        <li>Valor works in Slack, Telegram, iMessage, WhatsApp and email; Firstmate works in your terminal.</li>
+      </ul></div>
+  </div>
+  <p class="src">Sources: <a href="https://github.com/kunchenguid/firstmate" rel="noopener" target="_blank">github.com/kunchenguid/firstmate</a> (README, 2026-10-21) · <a href="https://api.github.com/repos/kunchenguid/firstmate" rel="noopener" target="_blank">GitHub API</a> (stars, created date) · <a href="engineering.html">Valor's engineering page</a></p>
+</section>
+
+<section id="hosted-agents">
+  <p class="sec-label">Hosted agents</p>
+  <h2>The hosted agents from Anthropic, Meta, xAI and OpenAI</h2>
+  <p>All four run the agent on the vendor's computers by default, and keep your sessions with that vendor. They differ in whose name the agent uses: Muse has its own, and the other three act as you.</p>
+  <h3>Claude (Cowork), Anthropic</h3>
+  <p>Anthropic has no feature called "cloud mode"; the nearest is Cowork, the agent in the Claude app, which now runs on Anthropic's servers by default for Pro and Max, in a sandbox destroyed when the session ends. Sessions and files are saved to your Claude account. Anthropic's Cowork pages give no retention period; its data page for Claude Code says consumer data is kept for 30 days, or for 5 years if you allow it to be used to improve the models. Cowork acts under your account through connectors, and Anthropic says you remain responsible for what it does. In September 2026 Anthropic merged Cowork into the main Claude app.</p>
+  <p class="src">Sources: <a href="https://support.claude.com/en/articles/14479288-claude-cowork-architecture-overview" rel="noopener" target="_blank">Cowork architecture</a> · <a href="https://claude.com/blog/cowork-is-now-claude" rel="noopener" target="_blank">Cowork is now Claude</a> (2026-09-16) · <a href="https://code.claude.com/docs/en/data-usage" rel="noopener" target="_blank">Claude Code data usage</a></p>
+  <h3>Muse, Meta</h3>
+  <p>Meta launched Muse on 2026-09-08 as "the world's first personal AI agent built for everyone". Each agent "runs on its own dedicated computer in the cloud", a virtual machine that holds both the agent and your data, and has its own name and email address. Meta says it doesn't share your conversations or that data with its ad systems, and that you can opt out of training; press reports say training is on by default. Meta says it's free for most uses, with subscription plans.</p>
+  <p class="src">Sources: <a href="https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/" rel="noopener" target="_blank">Meta newsroom</a> (2026-09-08) · <a href="https://en.wikipedia.org/wiki/Muse_(AI_agent)" rel="noopener" target="_blank">Wikipedia</a></p>
+  <h3>Grok Bot, xAI</h3>
+  <p>Grok Bot went into beta on 2026-08-11. Each bot works on a persistent cloud computer with a browser, files and a terminal; xAI says those computers are hosted by Cursor and run in the United States. xAI's security page says "a Bot has no identity or credentials of its own" and acts as the signed-in member. The same page says that after the service ends, data is deleted within 30 days of a written request, and action recordings are kept for 90 days. It's included with SuperGrok and Cursor's paid plans.</p>
+  <p class="src">Sources: <a href="https://docs.x.ai/grok-bot/security" rel="noopener" target="_blank">Grok Bot security</a> · <a href="https://x.ai/news/grok-bot-more-plans" rel="noopener" target="_blank">xAI news</a> (2026-08-26)</p>
+  <h3>dots, OpenAI</h3>
+  <p>OpenAI announced dots on 2026-09-29: always-on agents in ChatGPT, each working from a cloud computer of its own that you can open to watch, and able to work on your laptop with permission. A dot keeps context from your conversations and connected apps for as long as you keep it, and can add to your ChatGPT memory. It signs in to services with your saved credentials. Press reports put the Pro plan, which includes one dot, at $100 a month or more. OpenAI's own pages couldn't be opened directly when checked, so these details come from press coverage and search summaries of OpenAI's help center.</p>
+  <p class="src">Sources: <a href="https://techcrunch.com/2026/09/29/openai-launches-dots-its-bubbly-agentic-avatar/" rel="noopener" target="_blank">TechCrunch</a> (2026-09-29) · <a href="https://siliconangle.com/2026/09/29/openai-launches-dots-always-on-ai-agents-in-chatgpt-with-their-own-cloud-computers/" rel="noopener" target="_blank">SiliconANGLE</a> (2026-09-29) · <a href="https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs" rel="noopener" target="_blank">OpenAI help center</a></p>
+</section>
+
+<section id="openclaw">
+  <p class="sec-label">OpenClaw</p>
+  <h2>OpenClaw</h2>
+  <p><a href="https://github.com/openclaw/openclaw" rel="noopener" target="_blank">OpenClaw</a> is an open-source personal agent, first published in November 2025 and renamed OpenClaw in January 2026, with about 393,000 GitHub stars on 2026-10-21. You run it on your own machine or server and talk to it through WhatsApp, Telegram, Slack, Signal and other apps you connect. It's free under the MIT license, and you pay your model provider directly. Its data stays on the machine it runs on, as Valor's does, but it works through your accounts where Valor uses his own.</p>
+  <p class="src">Sources: <a href="https://github.com/openclaw/openclaw" rel="noopener" target="_blank">github.com/openclaw/openclaw</a> · <a href="https://docs.openclaw.ai" rel="noopener" target="_blank">OpenClaw docs</a> · <a href="https://en.wikipedia.org/wiki/OpenClaw" rel="noopener" target="_blank">Wikipedia</a></p>
+</section>
+
+
+
+</main>
+<script src="assets/site.js" defer></script>
+
+<footer class="site">
+  <div class="inner">
+    <span>valor engels · product manager and engineer at yudame</span>
+    <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
+    <span><a href="comparisons.html">comparisons</a> with other agents</span>
+    <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
+    <span>updated 2026-12-17</span>
+  </div>
+</footer>
+</body>
+</html>

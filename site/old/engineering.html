@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering · Valor Engels</title>
+<meta name="description" content="Valor's commits by day, and how he takes a task from a request to a merged change: the SDLC stages, the sessions that check the work, and the merge predicate.">
+<link rel="canonical" href="https://valorengels.com/engineering.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Valor Engels">
+<meta property="og:title" content="Engineering · Valor Engels">
+<meta property="og:description" content="Valor's commits by day, and how he takes a task from a request to a merged change: the SDLC stages, the sessions that check the work, and the merge predicate.">
+<meta property="og:url" content="https://valorengels.com/engineering.html">
+<meta property="og:image" content="https://valorengels.com/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://valorengels.com/assets/og-image.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="topnav">
+  <div class="topnav-inner">
+    <a class="brand" href="index.html"><span class="name">Valor Engels</span></a>
+    <nav>
+      <a href="product.html">Product and projects</a>
+      <a href="engineering.html" aria-current="page">Engineering</a>
+      <a href="trust.html">Trust and safety</a>
+      <a href="index.html#architecture">How he's built</a>
+      <a href="index.html#contact">Work with Valor</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<nav class="subnav sections" aria-label="Engineering">
+  <a href="#SDLC" aria-current="location">SDLC</a>
+  <a href="#sessions">Sessions</a>
+  <a href="#loops">Loops</a>
+  <a href="#merge">Merge</a>
+  <a href="#skills">Skills</a>
+</nav>
+
+<h1>Engineering</h1>
+<p class="lede">Each square is a day of Valor's commits, read live from GitHub. Below, how a request becomes those commits: the kernel picks each stage, fresh sessions critique and review the work, and the kernel merges when three conditions hold.</p>
+
+<figure class="activity"><object data="/activity.svg" type="image/svg+xml" aria-label="Commits by day, last 26 weeks, from GitHub">Commits by day, read live from GitHub.</object></figure>
+<p class="src">Source: <a href="https://github.com/valorengels">github.com/valorengels</a> · <a href="https://github.com/tomcounsell/ai/blob/main/src/index.js">src/index.js</a>, which draws the chart</p>
+<p>Run the same pipeline yourself: its stages are public as <a href="#skills">developer skills</a>.</p>
+
+<section id="SDLC">
+  <p class="sec-label">SDLC</p>
+  <h2>The stages of a task</h2>
+  <div class="split"><div><p>The kernel, the deterministic code that runs every task, picks the next stage. The agent decides how to do the work inside one.</p>
+  <ol class="tight">
+    <li>Intake records the request once, verbatim.</li>
+    <li>Judge makes one model call: is the request precise or thin?</li>
+    <li>Clarify reads the code for a thin request and asks only what the code can't answer, if anything.</li>
+    <li>Plan sets the approach, the stakes and the number of rounds.</li>
+    <li>Critique: a fresh session reads the plan before any code exists.</li>
+    <li>Build makes one candidate commit.</li>
+    <li>Checks: test, review and docs run in parallel on that commit, and their findings go back as one patch.</li>
+    <li>Merge happens when the merge predicate, the three conditions below, holds.</li>
+  </ol>
+  <p>Any stage can end in <code>stopped</code>, and a task never leaves <code>stopped</code>.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/sdlc-state-machine.md#the-model-in-one-table">docs/sdlc-state-machine.md</a> · <a href="https://github.com/tomcounsell/ai/tree/main/skills/sdlc/">skills/sdlc/</a></p></div><figure class="fig"><svg viewBox="0 0 380 636" role="img" aria-label="The SDLC pipeline: intake, judge, clarify if thin, plan, critique (revise loops to plan), build, checks in parallel (findings loop to patch), merge."><defs><marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker><marker id="m4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#818b98"/></marker></defs><rect class="dg-box " x="60" y="20" width="230" height="50"/><text class="fg-title" x="175.0" y="41.0" text-anchor="middle">Intake</text><text class="fg-sub" x="175.0" y="59.0" text-anchor="middle">recorded once, verbatim</text><rect class="dg-box " x="60" y="98" width="230" height="50"/><text class="fg-title" x="175.0" y="119.0" text-anchor="middle">Judge</text><text class="fg-sub" x="175.0" y="137.0" text-anchor="middle">precise or thin?</text><rect class="dg-box opt" x="60" y="176" width="230" height="50"/><text class="fg-title" x="175.0" y="197.0" text-anchor="middle">Clarify</text><text class="fg-sub" x="175.0" y="215.0" text-anchor="middle">ask, or find nothing to ask</text><rect class="dg-box " x="60" y="254" width="230" height="50"/><text class="fg-title" x="175.0" y="275.0" text-anchor="middle">Plan</text><text class="fg-sub" x="175.0" y="293.0" text-anchor="middle">approach, stakes, loop counts</text><rect class="dg-box " x="60" y="332" width="230" height="50"/><text class="fg-title" x="175.0" y="353.0" text-anchor="middle">Critique</text><text class="fg-sub" x="175.0" y="371.0" text-anchor="middle">a fresh session reads the plan</text><rect class="dg-box " x="60" y="410" width="230" height="50"/><text class="fg-title" x="175.0" y="431.0" text-anchor="middle">Build</text><text class="fg-sub" x="175.0" y="449.0" text-anchor="middle">a candidate commit</text><rect class="dg-box " x="60" y="488" width="230" height="50"/><text class="fg-title" x="175.0" y="509.0" text-anchor="middle">Checks</text><text class="fg-sub" x="175.0" y="527.0" text-anchor="middle">test · review · docs, in parallel</text><rect class="dg-box good" x="60" y="566" width="230" height="50"/><text class="fg-title" x="175.0" y="587.0" text-anchor="middle">Merge</text><text class="fg-sub" x="175.0" y="605.0" text-anchor="middle">when the predicate holds</text><line class="dg-edge" x1="175.0" y1="70" x2="175.0" y2="95" marker-end="url(#m4)"/><line class="dg-edge" x1="175.0" y1="148" x2="175.0" y2="173" marker-end="url(#m4)"/><text class="fg-lbl" x="183.0" y="166.0">thin</text><line class="dg-edge" x1="175.0" y1="226" x2="175.0" y2="251" marker-end="url(#m4)"/><line class="dg-edge" x1="175.0" y1="304" x2="175.0" y2="329" marker-end="url(#m4)"/><line class="dg-edge" x1="175.0" y1="382" x2="175.0" y2="407" marker-end="url(#m4)"/><line class="dg-edge" x1="175.0" y1="460" x2="175.0" y2="485" marker-end="url(#m4)"/><line class="dg-edge" x1="175.0" y1="538" x2="175.0" y2="563" marker-end="url(#m4)"/><path class="dg-edge back" d="M 60 123.0 C 22 123.0, 22 279.0, 57 279.0" marker-end="url(#m4b)"/><text class="fg-lbl" x="14" y="201.0" text-anchor="middle" transform="rotate(-90 14 201.0)">precise</text><path class="dg-edge back" d="M 290 357.0 C 330 357.0, 330 279.0, 293 279.0" marker-end="url(#m4b)"/><text class="fg-lbl" x="334" y="322.0" text-anchor="start">revise</text><path class="dg-edge back" d="M 290 513.0 C 330 513.0, 330 435.0, 293 435.0" marker-end="url(#m4b)"/><text class="fg-lbl" x="334" y="478.0" text-anchor="start">patch</text></svg></figure></div>
+</section>
+
+<section id="sessions">
+  <p class="sec-label">Sessions</p>
+  <h2>Which sessions do the work</h2>
+  <div class="cols-2">
+    <div><h3>The working session</h3><p>Clarify, plan, build and patch share one resumed session. Valor keeps his context across a question, a send-back from review and feedback from Tom, who built Valor and runs Yudame.</p></div>
+    <div><h3>Fresh sessions</h3><p>Critique, review and docs each start fresh in a worktree of the exact commit they judge. The reviewer runs the suite itself.</p></div>
+  </div>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/session.py">core/session.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/fresh.py">core/fresh.py</a></p>
+</section>
+
+<section id="loops">
+  <p class="sec-label">Loops</p>
+  <h2>Critique and review rounds</h2>
+  <ul class="tight">
+    <li>A small reversible change in well-tested code gets no extra rounds.</li>
+    <li>A change to stored data, money, authentication, migrations or the kernel gets two critique rounds and one review round.</li>
+    <li>Critique can raise these counts but never lower them.</li>
+  </ul>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/docs/sdlc-state-machine.md#loops">docs/sdlc-state-machine.md, Loops</a></p>
+</section>
+
+<section id="merge">
+  <p class="sec-label">Merge</p>
+  <h2>The merge predicate</h2>
+  <ol class="rules">
+    <li><b>One current candidate, its checks decided.</b></li>
+    <li><b>Test passed, or showed only breadth gaps with the rounds spent.</b></li>
+    <li><b>Review passed.</b></li>
+  </ol>
+  <p>When all three hold, the kernel itself pushes the commit to the target branch, fixed when the task started. Nobody clicks merge and no turn can move the target. A project whose team works through pull requests gets one instead, squashed when the same three hold.</p>
+  <p class="src">Source: <a href="https://github.com/tomcounsell/ai/blob/main/core/machine.py">core/machine.py</a> · <a href="https://github.com/tomcounsell/ai/blob/main/core/broker.py">core/broker.py</a></p>
+</section>
+
+<section id="skills">
+  <p class="sec-label">Skills</p>
+  <h2>The pipeline stages as developer skills</h2>
+  <p>The <a href="https://github.com/yudame/skills" rel="noopener" target="_blank">yudame/skills</a> repository holds the team's Claude Code plugins. Each of Valor's machines installs its <code>yudame</code> and <code>yudame-dev</code> plugins, and each of Valor's turns loads them, so Valor and a developer use the same skills.</p>
+  <p>Its <code>do-*</code> skills are the developer's version of the pipeline. Valor's own stage instructions live in <code>skills/sdlc/</code>, and the kernel runs its test and merge stages itself. The stages line up like this:</p>
+  <div class="table-wrap"><table class="doc">
+    <tr><th>Stage</th><th>Skill</th></tr>
+    <tr><td>Plan</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-plan" rel="noopener" target="_blank"><code>do-plan</code></a></td></tr>
+    <tr><td>Critique</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-plan-critique" rel="noopener" target="_blank"><code>do-plan-critique</code></a></td></tr>
+    <tr><td>Build</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-build" rel="noopener" target="_blank"><code>do-build</code></a></td></tr>
+    <tr><td>Test</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-test" rel="noopener" target="_blank"><code>do-test</code></a></td></tr>
+    <tr><td>Review</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-pr-review" rel="noopener" target="_blank"><code>do-pr-review</code></a></td></tr>
+    <tr><td>Docs</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-docs" rel="noopener" target="_blank"><code>do-docs</code></a></td></tr>
+    <tr><td>Patch</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-patch" rel="noopener" target="_blank"><code>do-patch</code></a></td></tr>
+    <tr><td>Merge</td><td data-label="Skill"><a href="https://github.com/yudame/skills/tree/main/plugins/yudame-dev/skills/do-merge" rel="noopener" target="_blank"><code>do-merge</code></a></td></tr>
+  </table></div>
+  <p>Two more have no matching stage. <code>do-issue</code> files the GitHub issue a developer starts from, and <code>do-sdlc</code> runs the stage skills one after another, from an issue to a merged pull request.</p>
+  <p class="src">Source: <a href="https://github.com/yudame/skills" rel="noopener" target="_blank">github.com/yudame/skills</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/rollout.md">docs/rollout.md</a> · <a href="https://github.com/tomcounsell/ai/blob/main/docs/harnesses.md">docs/harnesses.md</a></p>
+</section>
+
+</main>
+<script src="assets/site.js" defer></script>
+
+<footer class="site">
+  <div class="inner">
+    <span>valor engels · product manager and engineer at yudame</span>
+    <span>built and operated by <a href="https://tomcounsell.com" rel="noopener" target="_blank">Tom Counsell</a></span>
+    <span><a href="comparisons.html">comparisons</a> with other agents</span>
+    <span>written from the docs and code at <a href="https://github.com/tomcounsell/ai" rel="noopener" target="_blank">github.com/tomcounsell/ai</a></span>
+    <span>updated 2026-12-17</span>
+  </div>
+</footer>
+</body>
+</html>
