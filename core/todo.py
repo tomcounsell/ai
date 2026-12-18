@@ -289,7 +289,7 @@ async def asks(conn) -> list[list[str]]:
                 elif r:
                     where = r.get("link") or _where(r["chat"], r["room"])
                 else:
-                    where = record.link(w["asked_in"]) or _where(w["asked_in"], w["room"])
+                    where = w["link"] or _where(w["asked_in"], w["room"])
                 first, rest, recommend, cmd = _lines((r or {}).get("note"))
                 question = str(w["question"] or "")
                 recommend = recommend or " ".join(s for s in question.splitlines() if RECOMMENDS.search(s))

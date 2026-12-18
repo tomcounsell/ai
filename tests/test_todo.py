@@ -326,3 +326,34 @@ def test_asks_are_this_macs_waits_on_tom_in_plain_words_each_linked_to_where_he_
             assert not any(i in row[col] for i in (*t.values(), "0123456789ab", "1797564847.985189")), row[
                 col
             ]
+
+
+def test_a_question_in_toms_slack_dm_links_to_the_dm_a_send_there_recorded(fresh, tmp_path):
+    """A Slack DM's chat names the person; the link needs the conversation (`D...`), which a send records."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _asks, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s", channel="slack"))
+                task = await tasks.start_child(conn, mine, instruction="Roll the key", project={"name": "a"})
+                await _asks(conn, task, "Roll it?")
+                before = await todo.asks(conn)
+                # A post there sent after this change, its conversation recorded, waiting on Tom.
+                await ledger.append(conn, mine, "effect.outcome", {"effect_id": "e1", "kind": "done", "result": {
+                    "sent": [{"channel": "slack", "chat_id": dm, "message_id": "1797.5", "thread_ts": "1796.1",
+                              "conversation": "D9"}]}})  # fmt: skip
+                await _wakes(conn, mine, "1797.5", "Tom: the key, rolled yet?")
+                return before, await todo.asks(conn)
+
+        before, after = asyncio.run(go())
+    assert [r[6] for r in before] == ["Tom's DM on Slack"]
+    assert [r[6] for r in after] == [
+        "https://slack.com/archives/D9",
+        "https://slack.com/archives/D9/p17975?thread_ts=1796.1&cid=D9",
+    ]

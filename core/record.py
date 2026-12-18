@@ -558,6 +558,24 @@ def link(
     return None
 
 
+async def _dms(conn, chats: list[str]) -> dict[str, str]:
+    """Each Slack DM of `chats` with the conversation (`D...`) its latest
+    send recorded: its chat names the person, a link needs the DM."""
+    dms = [c.partition(":")[2] for c in chats if c.startswith("slack:") and c.rpartition("/")[2][:1] in "UW"]
+    if not dms:
+        return {}
+    rows = await (
+        await conn.execute(
+            "SELECT s->>'chat_id', s->>'conversation' FROM events e, "
+            "jsonb_array_elements(e.payload->'result'->'sent') s WHERE e.type = 'effect.outcome' "
+            "AND jsonb_typeof(e.payload->'result'->'sent') = 'array' AND s->>'chat_id' = ANY(%s) "
+            "AND s ? 'conversation' ORDER BY e.id",
+            (dms,),
+        )
+    ).fetchall()
+    return {f"slack:{c}": d for c, d in rows if d}
+
+
 def _waited(at: datetime, now: datetime) -> dict[str, Any]:
     from core import session
 
@@ -570,7 +588,7 @@ def _waited(at: datetime, now: datetime) -> dict[str, Any]:
 async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], query) -> list[dict[str, Any]]:
     """What is waiting in the project now, oldest first, computed from the
     ledger: each task's open question (`question`: the task, its request,
-    the question, the chat session it reports to, asked-at) and each open
+    the question, the chat session it reports to and its `link`, asked-at) and each open
     chat session's pending wake on a post (`post`: the chat, the post, set
     and due, the session's note naming who it waits on, and its `link`), and each named
     wake (`named`: the chat, its name, set and due, its note), which waits
@@ -602,10 +620,12 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
             continue
         hears = await notices.hears(conn, task_id, "question")
         chat = tasks.get(hears, {}).get("chat")
+        where = _key(chat) if chat else None
         found.append({
             "kind": "question", "task_id": task_id, "question_id": qid, "blocks": tasks[task_id].get("instruction"),
             "question": p.get("text"), "asked_in": _key(chat) if chat else "the operator chat",
             "room": spec.rooms.get(_key(chat)) if chat else None, "since": at, "relayed": None,
+            "link": link(where, conversation=(await _dms(conn, [where])).get(where)) if where else None,
             **_waited(at, now),
         })  # fmt: skip
     questions = {q["task_id"]: q for q in found}
@@ -618,6 +638,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
             )
         ).fetchall()
         chat = _key(tasks[task_id]["chat"])
+        dm = (await _dms(conn, [chat])).get(chat)
         for w in session.wakes([{"id": i, "type": k, "payload": p, "at": at} for i, k, p, at in got]):
             if w.get("name"):
                 found.append({
@@ -633,7 +654,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
             post = {
                 "kind": "post", "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
                 "status": w["status"], "note": w.get("note"), "since": w["set_at"], "due": w["due"],
-                "link": link(chat, message, part.get("thread_ts"), part.get("conversation")),
+                "link": link(chat, message, part.get("thread_ts"), part.get("conversation") or dm),
                 **_waited(w["set_at"], now),
             }  # fmt: skip
             relays = next((q for t, q in questions.items() if t in (w.get("note") or "")), None)
