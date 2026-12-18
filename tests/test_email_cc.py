@@ -187,3 +187,23 @@ def test_a_reply_to_mail_in_the_clients_mailbox_leaves_from_it_without_copying_i
     }  # fmt: skip
     (sent,), _ = send(dsn, "client", {"reply_to": "r2", "body": "yes"}, received=received)
     assert sent["from"] == "valor@client.test" and sent["cc"] == ["third@client.test"]
+
+
+def test_a_line_break_in_a_header_from_the_payload_sends_as_a_space():
+    """ai#3692: a subject holding a line break raised ValueError while the
+    send was sized; each header from the payload now carries it as a space."""
+    from datetime import UTC, datetime
+
+    from core import bridge
+
+    payload = {"to": ["a@b.test\n"], "cc": ["c@d.test\r\n"], "subject": "a\nb", "body": "hi",
+               "in_reply_to": "<x@y>\r\n", "references": ["<x@y>\n", "<z@y>"]}  # fmt: skip
+    action = broker.Action("email.send", "a@b.test", payload)
+    assert asyncio.run(bridge._size_refusal("email", action, [])) is None
+    for subject in ("a\nb", "a\r\nb", "a\r\n\nb"):
+        msg = mail.email_message({**payload, "subject": subject}, [], message_id="<m@v>", sender=OWN,
+                                 date=datetime(2026, 12, 18, tzinfo=UTC))  # fmt: skip
+        wire = mail.serialized(msg)
+        assert b"Subject: a b\r\n" in wire, wire
+    assert (msg["To"], msg["Cc"]) == ("a@b.test", "c@d.test")
+    assert msg["In-Reply-To"].strip() == "<x@y>" and msg["References"].split() == ["<x@y>", "<z@y>"]

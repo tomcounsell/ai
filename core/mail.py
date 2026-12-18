@@ -57,19 +57,24 @@ def email_message(
 ) -> EmailMessage:
     """The MIME for an `email.send` payload: a UTF-8 `text/plain` body and
     one part per file, `blobs` holding each file's name and the bytes to
-    send. The subject and `References` are the payload's, unchanged."""
+    send. Each header from the payload is the payload's, each line break a
+    space: a header holding CR or LF is refused by `email` (ai#3692)."""
+
+    def line(s: str) -> str:
+        return re.sub(r"[\r\n]+", " ", s)
+
     msg = EmailMessage()
     msg["From"] = sender
-    msg["To"] = ", ".join(payload["to"])
+    msg["To"] = ", ".join(map(line, payload["to"]))
     if payload.get("cc"):
-        msg["Cc"] = ", ".join(payload["cc"])
-    msg["Subject"] = payload.get("subject") or ""
+        msg["Cc"] = ", ".join(map(line, payload["cc"]))
+    msg["Subject"] = line(payload.get("subject") or "")
     msg["Date"] = format_datetime(date.astimezone(UTC))
     msg["Message-ID"] = message_id
     if payload.get("in_reply_to"):
-        msg["In-Reply-To"] = payload["in_reply_to"]
+        msg["In-Reply-To"] = line(payload["in_reply_to"])
     if payload.get("references"):
-        msg["References"] = " ".join(payload["references"])
+        msg["References"] = line(" ".join(payload["references"]))
     msg.set_content(payload.get("body") or "", charset="utf-8")
     for name, data in blobs:
         ctype, encoding = mimetypes.guess_type(name)
