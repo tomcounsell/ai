@@ -208,7 +208,9 @@ not to Valor's own line above it; a request to act now gets on it or the
 activity it asks for, never a joke, and a complaint no playful emoji. A turn that
 ended in an error leaves a `stalled` reaction, which the next turn's done
 replaces. A message that starts a task, and one that could not be bound,
-owe their done at once; a `stop` gets 👌. An abstain, a failed judgement,
+owe their done at once, as does a heard one labelled `engaged` after its
+session already read it (👀 too, and no second steer; `intake.READ_FIRST`);
+a `stop` gets 👌. An abstain, a failed judgement,
 or a stopped task (which cannot be billed) gives 📝, as does a done the
 chat refuses. Both questions pick from one palette of about forty emoji,
 `reactions.PALETTE`, one table for both platforms (`reactions.REACTIONS`).
@@ -406,7 +408,7 @@ the bridge fetches from Telegram), and the rest are heard
 then asked `intake.addressed` (`intake.address`, a kernel job): not named,
 Valor stays out by default (Tom, 2026-12-03: "Waiting to be mentioned is
 now fully a judgement call"). `engaged` steers the session with it as a
-mention does; `mistake` (one line would prevent a mistake) and `offer` (a
+mention does (one the session already read gets its 👀 and done instead); `mistake` (one line would prevent a mistake) and `offer` (a
 task like one the project's delivered tasks show he has done, its
 `done_before`) steer it marked `not addressed to you` with why; `react`
 owes it a done reaction; and `none`, an abstain or a failure leaves it
