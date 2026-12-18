@@ -423,9 +423,11 @@ scheduler, supervisor, or watchdog on the machine.
   above it kept, with no notification. Its "At my laptop" tab is every
   wait on Tom that `valor-record waits` shows in any project on any Mac (a
   task's question; a post awaiting his reply in his DM, or whose wake note
-  names him): what is needed, context, recommendation, command, project,
-  since, and a link to where he answers (a board post, the post relaying
-  it, else the first post its session sent after it was asked). A row is
+  names him, for a week after its wake was set, the posts in one thread
+  one row, the latest): what is needed, context, recommendation, command,
+  project, since, and a link to where he answers (a board post, the post
+  relaying it, else the first post its session sent after it was asked; a
+  Slack post known only by its file, its chat). A row is
   worded once by the light seat (`todo.WORDING`), and left out when that
   says it asks Tom nothing; a wake note a session wrote as his row (a
   `Recommend:` line) is used as it is. Each Mac's watch saves its own to
