@@ -18,10 +18,11 @@ Sheet (the watch's reconcile).
    `MARK`, the persona's "At the office, not in chat" (same word count), the
    watch, `core/health.py`, docs and tests.
 2. **Tabs.** "At Valor's Macs" (today's rows) and "At my laptop", each range
-   named by its tab; each tab's Key column hidden.
+   named by its tab; each tab's Key column hidden by hand after the merge.
 3. **Macs tab: a Command cell** after Step: the step's first backticked span,
    ready to copy; blank when none. `read` maps columns by the header row's
-   names, so today's 8-column rows carry over. `todo add` takes `--command`.
+   names, so today's 8-column rows carry over (a write puts them in `HEADER`
+   order). `todo add` takes `--command`.
 4. **Writes clear what they drop.** `write` pads with blank rows to the length
    it read, so a deleted row leaves no cells behind (today's `update` from A1
    would leave old trailing rows).
@@ -30,11 +31,11 @@ Sheet (the watch's reconcile).
    Key (a task in two specs' reach is one row):
    - a task's open question, unless a post relaying it waits on someone else;
    - a post's pending wake in Tom's own chat (operator chat, his DMs) or whose
-     note names Tom; `gone` posts and named wakes left out. A post row also
-     leaves once Tom (`intake._from_operator`) sends a message after its
-     `set_at` in that chat, or in its thread for a threaded post: a reply
-     without reply-to does not drop the wake (`session.wakes`), so without
-     this it would stay until due.
+     note names Tom; `gone` posts and named wakes left out. A post row leaves
+     with its wake: a reply to the post or in its thread, or a turn spending
+     it; a reply in his DM that does not reply to it leaves the row until the
+     wake is due (critique: clearing on any message from Tom would hide asks
+     still open). Stated in `core/todo.py`.
    Columns: **Needed** (the note's first line; for a question "Decide: <the
    task's request>"), **Context** (rest of the note, or the question's full
    text), **Recommendation** (the note's `Recommend:` line; for a question its
