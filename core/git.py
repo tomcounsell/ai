@@ -290,8 +290,9 @@ def output_file():
 
 def read_output(f, text: bool = False) -> str | bytes:
     """What `f` (from `output_file`) holds now, read by position so a
-    descendant still writing to it keeps its own offset; decoded as
-    `subprocess` decodes text output when `text`."""
+    descendant still writing to it keeps its own offset; decoded when
+    `text` as `subprocess` decodes text output, but as UTF-8 with a byte
+    that is not UTF-8 read as U+FFFD (a Latin-1 file in a diff, ai#3693)."""
     size = os.fstat(f.fileno()).st_size
     parts, at = [], 0
     while at < size:
@@ -301,7 +302,7 @@ def read_output(f, text: bool = False) -> str | bytes:
         parts.append(part)
         at += len(part)
     data = b"".join(parts)
-    return io.TextIOWrapper(io.BytesIO(data)).read() if text else data
+    return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="replace").read() if text else data
 
 
 async def threaded(fn, *args, **kwargs):

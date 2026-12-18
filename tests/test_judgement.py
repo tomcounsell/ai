@@ -433,3 +433,28 @@ def test_the_breadth_diff_reads_a_byte_that_is_not_utf8_as_a_replacement(tmp_pat
         diff = judgement_sites._diff(str(repo), base, head, [name])
         assert "+caf�" in diff and "+naïve" in diff
     assert judgement_sites._diff(str(repo), base, head, []) == ""
+
+
+def test_the_merge_check_reads_a_diff_with_a_byte_that_is_not_utf8(tmp_path):
+    """ai#3693: `removed_definitions` raised UnicodeDecodeError on a diff
+    holding a byte that is not UTF-8; every text-mode git read
+    (`git.read_output`) now decodes it as U+FFFD."""
+    from core import checks
+    from core import git as gitlib
+    from tests import scripted
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    scripted.git(repo, "init", "-q")
+    base = scripted.commit(repo, "tests/test_app.py", "def test_gone():\n    pass\n")
+    (repo / "tests/test_app.py").write_bytes(b"x = '\xe2\x28'\n")
+    (repo / "data.txt").write_bytes(b"\xe2\x28 na\xc3\xafve\n")
+    scripted.git(repo, "add", "--force", ".")
+    scripted.git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "bytes")
+    head = scripted.git(repo, "rev-parse", "HEAD")
+    removed = checks.removed_definitions(str(repo), base, head)
+    assert removed("tests/test_app.py::test_gone") and not removed("tests/test_app.py::test_other")
+    with gitlib.output_file() as f:
+        f.write(b"a\xe2\x28b na\xc3\xafve\r\n")
+        f.flush()
+        assert gitlib.read_output(f, True) == "a\ufffd(b na\u00efve\n"

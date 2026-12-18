@@ -294,11 +294,11 @@ async def breadth(port: JudgementPort, dsn: str, task_id: str) -> str:
 
 
 def _diff(workspace: str, older: str, newer: str, paths: list[str]) -> str:
-    """The diff as the judge reads it: a byte that is not UTF-8 (a Latin-1
-    file, say) reads as U+FFFD rather than failing the judgement."""
+    """The diff as the judge reads it; a byte that is not UTF-8 reads as
+    U+FFFD (`git.read_output`)."""
     if not paths:
         return ""
-    return git._text(git.out(workspace, "--literal-pathspecs", *DIFF, older, newer, "--", *paths, text=False))
+    return git.out(workspace, "--literal-pathspecs", *DIFF, older, newer, "--", *paths)
 
 
 def breadth_outcome(rows: list[dict], judgement_id: str, candidate: machine.Candidate) -> dict[str, Any]:
