@@ -50,7 +50,8 @@ The strip's ten rules, with rules 1, 3, 4, 8 and 10 most often in play. On top o
   - Serves Mission item 4 and the constraint **bounded authority**.
   - Granted 2026-10-16, expires 2027-01-14. It is seeded as a `guard.granted`
     row by `core/guards.py`, the same way as the pipeline's guards.
-  - The web agent is a leaf: its tools are the two web tools only, so it cannot
+  - The web agent is a leaf: its tools are the web tools only (WebFetch, WebSearch and Yudame Tools'
+    `read_page`), so it cannot
     start another agent or run a command with what it read. That is part of the
     same grant.
 - **Comms, 2026-10-16:** "other kernel tasks report to the parent Valor agent and

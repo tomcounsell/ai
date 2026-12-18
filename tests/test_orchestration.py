@@ -43,7 +43,7 @@ def test_only_the_web_agent_reaches_the_web():
         assert out["permissionDecision"] == "deny" and "valor:web" in out["permissionDecisionReason"]
     front = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---")[1]
     tools = next(line for line in front.splitlines() if line.startswith("tools:"))
-    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {"WebFetch", "WebSearch", "mcp__web__read_page", "Read"}
+    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {"WebFetch", "WebSearch", "mcp__web__read_page"}
     registered = json.loads((Path(VALOR_PLUGIN) / "hooks" / "hooks.json").read_text())["hooks"]
     assert registered["PreToolUse"][0]["matcher"] == "WebFetch|WebSearch"
 
@@ -56,12 +56,13 @@ def test_the_web_agent_tries_web_pages_on_a_refused_or_empty_page():
     assert all(word in line for word in ("WebFetch", "402", "403", "empty"))
 
 
-def test_the_web_agent_reads_a_long_result_saved_to_a_file():
-    # docs/harnesses.md, The web agent: Claude Code saves a long result to a
-    # file and returns its path; the agent Reads it, not taking the notice for the page.
+def test_the_web_agent_reads_a_long_page_in_parts_with_no_file_access():
+    # docs/harnesses.md, The web agent: `read_page` returns a long page in parts,
+    # each footer naming the next; the agent holds no Read (Tom, 2026-12-18, desk answer).
     body = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---", 2)[2]
-    line = next(line for line in body.splitlines() if "saved to a file" in line)
-    assert all(word in line for word in ("Read", "not the page", "offset"))
+    line = next(line for line in body.splitlines() if "part" in line and "not the page" in line)
+    assert "read_page" in line
+    assert not re.search(r"\bRead\b", body) and "saved to a file" not in body
 
 
 def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
