@@ -668,3 +668,58 @@ def test_a_task_question_in_toms_own_chat_stays_listed_whatever_the_wording_says
 
         rows = asyncio.run(go())
     assert [r[6] for r in rows] == ["Tom's DM on Telegram"]
+    # Its own words, never an empty line (review of 24a81df5c).
+    assert [r[0] for r in rows] == ["I have no way into Supabase."]
+
+
+def test_a_default_given_in_a_nudge_in_a_top_level_posts_thread_reaches_the_wording(fresh, tmp_path):
+    """Review of 24a81df5c: a top-level ask's later nudges, replying in its thread, were left out."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "T1/C1"
+    word = Wording({})
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{room}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s", channel="slack"))
+                for eid, ts, root, text in (
+                    ("h1", "1797.1", None, "Tom: purge the history or leave it?"),
+                    ("h2", "1797.2", "1797.1", "Nudge: default if you leave it, I leave it."),
+                ):
+                    await ledger.append(
+                        conn,
+                        s,
+                        "effect.intent",
+                        {
+                            "effect_id": eid,
+                            "action_type": "slack.send_message",
+                            "target": room,
+                            "payload": {"text": text},
+                        },
+                    )
+                    await ledger.append(
+                        conn,
+                        s,
+                        "effect.outcome",
+                        {
+                            "effect_id": eid,
+                            "kind": "done",
+                            "result": {
+                                "sent": [
+                                    {"channel": "slack", "chat_id": room, "message_id": ts, "thread_ts": root}
+                                ]
+                            },
+                        },
+                    )
+                await ledger.append(conn, s, "turn.collected", {
+                    "turn_id": "t1", "state": "clarify", "verdict": "idle", "woke": [],
+                    "effects": [{"file": "h.json", "effect_id": "h1"}],
+                    "wake": {"after_s": 0, "post": "h.json", "note": "Tom: waiting"}})  # fmt: skip
+                return await todo.asks(conn, word)
+
+        asyncio.run(go())
+    assert "Nudge: default if you leave it, I leave it." in word.asked[0]

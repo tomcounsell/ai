@@ -387,12 +387,10 @@ async def asks(
                 if said is not None:
                     used[digest(text)] = said
                 # A task's question in Tom's own chat waits on him until it is answered.
-                if (
-                    said is not None
-                    and not said["ask"]
-                    and not (w["kind"] == "question" and toms(w["asked_in"]))
-                ):
-                    continue
+                if said is not None and not said["ask"]:
+                    if not (w["kind"] == "question" and toms(w["asked_in"])):
+                        continue
+                    said = None  # kept, its reply words nothing: the row is its own first sentence
                 if said is not None:
                     first, recommend, cmd = (
                         said["needed"],

@@ -577,7 +577,7 @@ async def _posted(conn, session: str, part: dict[str, Any], effect_id: str | Non
             "AND payload->>'effect_id' = %s) AND jsonb_typeof(o.payload->'result'->'sent') = 'array' AND EXISTS ("
             "SELECT 1 FROM jsonb_array_elements(o.payload->'result'->'sent') s WHERE s->>'thread_ts' = %s))) "
             "ORDER BY o.id LIMIT 6",
-            (session, effect_id, part.get("thread_ts") and root, effect_id, root),
+            (session, effect_id, root, effect_id, root),
         )
     ).fetchall()
     return "\n\n---\n\n".join(t for (t,) in rows if t) or None
