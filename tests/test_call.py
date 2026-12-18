@@ -3045,6 +3045,7 @@ def test_an_update_overtaken_by_a_settle_is_dropped_and_the_next_records_its_dec
         await says(c, LOGAN, "Valor, I'll book QA for Friday, that's decided.")
         assert await until(lambda: len(c.the.decided) == 1)
         gate.set()
+        assert await until(lambda: len(c.the.decided) == 2)
         await settle(c.the, 8)
         await finish(c)
         return c, calls
