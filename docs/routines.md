@@ -224,12 +224,16 @@ The routines the kernel holds:
   holds, wakes the operator chat's session. The update's own notice to the
   failing Mac's session, after three tries, stays as it is.
   On the main Mac (the one with an operator chat), each run puts every read
-  health's `needs`, its own and each target's, on the "At Valor's Macs" Sheet
-  (`core/todo.py`) in one reconcile after its other work: a new need is a
+  health's `needs`, its own and each target's, on the "At Valor's Macs" tab
+  of Tom's Desk (`core/desk.py`) in one reconcile after its other work: a new need is a
   row, a need gone is marked done, a Mac not read keeps its rows; nothing
   goes to chat. Then each Mac saves what waits on Tom in its projects to
   `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
-  the Sheet's "At Tom's laptop" tab, a row deleted once its ask is gone. An
+  the "At Tom's laptop" tab, a row blanked in place once its ask is gone,
+  and saves the Decisions Tom wrote on its cards to
+  `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
+  what waits on them first in its next run (a question's answer, or a
+  "From Tom's Desk" report to the sessions waiting in that thread). An
   ask not yet worded as Tom's row costs one light-seat call, on a run task
   of the watch's objective through a gateway started only then; the
   wording is kept in that file, so each ask is worded once, and again only when the prompt changes or something new is said in its thread. `watch.needs` records each Mac's list when it changes

@@ -36,17 +36,19 @@ to land or drop it.
 
 Each item of a health's `needs` (what needs a person at a Mac: logged
 out, an app not open, a privacy grant lost, a weekly restart that
-failed, Claude Code behind) goes on the "At Valor's Macs" Sheet (`core/todo.py`),
+failed, Claude Code behind) goes on the "At Valor's Macs" tab of Tom's Desk (`core/desk.py`),
 not to chat (Tom, 2026-12-14: read on the go, it is forgotten by the time he
 is at a Mac): only on the main Mac, which reads the other three, for
 its own health and each target read, in one reconcile after the run's other
 work. A need gone is marked done there; a Mac not read keeps its rows. A
 `watch.needs` row records each Mac's list when it changes. Then every Mac
-saves what waits on Tom in its own projects (`todo.asks`) to its file in
-the synced Valor folder, and the main Mac puts every Mac's on the Sheet's
-"At Tom's laptop" tab (`todo.reconcile_laptop`), last, so a failure there
-holds up nothing before it. An ask not yet worded as Tom's row is worded by
-one call on the light seat (`todo.WORDING`), through a gateway this run
+saves what waits on Tom in its own projects (`desk.asks`) to its file in
+the synced Valor folder, and the main Mac puts every Mac's on Tom's Desk's
+"At Tom's laptop" tab (`desk.reconcile_laptop`), last, so a failure there
+holds up nothing before it, and saves the Decisions Tom wrote on its cards
+for every Mac; each Mac delivers its own (`desk.deliver`) first in its next
+run, so the ask it answers is gone from that run's list. An ask not yet worded as Tom's row is worded by
+one call on the light seat (`desk.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its
 blocks. A Mac not back
 from its weekly restart is the restart routine's to report
@@ -70,7 +72,7 @@ from typing import Any
 
 import sentry_sdk
 
-from core import health, intake, ledger, machine, notices, routines, tasks, todo, workspace
+from core import desk, health, intake, ledger, machine, notices, routines, tasks, workspace
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
 from core.settings import resolve_model, settings
@@ -178,7 +180,7 @@ async def _macs(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[
 
 
 class _Words:
-    """`todo.Word` for one watch run: one `claude -p` on the light seat
+    """`desk.Word` for one watch run: one `claude -p` on the light seat
     each, through a gateway started at the first, on a run task of the
     watch's objective (the `hours` routine's pattern); `close` ends it."""
 
@@ -203,7 +205,7 @@ class _Words:
             self.gw = Gateway(self.ctx.dsn, credential=ClaudeLogin())
             await self.gw.start()
             self.base = self.gw.issue(self.run_id, "words")
-        return await ask(settings.claude, self.base, self.home, "light", todo.WORDING, text)
+        return await ask(settings.claude, self.base, self.home, "light", desk.WORDING, text)
 
     async def close(self) -> None:
         if self.run_id is None:
@@ -299,10 +301,10 @@ def runner(
     holds: Path | None = None,
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
-    sheet: Callable[..., Awaitable[None]] = todo.reconcile,
-    laptop: Callable[..., Awaitable[None]] = todo.reconcile_laptop,
+    sheet: Callable[..., Awaitable[None]] = desk.reconcile,
+    laptop: Callable[..., Awaitable[dict | None]] = desk.reconcile_laptop,
     asks: Path | None = None,
-    word: Callable[[Any], todo.Word] | None = None,
+    word: Callable[[Any], desk.Word] | None = None,
 ):
     """The `watch` runner; tests give their own `remote`, hold directory,
     targets, own health, Sheet tabs (`sheet`, `laptop`), asks folder and
@@ -313,16 +315,21 @@ def runner(
         The wording calls' run task, when there were any, so the run's
         `routine.ran` counts their spend."""
         folder = asks or Path(settings.asks_dir)
+        # Tom's decisions first, so an ask they answer is gone from this run's.
+        macs = {p.stem for p in folder.glob("*.json")}
+        await desk.deliver(ctx.conn, desk.read_decided(folder), macs, mine)
         used: dict[str, Any] = {}
         say = word(ctx) if word is not None else _Words(ctx)
         try:
-            rows = await todo.asks(ctx.conn, say, todo.words(folder), used)
+            rows = await desk.asks(ctx.conn, say, desk.words(folder), used)
         finally:
             if isinstance(say, _Words):
                 await say.close()
-        todo.save(rows, folder, used)
+        desk.save(rows, folder, used)
         if mine:
-            await laptop(todo.load(folder))
+            macs = desk.load(folder)
+            live = {r[desk.ASK_KEY] for rows in macs.values() for r in rows}
+            desk.save_decided(await laptop(macs) or {}, folder, live)
         return getattr(say, "run_id", None)
 
     async def run(ctx: Context) -> Ran:

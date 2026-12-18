@@ -410,16 +410,19 @@ scheduler, supervisor, or watchdog on the machine.
   its update, needs no one once the Mac has booted since. None is part of
   `healthy`: none holds an upgrade, and `--fix` does nothing about them.
   The main Mac's watch, for itself and the three it reads, keeps them on
-  the "At Valor's Macs" Sheet (`core/todo.py`, below), never in chat.
-- **The "At Valor's Macs" Sheet** (`core/todo.py`, Tom, 2026-12-14 and
-  2026-12-18): Tom's to-do list, owned by Valor's Google account and
-  shared with Tom, whose own Claude reads it to walk him through it. Its
+  the "At Valor's Macs" tab of Tom's Desk (`core/desk.py`, below), never in chat.
+- **Tom's Desk** (`core/desk.py`, Tom, 2026-12-14 and 2026-12-18): Tom's
+  decision and action board, a Sheet owned by Valor's Google account and
+  shared with Tom. Its first tab, "Desk", is a Sheets canvas made with
+  Gemini (`skills/valor/skills/toms-desk`, which keeps its prompt): one
+  card at a time, top priority first, filtered by project and by laptop or
+  Valor's Macs, with his decision written on the card. Its
   "At Valor's Macs" tab is what needs someone at one of the Macs.
   Columns: Mac, Step, Command (to copy), Why, Status (`to do`, `done`),
   Added, Done, Context (a thread's permalink), Key. The watch's rows (key
   `<Mac>:<need>`) are added
   and marked done by each run; a chat session adds its own with `python -m
-  core todo add` (key `hand:<n>`) and closes it with `todo done`. Done
+  core desk add` (key `hand:<n>`) and closes it with `desk done`. Done
   rows stay, with their day. Each change rewrites the open list, grouped by
   Mac, under its heading in the weekly restart event's description, the text
   above it kept, with no notification. Its "At Tom's laptop" tab is every
@@ -431,7 +434,7 @@ scheduler, supervisor, or watchdog on the machine.
   project, since, and a link to where he answers (a board post, the post
   relaying it, else the first post its session sent after it was asked; a
   Slack post known only by its file, its chat). A row is
-  worded once by the light seat (`todo.WORDING`, from the note, what the
+  worded once by the light seat (`desk.WORDING`, from the note, what the
   session posted to Tom there (its first post and latest five) and in that
   thread since, and what Tom has said since in that chat, in the thread
   or, for a top-level post, at the top level; a changed prompt or new
@@ -445,8 +448,27 @@ scheduler, supervisor, or watchdog on the machine.
   context) is used as it is; one with only a `Recommend:` line keeps that
   recommendation and is worded for the rest. Each Mac's watch saves its own to
   `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
-  deletes a row once its ask is gone, and a row added there by hand (key
-  `hand:`) once a Mac's row links to the same thread.
+  blanks a row once its ask is gone, and a row added there by hand (key
+  `hand:`) once a Mac's row links to the same thread. A row also has a
+  Priority (a note's `Priority:` line or the wording's; 2 when neither) and
+  a Decision, which Tom writes on the card. The reconcile updates rows in
+  place by Key and never writes Decision, so no live row moves under a card.
+  The main Mac saves the filled Decisions to
+  `~/Desktop/Valor/asks/desk/decisions.json`, and each Mac's watch delivers
+  its own first in its next run: a question's is its answer (by Tom, via
+  Tom's Desk); a post's is a "From Tom's Desk" report to every session
+  waiting in that thread whose wait was set by the card's Waiting since
+  and no decision took yet, once per wait (keyed by the card's line, that
+  time and the words: the same words for a later wait are a new decision;
+  the same file read again is not, and one already delivered on the row
+  since that time is never reported as gone), and the thread's waits set
+  before it are no longer asks. A later wait on a decided card (a
+  follow-up) clears its Decision, which was for the wait before; the
+  decisions file keeps it while the row is an ask, so a Mac that has not
+  read it yet still delivers it. One whose ask is gone, or on a row added by hand, goes as
+  that report to its chat's session, else the operator chat's; a decided
+  hand row leaves the tab once its Decision is saved. A new ask taking a
+  blank row is written whole, its Decision empty.
 - **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
   2026-12-18: a Chrome restarted to its profile picker leaves browser
   control down until someone is at the Mac). The routine is the only thing

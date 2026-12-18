@@ -38,6 +38,32 @@ product have said, sets them with `Set by` Valor and what they rest on,
 and tells them; they correct or override, and their word replaces the
 draft (`Set by` them).
 
+## A canvas tab, the friendly view
+
+Every project or client Sheet whose tabs hold more than a person reads at
+a glance gets a canvas tab: the friendly view over the data tabs, so
+people work from cards, boards and filters rather than raw rows (Tom,
+2026-12-18).
+
+- **What it is.** Google's Sheets canvas: Insert > Create a canvas, or
+  "Create canvas" in the Ask Gemini side panel.
+- **Reads and writes.** It is read-write: an edit on a card writes its
+  row's cell, and the data tabs stay the record.
+- **Limits.** It is for computers only (not the mobile app), editing needs
+  edit access, and there is no API. Build or change it in the account's own
+  browser, in the Gemini side panel, with the data tabs as its sources.
+- **Keep its prompt.** Keep the prompt in the Sheet's companion Doc, so
+  anyone can regenerate the canvas after the tabs change.
+- **The prompt names:**
+  - the tabs, and the columns it shows;
+  - the order, top priority first;
+  - the filters people need;
+  - the one action per card, written to a named column and found by a key
+    column that never changes.
+- **Never move rows under a canvas.** Whatever writes the data tabs
+  updates rows in place, so a card's edit lands on its own row.
+- **An example:** Tom's Desk (`toms-desk` skill and its `canvas-prompt.txt`).
+
 ## The business model, beside it
 
 Each product also has its own business-model sheet (Tom, 2026-12-15, in

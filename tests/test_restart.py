@@ -1009,14 +1009,23 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
 
     given = []
 
+    order, tabs, delivered = [], [], []
+
+    async def deliver(conn, decided, macs, mine):
+        order.append("deliver")
+        delivered.append((decided, macs, mine))
+        return []
+
     async def asks(conn, word, words, used):
+        order.append("asks")
         given.append((await word("text"), words))
         used["d1"] = {"ask": True, "needed": "Decide the logo", "recommendation": "yes", "command": ""}
         return mine
 
-    monkeypatch.setattr(w.todo, "asks", asks)
+    monkeypatch.setattr(w.desk, "asks", asks)
+    monkeypatch.setattr(w.desk, "deliver", deliver)
     (tmp_path / "Valor the Bravo.json").write_text(json.dumps(other))
-    order, tabs = [], []
+    decided = {"Valor the Bravo:post:c:1": {"needed": "Reply: the invoice", "decision": "pay it"}}
 
     async def sheet(needs, today):
         order.append("macs")
@@ -1024,14 +1033,21 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
     async def laptop(macs):
         order.append("laptop")
         tabs.append(macs)
+        return decided
 
     ran = watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
     assert ran.run == "words-run"  # the wording calls' run: its spend is the run's
-    assert order == ["macs", "laptop"] and tabs == [{"Valor the Bravo": other, settings.machine: mine}]
+    # Tom's decisions are delivered before this run's asks are read, so the asks they answer are gone.
+    assert order == ["macs", "deliver", "asks", "laptop"]
+    assert tabs == [{"Valor the Bravo": other, settings.machine: mine}]
+    assert delivered[0] == ({}, {"Valor the Bravo"}, True)
+    # The main Mac saves the Decisions the tab holds, for every Mac to deliver its own on its next run.
+    assert json.loads((tmp_path / "desk" / "decisions.json").read_text()) == decided
     # A Mac with no operator chat saves its own and puts nothing on the tab.
     heard.chat[0] = None
     mine = [*mine, mine[0][:-1] + [f"{settings.machine}:q:t2:q"]]
     watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
+    assert delivered[1] == (decided, {"Valor the Bravo", settings.machine}, False)
     saved = json.loads((tmp_path / f"{settings.machine}.json").read_text())
     assert len(tabs) == 1 and saved["rows"] == mine and list(saved["words"]) == ["d1"]
     # Each run's wording is the run's own call, given what earlier runs worded.
@@ -1073,9 +1089,9 @@ def test_a_failed_turn_is_a_need_in_health_until_a_later_one_ends_otherwise_and_
 ):
     """A Mac's own notice no session hears (the Alpha, the Bravo, the Charlie):
     its health carries a failed turn as a need, which the Delta's watch puts on
-    the Sheet, each a why and a step (`todo.split`). A turn `not set up` is shown
+    the Sheet, each a why and a step (`desk.split`). A turn `not set up` is shown
     and needs no one: the restart is optional (Tom, 2026-12-18)."""
-    from core import todo
+    from core import desk
 
     turn(fresh, Mac(fresh), secret=lambda ref: None)  # the runner's own text
     h = report(fresh, monkeypatch, tmp_path)
@@ -1087,7 +1103,7 @@ def test_a_failed_turn_is_a_need_in_health_until_a_later_one_ends_otherwise_and_
             await restart.end(conn, "r2", outcome, reason=reason)
 
     run(ended("failed"))
-    assert todo.split(report(fresh, monkeypatch, tmp_path)["needs"][0]) == (
+    assert desk.split(report(fresh, monkeypatch, tmp_path)["needs"][0]) == (
         "its weekly restart failed (exit 1, fdesetup, nope)",
         "restart it from the Apple menu, typing its password if it asks",
     )
@@ -1111,7 +1127,7 @@ def test_sudo_without_the_restarts_line_is_shown_and_needs_no_one(fresh, mac, mo
 
 
 def test_every_kind_of_need_splits_into_a_why_with_no_colon_and_a_step(monkeypatch):
-    from core import todo
+    from core import desk
 
     h = {
         "logged_in": False,
@@ -1129,9 +1145,9 @@ def test_every_kind_of_need_splits_into_a_why_with_no_colon_and_a_step(monkeypat
     found += health.needs(h)[-2:-1]
     assert len(found) == 7
     for need in found:
-        why, step = todo.split(need)
+        why, step = desk.split(need)
         assert why and step and ": " not in why and not step.startswith("at the Mac")
-    assert todo.split(found[3]) == (
+    assert desk.split(found[3]) == (
         "Valor is not allowed Full Disk Access",
         "System Settings > Privacy & Security > Full Disk Access, turn on Valor",
     )

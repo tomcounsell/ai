@@ -1766,7 +1766,10 @@ def test_the_persona_runs_projects_and_writes_for_how_technical_the_reader_is():
     # A question only Tom answers stays on his laptop list until he answers (Valor's check, 2026-12-18:
     # the long-page and history-purge asks were nudged once, their wakes spent, and left no row).
     assert "A question only Tom answers keeps a wake on its post until he does" in chat
-    assert "the note is his row on the \"At Tom's laptop\" tab" in chat
+    assert "the note is his row on the \"At Tom's laptop\" tab of Tom's Desk" in chat
+    # Tom, 2026-12-18: "a simple phrase that tells the agent in the thread to send the item" to his board.
+    assert '"Put it on my desk." When Tom says "put it on my desk"' in chat.replace("**", "")
+    assert (REPO / "skills/valor/skills/toms-desk/SKILL.md").exists()
 
 
 def test_only_decisions_the_person_holds_reach_a_call_or_the_board():

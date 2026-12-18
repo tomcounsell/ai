@@ -52,7 +52,7 @@ logged in, Yudame Tools and everyday Chrome are open (`apps`), Tailscale
 waits for a sign-in, Valor.app's and Chrome's privacy grants hold
 (`grants`), and Claude Code is more than `CLAUDE_BEHIND` releases behind
 (`claude`), and a weekly restart that failed or left its update. Each is `<why>: <step>`, the
-"At Valor's Macs" Sheet's two columns (`core/todo.py`). ssh cannot read the privacy databases, so the kernel reads the
+"At Valor's Macs" Sheet's two columns (`core/desk.py`). ssh cannot read the privacy databases, so the kernel reads the
 grants (`Grants`) and `report` shows its latest row with its time, current
 only when written since this boot. Only a grant refused (a row that says
 no, or Valor.app's Full Disk Access when the system database will not open)
@@ -529,7 +529,7 @@ def needs(h: dict[str, Any]) -> list[str]:
                                  f"Security > {name}, turn on {app}")  # fmt: skip
     r = h.get("restart") or {}
     last = r.get("last") or {}
-    # Each `<why>: <step>` (`todo.split`): the why carries no ": ".
+    # Each `<why>: <step>` (`desk.split`): the why carries no ": ".
     reason = str(last.get("reason") or "").replace(": ", ", ")
     # A try the Mac has booted past (Tom restarted it by hand) needs no one.
     at = datetime.fromisoformat(last["at"]) if "at" in last else None

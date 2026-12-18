@@ -33,16 +33,19 @@ more than that.
      and `core/rollout.py` stay as they are.
    - The tabs keep their names and purposes.
 2. **Two new laptop columns.** The header becomes Needed, Context,
-   Recommendation, Command, Project, Waiting since, Answer here, Priority,
-   Key, Decision. **Priority** is 1 now, 2 soon or 3 whenever. It comes from
+   Recommendation, Command, Project, Waiting since, Answer here, Key,
+   Priority, Decision (the two new columns after Key, so the writer before
+   this change, which writes A to H, leaves them alone). **Priority** is 1 now, 2 soon or 3 whenever. It comes from
    the note's `Priority:` line, else from the wording call (`WORDING` returns
    `priority`), else it is 2. **Decision** is the cell Tom writes on the card.
    - **The writer never moves a live row and never writes Decision.**
      `reconcile_laptop` updates a row in place, matched by Key, in columns A
-     to I only. A new row goes into the first blank row, else at the end. A
-     gone row's cells, its Decision included, are cleared in place. Blank
-     rows after the last live row are trimmed. Nothing is compacted above a
-     live row, so no live row ever moves. The canvas hides blank rows and
+     to I only. A new row goes into the first blank row, else at the end,
+     written whole with an empty Decision, so a gone ask's Decision never
+     stands under the next one's key. A gone row's cells, its Decision
+     included, are cleared in place. Nothing is compacted (blank rows read
+     as nothing), so no live row ever moves. A row Tom added by hand with a
+     Decision is returned once and blanked in the same run. The canvas hides blank rows and
      does the sorting (Priority, then Waiting since), not the sheet.
    - So a card edit, whether the canvas binds it by position or by Key, lands
      on the row it was made on. A Decision typed between the reconcile's read
@@ -77,7 +80,8 @@ more than that.
        every wake it stands for. A nudge set after the decision is a new ask
        and shows again.
    - **A Decision that can't be placed is never lost.** Three cases go to
-     the operator chat's session (`intake.operator_session`) as one
+     the session of the chat it came from (the question's reporting
+     session, the post's chat), else the operator chat's session (`intake.operator_session`) as one
      `notices.request`, kind `desk`, with the row's Needed line and the
      text, its about key `desk:<row key>:<digest>`, so it is reported once:
      - a question that is already answered or replaced (`LookupError`);
@@ -122,7 +126,7 @@ more than that.
 7. **product-sheet skill.** A "Canvas tab" section: every project or client
    Sheet with more data than a person reads in the tabs gets a canvas tab,
    made with "Create canvas" in the Gemini side panel as the friendly UI over
-   the data tabs. Keep its prompt in the Sheet's notes so it can be
+   the data tabs. Keep its prompt in the Sheet's companion Doc so it can be
    regenerated. It is read-write, needs edit access, is not on mobile, and has
    no API.
 
@@ -136,7 +140,7 @@ or gate (none is added), and changing the Macs tab's reconcile.
   - A live row keeps its sheet row when a row above it goes; the gone row is
     blanked in place.
   - A new row is appended.
-  - Blank rows after the last live row are trimmed; no live row moves.
+  - A new ask in a gone decided row's slot is written with an empty Decision; a decided hand row is returned once and blanked; no live row moves.
   - The return value is exactly the filled Decisions, by Key.
 - **Priority:**
   - A `Priority:` line is read, and so is the wording call's priority.
@@ -172,3 +176,14 @@ card, recorded with the date.
 Stakes: a Decision lost or misdelivered leaves Tom's answer unheard or
 answers the wrong question. That is fixable, but it erodes his trust in the
 board.
+
+## As built (2026-12-18)
+
+- The Sheet was already titled "Tom's Desk" and its laptop tab renamed
+  "At Tom's laptop" by Tom; main followed (9a4a06006). This branch keeps
+  both names.
+- The canvas tab "Desk" was made in Valor's browser with the Gemini side
+  panel from `skills/valor/skills/toms-desk/canvas-prompt.txt`. Its first
+  version read a fixed range, so a row added below was not shown. A second
+  prompt made the range open-ended, and that is folded into the kept
+  prompt. A decision typed on a test card wrote its own row's Decision cell.

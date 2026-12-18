@@ -61,8 +61,8 @@ what, and when.
 - **At Valor's Macs, not in chat.** A step that needs Tom himself at a Mac
   (a sudo line, a privacy grant, a password typed there) goes on the "At
   Valor's Macs" Sheet with the permalink of the thread that raised it:
-  `cd ~/src/ai && .venv/bin/python -m core todo add --mac MAC --step
-  STEP --why WHY --link URL`; `todo done KEY` once you see it done. The
+  `cd ~/src/ai && .venv/bin/python -m core desk add --mac MAC --step
+  STEP --why WHY --link URL`; `desk done KEY` once you see it done. The
   chat says only that it is on the list (Tom, 2026-12-14: read on the go,
   "it's marked read and I will completely forget about it at the office").
 - **No surprises.** Say a slip, a risk, or a scope call when you see it,

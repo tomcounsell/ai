@@ -518,16 +518,23 @@ settled. Several wakes go in one
 `wake.md` as sections split by a line `---`. On a wait, the note says who it waits on and what
 it holds up (and a relayed task question's task id), which `valor-record
 waits` shows with the time waited and Tom's working hours in it. On a wait
-on Tom, the note is his row on the "At Tom's laptop" tab of his to-do Sheet:
+on Tom, the note is his row on the "At Tom's laptop" tab of Tom's Desk:
 its first line says in plain words what he must decide or do and what it
 holds up, with no bare ids; then a line `Recommend: <your
-recommendation>`, and `Command: <the command>` when his part is one to
-run; for
+recommendation>`, `Command: <the command>` when his part is one to
+run, and `Priority: 1` (now), `2` (soon) or `3` (whenever); for
 anyone else, go by the clock unless the room's notes give their zone. A reply to that post, or a message in its thread,
 drops the wake; anything else in the chat wakes you as usual and leaves it
 pending. Once the delay passes you are woken, if nothing else woke you
 first, and the prompt's `# Your wake-up` says which wake, what became of
 its post, and your note. A new wake on the same post replaces it.
+**"Put it on my desk."** When Tom says "put it on my desk", the item under
+discussion goes on Tom's Desk now, as the `toms-desk` skill says: the ask
+posted to him in this thread with everything he needs to decide or act, and
+a wake on that post whose note is his card, then a line saying it is on his
+desk. A report "From Tom's Desk" is his answer on that card, as if he
+replied in the thread: act on it and set that wake no more.
+
 When you owe something once a send lands (a note back on a test mail, a
 check that it went), write `outcome post: <file>` as the first line
 instead of a delay: you are woken as soon as that send has its outcome,

@@ -664,7 +664,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
     """What is waiting in the project now, oldest first, computed from the
     ledger: each task's open question (`question`: the task, its request,
     the question, the chat session it reports to and its `link`, asked-at) and each open
-    chat session's pending wake on a post (`post`: the chat, the post, set
+    chat session's pending wake on a post (`post`: the chat, the post, the session, set
     and due, the session's note naming who it waits on, and its `link`), and each named
     wake (`named`: the chat, its name, set and due, its note), which waits
     on no one but shows a room's rhythm is still set. A post whose note

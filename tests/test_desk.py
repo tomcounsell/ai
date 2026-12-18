@@ -1,8 +1,8 @@
-"""The "At Valor's Macs" Sheet (`core/todo.py`): on its Macs tab, rows the
-watch adds and closes, rows a session adds, and the open list in the
-restart event; on its laptop tab, every Mac's waits on Tom. Google is a
-stand-in holding each tab's cells and the event's description. Live
-spend: none."""
+"""Tom's Desk (`core/desk.py`): on its Macs tab, rows the watch adds and
+closes, rows a session adds, and the open list in the restart event; on its
+laptop tab, every Mac's waits on Tom, the Decisions Tom writes on their
+cards, and their delivery to what waits on them. Google is a stand-in
+holding each tab's cells and the event's description. Live spend: none."""
 
 import asyncio
 import json
@@ -10,7 +10,7 @@ from datetime import date
 
 import pytest
 
-from core import restart, todo
+from core import desk, restart
 
 TODAY, LATER = date(2026, 12, 14), date(2026, 12, 18)
 CHROME = "Google Chrome is not open: at the Mac, open Google Chrome"
@@ -22,21 +22,36 @@ class Google:
     """The Sheet (header and rows) and the event's description; each write."""
 
     def __init__(self, rows=(), description=SETUP, laptop=None):
-        self.tabs = {todo.MACS: [todo.HEADER, *map(list, rows)], todo.LAPTOP: laptop or []}
+        self.tabs = {desk.MACS: [desk.HEADER, *map(list, rows)], desk.LAPTOP: laptop or []}
         self.description = description
         self.writes: list[str] = []
+        self.cells: list[str] = []  # each cell a batch update wrote
 
     @property
     def values(self):
-        return self.tabs[todo.MACS]
+        return self.tabs[desk.MACS]
 
     @values.setter
     def values(self, v):
-        self.tabs[todo.MACS] = v
+        self.tabs[desk.MACS] = v
 
     async def __call__(self, resource, method, params, body):
-        if resource == todo.VALUES:
-            assert params["spreadsheetId"] == todo.SHEET
+        if resource == desk.VALUES and method == "batchUpdate":
+            assert params["spreadsheetId"] == desk.SHEET and body["valueInputOption"] == "RAW"
+            for d in body["data"]:
+                tab, _, cells = d["range"].partition("!")
+                first, last = cells.split(":")
+                n = int(first[1:]) - 1
+                width = ord(last[0]) - ord("A") + 1
+                assert first[0] == "A" and int(last[1:]) == n + 1 and len(d["values"][0]) == width
+                grid = self.tabs[tab.strip("'")]
+                grid += [[] for _ in range(n + 1 - len(grid))]
+                row = grid[n] + [""] * (len(desk.LAPTOP_HEADER) - len(grid[n]))
+                row[:width] = d["values"][0]
+                grid[n] = row
+                self.cells.extend(f"{c}{n + 1}" for c in "ABCDEFGHIJ"[:width])
+        elif resource == desk.VALUES:
+            assert params["spreadsheetId"] == desk.SHEET
             tab, _, cells = params["range"].partition("!")
             tab = tab.strip("'")
             if method == "get":
@@ -50,7 +65,7 @@ class Google:
             # An update from A1 writes its rows over the old; rows below them stay.
             self.tabs[tab] = body["values"] + self.tabs[tab][len(body["values"]) :]
         else:
-            assert resource == todo.EVENTS and params["eventId"] == restart.EVENT
+            assert resource == desk.EVENTS and params["eventId"] == restart.EVENT
             if method == "get":
                 return {"description": self.description}
             assert method == "patch" and params["sendUpdates"] == "none"
@@ -69,20 +84,20 @@ def run(coro):
 
 def test_a_new_need_is_a_to_do_row_with_its_step_and_why_and_unchanged_needs_write_nothing():
     g = Google()
-    run(todo.reconcile({"Valor the Alpha": [CHROME]}, TODAY, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME]}, TODAY, g))
     assert g.rows == [
         ["Valor the Alpha", "open Google Chrome", "", "Google Chrome is not open", "to do", "2026-12-14", "",
          "", f"Valor the Alpha:{CHROME}"],
     ]  # fmt: skip
     assert g.writes == ["sheets update", "calendar patch"]
-    run(todo.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
     assert g.writes == ["sheets update", "calendar patch"]
 
 
 def test_a_cleared_need_is_marked_done_and_kept_and_a_changed_one_closes_the_old_row():
     g = Google()
-    run(todo.reconcile({"Valor the Alpha": [CHROME, LOGIN]}, TODAY, g))
-    run(todo.reconcile({"Valor the Alpha": [LOGIN.replace("log in", "log in as valorengels")]}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME, LOGIN]}, TODAY, g))
+    run(desk.reconcile({"Valor the Alpha": [LOGIN.replace("log in", "log in as valorengels")]}, LATER, g))
     assert [(r[1], r[4], r[6]) for r in g.rows] == [
         ("open Google Chrome", "done", "2026-12-18"),
         ("log in", "done", "2026-12-18"),
@@ -104,67 +119,67 @@ def test_a_mac_not_passed_and_rows_a_session_or_tom_added_are_never_closed():
         "hand:1",
     ]
     g = Google([tom, hand])
-    run(todo.reconcile({"Valor the Bravo": [CHROME]}, TODAY, g))
-    run(todo.reconcile({"Valor the Alpha": [], "Valor the Bravo": []}, LATER, g))
+    run(desk.reconcile({"Valor the Bravo": [CHROME]}, TODAY, g))
+    run(desk.reconcile({"Valor the Alpha": [], "Valor the Bravo": []}, LATER, g))
     assert g.rows[0] == tom and g.rows[1] == hand
     assert g.rows[2][0] == "Valor the Bravo" and g.rows[2][4] == "done"
     # Bravo not read this run (unreachable): its open row stands.
-    run(todo.reconcile({"Valor the Bravo": [LOGIN]}, LATER, g))
-    run(todo.reconcile({"Valor the Alpha": []}, LATER, g))
+    run(desk.reconcile({"Valor the Bravo": [LOGIN]}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": []}, LATER, g))
     assert g.rows[3][1] == "log in" and g.rows[3][4] == "to do"
 
 
 def test_a_row_deleted_or_marked_done_by_hand_while_its_need_stands_comes_back():
     g = Google()
-    run(todo.reconcile({"Valor the Alpha": [CHROME]}, TODAY, g))
-    g.values = [todo.HEADER]
-    run(todo.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME]}, TODAY, g))
+    g.values = [desk.HEADER]
+    run(desk.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
     assert [r[5] for r in g.rows] == ["2026-12-18"]
     g.values[1][4] = "Done"
-    run(todo.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME]}, LATER, g))
     assert [r[4] for r in g.rows] == ["Done", "to do"]
 
 
 def test_the_event_keeps_its_own_text_and_carries_the_link_and_only_open_rows_grouped_by_mac():
     g = Google()
-    run(todo.reconcile({"Valor the Alpha": [CHROME, LOGIN], "Valor the Bravo": [CHROME]}, TODAY, g))
-    run(todo.reconcile({"Valor the Alpha": [CHROME], "Valor the Bravo": [CHROME]}, TODAY, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME, LOGIN], "Valor the Bravo": [CHROME]}, TODAY, g))
+    run(desk.reconcile({"Valor the Alpha": [CHROME], "Valor the Bravo": [CHROME]}, TODAY, g))
     assert g.description == (
-        f"{SETUP}\n\n{todo.MARK}\n{todo.URL}\n\n"
+        f"{SETUP}\n\n{desk.MARK}\n{desk.URL}\n\n"
         "Valor the Alpha:\n- open Google Chrome (Google Chrome is not open)\n\n"
         "Valor the Bravo:\n- open Google Chrome (Google Chrome is not open)"
     )
-    run(todo.reconcile({"Valor the Alpha": [], "Valor the Bravo": []}, LATER, g))
-    assert g.description == f"{SETUP}\n\n{todo.MARK}\n{todo.URL}\n\nNothing open."
+    run(desk.reconcile({"Valor the Alpha": [], "Valor the Bravo": []}, LATER, g))
+    assert g.description == f"{SETUP}\n\n{desk.MARK}\n{desk.URL}\n\nNothing open."
     # Already current: not patched again.
     writes = len(g.writes)
-    run(todo.reconcile({"Valor the Alpha": []}, LATER, g))
+    run(desk.reconcile({"Valor the Alpha": []}, LATER, g))
     assert len(g.writes) == writes
 
 
 def test_a_row_a_session_adds_carries_its_thread_reaches_the_event_and_done_takes_it_off():
     g = Google()
-    first = run(todo.add("Valor the Pirate", "System Settings > Privacy & Security > Full Disk Access, turn "
+    first = run(desk.add("Valor the Pirate", "System Settings > Privacy & Security > Full Disk Access, turn "
                            "on Valor", "the backup cannot read Mail", "https://yudame.slack.com/archives/D1/p1",
                            TODAY, g))  # fmt: skip
-    second = run(todo.add("Valor the Pirate", "eject the disk", "it is full", "", TODAY, g))
+    second = run(desk.add("Valor the Pirate", "eject the disk", "it is full", "", TODAY, g))
     assert (first, second) == ("hand:1", "hand:2")
     assert g.rows[0][7] == "https://yudame.slack.com/archives/D1/p1" and g.rows[0][4] == "to do"
     assert "Valor the Pirate:\n- System Settings > Privacy & Security > Full Disk Access" in g.description
-    assert run(todo.done("hand:1", LATER, g)) is True
+    assert run(desk.done("hand:1", LATER, g)) is True
     assert g.rows[0][4:7] == ["done", "2026-12-14", "2026-12-18"]
     assert "Full Disk Access" not in g.description and "eject the disk" in g.description
-    assert run(todo.done("hand:1", LATER, g)) is False
+    assert run(desk.done("hand:1", LATER, g)) is False
     # A watch reconcile leaves both alone.
-    run(todo.reconcile({"Valor the Pirate": []}, LATER, g))
+    run(desk.reconcile({"Valor the Pirate": []}, LATER, g))
     assert [r[4] for r in g.rows] == ["done", "to do"]
 
 
 def test_tom_editing_the_sheet_reaches_the_event_at_the_next_reconcile():
     g = Google()
-    run(todo.add("Valor the Pirate", "eject the disk", "it is full", "", TODAY, g))
+    run(desk.add("Valor the Pirate", "eject the disk", "it is full", "", TODAY, g))
     g.values[1][4] = "done"
-    run(todo.reconcile({}, LATER, g))
+    run(desk.reconcile({}, LATER, g))
     assert g.description.endswith("Nothing open.")
 
 
@@ -173,8 +188,14 @@ def test_tom_editing_the_sheet_reaches_the_event_at_the_next_reconcile():
 ROW = ["Decide: x", "ctx", "yes", "", "a", "2026-12-18 10:00", "https://t.me/c/1/5"]
 
 
-def ask(mac: str, n: int, since: str = "2026-12-18 10:00", needed: str = "Decide: x") -> list[str]:
-    return [needed, *ROW[1:5], since, ROW[6], f"{mac}:q:t{n}:q{n}"]
+def ask(
+    mac: str, n: int, since: str = "2026-12-18 10:00", needed: str = "Decide: x", rank: str = "2"
+) -> list[str]:
+    return [needed, *ROW[1:5], since, ROW[6], f"{mac}:q:t{n}:q{n}", rank]
+
+
+def laptop(g) -> list[list[str]]:
+    return [r + [""] * (len(desk.LAPTOP_HEADER) - len(r)) for r in g.tabs[desk.LAPTOP][1:]]
 
 
 def test_links_open_the_post_in_its_thread_or_the_chat_and_a_dm_without_a_conversation_has_none():
@@ -192,39 +213,136 @@ def test_links_open_the_post_in_its_thread_or_the_chat_and_a_dm_without_a_conver
     assert link("telegram:42", "5") is None and link("imessage:+15550100", "5") is None
 
 
-def test_the_laptop_tab_holds_every_macs_asks_oldest_first_and_a_gone_ask_leaves_no_cells():
+def test_the_laptop_tab_holds_every_macs_asks_and_a_gone_ask_is_blanked_where_it_was():
     g = Google()
-    run(todo.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")],
+    # An old tab (no Priority or Decision) is rewritten whole, oldest first.
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER[:8], ask("Valor the Alpha", 9)[:8]]
+    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")],
                                "Valor the Bravo": [ask("Valor the Bravo", 2, "2026-12-17 09:00")]}, g))  # fmt: skip
-    assert g.tabs[todo.LAPTOP][0] == todo.LAPTOP_HEADER
-    assert [r[-1] for r in g.tabs[todo.LAPTOP][1:]] == ["Valor the Bravo:q:t2:q2", "Valor the Alpha:q:t1:q1"]
+    assert g.tabs[desk.LAPTOP][0] == desk.LAPTOP_HEADER
+    assert [r[desk.ASK_KEY] for r in laptop(g) if any(r)] == [
+        "Valor the Bravo:q:t2:q2",
+        "Valor the Alpha:q:t1:q1",
+    ]
     writes = len(g.writes)
-    run(todo.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g))
+    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g))
     assert len(g.writes) == writes  # unchanged: nothing written
     # Changed in place; Bravo, not passed (no file), keeps its row.
     run(
-        todo.reconcile_laptop(
+        desk.reconcile_laptop(
             {"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00", "Reply: y")]}, g
         )
     )
-    assert [r[0] for r in g.tabs[todo.LAPTOP][1:]] == ["Decide: x", "Reply: y"]
-    # Answered: its row is gone and its cells blank, not left below the shorter list.
-    run(todo.reconcile_laptop({"Valor the Alpha": [], "Valor the Bravo": []}, g))
-    assert g.tabs[todo.LAPTOP][0] == todo.LAPTOP_HEADER and not any(any(r) for r in g.tabs[todo.LAPTOP][1:])
+    assert [r[0] for r in laptop(g)] == ["Decide: x", "Reply: y"]
+    # Answered: its row is blanked where it was, and the row below does not move.
+    run(desk.reconcile_laptop({"Valor the Bravo": []}, g))
+    assert [r[0] for r in laptop(g)] == ["", "Reply: y"]
+    # A new ask takes the first blank row.
+    run(
+        desk.reconcile_laptop(
+            {"Valor the Bravo": [ask("Valor the Bravo", 4, "2026-12-18 12:00", "Pay: z")]}, g
+        )
+    )
+    assert [r[0] for r in laptop(g)] == ["Pay: z", "Reply: y"]
+    run(desk.reconcile_laptop({"Valor the Alpha": [], "Valor the Bravo": []}, g))
+    assert not any(any(r) for r in laptop(g))
     # A row Tom added himself (no Mac in its key) stays.
-    g.tabs[todo.LAPTOP][1] = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", ""]
-    run(todo.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 3)]}, g))
-    assert [r[0] for r in g.tabs[todo.LAPTOP][1:] if any(r)] == ["call the bank", "Decide: x"]
+    g.tabs[desk.LAPTOP][1] = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "", "", ""]
+    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 3)]}, g))
+    assert [r[0] for r in laptop(g) if any(r)] == ["call the bank", "Decide: x"]
+
+
+def test_a_decision_on_a_card_is_never_written_over_and_is_handed_back_by_key():
+    """Tom writes a Decision on a card (column J) while the watch rewrites
+    the tab: a live row is written in A to I only, so the canvas's edit
+    stays on its row; the reconcile returns every filled Decision."""
+    g = Google()
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
+    alpha, bravo = (
+        ask("Valor the Alpha", 1, "2026-12-18 09:00"),
+        ask("Valor the Alpha", 2, "2026-12-18 10:00", "Reply: y"),
+    )
+    run(desk.reconcile_laptop({"Valor the Alpha": [alpha, bravo]}, g))
+    g.tabs[desk.LAPTOP][2][desk.DECISION] = "yes, ship it"
+    g.cells.clear()
+    got = run(
+        desk.reconcile_laptop(
+            {"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 09:00", "Decide: w"), bravo]}, g
+        )
+    )
+    assert got == {
+        "Valor the Alpha:q:t2:q2": {
+            "needed": "Reply: y",
+            "since": "2026-12-18 10:00",
+            "decision": "yes, ship it",
+        }
+    }
+    assert g.cells == [f"{c}2" for c in "ABCDEFGHI"]  # the changed row, never its Decision
+    assert laptop(g)[1][desk.DECISION] == "yes, ship it"
+    # The row above it goes: the decided row stays where Tom's card wrote it.
+    run(desk.reconcile_laptop({"Valor the Alpha": [bravo]}, g))
+    assert laptop(g)[1][0] == "Reply: y" and laptop(g)[1][desk.DECISION] == "yes, ship it"
+    # Its ask answered: the row is blanked, Decision too.
+    run(desk.reconcile_laptop({"Valor the Alpha": []}, g))
+    assert not any(any(r) for r in laptop(g))
+
+
+def test_a_new_ask_in_a_decided_rows_slot_never_takes_its_decision():
+    """Review of c44c6ece8: the decided ask goes and a new one fills its row in one run; its
+    Decision stayed in J under the new key and was delivered as the new question's answer."""
+    g = Google()
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
+    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1)]}, g))
+    g.tabs[desk.LAPTOP][1][desk.DECISION] = "Yes, go with the recommendation"
+    got = run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g))
+    assert list(got) == ["Valor the Alpha:q:t1:q1"]
+    assert laptop(g)[0][0] == "Pay: z" and laptop(g)[0][desk.DECISION] == ""
+    assert (
+        run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g)) == {}
+    )
+
+
+def test_a_decided_row_tom_added_by_hand_is_handed_back_once_and_leaves():
+    g = Google()
+    hand = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "hand:ask:bank", "2", "done it"]
+    other = ["Roll the key", "", "", "", "", "2026-12-18 09:00", "", "hand:ask:key", "2", ""]
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER, hand, list(other)]
+    got = run(desk.reconcile_laptop({"Valor the Alpha": []}, g))
+    assert got == {
+        "hand:ask:bank": {"needed": "call the bank", "since": "2026-12-18 08:00", "decision": "done it"}
+    }
+    assert laptop(g)[0] == [""] * len(desk.LAPTOP_HEADER) and laptop(g)[1] == other
+    assert run(desk.reconcile_laptop({"Valor the Alpha": []}, g)) == {}
+
+
+def test_priority_is_a_note_line_or_the_wording_and_two_when_neither_says():
+    assert desk._lines("Decide x\nRecommend: yes\nPriority: 1")[4] == "1"
+    assert desk.priority("") == "2" and desk.priority("3 (whenever)") == "3" and desk.priority("high") == "2"
+    said = desk.parse('{"ask": true, "needed": "Decide", "recommendation": "", "command": "", "priority": 1}')
+    assert said["priority"] == "1"
+    assert desk.parse('{"ask": true, "needed": "Decide"}')["priority"] == "2"
+
+
+def test_the_decisions_file_is_never_read_as_a_mac(tmp_path):
+    from core.settings import settings
+
+    desk.save([ask(settings.machine, 1)], tmp_path)
+    desk.save_decided({"Valor the Alpha:q:t1:q1": {"needed": "Decide: x", "decision": "yes"}}, tmp_path)
+    assert list(desk.load(tmp_path)) == [settings.machine]
+    assert desk.read_decided(tmp_path) == {
+        "Valor the Alpha:q:t1:q1": {"needed": "Decide: x", "decision": "yes"}
+    }
+    assert desk.read_decided(tmp_path / "nowhere") == {}
 
 
 def test_each_mac_saves_its_asks_when_they_change_and_load_reads_every_macs(tmp_path):
     from core.settings import settings
 
     rows = [ask(settings.machine, 1)]
-    assert todo.save(rows, tmp_path) is True and todo.save(rows, tmp_path) is False
+    assert desk.save(rows, tmp_path) is True and desk.save(rows, tmp_path) is False
     (tmp_path / "Valor the Bravo.json").write_text(json.dumps([ask("Valor the Bravo", 2)]))
     (tmp_path / "Valor the Charlie.json").write_text("{half a file")
-    assert todo.load(tmp_path) == {settings.machine: rows, "Valor the Bravo": [ask("Valor the Bravo", 2)]}
+    assert desk.load(tmp_path) == {settings.machine: rows, "Valor the Bravo": [ask("Valor the Bravo", 2)]}
 
 
 def test_the_macs_tab_takes_old_rows_by_their_header_and_gives_each_step_its_command_to_copy():
@@ -233,16 +351,16 @@ def test_the_macs_tab_takes_old_rows_by_their_header_and_gives_each_step_its_com
     g = Google()
     g.values = [old, ["Valor the Alpha", sudo, "sudo asks for a password", "to do", "2026-12-14", "", "", "hand:1"],
                 ["Valor the Alpha", "log in", "nobody is logged in", "to do", "2026-12-14", "", "", "hand:2"]]  # fmt: skip
-    run(todo.reconcile({}, LATER, g))
-    assert g.values[0] == todo.HEADER
+    run(desk.reconcile({}, LATER, g))
+    assert g.values[0] == desk.HEADER
     assert g.rows[0] == ["Valor the Alpha", sudo, "sudo visudo -f /etc/sudoers.d/valor-restart",
                          "sudo asks for a password", "to do", "2026-12-14", "", "", "hand:1"]  # fmt: skip
     assert g.rows[1][2] == ""  # not a command
     key = run(
-        todo.add("Valor the Bravo", "run the restart", "it is due", "", LATER, g, cmd="sudo shutdown -r now")
+        desk.add("Valor the Bravo", "run the restart", "it is due", "", LATER, g, cmd="sudo shutdown -r now")
     )
     assert key == "hand:3" and g.rows[2][2] == "sudo shutdown -r now"
-    assert "AT VALOR'S MACS" in todo.MARK and todo.MARK in g.description
+    assert "AT VALOR'S MACS" in desk.MARK and desk.MARK in g.description
 
 
 class Wording:
@@ -256,7 +374,7 @@ class Wording:
         for phrase, reply in self.replies.items():
             if phrase in text:
                 return "```json\n" + json.dumps(reply) + "\n```"
-        raise todo.gws.Failed("no reply")  # any failure: the row stands, unworded
+        raise desk.gws.Failed("no reply")  # any failure: the row stands, unworded
 
 
 def test_asks_are_this_macs_waits_on_tom_each_a_line_he_can_act_on_linked_to_where_he_answers(
@@ -328,16 +446,19 @@ def test_asks_are_this_macs_waits_on_tom_each_a_line_he_can_act_on_linked_to_whe
                 await _wakes(conn, room, "81", "Kim: the copy")
                 await _wakes(conn, room, None, "morning brief", name="rhythm")
                 used: dict = {}
-                rows = await todo.asks(conn, word, {}, used)
+                rows = await desk.asks(conn, word, {}, used)
                 asked = len(word.asked)
-                again = await todo.asks(conn, word, used)
+                again = await desk.asks(conn, word, used)
                 return t, rows, asked, again
 
         t, rows, asked, again = asyncio.run(go())
-    by = {r[todo.ASK_KEY].partition(":")[2]: dict(zip(todo.LAPTOP_HEADER, r, strict=True)) for r in rows}
+    by = {
+        r[desk.ASK_KEY].partition(":")[2]: dict(zip(desk.LAPTOP_HEADER[: desk.DECISION], r, strict=True))
+        for r in rows
+    }
     # Each once, though two specs reach it; oldest first; the key names this Mac.
-    assert len(by) == len(rows) and [r[todo.SINCE] for r in rows] == sorted(r[todo.SINCE] for r in rows)
-    assert all(r[todo.ASK_KEY].startswith("m-test:") for r in rows)
+    assert len(by) == len(rows) and [r[desk.SINCE] for r in rows] == sorted(r[desk.SINCE] for r in rows)
+    assert all(r[desk.ASK_KEY].startswith("m-test:") for r in rows)
     # Waits on Kim or a merge, a never-sent note, a replied post: no row.
     assert set(by) == {f"q:{t[k]}:{t[k]}-q1" for k in ("open", "relayed", "board", "unworded")} | {
         f"post:telegram:{dm}:79"
@@ -388,7 +509,7 @@ def test_a_question_reported_to_the_operator_chat_links_to_toms_dm_not_a_placeho
                     conn, tasks.Brief(instruction="Merge the PRs", project={"name": "a"})
                 )
                 await _asks(conn, task, "Merge #1707 now?")
-                return await todo.asks(conn)
+                return await desk.asks(conn)
 
         rows = asyncio.run(go())
     assert [r[6] for r in rows] == ["Tom's DM on Telegram"]
@@ -409,13 +530,13 @@ def test_a_question_in_toms_slack_dm_links_to_the_dm_a_send_there_recorded(fresh
                 mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s", channel="slack"))
                 task = await tasks.start_child(conn, mine, instruction="Roll the key", project={"name": "a"})
                 await _asks(conn, task, "Roll it?")
-                before = await todo.asks(conn)
+                before = await desk.asks(conn)
                 # A post there sent after this change, its conversation recorded, waiting on Tom.
                 await ledger.append(conn, mine, "effect.outcome", {"effect_id": "e1", "kind": "done", "result": {
                     "sent": [{"channel": "slack", "chat_id": dm, "message_id": "1797.5", "thread_ts": "1796.1",
                               "conversation": "D9"}]}})  # fmt: skip
                 await _wakes(conn, mine, "1797.5", "Tom: the key, rolled yet?")
-                return before, await todo.asks(conn)
+                return before, await desk.asks(conn)
 
         before, after = asyncio.run(go())
     assert [r[6] for r in before] == ["Tom's DM on Slack"]
@@ -430,12 +551,13 @@ def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_
         "context": "It is the invoice.\nUnpaid, it is late.",
         "recommendation": "Yes.",
         "command": "",
+        "priority": "2",
     }
-    assert todo.parse("```json\n" + json.dumps(row) + "\n```") == row
-    assert todo.parse(json.dumps([row])) == row
+    assert desk.parse("```json\n" + json.dumps(row) + "\n```") == row
+    assert desk.parse(json.dumps([row])) == row
     for bad in ("no JSON here", '{"needed": "x"}', "[]"):
         try:
-            todo.parse(bad)
+            desk.parse(bad)
         except ValueError:
             continue
         raise AssertionError(bad)
@@ -463,13 +585,13 @@ def test_a_post_wait_shows_while_pending_and_nudges_in_one_thread_are_one_row(fr
                         "sent": [{"channel": "slack", "chat_id": dm, "message_id": ts, "thread_ts": root,
                                   "conversation": "D9"}]}})  # fmt: skip
                 await _wakes(conn, mine, "1790000000.1", "Tom: the Meet build, go or no-go?")
-                fresh_ = await todo.asks(conn)
+                fresh_ = await desk.asks(conn)
                 with pytest.MonkeyPatch.context() as later:
                     later.setattr(record, "datetime", Later)
-                    week = await todo.asks(conn)
+                    week = await desk.asks(conn)
                 await _wakes(conn, mine, "1797000000.1", "Tom: long pages, yes or no?")
                 await _wakes(conn, mine, "1797100000.1", "Tom: nudge, long pages, yes or no?")
-                return fresh_, week, await todo.asks(conn)
+                return fresh_, week, await desk.asks(conn)
 
         fresh_, week, rows = asyncio.run(go())
     assert [r[0] for r in fresh_] == [r[0] for r in week] == ["Tom: the Meet build, go or no-go?"]
@@ -537,18 +659,18 @@ def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_a
                     "turn_id": "t7", "state": "clarify", "verdict": "idle", "woke": [],
                     "effects": [{"file": "ask.json", "effect_id": "e7"}],
                     "wake": {"after_s": 0, "post": "ask.json", "note": "Waiting on Tom"}})  # fmt: skip
-                return await todo.asks(conn, word)
+                return await desk.asks(conn, word)
 
         rows = asyncio.run(go())
     assert "What was posted to Tom:\nCan you finish the email sign-in client in the console?" in word.asked[0]
-    row = dict(zip(todo.LAPTOP_HEADER, rows[0], strict=True))
+    row = dict(zip(desk.LAPTOP_HEADER[: desk.DECISION], rows[0], strict=True))
     assert (
         row["Context"]
         == "The email sign-in client is half set up in Google's console.\nUntil it is saved, sign-in stays off."
     )
     assert row["Recommendation"] == "No recommendation was given in the ask."
     # A changed prompt words each ask again.
-    assert todo.digest("x") != __import__("hashlib").sha256(b"x").hexdigest()[:24]
+    assert desk.digest("x") != __import__("hashlib").sha256(b"x").hexdigest()[:24]
 
 
 def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
@@ -565,11 +687,12 @@ def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
         "https://slack.com/archives/C1/p1",
         "hand:ask:h",
     ]
-    g = Google(laptop=[todo.LAPTOP_HEADER, hand, other])
+    g = Google(laptop=[desk.LAPTOP_HEADER, hand, other])
     mac = ask("Valor the Alpha", 1)
-    mac[todo.LINK] = link.replace("p17975", "p17976")
-    run(todo.reconcile_laptop({"Valor the Alpha": [mac]}, g))
-    assert [r[-1] for r in g.tabs[todo.LAPTOP][1:] if any(r)] == ["hand:ask:h", "Valor the Alpha:q:t1:q1"]
+    mac[desk.LINK] = link.replace("p17975", "p17976")
+    run(desk.reconcile_laptop({"Valor the Alpha": [mac]}, g))
+    # The Mac's row takes the hand row's place; the other stays where it was.
+    assert [r[desk.ASK_KEY] for r in laptop(g)] == ["Valor the Alpha:q:t1:q1", "hand:ask:h"]
 
 
 def test_tom_saying_more_since_reaches_the_wording_and_later_nudges_carry_the_default(fresh, tmp_path):
@@ -640,7 +763,7 @@ def test_tom_saying_more_since_reaches_the_wording_and_later_nudges_carry_the_de
                 await ledger.append(conn, "slack", "message.received", {
                     "received_id": "r1", "channel": "slack", "chat_id": room, "message_id": "1799.1", "verified": True,
                     "sender_id": "T1/U42", "text": "yeah, we should probably move back to PRs", "reply_to": None})  # fmt: skip
-                return await todo.asks(conn, word)
+                return await desk.asks(conn, word)
 
         rows = asyncio.run(go())
     assert [r[0] for r in rows] == ["Finish the console"]
@@ -681,7 +804,7 @@ def test_a_task_question_in_toms_own_chat_stays_listed_whatever_the_wording_says
                 await _asks(conn, task, "I have no way into Supabase. Can you make a token?")
                 other = await tasks.start(conn, tasks.Brief(instruction="Bill it", project={"name": "a"}))
                 await _asks(conn, other, "Stripe refuses the key. Can you widen it?")
-                return await todo.asks(conn, word)
+                return await desk.asks(conn, word)
 
         rows = asyncio.run(go())
     assert [r[6] for r in rows] == ["Tom's DM on Telegram"] * 2
@@ -740,7 +863,289 @@ def test_a_default_given_in_a_nudge_in_a_top_level_posts_thread_reaches_the_word
                     "turn_id": "t1", "state": "clarify", "verdict": "idle", "woke": [],
                     "effects": [{"file": "h.json", "effect_id": "h1"}],
                     "wake": {"after_s": 0, "post": "h.json", "note": "Tom: waiting"}})  # fmt: skip
-                return await todo.asks(conn, word)
+                return await desk.asks(conn, word)
 
         asyncio.run(go())
     assert "Nudge: default if you leave it, I leave it." in word.asked[0]
+
+
+# -- Decisions on cards reach what waits on them --------------------------------------------
+
+
+async def _reports(conn, session: str) -> list[dict]:
+    got = await (
+        await conn.execute(
+            "SELECT payload FROM events WHERE task_id = %s AND type = 'child.reported' AND payload->>'kind' = 'desk'",
+            (session,),
+        )
+    ).fetchall()
+    return [p for (p,) in got]
+
+
+def test_a_decision_on_a_thread_card_reaches_each_waiting_session_once_and_the_card_clears(fresh, tmp_path):
+    """One card stands for every post wait in its thread: each session waiting there hears Tom's
+    Decision once, however many runs read it, and the card is no longer an ask; a nudge set after it
+    is a new one."""
+    from core import db, ledger, tasks
+    from core.settings import settings
+    from tests import bridges
+    from tests.test_record import SPEC, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                one = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1", channel="slack"))
+                two = await tasks.start(conn, session_brief("a", dm, tmp_path / "s2", channel="slack"))
+                for s, eid, ts in ((one, "e1", "1797000000.1"), (two, "e2", "1797100000.1")):
+                    await ledger.append(conn, s, "effect.outcome", {"effect_id": eid, "kind": "done", "result": {
+                        "sent": [{"channel": "slack", "chat_id": dm, "message_id": ts, "thread_ts": "1796900000.1",
+                                  "conversation": "D9"}]}})  # fmt: skip
+                    await _wakes(conn, s, ts, "Tom: long pages, yes or no?\nRecommend: yes")
+                rows = await desk.asks(conn)
+                key = rows[0][desk.ASK_KEY]
+                decided = {key: {"needed": rows[0][0], "decision": "yes, go"}}
+                await desk.deliver(conn, decided, set(), True)
+                await desk.deliver(conn, decided, set(), True)
+                heard = [await _reports(conn, s) for s in (one, two)]
+                after = await desk.asks(conn)
+                await _wakes(conn, two, "1797100000.1", "Tom: and the short pages?\nRecommend: yes")
+                # The next run reads the same decisions file (the decided row's Decision is saved
+                # the run it is blanked): the old card's words never answer the new wait (review of
+                # 34fd85a53).
+                await desk.deliver(conn, decided, set(), True)
+                replayed = [len(await _reports(conn, s)) for s in (one, two)]
+                nudged = await desk.asks(conn)
+                # The same words on the new card are a new decision, for the new wait only
+                # (Valor's review, 2026-12-18: a second "yes" in a thread was never delivered).
+                await desk.deliver(conn, {key: {"needed": nudged[0][0], "decision": "yes, go"}}, set(), True)
+                await desk.deliver(conn, {key: {"needed": nudged[0][0], "decision": "yes, go"}}, set(), True)
+                again = [await _reports(conn, s) for s in (one, two)]
+                return rows, key, heard, after, replayed, nudged, again, await desk.asks(conn)
+
+        rows, key, heard, after, replayed, nudged, again, cleared = asyncio.run(go())
+        me = settings.machine
+    assert len(rows) == 1 and key == f"{me}:post:slack:{dm}:1796900000.1"
+    assert [len(h) for h in heard] == [1, 1]
+    assert heard[0][0]["text"] == 'On "Tom: long pages, yes or no?", Tom decided: yes, go'
+    assert after == [] and [r[0] for r in nudged] == ["Tom: and the short pages?"]
+    assert replayed == [1, 1]
+    assert not any(desk.UNPLACED in r["text"] for h in again for r in h)  # a replay is never "gone"
+    assert [len(h) for h in again] == [1, 2]
+    assert again[1][1]["text"] == 'On "Tom: and the short pages?", Tom decided: yes, go'
+    assert cleared == []
+
+
+def test_the_same_answer_to_the_same_question_asked_again_in_its_thread_is_delivered_again(fresh, tmp_path):
+    """Valor's review, 2026-12-18 15:45 UTC: a session asks "merge it?", Tom answers "yes", the session
+    asks again in the thread and Tom answers "yes" again: the second was never delivered, its report
+    keyed like the first, and the second wait stayed. Two reports; each wait leaves the desk."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def ask(conn, s, eid, ts):
+            await ledger.append(conn, s, "effect.outcome", {"effect_id": eid, "kind": "done", "result": {
+                "sent": [{"channel": "slack", "chat_id": dm, "message_id": ts, "thread_ts": "1796900000.1",
+                          "conversation": "D9"}]}})  # fmt: skip
+            await _wakes(conn, s, ts, "Tom: merge it?\nRecommend: yes")
+            (row,) = await desk.asks(conn)
+            return {row[desk.ASK_KEY]: {"needed": row[0], "since": row[desk.SINCE], "decision": "yes"}}
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1", channel="slack"))
+                first = await ask(conn, s, "e1", "1797000000.1")
+                await desk.deliver(conn, first, set(), True)
+                gone = await desk.asks(conn)
+                await asyncio.sleep(1.1)  # the second ask is a later wait, as it always is
+                second = await ask(conn, s, "e2", "1797100000.1")
+                for decided in (second, first, second):  # each run reads the file again
+                    await desk.deliver(conn, decided, set(), True)
+                return first, second, gone, await _reports(conn, s), await desk.asks(conn)
+
+        first, second, gone, heard, left = asyncio.run(go())
+    assert [r["text"] for r in heard] == ['On "Tom: merge it?", Tom decided: yes'] * 2
+    assert gone == [] and left == []
+    assert list(first) == list(second) and first != second  # one card, two waits
+
+
+def test_a_thread_decision_read_again_with_its_time_rewritten_or_after_a_follow_up_says_nothing_more(
+    fresh, tmp_path
+):
+    """Review of 71de9128f: the row's Waiting since is part of the report's key, so a second read with
+    the time rewritten (to the minute before rollout, to the second after) or the card's time moved by
+    a follow-up wait made a new key: a false "ask gone" report, or the old answer given to the
+    follow-up. A Decision goes only to waits set by its card's time, and one already delivered on the
+    row since then is never reported as gone."""
+    from core import db, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def post(conn, s, eid, ts, note):
+            await ledger.append(conn, s, "effect.outcome", {"effect_id": eid, "kind": "done", "result": {
+                "sent": [{"channel": "slack", "chat_id": dm, "message_id": ts, "thread_ts": "1796900000.1",
+                          "conversation": "D9"}]}})  # fmt: skip
+            await _wakes(conn, s, ts, note)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                asker = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1", channel="slack"))
+                await post(conn, asker, "e1", "1797000000.1", "Tom: merge it?\nRecommend: yes")
+                (row,) = await desk.asks(conn)
+                key, since = row[desk.ASK_KEY], row[desk.SINCE]
+                yes = {"needed": row[0], "decision": "yes"}
+                await desk.deliver(conn, {key: {**yes, "since": since[:16]}}, set(), True)  # before rollout
+                await desk.deliver(
+                    conn, {key: {**yes, "since": since}}, set(), True
+                )  # rewritten to the second
+                await asyncio.sleep(1.1)
+                other = await tasks.start(conn, session_brief("a", dm, tmp_path / "s2", channel="slack"))
+                await post(conn, other, "e2", "1797100000.1", "Tom: and the docs?\nRecommend: yes")
+                (follow,) = await desk.asks(conn)
+                await desk.deliver(conn, {key: {**yes, "since": since}}, set(), True)  # the file read again
+                await desk.deliver(
+                    conn, {key: {**yes, "needed": follow[0], "since": follow[desk.SINCE]}}, set(), True
+                )
+                return [await _reports(conn, x) for x in (asker, other)], follow, await desk.asks(conn)
+
+        (asked, followed), follow, left = asyncio.run(go())
+    assert [r["text"] for r in asked] == ['On "Tom: merge it?", Tom decided: yes']
+    # The follow-up hears only an answer written on its own card, never the old one or "gone".
+    assert [r["text"] for r in followed] == ['On "Tom: and the docs?", Tom decided: yes']
+    assert follow[0] == "Tom: and the docs?" and left == []
+
+
+def test_a_later_wait_on_a_decided_card_takes_its_decision_off_and_the_saved_one_stays(tmp_path):
+    """A follow-up in the thread moves the card's time: the Decision Tom wrote was for the wait
+    before, so it is handed back with that time and cleared, and the decisions file keeps it while
+    the row is an ask, for a Mac that has not read it yet. A time only rewritten to the second keeps it."""
+    g = Google()
+    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
+    run(desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g))
+    g.tabs[desk.LAPTOP][1][desk.DECISION] = "yes"
+    got = run(
+        desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07")]}, g)
+    )
+    assert (
+        got["Valor the Alpha:q:t1:q1"]["since"] == "2026-12-18 10:00" and laptop(g)[0][desk.DECISION] == "yes"
+    )
+    got = run(
+        desk.reconcile_laptop({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g)
+    )
+    assert got["Valor the Alpha:q:t1:q1"] == {
+        "needed": "Decide: x",
+        "since": "2026-12-18 10:00:07",
+        "decision": "yes",
+    }
+    assert laptop(g)[0][desk.SINCE] == "2026-12-18 11:30:00" and laptop(g)[0][desk.DECISION] == ""
+    desk.save_decided(got, tmp_path)
+    desk.save_decided({}, tmp_path, {"Valor the Alpha:q:t1:q1"})
+    assert desk.read_decided(tmp_path) == got
+    desk.save_decided({}, tmp_path, set())  # the row's ask is gone: so is its Decision
+    assert desk.read_decided(tmp_path) == {}
+
+
+def test_a_thread_decision_read_again_says_nothing_to_the_chats_session_when_another_waited(fresh, tmp_path):
+    """Review of e9aadb857: the decisions file is read again by the next run (a gone row's Decision
+    is saved the run it is blanked); with the thread's wait taken, the decision fell through to
+    "its ask was gone" and reached the chat's session, which was not the one that waited."""
+    from core import db, intake, ledger, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _wakes, session_brief
+
+    dm = "T1/U42"
+    with bridges.operator(tmp_path, operator_slack_ids=(dm,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{dm}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                waiter = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1", channel="slack"))
+                await ledger.append(conn, waiter, "effect.outcome", {"effect_id": "e1", "kind": "done", "result": {
+                    "sent": [{"channel": "slack", "chat_id": dm, "message_id": "1797000000.1",
+                              "thread_ts": "1796900000.1", "conversation": "D9"}]}})  # fmt: skip
+                await _wakes(conn, waiter, "1797000000.1", "Tom: long pages, yes or no?\nRecommend: yes")
+                newest = await tasks.start(conn, session_brief("a", dm, tmp_path / "s2", channel="slack"))
+                assert await intake.chat_session(conn, "slack", dm) == newest
+                (row,) = await desk.asks(conn)
+                decided = {row[desk.ASK_KEY]: {"needed": row[0], "decision": "yes"}}
+                await desk.deliver(conn, decided, set(), True)
+                await desk.deliver(conn, decided, set(), True)
+                return await _reports(conn, waiter), await _reports(conn, newest)
+
+        waited, chats = asyncio.run(go())
+    assert len(waited) == 1 and desk.UNPLACED not in waited[0]["text"]
+    assert chats == []
+
+
+def test_a_decision_on_a_question_card_is_its_answer_and_one_with_its_ask_gone_is_reported_once(
+    fresh, tmp_path
+):
+    """A question's Decision is its task's answer, by Tom via Tom's Desk, once. A Decision whose ask is
+    gone (answered elsewhere), on a row Tom added himself, or on a thread with no wait left, is never
+    lost: one report to the chat it came from, else the operator chat's session."""
+    from core import db, intake, ledger, tasks
+    from core.settings import settings
+    from tests import bridges
+    from tests.test_record import SPEC, _asks, session_brief
+
+    team = "-1001234567890"
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{team}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                room = await tasks.start(conn, session_brief("a", team, tmp_path / "s1"))
+                await tasks.start(conn, session_brief("a", bridges.OPERATOR_CHAT, tmp_path / "s0"))
+                ask_ = await tasks.start_child(conn, room, instruction="x", project={"name": "a"})
+                gone = await tasks.start_child(conn, room, instruction="y", project={"name": "a"})
+                await _asks(conn, ask_, "Which colour?")
+                await _asks(conn, gone, "Which font?", answer=True)
+                rows = {r[0]: r[desk.ASK_KEY] for r in await desk.asks(conn)}
+                me = settings.machine
+                decided = {
+                    f"{me}:q:{ask_}:{ask_}-q1": {"needed": "Pick the colour", "decision": "blue"},
+                    f"{me}:q:{gone}:{gone}-q1": {"needed": "Pick the font", "decision": "serif"},
+                    f"{me}:post:telegram:{team}:1797000000.1": {
+                        "needed": "Approve the copy",
+                        "decision": "ok",
+                    },
+                    "": {"needed": "call the bank", "decision": "done it"},
+                    "Valor the Bravo:q:t9:q9": {"needed": "Not this Mac's", "decision": "yes"},
+                }
+                await desk.deliver(conn, decided, {"Valor the Bravo"}, True)
+                await desk.deliver(conn, decided, {"Valor the Bravo"}, True)
+                answered = [
+                    r["payload"] for r in await ledger.read(conn, ask_) if r["type"] == "question.answered"
+                ]
+                operator = await intake.operator_session(conn)
+                return (
+                    rows,
+                    ask_,
+                    answered,
+                    await _reports(conn, room),
+                    operator and await _reports(conn, operator),
+                )
+
+        rows, _, answered, room_heard, op_heard = asyncio.run(go())
+    assert len(rows) == 1  # the answered question is no ask
+    assert answered[0]["text"] == "blue" and answered[0]["provenance"]["via"] == "Tom's Desk"
+    assert len(answered) == 1  # answered once, though delivered twice
+    # The answered-elsewhere question and the thread with no wait: to the room they came from, once each.
+    assert sorted(r["text"].splitlines()[0] for r in room_heard) == [
+        'On "Approve the copy", Tom decided: ok',
+        'On "Pick the font", Tom decided: serif',
+    ]
+    assert all(desk.UNPLACED in r["text"] for r in room_heard)
+    # Tom's own row (no Mac): to the operator chat's session; another Mac's: left to it.
+    assert [r["text"].splitlines()[0] for r in op_heard or []] == ['On "call the bank", Tom decided: done it']

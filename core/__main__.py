@@ -43,12 +43,12 @@ health [--fix]                 this Mac's database probe, services and free disk
                                as JSON, in the kernel job's environment; --fix
                                restarts a curably failing database and starts
                                each service that is not running (core/health.py)
-todo add --mac MAC --step STEP --why WHY --link URL [--command CMD]
+desk add --mac MAC --step STEP --why WHY --link URL [--command CMD]
                                put a step that needs someone at one of Valor's
-                               Macs on the "At Valor's Macs" Sheet, with the
+                               Macs on Tom's Desk's "At Valor's Macs" tab, with the
                                thread that raised it and the command to copy;
-                               prints its key (core/todo.py)
-todo done KEY                  mark that row done
+                               prints its key (core/desk.py)
+desk done KEY                  mark that row done
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
@@ -1423,15 +1423,15 @@ def _sync(args) -> bool:
         _realign()
     elif args.command == "review-relay":
         _review_relay()
-    elif args.command == "todo":
+    elif args.command == "desk":
         from datetime import date
 
-        from core import todo
+        from core import desk
 
-        if args.todo_command == "add":
-            print(asyncio.run(todo.add(args.mac, args.step, args.why, args.link, date.today(), cmd=args.cmd)))
-        elif not asyncio.run(todo.done(args.key, date.today())):
-            raise SystemExit(f"no open row {args.key} on {todo.URL}")
+        if args.desk_command == "add":
+            print(asyncio.run(desk.add(args.mac, args.step, args.why, args.link, date.today(), cmd=args.cmd)))
+        elif not asyncio.run(desk.done(args.key, date.today())):
+            raise SystemExit(f"no open row {args.key} on {desk.URL}")
     elif args.command == "backup":
         if args.plist:
             print(backup.plist().decode(), end="")
@@ -1636,12 +1636,12 @@ def main() -> None:
     sub.add_parser("receive").add_argument("--lookup", action="store_true")
     sub.add_parser("realign")
     sub.add_parser("review-relay")
-    todo_cmd = sub.add_parser("todo").add_subparsers(dest="todo_command", required=True)
-    todo_add = todo_cmd.add_parser("add")
+    desk_cmd = sub.add_parser("desk").add_subparsers(dest="desk_command", required=True)
+    desk_add = desk_cmd.add_parser("add")
     for flag in ("--mac", "--step", "--why", "--link"):
-        todo_add.add_argument(flag, required=True)
-    todo_add.add_argument("--command", dest="cmd", default="")
-    todo_cmd.add_parser("done").add_argument("key")
+        desk_add.add_argument(flag, required=True)
+    desk_add.add_argument("--command", dest="cmd", default="")
+    desk_cmd.add_parser("done").add_argument("key")
     sub.add_parser("permissions").add_argument("--probe", action="store_true")
     update = sub.add_parser("update")
     update.add_argument("--wait", action="store_true", help="wait for it to end or fail")

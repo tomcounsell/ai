@@ -494,7 +494,7 @@ class Settings:
     # turn sandbox denies); project specs; per-task service ports ----------
     work_dir: str = field(default_factory=lambda: _env("VALOR_WORK", str(Path.home() / "valor-tasks")))
     projects_dir: str = field(default_factory=lambda: _env("VALOR_PROJECTS", PRIVATE_PROJECTS))
-    # Each Mac's waits on Tom, for the main Mac's "At Tom's laptop" tab (`core/todo.py`).
+    # Each Mac's waits on Tom, for the main Mac's "At Tom's laptop" tab (`core/desk.py`).
     asks_dir: str = field(default_factory=lambda: _env("VALOR_ASKS", str(VALOR_FOLDER / "asks")))
     pg_ports: tuple[int, int] = field(default_factory=lambda: _span("VALOR_PG_PORTS", "5440-5599"))
     redis_ports: tuple[int, int] = field(default_factory=lambda: _span("VALOR_REDIS_PORTS", "6400-6499"))
