@@ -131,7 +131,7 @@ agent. All four are fixed and probed live. The guard's reach is stated under
 **Tests** (`tests/test_orchestration.py`):
 
 - The hook allows `valor:web` and denies the main session and any other agent.
-- The web agent's tools are exactly the two web tools.
+- The web agent's tools are exactly the web tools (WebFetch, WebSearch and `read_page`).
 - The ledger holds the `web.agent_only` grant with its expiry.
 - A turn loads Valor's plugin first, sets the depth, and carries the Brief to
   subagents byte for byte.
