@@ -165,12 +165,15 @@ class TaskAnswer(_ChatTask):
     async def _child(self, conn, task_id: str) -> tasks.Brief:
         try:
             return await super()._child(conn, task_id)
-        except ValueError:
+        except ValueError as missing:
             if not await board.answers(conn, self.session, task_id) and not await call.settles(
                 conn, self.session, task_id
             ):
                 raise
-            return await tasks.brief(conn, task_id)
+            try:
+                return await tasks.brief(conn, task_id)
+            except KeyError:
+                raise missing from None  # a call's read-back naming a task that is gone (ai#3694)
 
     async def perform(self, action, key: str) -> dict:
         async with await db.connect(self.dsn) as conn:

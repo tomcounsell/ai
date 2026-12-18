@@ -657,6 +657,26 @@ def test_another_sessions_answer_a_stale_id_and_a_question_replaced_since_the_ca
     assert machine.fold(run(bridges.rows(dsn, task))).open_question == q2
 
 
+def test_an_answer_naming_a_task_that_does_not_exist_is_refused_for_it(dsn, team, tmp_path):
+    """ai#3694: a call's read-back settling a task id with no task made
+    `task.answer` raise KeyError (a 500 from /record/act); it is refused."""
+
+    async def go():
+        with toms_dm(tmp_path):
+            brief, session_id = await a_call(dsn, team)
+            gone = ledger.new_id()
+            await append(dsn, brief.id, ("child.reported", {"kind": "call", "settles": [{"task_id": gone}]}))
+            async with await db.connect(dsn) as conn:
+                assert await call.settles(conn, brief.id, gone)
+                said = await chat_tasks.TaskAnswer(brief, dsn).refuse(
+                    conn, broker.Action("task.answer", gone, {"text": "Ship Friday.", "by": "tom"})
+                )
+            return gone, said
+
+    gone, said = run(go())
+    assert said == f"no task {gone}"
+
+
 def test_no_call_text_still_asks_a_thumbs_up_for_what_a_call_settled():
     """Tom, 2026-11-25: no second confirmation in chat after a call."""
     from pathlib import Path
