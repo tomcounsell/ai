@@ -25,8 +25,11 @@ valor@yuda.me as plain text (no mailto, as the current test requires). Lower hal
 The clients list is one HTML fragment in the private folder,
 `~/Desktop/Valor/projects/valorengels-site/clients.html`. `site/index.html` carries one
 marker, `<!-- clients -->`. `scripts/deploy-site.sh` copies `site/` to a build directory,
-puts the fragment in place of the marker, and deploys that directory
-(`wrangler deploy --assets <dir>`). A missing fragment fails the deploy by `set -e`; no new check.
+puts the fragment in place of the marker, and deploys. The build directory is `build/site/`
+(gitignored); `wrangler.jsonc`'s `assets.directory` points at it and keeps its binding and
+`run_worker_first`, so no `--assets` flag replaces the block. The script runs
+`wrangler deploy --dry-run` before the real deploy. A missing fragment fails the deploy by
+`set -e`; no new check.
 
 **Six ability pages**, each: one line naming the problem, one inline SVG figure (vertical flow,
 `viewBox` about 360 wide so it reads on a phone without zoom, `role="img"` with an
@@ -50,8 +53,12 @@ Shared header (name, small portrait, Home) and footer. `site.css` extended; no s
 
 **/old/:** `site/old/` holds every HTML page and asset of `site/` at 0c8960476 (= 5d2717574^,
 the 1c2a1ee61 marketing pass, live 2026-12-18 03:28 UTC) byte for byte, except robots.txt and
-sitemap.xml, which are not copied. Its links are relative, so they stay inside /old/. The
-Worker adds `X-Robots-Tag: noindex` to every /old/ response, so the files stay unchanged.
+sitemap.xml, which are not copied, with one rewrite: 98 references there are root-absolute
+(`href="/engineering.html"`, `src="/assets/site.js"`, mostly in 404 and vs/*), so every
+`href="/`, `src="/` and `data="/` becomes `="/old/`, except `data="/activity.svg"`, the live
+graphic, which stays. Absolute `https://valorengels.com/...` canonical and og URLs stay.
+`scripts/archive-old-site.sh` does the copy and rewrite once; its output is committed. The
+Worker adds `X-Robots-Tag: noindex` to every /old/ response.
 The old LinkedIn link stays as it was (it is the archive).
 
 `sitemap.xml` lists home and the six pages. Editor pass (yudame:writing, de-slop) on all new copy.
@@ -63,9 +70,10 @@ yuda.me's own words, a new design system. No new check or gate.
 
 ## Tests (`tests/test_site.py`)
 
-- Links: every internal link and anchor lands, /old/ pages included (its links resolve within
-  /old/). The source-link test skips /old/ (an archive may name files since removed).
-- The site's pages are exactly index, 404 and the six; each ability page has one `<svg`
+- Links: every internal link and anchor lands, /old/ pages included, and every internal link
+  in an /old/ page resolves to a file under site/old/ (except /activity.svg). The source-link
+  test skips /old/ (an archive may name files since removed).
+- The site's pages outside site/old/ are exactly index, 404 and the six; each ability page has one `<svg`
   with `role="img"` and an `aria-label`, and links home.
 - Home: the two intro paragraphs as in 3109fa8cc, the five profile links, the LinkedIn URL
   is /in/valorengels and /in/valor-engels appears nowhere outside /old/, `/activity.svg`,
@@ -73,11 +81,12 @@ yuda.me's own words, a new design system. No new check or gate.
 - No client name from yuda.me's list appears anywhere in the repo's site/ or tests
   (names read from the private fragment when present; skipped when it is absent).
 - MOVED: each removed path maps to its new page, every target exists, none of the six is moved.
-- /old/: every file equals `git show 0c8960476:site/<path>`; the Worker answers /old/ paths
+- /old/: every file equals `git show 0c8960476:site/<path>` with the same rewrite applied; the Worker answers /old/ paths
   with `X-Robots-Tag: noindex` and others without it (node, as the activity tests run it).
 - deploy-site.sh's build step: with a made-up fragment, the built index carries it in place
-  of the marker (the step lives in a small function the test calls).
-- Sitemap lists exactly the new pages.
+  of the marker, and `build/site/old/` is present; `wrangler.jsonc` keeps binding ASSETS and
+  `run_worker_first` with directory `./build/site`.
+- Sitemap lists exactly the new pages, none under /old/.
 
 ## Ship
 
