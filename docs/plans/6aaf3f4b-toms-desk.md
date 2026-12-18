@@ -39,10 +39,11 @@ more than that.
    `priority`), else it is 2. **Decision** is the cell Tom writes on the card.
    - **The writer never moves a live row and never writes Decision.**
      `reconcile_laptop` updates a row in place, matched by Key, in columns A
-     to I only. A new row is appended at the end. A gone row's cells, its
-     Decision included, are cleared in place. The canvas does the sorting
-     (Priority, then Waiting since), not the sheet.
-   - Blank rows are compacted only on a run where every Decision is empty.
+     to I only. A new row goes into the first blank row, else at the end. A
+     gone row's cells, its Decision included, are cleared in place. Blank
+     rows after the last live row are trimmed. Nothing is compacted above a
+     live row, so no live row ever moves. The canvas hides blank rows and
+     does the sorting (Priority, then Waiting since), not the sheet.
    - So a card edit, whether the canvas binds it by position or by Key, lands
      on the row it was made on. A Decision typed between the reconcile's read
      and its write is not overwritten, because column J is never written.
@@ -60,6 +61,8 @@ more than that.
      `session.answer(task, text, by="tom", via="Tom's Desk",
      question_id=...)`. A `LookupError` (already answered, or it now asks
      another question) is dropped. The answer ends the wait, so the row goes.
+   - **Each post wait names its session.** `record.waits` adds `session`,
+     the chat session's task id, to each post wait (tested).
    - **A post row** (`<Mac>:post:<chat>:<thread ts or post>`) stands for
      every post wait in that thread. `deliver` re-runs `record.waits` for this
      Mac's specs and matches the waits whose computed key (the same function
@@ -73,6 +76,21 @@ more than that.
        or before a `desk` report on its row key. The whole row clears, with
        every wake it stands for. A nudge set after the decision is a new ask
        and shows again.
+   - **A Decision that can't be placed is never lost.** Three cases go to
+     the operator chat's session (`intake.operator_session`) as one
+     `notices.request`, kind `desk`, with the row's Needed line and the
+     text, its about key `desk:<row key>:<digest>`, so it is reported once:
+     - a question that is already answered or replaced (`LookupError`);
+     - a post row with no matching wait left (aged out, or its session
+       stopped);
+     - a hand row with no Mac in its key, which the main Mac reports.
+     That session reads it and acts. The row then clears as its ask does; a
+     hand row is cleared by `desk done`.
+   - **Timing.** A row of the main Mac is delivered and drops in one run.
+     Another Mac reads `decisions.json` on its next run after the sync, and
+     its row leaves on the main Mac's run after that: up to about an hour.
+     The canvas hides a decided row at once, so Tom sees no wait. The skill
+     says so.
    - **On the Macs tab**, acting means setting Status to `done` on the card,
      as `desk done` and Tom already do.
 4. **The canvas tab.** The build makes it in Valor's browser (valor@yuda.me)
@@ -118,11 +136,15 @@ or gate (none is added), and changing the Macs tab's reconcile.
   - A live row keeps its sheet row when a row above it goes; the gone row is
     blanked in place.
   - A new row is appended.
-  - Compaction happens only when no Decision is filled.
+  - Blank rows after the last live row are trimmed; no live row moves.
   - The return value is exactly the filled Decisions, by Key.
 - **Priority:**
   - A `Priority:` line is read, and so is the wording call's priority.
   - A missing priority is 2.
+- **Unplaced decisions:** a Decision on a row with no matching wait, on an
+  answered question, and on a hand row each make one report to the operator
+  session, never two.
+- **Each post wait names its session:** `record.waits` gives `session`.
 - **The decisions file:** `load()` ignores `desk/decisions.json`.
 - **Delivering a question row:**
   - It answers that task's question with `via="Tom's Desk"`.
@@ -134,8 +156,8 @@ or gate (none is added), and changing the Macs tab's reconcile.
   - Run twice, there are still two reports, never two to one session.
   - The next `asks()` has no row for that thread.
   - A wake set after the report shows again.
-- **The runner:** delivery runs before `asks()` in `_laptop`, so the
-  answered row is gone in the same run.
+- **The runner:** delivery runs before `asks()` in `_laptop`. On the main
+  Mac, its own answered row is gone in the same run.
 - **The CLI:** `desk add` and `desk done` keep the old behaviour; the
   existing todo tests move over.
 - **The phrase:** `test_kernel` asserts the converse text names it.
