@@ -27,39 +27,59 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
    new Mac gets it too. Both nightlies read that list, so Tom's script
    stays unchanged. Chrome stays in the Brewfile, so a new Mac still
    installs it.
-2. **No profile picker on any relaunch:** `permissions.ensure` writes
-   `defaults write com.google.Chrome ProfilePickerOnStartupAvailability
-   -int 1` (disabled), the same user-level key as the `RestoreOnStartup=1`
-   the brew script already sets. Chrome then reopens its last profiles with
-   their tabs on every path, its own or macOS's included. It is a setting,
-   not a gate.
+2. **No profile picker on any relaunch.** This is a setting, not a gate.
+   - **Unknown first:** a user-level `defaults` key reaches an unmanaged
+     Chrome only as a recommended policy. `RestoreOnStartup` can be
+     recommended; `ProfilePickerOnStartupAvailability` may be
+     mandatory-only, which is unverified.
+   - **First build step, on the Cowboy:** write the key and read
+     `chrome://policy` through byob. If it shows as applied, keep it.
+   - **Otherwise:** use Chrome's own preference, Local State
+     `profile.show_picker_on_startup` = false (the picker's "Show on
+     startup" box). The routine writes it only while everyday Chrome is
+     down, right before it opens Chrome.
+   - The docs and tests name whichever one worked. The one that didn't is
+     not shipped.
 3. **`core/chrome.py` + `routines/chrome/`** (interval 300 s, `act`).
    - **Replaces `com.valor.chrome`:** `permissions.ensure` boots it out and
-     deletes it, so there is one mechanism. The routine's plist gets
-     `RunAtLoad`, so Chrome opens at login as before.
+     deletes it, so there is one mechanism. A new `routine.toml` field,
+     `[schedule] at_load = true`, read by `core/routines.plist()`, gives
+     the plist `RunAtLoad`, so Chrome opens at login as before. It is
+     generic, not a special case for chrome.
    - **Reuses** `signin._profiles` and `extension_id`. `signin._open` is
      fixed to open `/Applications/Google Chrome.app` by path, never by app
      name (the reason is in `permissions.chrome`).
    - **Needed profiles:** every profile holding byob's extension.
-   - **Bring back:** when Chrome is down, or a needed profile has no live
-     bridge, the routine opens that profile once by path with
-     `--profile-directory=`, and waits up to 30 s for its bridge.
+   - **Bring back:** when Chrome is down, the routine first opens it plain,
+     by path (`open -a /Applications/Google Chrome.app`). With the picker
+     off, Chrome restores every profile in Local State
+     `profile.last_active_profiles`, each with its session. Then each needed
+     profile still without a live bridge after 30 s is opened once by path
+     with `--profile-directory=`.
+     - **If a picker window is up anyway:** the record names it
+       (`picker: true`, read from the window titles through System Events),
+       and the routine closes it only once every needed bridge is live, so
+       nothing someone is doing at the Mac is cut off.
      - A profile still without a bridge is not opened again until its
        bridge comes back or everyday Chrome's pid changes.
      - That incident is kept in the ledger (`chrome.opened`, keyed
        profile + Chrome pid), and the same key carries its one notice.
    - **Update:** when the installed version differs from `Last Version`,
      between 06:00 and 07:00 local, no call is live (`call.in_progress`)
-     and no restart request is open (`restart.open_request`). The window
+     and no restart request is open (`restart.open_request(...,
+     settle=False)`, read-only as health reads it). The window
      clears both brew nightlies (04:00, the Cowboy's from 05:00) and the
      weekly restart's slot; a reboot loads the staged version anyway.
-     1. Snapshot each bridge's tabs (byob `browser_list_tabs`) to
-        `~/.config/valor/chrome-tabs.json`.
+     1. Snapshot `profile.last_active_profiles` and each bridge's tabs
+        (byob `browser_list_tabs`) to `~/.config/valor/chrome-tabs.json`.
      2. SIGTERM the everyday Chrome's main process (no `--user-data-dir`):
         a clean exit, where AppleScript's quit hung on the Cowboy.
      3. Wait 60 s; if Chrome is still running, leave it and record that.
-     4. Open the needed profiles. `RestoreOnStartup=1` restores tabs.
-     5. Wait for the bridges, list the tabs again and compare with the snapshot.
+     4. Bring back as above: a plain open restores every profile that was
+        open, byob or not, with its tabs (`RestoreOnStartup=1`). Needed
+        profiles still without a bridge are then opened by name.
+     5. Wait for the bridges, then compare the open profiles and each
+        bridge's tabs with the snapshot.
    - **Records:** `chrome.relaunched` in the ledger (versions, profiles,
      bridges, missing tabs). Each incident gets one `notices.request`.
 4. **Weekly restart:** the runner writes the same snapshot file just before
@@ -95,7 +115,10 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
 - Needed profiles: only the ones with byob's extension; none means nothing opened.
 - Bring back:
   - Chrome down opens every needed profile.
-  - Running with no bridges (the picker) opens them all.
+  - Chrome down: a plain open by path first, then `--profile-directory`
+    only for needed profiles still without a bridge.
+  - Running with no bridges (the picker) opens them all. A picker window
+    is named in the record, and closed only once every bridge is live.
   - One missing opens only that one.
   - All live does nothing.
   - A profile still without a bridge after one open is not reopened on the
@@ -103,6 +126,10 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
   - `open`'s argv names `/Applications/Google Chrome.app` (sign-in's too).
 - Update: same version, outside 06:00-07:00, a live call, or an open
   restart request: no kill.
+  - The restart request is read with `settle=False`, and the routine
+    writes no `restart.ended`.
+  - A profile open before the relaunch without byob is open after it, and
+    its absence is recorded when it is not.
   Inside the window: snapshot, then TERM to the everyday pid only, never a
   `--user-data-dir` one, then open, bridges and tab diff.
 - Failures: Chrome not exiting means no open and a record. No bridge after
@@ -114,7 +141,8 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
   - writes both Chrome keys.
 
   The existing permissions tests are updated.
-- The routine's plist has `RunAtLoad`.
+- `routines.plist()`: `at_load = true` gives `RunAtLoad`; without it,
+  there is none. A bad value is refused like the other schedule keys.
 - The weekly restart writes the snapshot to `~/.config/valor/` before
   `authrestart`. The first firing after the boot compares it, then
   deletes it.
