@@ -1,0 +1,136 @@
+# Each Mac reviews its open work nightly; Tom's Desk holds every wait on Tom
+
+Task f5683c8d. Tom, via the operator at the Cowboy, 2026-12-18: "all open
+questions need to be synced with Tom's Desk google sheet"; "a daily routine
+that reviews the active threads (each machine reviews its own) and decides
+whether it should stay open or not, and if staying open, that it's properly
+noted on the Tom's Desk sheet (at least for things waiting for Tom). Other
+people by default usually get reminded by Valor in DMs"; "Valor closes
+because he has the context needed to decide"; "at night". A wait on a person
+never stops other work, and a question's stated default is acted on once its
+deadline passes (c0261b6b held 22 h: "the default is to keep holding").
+Rule 2, mission item 6. Nothing here blocks, refuses or approves: no
+governance is added, and two mechanisms are removed.
+
+**Premise, checked 2026-12-18 (Cowboy, `valor-record waits`, the code).**
+- *Observed:* the asks the Desk had to hide come from chat sessions that
+  ended. #valor-dev's session bcfdda8e1251 ended 2026-11-20 (kernel, usage
+  limit) holding four post wakes on Tom from 3-14 Nov. `serve` settles a
+  terminal task and never steps it, so they will never fire. `record.waits`
+  drops only *stopped* sessions, so it still lists them. That is why
+  `todo.asks` cuts post waits at `board.STALE_DAYS`: the cut also hides live
+  asks a session stopped re-setting.
+- In a live session, a due wake is given to the next turn and spent there
+  (`session.owed`, `woke`). A settled wake not yet due cannot be cleared:
+  `wake.md` has no clear (the draft's "cleared by setting none" is not in the
+  code).
+- `notices.hears` sends a report to a task's nearest chat-session ancestor,
+  even when that session has ended, so nobody reads it.
+- The draft puts `review` in `ACTED`. That sets `child_id`, and `ACTED` has
+  nothing to do with quiet (`RESULTS` does).
+
+## What is built
+
+1. **`routines/review`** (02:00 Mac time, every Mac, `ceiling = "read"`,
+   starts no turn). Its runner reads this Mac's record (`tasks.open_ids`,
+   every project, wherever it is placed) and, in one transaction, so that
+   each session takes one turn, writes `review` reports (`notices.request`,
+   about key `review:<Bangkok date>`):
+   - **each open task that is not a chat session, call or routine run**, when
+     it waits on a question or its last row is a day old. The task is the
+     reporter, so its `child_id` gives the hearer reach to answer, steer or
+     stop it. The text gives the request, the state, the started and last-row
+     times, the open question with its wall-clock and Tom-working hours
+     waited, and the project's Mac when that is not this one;
+   - **each live chat session with pending post wakes**, from itself
+     (no `child_id`): each post, its link, when it was set and is due, and
+     its note;
+   - **each ended chat session holding pending post wakes**, once per
+     session ever (about key `wakes:<session>`), to its chat's live session.
+     That session sets again the wakes still open.
+   `review` joins `ACTED`. In `request`, `child_id` is never the hearer
+   itself.
+2. **`notices.hears`**: a terminal chat session, whether it is the reporter
+   or the nearest ancestor, resolves to its chat's live session
+   (`intake.session_for`, which opens one). `ended` keeps its rule that it
+   is heard only when a message is unanswered.
+3. **`record.waits`** lists no wake of a terminal session once its
+   `wakes:<id>` report exists. Before that, the wake stays listed, so it
+   stays on the Desk until it is handed on.
+4. **Desk** (`core/desk.py` after 6aaf3f4b lands, `core/todo.py` before):
+   `asks` drops the `board.STALE_DAYS` cut. A row stays while its wake is
+   pending in a live session.
+5. **Closing a wait**: a `wake.md` section `drop post: <id>` (or
+   `drop name: <word>`) removes that pending wake (`session._one_wake`,
+   `wakes`).
+6. **The 7-day stale flow goes** (one mechanism per concern): the `stale:`
+   report in `notices.owe` (`STALE`), the stale branches and the docstring
+   in `board.py` `text`/`snapshot`, and the converse sentences on `stale`.
+   The board session keeps its `covers` stop.
+7. **`skills/sdlc/converse.md`**, one paragraph on a `review` report. For
+   each item, decide and act, posting nothing at night unless an item needs
+   it now, with one line per item in the turn's note:
+   - **settled, moot or superseded**: `act stop` it, or `drop` its wake;
+   - **another Mac's project**: hand its ask on (`act steer --in`), then stop
+     it here;
+   - **waiting on Tom**: its wake note is his Desk row (first line,
+     `Recommend:`, and what Valor does if he leaves it, by when), re-set a
+     day on;
+   - **waiting on someone else**: a wake to remind them in their DM in their
+     daytime;
+   - **a question past its deadline** (stated, else one working day of the
+     person it waits on: Tom's 9 working hours, anyone else 24 h): answer it
+     with its stated defaults (`act answer --by valor --via "nightly
+     review"`) and say so where it was asked. A one-way door keeps waiting,
+     on the Desk;
+   - **working**: nothing.
+   A default is an action. "Keep waiting" is never one, and a task blocked
+   on a question goes on with the rest of its work.
+
+**Out of scope**, named in the delivery: the draft's item 5, a `TaskStart`
+for a project placed on another Mac (its own bug-fix commit, as a separate
+task); changes to the Desk tabs (6aaf3f4b's work); any new check.
+
+**Order.** Build on main after 6aaf3f4b merges (rebase onto `core/desk.py`).
+
+## Tests
+
+- **Runner:**
+  - a waiting task gets one report on its hearer, with `child_id`, not
+    quiet;
+  - a task with a row an hour old gets none, and a routine run and a call
+    get none;
+  - a chat session with a post wake gets one report from itself, with no
+    `child_id`; a named wake and a no-post wake are not listed;
+  - a second run on the same date writes nothing new, and the next date
+    writes again;
+  - a project placed on another Mac is named;
+  - all reports go in one transaction.
+- **Ended session:** its wake is listed by `waits` before the review and not
+  after. Its `wakes:` report goes to the chat's live session, or to one
+  opened, once ever.
+- **`hears`:**
+  - a task under an ended session gets the chat's live session;
+  - `ended` still needs an unanswered message.
+- **`drop`:** `drop post:` and `drop name:` each remove only that wake; a
+  malformed `drop` is refused like any bad line.
+- **Desk:** a post wait set 8 days ago in a live session is still a row.
+- **Stale flow gone:**
+  - `owe` on an old question makes only `question:`;
+  - the board text has no stale line (the existing stale tests are rewritten,
+    not extended).
+- **Converse:** `test_kernel` asserts that the converse text names the
+  review paragraph and `drop`.
+
+## Rollout and done
+
+Merge, `/update` on the four Macs (which installs the routine's launchd job),
+then run `python -m core routine review` once by hand on each Mac, so the old
+ended sessions' wakes are handed on the same day and not left on the Desk
+until 02:00. Done when a nightly run on each Mac has closed or kept every
+item, and Tom has opened Tom's Desk and found every wait on him there,
+recorded with the date (rule 5).
+
+Stakes: a misrouted report wakes the wrong session or leaves an ask unseen,
+and a wrong close drops a real wait. Text and routing only, no stored data
+changed, undone with a revert.
