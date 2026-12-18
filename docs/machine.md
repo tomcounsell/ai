@@ -428,9 +428,13 @@ scheduler, supervisor, or watchdog on the machine.
   project, since, and a link to where he answers (a board post, the post
   relaying it, else the first post its session sent after it was asked; a
   Slack post known only by its file, its chat). A row is
-  worded once by the light seat (`todo.WORDING`), and left out when that
-  says it asks Tom nothing; a wake note a session wrote as his row (a
-  `Recommend:` line) is used as it is. Each Mac's watch saves its own to
+  worded once by the light seat (`todo.WORDING`, from the note and what
+  was posted to Tom; a changed prompt words each ask again): what is
+  needed, a two-line context, and a recommendation, or a line saying the
+  ask gave none; it is left out when that says it asks Tom nothing. A
+  wake note a session wrote as his row (a `Recommend:` line and lines of
+  context) is used as it is; one with only a `Recommend:` line keeps that
+  recommendation and is worded for the rest. Each Mac's watch saves its own to
   `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
   deletes a row once its ask is gone.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
