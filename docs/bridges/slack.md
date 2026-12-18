@@ -402,6 +402,10 @@ sha256(broker key), part, parts}}`. A file goes through
 `files.getUploadURLExternal` and `files.completeUploadExternal`, then
 `files.info` is read up to five times, two seconds apart, for the share's
 `ts`.
+Each post's `sent` entry is `{channel, chat_id, message_id (its ts),
+thread_ts, conversation}`, `conversation` the Slack conversation it went to
+(a DM's `D...`, which a DM's chat, the person's id, does not name), so a
+link to a post in a DM can be made (`record.link`).
 
 **The thread root.** `reply_to` resolves to its thread's root in order:
 the ledger (a recorded message's `topic_id`, else its own `ts`; a `sent`
