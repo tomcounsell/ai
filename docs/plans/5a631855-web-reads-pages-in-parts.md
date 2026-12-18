@@ -58,16 +58,19 @@ all. Merging Valor waits for the same reason: see the merge gate under Rollout.
 
 ## Rollout and proof
 
-- **Merge gate.** The Valor change merges only after all four
-  `~/Desktop/Valor/yudame-tools/status/<Mac>.txt` files name the published commit. Today all four
-  show 0.4.0, 0af7932.
+- **Merge gate** (session's steer, 2026-12-19). The Valor change is built and tested now, but it
+  merges only after task ddc1ea5f50da has published and at least the Cowboy's
+  `~/Desktop/Valor/yudame-tools/status/Valor-the-Cowboy.txt` names the published commit. Today all
+  four status files show 0.4.0, 0af7932.
   - Each Mac gets the paged reader at its 04:00 Bangkok install after the publish.
-  - Not to wait a night, the build runs the vault's Yudame Tools step on each Mac on demand over
-    ssh first (`~/Desktop/Valor/brew/brew-nightly-update.sh`'s yudame-tools step, as the job runs
-    it). It then rereads the status files.
-  - A Mac where that fails waits for its 04:00 job, and the merge waits with it (`.valor/wake.md`).
-  - Until all four name the commit, the build commits the Valor change and does not write
-    `done.md`.
+  - Not to wait a night, the build first runs the vault's Yudame Tools step on each Mac on demand
+    over ssh (`~/Desktop/Valor/brew/brew-nightly-update.sh`'s yudame-tools step, as the job runs
+    it), then rereads the status files.
+  - Until the gate holds, the build ends its turn with `.valor/wake.md` and does not wait in the
+    turn.
+  - A Mac whose status does not yet name the commit at merge has no Valor update run on it by
+    hand until it does. Its own scheduled Valor update could still land first and leave it without
+    long pages until its 04:00 install. The delivery names any Mac left that way.
 - After merge, each Mac's own Valor update runs on demand (the `update` skill / `python -m core`
   rollout path), not waiting for its schedule.
 - **Proof on the Cowboy**, through `valor:web` inside a turn, with the merged `web.md` installed:
