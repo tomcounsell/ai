@@ -21,7 +21,7 @@ The build does not edit Valor until that change is published, meaning
 `~/Desktop/Valor/yudame-tools/YudameTools.json` names its commit. Until then it waits on a
 `.valor/wake.md`, and the session steers it with the commit and the publish time. Why the order
 matters: if Read comes off before a Mac has the paged reader, that Mac cannot read a long page at
-all. Merging Valor waits for the same reason; see Rollout.
+all. Merging Valor waits for the same reason: see the merge gate under Rollout.
 
 ## What will be built (Valor)
 
@@ -31,17 +31,21 @@ all. Merging Valor waits for the same reason; see Rollout.
      footer names the next one. Call `read_page` again with that `part` until the answer is found
      or the parts run out. The footer is from the tool, not the page.
    - The line's wording is matched to the footer the Yudame Tools task actually ships.
+   - The new line sits after the 402/403 fallback line, so the existing fallback test, which takes
+     the first body line naming `read_page`, still checks the fallback line.
 2. **`tests/test_orchestration.py`.**
    - The tool set is `{WebFetch, WebSearch, mcp__web__read_page}`, and the hooks matcher assertion
      is unchanged.
-   - `test_the_web_agent_reads_a_long_result_saved_to_a_file` becomes a test that the body line
-     names `read_page`, `part` and "not the page", and that no line mentions Read or a saved file.
+   - `test_the_web_agent_reads_a_long_result_saved_to_a_file` becomes a test that finds its line
+     by `part` and "not the page" (not by `read_page`), and that it names `read_page`. It also
+     asserts that no body line matches `re.search(r"\bRead\b")` (whole word, case-sensitive, so
+     "read pages" and `read_page` don't match) and that "saved to a file" is absent.
 3. **Docs.**
    - `docs/harnesses.md` (The web agent): the Read sentences are replaced. A long page comes from
      `read_page` in parts, and the agent holds no file access (Tom, 2026-12-18).
-   - `docs/rollout.md:329` gets a line if it describes the tools.
-   - `docs/plans/orchestration.md:53` ("the two web tools only") becomes the three web tools,
-     paying the stale line the 5552254a review recorded as debt.
+   - `docs/rollout.md:329` describes how `read_page` is used, not the tool list, so it is left as is.
+   - `docs/plans/orchestration.md:53` ("the two web tools only") names the tools: WebFetch,
+     WebSearch and `read_page`. That pays the stale line the 5552254a review recorded as debt.
 4. **Commit message.** It names "Tom, 2026-12-18, desk answer" as the grant for removing Read.
    This plan file comes out at build, as earlier fixes' plans did.
 
@@ -54,9 +58,16 @@ all. Merging Valor waits for the same reason; see Rollout.
 
 ## Rollout and proof
 
-- Each Mac gets the paged reader at its 04:00 Bangkok install after the publish. The build checks
-  that each Mac's `status/<Mac>.txt` names the published commit before it counts that Mac as
-  ready.
+- **Merge gate.** The Valor change merges only after all four
+  `~/Desktop/Valor/yudame-tools/status/<Mac>.txt` files name the published commit. Today all four
+  show 0.4.0, 0af7932.
+  - Each Mac gets the paged reader at its 04:00 Bangkok install after the publish.
+  - Not to wait a night, the build runs the vault's Yudame Tools step on each Mac on demand over
+    ssh first (`~/Desktop/Valor/brew/brew-nightly-update.sh`'s yudame-tools step, as the job runs
+    it). It then rereads the status files.
+  - A Mac where that fails waits for its 04:00 job, and the merge waits with it (`.valor/wake.md`).
+  - Until all four name the commit, the build commits the Valor change and does not write
+    `done.md`.
 - After merge, each Mac's own Valor update runs on demand (the `update` skill / `python -m core`
   rollout path), not waiting for its schedule.
 - **Proof on the Cowboy**, through `valor:web` inside a turn, with the merged `web.md` installed:
