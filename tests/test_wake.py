@@ -596,3 +596,32 @@ def test_core_run_stops_at_a_turn_that_set_a_wake(dsn, tmp_path):
     out = asyncio.run(go())
     assert out["status"] == "idle" and [t["stage"] for t in turns(ws)] == ["plan", "build", "build"]
     assert "Still waiting" not in turns(ws)[-1]["prompt"] and "Waiting on CI." in turns(ws)[-1]["prompt"]
+
+
+def test_a_post_named_under_the_delay_or_sent_by_an_earlier_turn_is_watched_and_spent_as_written():
+    """The #valor-dev session's long-page and history wakes and Tom's DM session's key-roll ones
+    (2026-12-15 to 17) were written `18h` then `post: longpage.json` on the next line: read as a note,
+    they watched no post, the next wake replaced them, and Tom's laptop list never showed them."""
+    nudge = asked(None, 72000, "post: longpage-nudge.json\nWaiting on Tom: long pages, yes or no")
+    rows = rows_of(
+        collected("t1", effects=[{"file": "longpage-nudge.json", "effect_id": "e1"}]),
+        sent("e1", {"message_id": "1797402893.502689", "thread_ts": "1796964003.921579"}),
+        # A later turn sets the wake on the post the first one sent, beside a wake with no post.
+        collected("t2", wake=[nudge, asked(None, 600, "check the build")]),
+    )
+    got = {w["key"]: w for w in session.wakes(rows)}
+    w = got["1797402893.502689"]
+    assert w["post"] == "longpage-nudge.json" and w["status"] == "sent"
+    assert w["note"] == "Waiting on Tom: long pages, yes or no"
+    assert w["ids"] == {"1797402893.502689", "1796964003.921579"}
+    # A reply in its thread drops it, as any watched post.
+    reply = {"id": 9, "type": "message.heard", "payload": {"reply_to": "1796964003.921579"}, "at": T0}
+    assert "1797402893.502689" not in {w["key"] for w in session.wakes([*rows, reply])}
+    # A turn that took it as its prompt named it then (`t2/`, no post) spends it.
+    spent = rows + [{"id": 9, **dict(zip(("type", "payload", "at"), collected("t3", woke=["t2/"])))}]
+    assert [w["key"] for w in session.wakes(spent)] == []
+    # A wake written the right way, on the first line, is read as before.
+    assert session._wake("18h post: x.json\nwaits on Tom")[0] == {"after_s": 64800, "post": "x.json",
+                                                                  "note": "waits on Tom"}  # fmt: skip
+    assert session._wake("18h\npost: x.json\nwaits on Tom")[0] == {"after_s": 64800, "post": "x.json",
+                                                                   "note": "waits on Tom"}  # fmt: skip

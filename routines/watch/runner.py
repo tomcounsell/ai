@@ -308,8 +308,10 @@ def runner(
     targets, own health, Sheet tabs (`sheet`, `laptop`), asks folder and
     wording call (`word`, given the run's context)."""
 
-    async def _laptop(ctx, mine: bool) -> None:
-        """This Mac's asks saved; on the main Mac, every Mac's on the tab."""
+    async def _laptop(ctx, mine: bool) -> str | None:
+        """This Mac's asks saved; on the main Mac, every Mac's on the tab.
+        The wording calls' run task, when there were any, so the run's
+        `routine.ran` counts their spend."""
         folder = asks or Path(settings.asks_dir)
         used: dict[str, Any] = {}
         say = word(ctx) if word is not None else _Words(ctx)
@@ -321,6 +323,7 @@ def runner(
         todo.save(rows, folder, used)
         if mine:
             await laptop(todo.load(folder))
+        return getattr(say, "run_id", None)
 
     async def run(ctx: Context) -> Ran:
         watched = settings.watch if targets is None else targets
@@ -330,8 +333,7 @@ def runner(
         seen = {settings.machine: (await own()).get("needs") or []} if mine else {}
         if not watched:
             await _macs(ctx, seen, sheet)
-            await _laptop(ctx, mine)
-            return Ran(None, "nothing_due", "this Mac watches no other")
+            return Ran(await _laptop(ctx, mine), "nothing_due", "this Mac watches no other")
         here = holds or Path(HOLDS).expanduser()
         last = await _last(ctx.conn, ctx.objective)
         said = []
@@ -348,8 +350,7 @@ def runner(
                     seen[h.get("machine") or host] = h.get("needs") or []
         # Last, so a Sheet that cannot be written fails the run after the watch's own work.
         await _macs(ctx, seen, sheet)
-        await _laptop(ctx, mine)
-        return Ran(None, "finished", "; ".join(said))
+        return Ran(await _laptop(ctx, mine), "finished", "; ".join(said))
 
     async def _watch(ctx, remote, host, was, here) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
         h = await _health(remote, host)

@@ -96,3 +96,9 @@ old `MARK` block in the restart event. Then merge; each Mac's own update job;
 after a watch run on each Mac, compare the tab with each project's `valor-record
 waits` and open three links. Done when Tom opens it at his laptop and finds
 today's open asks with working links (rule 5), recorded with the date.
+
+As built after review (2026-12-18): sessions wrote `post: <file>` on the line under a wake's delay,
+which was read as note, so the wake watched no post and the next one replaced it: the long-page,
+history-purge and key-roll asks never showed. `session.posted` reads that line as the post, a post
+file an earlier turn sent is found by name, and a wake is spent by the name its turn gave it then.
+The watch's `Ran` carries the wording run, so its spend is counted.

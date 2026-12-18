@@ -457,6 +457,24 @@ WAKE = re.compile(r"(?:(\d+)\s*([smh]?)|(outcome))(?:\s+post:\s*(\S+)|\s+name:\s
 UNITS = {"s": 1, "": 60, "m": 60, "h": 3600}
 
 
+POSTED = re.compile(r"(post|name):\s*(\S+)\s*")
+
+
+def posted(asked: dict[str, Any]) -> dict[str, Any]:
+    """A wake whose note opens with a `post: <file or id>` or `name: <word>`
+    line, as sessions wrote it under the delay (the #valor-dev session's
+    long-page and history wakes, 2026-12-15 to 17, and Tom's DM session's
+    key-roll ones), on that post or name: read as a note, it had none, and
+    the next wake with no post replaced it."""
+    if asked.get("post") or asked.get("name"):
+        return asked
+    first, _, rest = (asked.get("note") or "").partition("\n")
+    m = POSTED.fullmatch(first.strip())
+    if m is None:
+        return asked
+    return {**asked, m[1]: m[2], "note": rest.strip() or None}
+
+
 def _one_wake(text: str) -> tuple[dict[str, Any] | None, str | None]:
     first, _, note = text.strip().partition("\n")
     m = WAKE.fullmatch(first.strip())
@@ -466,12 +484,14 @@ def _one_wake(text: str) -> tuple[dict[str, Any] | None, str | None]:
             "`name: <word>`) or `outcome post: <this turn's effect file>`; not set"
         )
     after = None if m[3] else int(m[1]) * UNITS[m[2]]
-    return {
-        "after_s": after,
-        "post": m[4],
-        "note": note.strip() or None,
-        **({"name": m[5]} if m[5] else {}),
-    }, None
+    return posted(
+        {
+            "after_s": after,
+            "post": m[4],
+            "note": note.strip() or None,
+            **({"name": m[5]} if m[5] else {}),
+        }
+    ), None
 
 
 def _wake(text: str) -> tuple[dict[str, Any] | list[dict[str, Any]] | None, str | None]:
@@ -526,6 +546,7 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
             gone[p.get("effect_id")] = p.get("reason") or "refused"
     parts = [s for got in sent.values() for s in got]
     pending: dict[str | None, dict[str, Any]] = {}
+    files: dict[str, dict] = {}  # each effect file's latest entry, for a wake naming one an earlier turn sent
     for r in rows:
         p = r["payload"]
         if r["type"] in ("message.steered", "message.heard") and p.get("reply_to") is not None:
@@ -535,12 +556,15 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
             continue
         if p.get("verdict") != "failed":
             took = set(p.get("woke") or ())
-            for key in [k for k, w in pending.items() if w["turn_id"] in took or spent_as(w) in took]:
+            for key in [k for k, w in pending.items() if w["turn_id"] in took or took & w["spent"]]:
                 del pending[key]
         asked = p.get("wake")
         for one in asked if isinstance(asked, list) else [asked]:
             if isinstance(one, dict):
-                _pend(pending, one, r, p, sent, gone, landed, parts)
+                _pend(pending, posted(one), r, p, sent, gone, landed, parts, files)
+                # The turn that took it named it as written (`spent_as` of the wake before `posted`).
+                pending[next(reversed(pending))]["spent"].add(spent_as({**one, "turn_id": p.get("turn_id")}))
+        files.update({e["file"]: e for e in p.get("effects") or [] if isinstance(e, dict) and e.get("file")})
     return list(pending.values())
 
 
@@ -551,13 +575,16 @@ def spent_as(w: dict[str, Any]) -> str:
     return f"{w['turn_id']}/{w.get('name') or w.get('post') or ''}"
 
 
-def _pend(pending, asked, r, p, sent, gone, landed, parts) -> None:
-    """Add one asked wake of the `turn.collected` row `r` to `pending`."""
+def _pend(pending, asked, r, p, sent, gone, landed, parts, files=None) -> None:
+    """Add one asked wake of the `turn.collected` row `r` to `pending`; a
+    post file this turn did not send is the one an earlier turn sent by
+    that name (`files`)."""
     after = asked.get("after_s")
     w = {**asked, "turn_id": p.get("turn_id"), "set_at": r["at"], "ids": set(), "status": "sent",
          "why": None, "due": None if after is None else r["at"] + timedelta(seconds=after)}  # fmt: skip
     ref, key = asked.get("post"), None
     entry = next((e for e in p.get("effects") or [] if ref and e.get("file") == ref), None)
+    entry = entry or (files or {}).get(ref)
     if entry is not None:
         got = sent.get(entry.get("effect_id"), [])
         w["ids"] = {str(x) for s in got for x in (s.get("message_id"), s.get("thread_ts")) if x}
@@ -580,6 +607,7 @@ def _pend(pending, asked, r, p, sent, gone, landed, parts) -> None:
     elif asked.get("name"):
         key = f"name:{asked['name']}"
     w["key"] = key
+    w["spent"] = {spent_as(w)}
     pending.pop(key, None)
     pending[key] = w
 

@@ -842,6 +842,7 @@ def watch(dsn, objective, peers, own, targets=(), sheet=None, laptop=None, asks=
         async def say(text):
             return f"worded: {text}"
 
+        say.run_id = "words-run"
         return say
 
     from routines.watch import runner as w
@@ -987,7 +988,8 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
         order.append("laptop")
         tabs.append(macs)
 
-    watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
+    ran = watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
+    assert ran.run == "words-run"  # the wording calls' run: its spend is the run's
     assert order == ["macs", "laptop"] and tabs == [{"Valor the Bravo": other, settings.machine: mine}]
     # A Mac with no operator chat saves its own and puts nothing on the tab.
     heard.chat[0] = None
