@@ -3741,17 +3741,18 @@ ctx.createBufferSource = () => { const s = made(); const stop = s.stop.bind(s);
             page = await browser.new_page()
             await page.evaluate(counted + (HERE / "page.js").read_text())
             await page.wait_for_function("window.botOutputManager.audioContext.currentTime > 0.05")
-            stream = "([b, f]) => window.valorStream(b, 24000, f)"
-            for i in range(3):  # 1.5 s of the first turn queued
-                await page.evaluate(stream, [chunk, i == 0])
-            ahead = await page.evaluate(stream, [chunk, True])  # the next turn, after it
+            # Where each chunk ends on the audio clock, so the round trips' wall time drops out.
+            stream = """([b, f]) => window.valorStream(b, 24000, f)
+                .then((a) => a + window.botOutputManager.audioContext.currentTime)"""
+            ends = [await page.evaluate(stream, [chunk, i == 0]) for i in range(3)]  # 1.5 s of the first turn
+            ends.append(await page.evaluate(stream, [chunk, True]))  # the next turn, after it
             played = await page.evaluate("window.valorStop()")
             stopped = await page.evaluate("window.stopped")
             await browser.close()
-            return ahead, played, stopped
+            return ends, played, stopped
 
-    ahead, played, stopped = run(go())
-    assert ahead == pytest.approx(2.0, abs=0.1)  # queued after the first turn, never over it
+    ends, played, stopped = run(go())
+    assert ends[3] - (ends[0] - 0.5) == pytest.approx(2.0, abs=0.02)  # queued after the first turn, never over it
     assert stopped == 4  # the first turn's three chunks and the next turn's one
     assert played == 0.0  # the next turn had not begun
 
