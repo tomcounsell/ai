@@ -535,6 +535,29 @@ async def hours(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
 WAKE_ROWS = ("effect.outcome", "effect.refused", "message.steered", "message.heard", "turn.collected")
 
 
+def link(
+    chat: str, message: str | None = None, thread: str | None = None, conversation: str | None = None
+) -> str | None:
+    """A link that opens `chat` (`<channel>:<id>`) at `message`, in its
+    `thread`, or None where there is none: a Slack channel, or a Slack DM
+    whose `conversation` (`D...`) is known; a Telegram group or supergroup
+    (`-100<n>` is `t.me/c/<n>`). A Telegram, iMessage or WhatsApp DM has
+    no link."""
+    channel, _, ident = chat.partition(":")
+    if channel == "slack":
+        room = conversation or ident.partition("/")[2]
+        if not room or room[0] not in "CDG":
+            return None
+        url = f"https://slack.com/archives/{room}"
+        if not message:
+            return url
+        url += "/p" + str(message).replace(".", "")
+        return url + (f"?thread_ts={thread}&cid={room}" if thread and thread != message else "")
+    if channel == "telegram" and ident.startswith("-100"):
+        return f"https://t.me/c/{ident[4:]}" + (f"/{message}" if message else "")
+    return None
+
+
 def _waited(at: datetime, now: datetime) -> dict[str, Any]:
     from core import session
 
@@ -549,7 +572,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
     ledger: each task's open question (`question`: the task, its request,
     the question, the chat session it reports to, asked-at) and each open
     chat session's pending wake on a post (`post`: the chat, the post, set
-    and due, the session's note naming who it waits on), and each named
+    and due, the session's note naming who it waits on, and its `link`), and each named
     wake (`named`: the chat, its name, set and due, its note), which waits
     on no one but shows a room's rhythm is still set. A post whose note
     names a waiting task's id is that question relayed, shown on it
@@ -580,7 +603,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
         hears = await notices.hears(conn, task_id, "question")
         chat = tasks.get(hears, {}).get("chat")
         found.append({
-            "kind": "question", "task_id": task_id, "blocks": tasks[task_id].get("instruction"),
+            "kind": "question", "task_id": task_id, "question_id": qid, "blocks": tasks[task_id].get("instruction"),
             "question": p.get("text"), "asked_in": _key(chat) if chat else "the operator chat",
             "room": spec.rooms.get(_key(chat)) if chat else None, "since": at, "relayed": None,
             **_waited(at, now),
@@ -604,9 +627,13 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
                 continue
             if not w.get("post"):
                 continue
+            part = w.get("part") or {}
+            # A post named by its message id (no sent part read) links by that id.
+            message = part.get("message_id") or (w["key"] if "/" not in w["key"] else None)
             post = {
                 "kind": "post", "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
                 "status": w["status"], "note": w.get("note"), "since": w["set_at"], "due": w["due"],
+                "link": link(chat, message, part.get("thread_ts"), part.get("conversation")),
                 **_waited(w["set_at"], now),
             }  # fmt: skip
             relays = next((q for t, q in questions.items() if t in (w.get("note") or "")), None)

@@ -224,10 +224,12 @@ The routines the kernel holds:
   holds, wakes the operator chat's session. The update's own notice to the
   failing Mac's session, after three tries, stays as it is.
   On the main Mac (the one with an operator chat), each run puts every read
-  health's `needs`, its own and each target's, on the "At the office" Sheet
-  (`core/office.py`) in one reconcile after its other work: a new need is a
+  health's `needs`, its own and each target's, on the "At Valor's Macs" Sheet
+  (`core/todo.py`) in one reconcile after its other work: a new need is a
   row, a need gone is marked done, a Mac not read keeps its rows; nothing
-  goes to chat. `watch.needs` records each Mac's list when it changes
+  goes to chat. Then each Mac saves what waits on Tom in its projects to
+  `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
+  the Sheet's "At my laptop" tab, a row deleted once its ask is gone. `watch.needs` records each Mac's list when it changes
   ([machine.md](machine.md#launchd), The permissions check after a start).
 - **summary** (01:30 daily, ceiling `act`, installed on every Mac; issue
   #3679, [the plan](plans/78a8c31b-nightly-summary.md)): for each project

@@ -146,7 +146,7 @@ class Sender:
             while True:
                 try:
                     ts = await self._put(channel, root, part, key, n, len(parts))
-                    out[n] = entry(target, ts, root)
+                    out[n] = entry(target, ts, root, channel)
                     break
                 except RateLimited as e:
                     if first:
@@ -280,7 +280,7 @@ class Sender:
             if matches:
                 pool.remove(matches[0])
                 prev = matches[0]["ts"]
-                found.append(entry(target, matches[0]["ts"], root))
+                found.append(entry(target, matches[0]["ts"], root, channel))
             else:
                 found.append(None)
         return found
@@ -362,8 +362,17 @@ class Sender:
         await outbox.reacted(item)
 
 
-def entry(chat: str, ts: str, root: str | None) -> dict[str, Any]:
-    return {"channel": "slack", "chat_id": chat, "message_id": ts, "thread_ts": root}
+def entry(chat: str, ts: str, root: str | None, conversation: str) -> dict[str, Any]:
+    """A sent part: its chat, `ts`, thread root, and the Slack conversation
+    it is in (a DM's `D...`, which its chat, the person's id, does not name;
+    a link to it needs it, `record.link`)."""
+    return {
+        "channel": "slack",
+        "chat_id": chat,
+        "message_id": ts,
+        "thread_ts": root,
+        "conversation": conversation,
+    }
 
 
 def _marker(m: dict) -> tuple[str, int] | None:

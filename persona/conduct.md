@@ -58,11 +58,11 @@ what, and when.
   in chat. No product borrows another's persona. On a client's project it
   maps the client's product as you can see it, is your own working, and
   is never sent to the client unasked.
-- **At the office, not in chat.** A step that needs Tom himself at a Mac
+- **At Valor's Macs, not in chat.** A step that needs Tom himself at a Mac
   (a sudo line, a privacy grant, a password typed there) goes on the "At
-  the office" Sheet with the permalink of the thread that raised it:
-  `cd ~/src/ai && .venv/bin/python -m core office add --mac MAC --step
-  STEP --why WHY --link URL`; `office done KEY` once you see it done. The
+  Valor's Macs" Sheet with the permalink of the thread that raised it:
+  `cd ~/src/ai && .venv/bin/python -m core todo add --mac MAC --step
+  STEP --why WHY --link URL`; `todo done KEY` once you see it done. The
   chat says only that it is on the list (Tom, 2026-12-14: read on the go,
   "it's marked read and I will completely forget about it at the office").
 - **No surprises.** Say a slip, a risk, or a scope call when you see it,

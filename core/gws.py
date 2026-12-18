@@ -1,5 +1,5 @@
 """One `gws` call (Google Workspace's CLI), shared by the routines and the
-office list: `gws <resource...> <method> --params JSON [--json BODY]`, as
+to-do Sheet (`core/todo.py`): `gws <resource...> <method> --params JSON [--json BODY]`, as
 an account's gws folder (`env`), its JSON output parsed."""
 
 import asyncio

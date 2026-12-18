@@ -36,12 +36,16 @@ to land or drop it.
 
 Each item of a health's `needs` (what needs a person at a Mac: logged
 out, an app not open, a privacy grant lost, the restart's sudoers line,
-Claude Code behind) goes on the "At the office" Sheet (`core/office.py`),
+Claude Code behind) goes on the "At Valor's Macs" Sheet (`core/todo.py`),
 not to chat (Tom, 2026-12-14: read on the go, it is forgotten by the time he
-is at the office): only on the main Mac, which reads the other three, for
+is at a Mac): only on the main Mac, which reads the other three, for
 its own health and each target read, in one reconcile after the run's other
 work. A need gone is marked done there; a Mac not read keeps its rows. A
-`watch.needs` row records each Mac's list when it changes. A Mac not back
+`watch.needs` row records each Mac's list when it changes. Then every Mac
+saves what waits on Tom in its own projects (`todo.asks`) to its file in
+the synced Valor folder, and the main Mac puts every Mac's on the Sheet's
+"At my laptop" tab (`todo.reconcile_laptop`), last, so a failure there
+holds up nothing before it. A Mac not back
 from its weekly restart is the restart routine's to report
 (`core/restart.py`), in the slot Tom is present for.
 
@@ -61,7 +65,7 @@ from typing import Any
 
 import sentry_sdk
 
-from core import health, intake, ledger, machine, notices, office, tasks
+from core import health, intake, ledger, machine, notices, tasks, todo
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
 from core.settings import settings
@@ -154,8 +158,8 @@ async def _disk(ctx, host: str, free: float | None) -> None:
                               "what should go?")  # fmt: skip
 
 
-async def _office(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[None]]) -> None:
-    """Every read Mac's needs onto the "At the office" Sheet, in one
+async def _macs(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[None]]) -> None:
+    """Every read Mac's needs onto the "At Valor's Macs" tab, in one
     reconcile; then a `watch.needs` row for each Mac whose list changed."""
     if not seen:
         return
@@ -248,10 +252,19 @@ def runner(
     holds: Path | None = None,
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
-    sheet: Callable[..., Awaitable[None]] = office.reconcile,
+    sheet: Callable[..., Awaitable[None]] = todo.reconcile,
+    laptop: Callable[..., Awaitable[None]] = todo.reconcile_laptop,
+    asks: Path | None = None,
 ):
     """The `watch` runner; tests give their own `remote`, hold directory,
-    targets, own health and Sheet (`sheet`)."""
+    targets, own health, Sheet tabs (`sheet`, `laptop`) and asks folder."""
+
+    async def _laptop(ctx, mine: bool) -> None:
+        """This Mac's asks saved; on the main Mac, every Mac's on the tab."""
+        folder = asks or Path(settings.asks_dir)
+        todo.save(await todo.asks(ctx.conn), folder)
+        if mine:
+            await laptop(todo.load(folder))
 
     async def run(ctx: Context) -> Ran:
         watched = settings.watch if targets is None else targets
@@ -260,7 +273,8 @@ def runner(
         mine = intake.operator_chat() is not None
         seen = {settings.machine: (await own()).get("needs") or []} if mine else {}
         if not watched:
-            await _office(ctx, seen, sheet)
+            await _macs(ctx, seen, sheet)
+            await _laptop(ctx, mine)
             return Ran(None, "nothing_due", "this Mac watches no other")
         here = holds or Path(HOLDS).expanduser()
         last = await _last(ctx.conn, ctx.objective)
@@ -277,7 +291,8 @@ def runner(
                 if mine:  # by the name Tom knows it by, as its own health gives it
                     seen[h.get("machine") or host] = h.get("needs") or []
         # Last, so a Sheet that cannot be written fails the run after the watch's own work.
-        await _office(ctx, seen, sheet)
+        await _macs(ctx, seen, sheet)
+        await _laptop(ctx, mine)
         return Ran(None, "finished", "; ".join(said))
 
     async def _watch(ctx, remote, host, was, here) -> tuple[str, dict[str, Any], dict[str, Any] | None]:

@@ -503,7 +503,8 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
     `message.steered` or `message.heard` replying to one of the post's
     parts or its thread drops it, and a finished turn whose prompt gave it
     (`woke`, each `spent_as`; a bare turn id spends all of that turn's)
-    spends it. `status` is `sent`, `done` (an outcome that sent
+    spends it. `part` is the post's first sent part, when known (its
+    `thread_ts`, and a Slack DM's `conversation`). `status` is `sent`, `done` (an outcome that sent
     no message), `held` (no outcome yet), or `gone`, with `why`; `due` is
     when it is owed. A wake on its post's outcome (`after_s` None) is due when that effect's first outcome or
     refusal row was written, wherever it sits in the ledger (an inline
@@ -560,6 +561,7 @@ def _pend(pending, asked, r, p, sent, gone, landed, parts) -> None:
     if entry is not None:
         got = sent.get(entry.get("effect_id"), [])
         w["ids"] = {str(x) for s in got for x in (s.get("message_id"), s.get("thread_ts")) if x}
+        w["part"] = got[0] if got else None
         w["why"] = entry.get("error") or gone.get(entry.get("effect_id"))
         done = entry.get("effect_id") in landed
         w["status"] = "gone" if w["why"] else "sent" if w["ids"] else "done" if done else "held"
@@ -573,6 +575,7 @@ def _pend(pending, asked, r, p, sent, gone, landed, parts) -> None:
     elif ref:
         same = [s for s in parts if str(s.get("message_id")) == ref]
         w["ids"] = {ref, *(str(s["thread_ts"]) for s in same if s.get("thread_ts"))}
+        w["part"] = same[0] if same else None
         key = ref
     elif asked.get("name"):
         key = f"name:{asked['name']}"

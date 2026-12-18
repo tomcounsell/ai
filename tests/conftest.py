@@ -87,6 +87,9 @@ atexit.register(shutil.rmtree, os.environ["VALOR_PERFORMING_DIR"], True)
 # writes the private one (`settings.PRIVATE_PROJECTS`).
 os.environ["VALOR_PROJECTS"] = tempfile.mkdtemp(prefix="valor-test-projects-")
 atexit.register(shutil.rmtree, os.environ["VALOR_PROJECTS"], True)
+# Each Mac's asks for Tom's laptop tab, likewise (`core/todo.py`).
+os.environ["VALOR_ASKS"] = tempfile.mkdtemp(prefix="valor-test-asks-")
+atexit.register(shutil.rmtree, os.environ["VALOR_ASKS"], True)
 # A bridge the tests run under `serve` answers history reads on a port the
 # OS chooses, never the live bridges' (`core.bridge.reads`).
 os.environ["VALOR_TELEGRAM_READ_PORT"] = os.environ["VALOR_SLACK_READ_PORT"] = "0"

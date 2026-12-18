@@ -408,17 +408,25 @@ scheduler, supervisor, or watchdog on the machine.
   its update, needs no one once the Mac has booted since. None is part of
   `healthy`: none holds an upgrade, and `--fix` does nothing about them.
   The main Mac's watch, for itself and the three it reads, keeps them on
-  the "At the office" Sheet (`core/office.py`, below), never in chat.
-- **The "At the office" Sheet** (`core/office.py`, Tom, 2026-12-14): one
-  place for what needs Tom at a Mac, owned by Valor's Google account and
-  shared with Tom, whose own Claude reads it to walk him through it.
-  Columns: Mac, Step, Why, Status (`to do`, `done`), Added, Done, Context (a
-  Slack permalink), Key. The watch's rows (key `<Mac>:<need>`) are added
+  the "At Valor's Macs" Sheet (`core/todo.py`, below), never in chat.
+- **The "At Valor's Macs" Sheet** (`core/todo.py`, Tom, 2026-12-14 and
+  2026-12-18): Tom's to-do list, owned by Valor's Google account and
+  shared with Tom, whose own Claude reads it to walk him through it. Its
+  "At Valor's Macs" tab is what needs someone at one of the Macs.
+  Columns: Mac, Step, Command (to copy), Why, Status (`to do`, `done`),
+  Added, Done, Context (a thread's permalink), Key. The watch's rows (key
+  `<Mac>:<need>`) are added
   and marked done by each run; a chat session adds its own with `python -m
-  core office add` (key `hand:<n>`) and closes it with `office done`. Done
+  core todo add` (key `hand:<n>`) and closes it with `todo done`. Done
   rows stay, with their day. Each change rewrites the open list, grouped by
   Mac, under its heading in the weekly restart event's description, the text
-  above it kept, with no notification.
+  above it kept, with no notification. Its "At my laptop" tab is every
+  wait on Tom that `valor-record waits` shows in any project on any Mac (a
+  task's question; a post awaiting his reply in his DM, or whose wake note
+  names him): what is needed, context, recommendation, command, project,
+  since, and a link to where he answers. Each Mac's watch saves its own to
+  `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
+  deletes a row once its ask is gone.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
   when it is missing (`permissions.ensure`). It is `open -g -a
   "/Applications/Google Chrome.app"`, run at load, so browser automation
