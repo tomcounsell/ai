@@ -1,17 +1,31 @@
-// Pages the 2026-10 rewrite removed, sent to the page that now covers them.
-// Keys have no ".html", so /memory and /memory.html both redirect.
+// Pages that no longer exist, sent to where the one-page site (2026-12) covers them.
+// Keys have no ".html", so /trust and /trust.html both redirect.
 const MOVED = {
-  "/runtime": "/durability.html",
-  "/codebase": "/durability.html",
-  "/memory": "/durability.html#memory",
-  "/reflections": "/chat.html#routines",
-  "/work": "/chat.html",
-  "/pipeline": "/engineering.html",
-  "/research": "/comparisons.html",
-  "/research/valor-vs-paperclip": "/comparisons.html",
-  "/research/valor-vs-managed-agents": "/comparisons.html",
-  "/research/managed-agents-vs-perplexity-computer": "/comparisons.html",
-  "/research/openhuman-vs-hermes": "/comparisons.html",
+  "/product": "/#work",
+  "/chat": "/#work",
+  "/work": "/#work",
+  "/reflections": "/#work",
+  "/engineering": "/#shipped",
+  "/pipeline": "/#shipped",
+  "/trust": "/#trust",
+  "/alignment": "/#trust",
+  "/rules": "/#trust",
+  "/philosophy": "/",
+  "/durability": "/",
+  "/runtime": "/",
+  "/codebase": "/",
+  "/memory": "/",
+  "/comparisons": "/",
+  "/vs/firstmate": "/",
+  "/vs/openclaw": "/",
+  "/vs/meta-muse": "/",
+  "/vs/openai-dots": "/",
+  "/vs/grok-bot": "/",
+  "/research": "/",
+  "/research/valor-vs-paperclip": "/",
+  "/research/valor-vs-managed-agents": "/",
+  "/research/managed-agents-vs-perplexity-computer": "/",
+  "/research/openhuman-vs-hermes": "/",
 };
 
 // /activity.svg: Valor's commits by day over the last 26 weeks, read from GitHub

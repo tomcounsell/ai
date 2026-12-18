@@ -1,6 +1,7 @@
 """The public site (site/, served by src/index.js): every link lands, every
 source link names a file this checkout has, the sitemap lists the pages, the
-removed pages redirect somewhere real, and nothing private is published."""
+site is one page that opens with its frame line, the removed pages redirect to
+the home page, and nothing private is published."""
 
 import json
 import re
@@ -90,9 +91,9 @@ def test_sitemap_lists_exactly_the_pages():
     assert listed == pages
 
 
-def test_each_removed_page_redirects_to_a_page_that_exists():
+def test_each_removed_page_redirects_to_the_home_page():
     worker = (ROOT / "src" / "index.js").read_text()
-    moved = re.findall(r'"(/[\w/-]+)":\s*"(/[\w./-]+\.html)(?:#([\w-]+))?"', worker)
+    moved = re.findall(r'"(/[\w/-]+)":\s*"/(?:#([\w-]+))?"', worker)
     research = {
         f"/research/{name}"
         for name in (
@@ -102,7 +103,8 @@ def test_each_removed_page_redirects_to_a_page_that_exists():
             "openhuman-vs-hermes",
         )
     }
-    assert {old for old, _, _ in moved} == {
+    vs = {f"/vs/{name}" for name in ("firstmate", "openclaw", "meta-muse", "openai-dots", "grok-bot")}
+    assert {old for old, _ in moved} == {
         "/runtime",
         "/codebase",
         "/memory",
@@ -110,46 +112,38 @@ def test_each_removed_page_redirects_to_a_page_that_exists():
         "/work",
         "/pipeline",
         "/research",
-    } | research
-    assert ("/reflections", "/chat.html", "routines") in moved
-    for old, new, anchor in moved:
+        "/product",
+        "/chat",
+        "/engineering",
+        "/trust",
+        "/alignment",
+        "/rules",
+        "/philosophy",
+        "/durability",
+        "/comparisons",
+    } | research | vs
+    assert ("/trust", "trust") in moved and ("/engineering", "shipped") in moved
+    home = PARSED[SITE / "index.html"]
+    for old, anchor in moved:
         assert not (SITE / (old.lstrip("/") + ".html")).exists(), old
-        target = SITE / new.lstrip("/")
-        assert target.is_file(), new
-        assert not anchor or anchor in PARSED[target].ids, f"{new}#{anchor}"
+        assert not anchor or anchor in home.ids, f"/#{anchor}"
 
 
-TOPNAV = [
-    ("product.html", "Product and projects"),
-    ("engineering.html", "Engineering"),
-    ("trust.html", "Trust and safety"),
-    ("index.html#architecture", "How he's built"),
-    ("index.html#contact", "Work with Valor"),
-]
+FRAME = "This page introduces Valor Engels, for anyone who works with him or is thinking about it."
 
 
-def _from_root(page: Path, href: str) -> str:
-    if href.startswith("/"):
-        return href[1:]
-    return (page.parent / href).resolve().relative_to(SITE).as_posix()
-
-
-def _topnav(path: Path) -> tuple[list[tuple[str, str]], list[str]]:
-    """The top nav's links as (href from the site root, text), and which carry aria-current."""
-    nav = re.search(r'<header class="topnav">.*?<nav>(.*?)</nav>', path.read_text(), re.DOTALL).group(1)
-    links = re.findall(r'<a href="([^"]+)"( aria-current="page")?>([^<]+)</a>', nav)
-    current = [_from_root(path, h) for h, cur, _ in links if cur]
-    return [(_from_root(path, h), t) for h, _, t in links], current
-
-
-def test_every_page_carries_the_same_top_nav():
+def test_the_site_is_one_page_that_opens_with_its_frame():
+    assert [p.relative_to(SITE).as_posix() for p in PAGES] == ["404.html", "index.html"]
+    home = (SITE / "index.html").read_text()
+    main = home.split("<main>", 1)[1]
+    first_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", main)).strip()
+    assert first_text.startswith(FRAME)
+    assert "product manager and engineer" in home
+    assert 'data="/activity.svg"' in home
+    assert 'href="https://yuda.me' in home
     for path in PAGES:
-        links, current = _topnav(path)
-        assert links == TOPNAV, path.relative_to(SITE)
-        assert len(current) <= 1, path.relative_to(SITE)
-    for name in ("comparisons.html", "vs/openclaw.html", "index.html", "404.html"):
-        assert _topnav(SITE / name)[1] == [], name
-    assert _topnav(SITE / "trust.html")[1] == ["trust.html"]
+        text = path.read_text()
+        assert "mailto:" not in text and "<script" not in text, path.relative_to(SITE)
 
 
 PRIVATE = {
