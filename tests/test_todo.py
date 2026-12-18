@@ -6,7 +6,9 @@ spend: none."""
 
 import asyncio
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
+
+import pytest
 
 from core import restart, todo
 
@@ -439,11 +441,13 @@ def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_
         raise AssertionError(bad)
 
 
-def test_a_post_wait_shows_a_week_and_nudges_in_one_thread_are_one_row(fresh, tmp_path):
-    """Tom's tab, 2026-12-18 07:20 UTC: 45 rows, most asks of October and November long settled whose
-    wakes were never cleared, and several one ask nudged again in its thread."""
-    from core import db, ledger, tasks
+def test_a_post_wait_shows_while_pending_and_nudges_in_one_thread_are_one_row(fresh, tmp_path):
+    """A post wait set a month ago in a live session is still Tom's row (the
+    nightly review, not an age, closes a settled one); one ask nudged again
+    in its thread is one row (Tom's tab, 2026-12-18 07:20 UTC)."""
+    from core import db, ledger, record, tasks
     from tests import bridges
+    from tests.test_board import Later
     from tests.test_record import SPEC, _wakes, session_brief
 
     dm = "T1/U42"
@@ -460,13 +464,15 @@ def test_a_post_wait_shows_a_week_and_nudges_in_one_thread_are_one_row(fresh, tm
                                   "conversation": "D9"}]}})  # fmt: skip
                 await _wakes(conn, mine, "1790000000.1", "Tom: the Meet build, go or no-go?")
                 fresh_ = await todo.asks(conn)
-                week = await todo.asks(conn, now=datetime.now(UTC) + timedelta(days=7, minutes=1))
+                with pytest.MonkeyPatch.context() as later:
+                    later.setattr(record, "datetime", Later)
+                    week = await todo.asks(conn)
                 await _wakes(conn, mine, "1797000000.1", "Tom: long pages, yes or no?")
                 await _wakes(conn, mine, "1797100000.1", "Tom: nudge, long pages, yes or no?")
                 return fresh_, week, await todo.asks(conn)
 
         fresh_, week, rows = asyncio.run(go())
-    assert [r[0] for r in fresh_] == ["Tom: the Meet build, go or no-go?"] and week == []
+    assert [r[0] for r in fresh_] == [r[0] for r in week] == ["Tom: the Meet build, go or no-go?"]
     assert [r[0] for r in rows] == ["Tom: the Meet build, go or no-go?", "Tom: nudge, long pages, yes or no?"]
     assert rows[1][6] == "https://slack.com/archives/D9/p17971000001?thread_ts=1796900000.1&cid=D9"
 

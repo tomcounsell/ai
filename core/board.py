@@ -24,12 +24,8 @@ report there (`notices.owe` asks `here`): the board row carries it, and
 the session posts it once in the channel, the post Tom reacts to, unless
 it is already asking Tom that question in the chat (a thread or a reply),
 where the canvas points instead. A question relayed elsewhere (his DM, the operator chat) is listed as asked
-there, with no post. A question open `STALE_DAYS` or more is `stale`, which
-moves the digest the wake it crosses, so the board session is told. Asked
-here, it posts once whether it is still worth doing (`"about":
-"stale:<id>"`), and Tom's 👎 on that post stops the task. Asked elsewhere,
-that chat's session asks it (`notices.owe`, Tom 2026-11-06: "shouldn't that
-come through the DM tho?") and the canvas points there. The board session
+there, with no post. Whether an open question still stands is the nightly
+review's (`routines/review`), in the chat it was asked in. The board session
 may stop any task of its project (`covers`).
 """
 
@@ -42,7 +38,6 @@ from core import intake, ledger, machine, notices, tasks, workspace
 from core.machine import State
 
 DECIDED_DAYS = 14
-STALE_DAYS = 7
 
 
 def spec_of(name: str | None) -> workspace.Spec | None:
@@ -111,7 +106,7 @@ async def snapshot(conn, spec: workspace.Spec) -> dict[str, Any]:
     """The project's open questions and recent answers, and its listed
     projects', oldest first, each with its task and the task's request."""
     now = datetime.now(UTC)
-    since, stale = now - timedelta(days=DECIDED_DAYS), now - timedelta(days=STALE_DAYS)
+    since = now - timedelta(days=DECIDED_DAYS)
     rows = await (
         await conn.execute(
             "SELECT e.task_id, e.type, e.payload, e.at, d.body->>'instruction' FROM events e "
@@ -149,7 +144,6 @@ async def snapshot(conn, spec: workspace.Spec) -> dict[str, Any]:
                 "question": q["text"],
                 "asked_at": q["at"].isoformat(),
                 "asked_here": await here(conn, task_id, sessions),
-                "stale": q["at"] < stale,
             }
         )
     decided = []
@@ -177,7 +171,7 @@ def digest(snap: dict[str, Any]) -> str:
 
 
 async def _posts(conn, chat_id: str) -> dict[str, str]:
-    """`about` (`question:<id>`, `stale:<id>`) -> the `ts` of the board post
+    """`about` (`question:<id>`) -> the `ts` of the board post
     the session made for it (a `slack.send_message` to the board chat)."""
     rows = await (
         await conn.execute(
@@ -234,23 +228,8 @@ def text(board: str, snap: dict[str, Any], posts: dict[str, str], canvas: dict[s
         "Open:",
     ]
     for q in snap["open"]:
-        mine, asked = posts.get(f"stale:{q['question_id']}"), posts.get(f"question:{q['question_id']}")
-        if q["stale"] and not q["asked_here"]:
-            post = (
-                f"unanswered {STALE_DAYS}+ days: asked whether still worth doing in the chat it was asked in "
-                "(e.g. Tom's DM), whose session keeps or stops it: no post here"
-            )
-        elif q["stale"] and mine:
-            post = (
-                f"unanswered {STALE_DAYS}+ days, asked whether still worth doing in your post "
-                f"{mine}: 👍 keeps it waiting, 👎 stops it"
-            )
-        elif q["stale"]:
-            post = (
-                f"unanswered {STALE_DAYS}+ days: post here asking whether it is still worth doing, with your "
-                f'recommendation, "about": "stale:{q["question_id"]}"'
-            )
-        elif asked:
+        asked = posts.get(f"question:{q['question_id']}")
+        if asked:
             post = f"your post {asked}"
         elif q["asked_here"]:
             post = (

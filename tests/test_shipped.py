@@ -147,7 +147,8 @@ def test_a_dev_room_tasks_merge_reaches_the_product_rooms_session_once(dsn, dm, 
 
 def test_a_task_the_product_room_started_is_told_once_even_by_a_later_session(dsn, dm):  # noqa: F811
     """Compared by chat: the session that started it has ended and the
-    room has a new one, and still no copy is made."""
+    room has a new one, which hears the report (`notices.live`: an ended
+    session's reports reach its chat's live one), and still no copy is made."""
     product = room()
     name = project(room(), product)
 
@@ -164,7 +165,7 @@ def test_a_task_the_product_room_started_is_told_once_even_by_a_later_session(ds
         return first, later, await heard(dsn, task)
 
     first, later, got = run(go())
-    assert first != later and [t for t, _ in got] == [first]
+    assert first != later and [t for t, _ in got] == [later]
 
 
 def test_a_project_with_no_product_room_is_as_before(dsn, dm):  # noqa: F811

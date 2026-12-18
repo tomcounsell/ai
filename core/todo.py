@@ -35,7 +35,7 @@ reply to it leaves the row until the wake is due (`session.wakes`)."""
 import json
 import re
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -313,16 +313,14 @@ async def asks(
     word: Word | None = None,
     words: dict[str, Any] | None = None,
     used: dict[str, Any] | None = None,
-    now: datetime | None = None,
 ) -> list[list[str]]:
     """This Mac's waits on Tom (`record.waits` of each project placed here),
     one `LAPTOP_HEADER` row each, oldest first, each once: a task's open
     question, unless the post relaying it waits on someone else; a sent post
     a session awaits a reply to in Tom's own chat or whose note names him.
-    A post wait shows for `board.STALE_DAYS` after its wake was set (one
-    still open is the session's to set again, `converse.md`: Tom's tab on
-    2026-12-18 held 45 rows, most asks of October and November long
-    settled, their wakes never cleared); posts in one thread are one row,
+    A post wait shows while its wake is pending: the nightly review
+    (`routines/review`) closes a settled one and hands on an ended
+    session's; posts in one thread are one row,
     the latest. A note a session wrote as his row (a `Recommend:` line) is the row; any
     other is worded by `word` (`WORDING`), kept in `words` by its text's
     digest so it is worded once (each one used this time also in `used`), and left out when that says it asks Tom
@@ -332,7 +330,6 @@ async def asks(
     from core import board, record, workspace
 
     words, used = words or {}, {} if used is None else used
-    now = now or datetime.now(UTC)
     found: dict[str, list[str]] = {}
     for spec in workspace.Spec.here():
         tasks = await record.reach(conn, spec)
@@ -358,7 +355,6 @@ async def asks(
                 w["kind"] == "post"
                 and w["status"] == "sent"
                 and (toms(w["chat"]) or _mentions_tom(w["note"]))
-                and now - w["since"] < timedelta(days=board.STALE_DAYS)
             ):
                 note, question, context = w["note"] or "", "", ""
                 where = w.get("link") or _where(w["chat"], w["room"])

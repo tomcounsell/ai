@@ -251,12 +251,12 @@ def test_a_chat_session_is_offered_no_task_effect_file_and_its_prompts_name_the_
     offered = kernel_main._performers(asyncio.run(brief())).offered()
     assert offered and not [u for u in offered if "task." in u]
     effect = re.compile(r"\btask\.(start|answer|steer|stop)\b(?!ed)")
-    from core import notices
-
     prompts = ("skills/sdlc/converse.md", "skills/sdlc/roles/ops.md", "skills/sdlc/roles/teammate.md",
                "skills/valor/skills/product-sheet/SKILL.md", "core/call.py")  # fmt: skip
     texts = {p: (REPO / p).read_text() for p in prompts}
-    texts["notices.STALE"] = notices.STALE
+    from routines.review import runner as review
+
+    texts["review.HEAD"] = review.HEAD
     texts["the Brief's Repos line"] = tasks.repos(site)
     for name, text in texts.items():
         assert "valor-record act" in text and not effect.search(

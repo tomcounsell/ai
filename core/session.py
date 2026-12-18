@@ -440,6 +440,8 @@ def _reporter(p: dict[str, Any]) -> str:
             f"A routine result, held in the record (task {who}, {kind}); Tom did not ask for it, "
             "so tell no one unless he asks"
         )
+    if kind == "review":
+        return f"The nightly review ({who})"
     if p.get("stream"):
         return f"The kernel reports ({who}, {kind})"
     if p.get("ops"):
@@ -458,6 +460,7 @@ UNITS = {"s": 1, "": 60, "m": 60, "h": 3600}
 
 
 POSTED = re.compile(r"(post|name):\s*(\S+)\s*")
+DROP = re.compile(r"drop\s+(post|name):\s*(\S+)")
 
 
 def posted(asked: dict[str, Any]) -> dict[str, Any]:
@@ -477,6 +480,9 @@ def posted(asked: dict[str, Any]) -> dict[str, Any]:
 
 def _one_wake(text: str) -> tuple[dict[str, Any] | None, str | None]:
     first, _, note = text.strip().partition("\n")
+    dropped = DROP.fullmatch(first.strip())
+    if dropped is not None:
+        return {"drop": True, dropped[1]: dropped[2]}, None
     m = WAKE.fullmatch(first.strip())
     if m is None or (m[3] and not (m[4] or "").endswith(".json")):
         return None, (
@@ -500,7 +506,8 @@ def _wake(text: str) -> tuple[dict[str, Any] | list[dict[str, Any]] | None, str 
     `20m`, `2h`, or minutes) and optionally `post: <the turn's effect file,
     or an earlier post's message id>` or `name: <word>` (a named wake), or
     `outcome post: <the turn's effect file>` (`after_s` None: due when that
-    effect has its outcome), then a note. One section is a dict, several a
+    effect has its outcome), then a note; or `drop post: <id>` / `drop name:
+    <word>`, which closes that pending wake (`wakes`). One section is a dict, several a
     list; a bad section sets none."""
     sections = re.split(r"^---[ \t]*$", text, flags=re.MULTILINE)
     got = []
@@ -523,7 +530,7 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
     `message.steered` or `message.heard` replying to one of the post's
     parts or its thread drops it, and a finished turn whose prompt gave it
     (`woke`, each `spent_as`; a bare turn id spends all of that turn's)
-    spends it. `part` is the post's first sent part, when known (its
+    spends it, and a later turn's `drop` of it closes it. `part` is the post's first sent part, when known (its
     `thread_ts`, and a Slack DM's `conversation`). `status` is `sent`, `done` (an outcome that sent
     no message), `held` (no outcome yet), or `gone`, with `why`; `due` is
     when it is owed. A wake on its post's outcome (`after_s` None) is due when that effect's first outcome or
@@ -560,12 +567,24 @@ def wakes(rows: list[dict]) -> list[dict[str, Any]]:
                 del pending[key]
         asked = p.get("wake")
         for one in asked if isinstance(asked, list) else [asked]:
-            if isinstance(one, dict):
+            if isinstance(one, dict) and one.get("drop"):
+                for key in [k for k, w in pending.items() if _dropped(one, k, w)]:
+                    del pending[key]
+            elif isinstance(one, dict):
                 _pend(pending, posted(one), r, p, sent, gone, landed, parts, files)
                 # The turn that took it named it as written (`spent_as` of the wake before `posted`).
                 pending[next(reversed(pending))]["spent"].add(spent_as({**one, "turn_id": p.get("turn_id")}))
         files.update({e["file"]: e for e in p.get("effects") or [] if isinstance(e, dict) and e.get("file")})
     return list(pending.values())
+
+
+def _dropped(drop: dict[str, Any], key: str, w: dict[str, Any]) -> bool:
+    """Whether a `drop` names the pending wake `w` (kept under `key`): a
+    name by its name, a post by its key, its message ids, or its file."""
+    if drop.get("name"):
+        return key == f"name:{drop['name']}"
+    ref = str(drop.get("post") or "")
+    return bool(ref) and (key == ref or ref in w["ids"] or w.get("post") == ref)
 
 
 def spent_as(w: dict[str, Any]) -> str:

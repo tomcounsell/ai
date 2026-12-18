@@ -258,6 +258,22 @@ The routines the kernel holds:
   with the run's directory when the run ends, failed or not. The latest is
   carried in every working and chat session's Brief in that project
   (`core/record.py` `summary`); it is posted to no one (Tom, 2026-11-16).
+- **review** (02:00 daily, ceiling `act`, installed on every Mac; [the
+  plan](plans/f5683c8d-nightly-review.md)): each Mac's open items, over
+  every spec (its ledger holds other Macs' projects' tasks too), reported
+  to the sessions that hear them, which decide each one (Tom, 2026-12-18:
+  "Valor closes because he has the context needed to decide"; skill
+  `converse.md`, The nightly review). A task waiting on a question or quiet
+  a day reports from itself; a live chat session with post waits, or of a
+  project placed elsewhere, from itself; an ended session's leftover post
+  waits once ever (`wakes:<id>`), to its chat's live session, after which
+  `record.waits` lists them no more. Each item names its hours waited and
+  deadline (stated, else 9 of Tom's working hours on Tom, 24 h for anyone
+  else). Hearers are found first, then every report written in one
+  transaction. A chat of a project placed elsewhere is never opened here:
+  its item is the operator session's, and on a Mac with none it is relayed
+  over ssh (`python -m core review-relay`) to the project's first chat on
+  its Mac, and a relayed task is stopped here. Starts no task.
 - **weekly_restart** (every 5 minutes, ceiling `act`, installed on every
   Mac; [the plan](plans/e1a05a13-weekly-restart.md)): in the slot of the
   weekly restart event on Valor's calendar, in a week Tom accepted it, the

@@ -669,7 +669,8 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
     wake (`named`: the chat, its name, set and due, its note), which waits
     on no one but shows a room's rhythm is still set. A post whose note
     names a waiting task's id is that question relayed, shown on it
-    (`relayed`). Each carries the hours waited and the hours of Tom's
+    (`relayed`). A post wait names its `session`; an ended session's wakes
+    the nightly review handed on (its `wakes:<id>` report) are gone. Each carries the hours waited and the hours of Tom's
     working time among them (`session.working_hours`)."""
     from core import notices, session
 
@@ -708,6 +709,8 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
     questions = {q["task_id"]: q for q in found}
     sessions = [t for t, b in tasks.items() if b.get("chat") and t not in stopped]
     for task_id in sessions:
+        if await notices._made(conn, task_id, f"wakes:{task_id}"):
+            continue  # an ended session's wakes, handed on by the nightly review
         got = await (
             await conn.execute(
                 "SELECT id, type, payload, at FROM events WHERE task_id = %s AND type = ANY(%s) ORDER BY id",
@@ -729,7 +732,7 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
             # A post named by its message id (no sent part read) links by that id.
             message = part.get("message_id") or (w["key"] if "/" not in w["key"] else None)
             post = {
-                "kind": "post", "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
+                "kind": "post", "session": task_id, "chat": chat, "room": spec.rooms.get(chat), "post": w["key"],
                 "status": w["status"], "note": w.get("note"), "since": w["set_at"], "due": w["due"],
                 "link": link(chat, message, part.get("thread_ts"), part.get("conversation") or dm),
                 "text": await _posted(conn, task_id, part, w.get("effect_id")),

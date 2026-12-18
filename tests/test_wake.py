@@ -625,3 +625,26 @@ def test_a_post_named_under_the_delay_or_sent_by_an_earlier_turn_is_watched_and_
                                                                   "note": "waits on Tom"}  # fmt: skip
     assert session._wake("18h\npost: x.json\nwaits on Tom")[0] == {"after_s": 64800, "post": "x.json",
                                                                    "note": "waits on Tom"}  # fmt: skip
+
+
+def test_a_drop_closes_only_the_wake_it_names():
+    """The nightly review's close of a settled wait (docs/plans/f5683c8d-nightly-review.md):
+    `drop post: <id>` / `drop name: <word>` removes that pending wake and no other."""
+    assert session._wake("drop post: 100.1") == ({"drop": True, "post": "100.1"}, None)
+    assert session._wake("drop name: rhythm") == ({"drop": True, "name": "rhythm"}, None)
+    assert session._wake("drop post:")[0] is None and session._wake("drop rhythm")[0] is None
+    both, why = session._wake("drop post: 100.1\n---\n1h post: 100.3\nstill on Tom")
+    assert why is None and both == [{"drop": True, "post": "100.1"},
+                                    {"after_s": 3600, "post": "100.3", "note": "still on Tom"}]  # fmt: skip
+    rows = [
+        sent("e1", {"message_id": "100.1", "thread_ts": None}),
+        collected("t1", [asked("100.1", note="a"), asked("100.2", note="b"), named(note="beat")]),
+    ]
+    assert len(session.wakes(rows_of(*rows))) == 3
+    for drop, left in (
+        ({"drop": True, "post": "100.1"}, {"100.2", "name:rhythm"}),
+        ({"drop": True, "name": "rhythm"}, {"100.1", "100.2"}),
+        ({"drop": True, "post": "100.9"}, {"100.1", "100.2", "name:rhythm"}),
+    ):
+        got = session.wakes(rows_of(*rows, collected("t2", drop)))
+        assert {w["key"] for w in got} == left, drop

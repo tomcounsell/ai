@@ -810,6 +810,7 @@ def _routine_runners() -> dict:
     from routines.conditions import runner as conditions
     from routines.hours import runner as hours
     from routines.invites import runner as invites
+    from routines.review import runner as review
     from routines.summary import runner as summary
     from routines.verify import runner as verify
     from routines.watch import runner as watch
@@ -828,6 +829,7 @@ def _routine_runners() -> dict:
         "hours": hours.runner(),
         "invites": invites.runner(),
         "restart": restart.runner(),
+        "review": review.runner(),
         "summary": summary.runner(),
         "update": update_runner,
         "watch": watch.runner(),
@@ -1343,6 +1345,22 @@ def _receive(lookup: bool) -> None:
     print(json.dumps({"received_id": asyncio.run(go())}))
 
 
+def _review_relay() -> None:
+    """`python -m core review-relay`, in the kernel job's environment: an
+    item another Mac's nightly review relayed (JSON on stdin), reported to
+    this project's first chat's session (`routines/review`)."""
+    from routines.review import runner as review
+
+    _kernel_env()
+    given = json.loads(sys.stdin.read())
+
+    async def go():
+        async with await db.connect() as conn:
+            return await review.relayed(conn, given)
+
+    print(json.dumps({"about_key": asyncio.run(go())}))
+
+
 def _sync(args) -> bool:
     """The commands that need no event loop. Returns whether it ran one."""
     if args.command == "migrate":
@@ -1403,6 +1421,8 @@ def _sync(args) -> bool:
         _receive(args.lookup)
     elif args.command == "realign":
         _realign()
+    elif args.command == "review-relay":
+        _review_relay()
     elif args.command == "todo":
         from datetime import date
 
@@ -1615,6 +1635,7 @@ def main() -> None:
     sub.add_parser("health").add_argument("--fix", action="store_true")
     sub.add_parser("receive").add_argument("--lookup", action="store_true")
     sub.add_parser("realign")
+    sub.add_parser("review-relay")
     todo_cmd = sub.add_parser("todo").add_subparsers(dest="todo_command", required=True)
     todo_add = todo_cmd.add_parser("add")
     for flag in ("--mac", "--step", "--why", "--link"):

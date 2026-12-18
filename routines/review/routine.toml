@@ -1,0 +1,16 @@
+name = "review"
+runner = "review"
+ceiling = "act"
+model = "frontier"  # required by every routine; this one calls no model
+mission_item = "6; Tom's ask (rule 2): every open item on a Mac is decided nightly, and every wait on Tom is on Tom's Desk"
+need = [
+  "Tom, 2026-12-18 (via the operator at the Cowboy): \"a daily routine that reviews the active threads (each machine reviews its own) and decides whether it should stay open or not, and if staying open, that it's properly noted on the Tom's Desk sheet\"; \"Valor closes because he has the context needed to decide\"; \"at night\"",
+  "2026-12-17/18: task c0261b6b held 22 h on another task's question with \"the default is to keep holding\"",
+  "2026-11-20 to 2026-12-18: #valor-dev's session bcfdda8e1251 ended on a usage limit holding four asks on Tom whose wakes could never fire",
+]
+created = 2026-12-18
+instruction = "Report each open item on this Mac (tasks waiting or quiet, chat sessions' pending waits, ended sessions' leftover waits) to the session that hears it, which decides it. Start no turn and send no one anything."
+
+[schedule]
+hour = 2
+minute = 0

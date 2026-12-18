@@ -11,7 +11,10 @@ once per reporter (`from`, a task or a stream such as `updates`) and
 `about_key` (the `events_one_report` index; a reporter's `notice.requested`
 of the same key, from before 2026-11-01, counts as made). The session that
 hears it (`hears`): the reporter's nearest ancestor that is a chat session;
-else the operator chat's session (`intake.operator_session`). A chat
+else the operator chat's session (`intake.operator_session`). One that has
+ended hands on to its chat's live session (`live`), opened only by
+`request` and only for a project placed on this Mac: another Mac's chat is
+never opened here, and its report is the operator session's. A chat
 session hears its own reports (a send in doubt, a message it could not
 bind), but its end goes to the next session of its chat only when it
 ended with a message unanswered (`unanswered`: its own, or one an earlier
@@ -35,9 +38,7 @@ result of a routine's task started as a child of the session that hears it
 
 `owe(conn, task_id)` writes the reports a task's fold owes: its open
 question (`question:<id>`; none to its project's board session, whose board
-row carries it, `core/board.py`), once it is open `board.STALE_DAYS` the
-follow-up asking Tom whether it is still worth doing (`stale:<id>`, to the
-same session: the chat it was asked in, Tom 2026-11-06), and its end without a merge
+row carries it, `core/board.py`), and its end without a merge
 (`ended:<row>`). `credential` is the push credential a merge needs, and
 `report` the merge that landed (`report:<effect>`). A report whose text
 Postgres jsonb refuses is written with kernel text in its place.
@@ -65,19 +66,12 @@ from core import ledger, machine
 from core.machine import State
 
 # The kinds whose reporter a session answers, steers and stops.
-ACTED = ("question", "ended", "report")
+ACTED = ("question", "ended", "report", "review")
 # A routine's results: quiet.
 RESULTS = ("ended", "report")
 # How far back a merge or delivery is still sent to the product room: the
 # day before the rollout is caught up, and no older one replays.
 SHIPPED_WINDOW = timedelta(days=1)
-# The follow-up to a question open `board.STALE_DAYS`, in the chat it was asked in.
-STALE = (
-    "My question below has gone {days}+ days unanswered. Ask Tom here whether it is still worth doing, "
-    "with the question's full context and your recommendation, keep or close, and the reason. "
-    "His 👍 or a reply to keep leaves it waiting; his 👎 or a reply to close is `valor-record act stop`. "
-    "Neither is an answer to the question."
-)
 
 
 async def request(
@@ -87,7 +81,7 @@ async def request(
     when the reporter already made it."""
     if await _made(conn, task_id, about_key):
         return None
-    hearer = session or await hears(conn, task_id, kind)
+    hearer = session or await hears(conn, task_id, kind, opening=True)
     from core import tasks
 
     try:
@@ -96,7 +90,7 @@ async def request(
         b = None
     payload: dict[str, Any] = {
         "from": task_id,
-        "child_id": task_id if b is not None and kind in ACTED else None,
+        "child_id": task_id if b is not None and kind in ACTED and task_id != hearer else None,
         "kind": kind,
         "about_key": about_key,
         "text": text,
@@ -147,8 +141,12 @@ async def _routine_result(conn, task_id: str) -> bool:
     return await tasks.routine_of(conn, task_id) is not None
 
 
-async def hears(conn, task_id: str, kind: str) -> str | None:
-    """The session that hears the reporter's report (module docstring)."""
+async def hears(conn, task_id: str, kind: str, *, opening: bool = False) -> str | None:
+    """The session that hears the reporter's report (module docstring): the
+    reporter itself when it is a chat session, else its nearest ancestor
+    that is one, else the operator chat's session. A chat session that has
+    ended hands on to its chat's live session (`live`); an `ended` report is
+    heard only while a message is unanswered."""
     from core import intake, tasks
 
     try:
@@ -156,22 +154,47 @@ async def hears(conn, task_id: str, kind: str) -> str | None:
     except KeyError:
         return await intake.operator_session(conn)
     if b.chat:
-        if kind != "ended":
-            return b.id
-        if await unanswered(conn, task_id, await ledger.read(conn, task_id)) is None:
-            return None
-        from core import workspace
-
-        try:
-            spec = workspace.Spec.load(b.project["name"]) if b.project else None
-        except workspace.Refused, FileNotFoundError:
-            spec = None
-        return await intake.session_for(conn, b.chat["channel"], b.chat["chat_id"], spec)
+        if kind == "ended":
+            if await unanswered(conn, task_id, await ledger.read(conn, task_id)) is None:
+                return None
+            return await live(conn, b, opening=opening, ended=True)
+        return await live(conn, b, opening=opening)
     while b.parent_id is not None:
         b = await tasks.brief(conn, b.parent_id)
         if b.chat:
-            return b.id
+            return await live(conn, b, opening=opening)
     return await intake.operator_session(conn)
+
+
+def _spec(b) -> Any:
+    from core import workspace
+
+    try:
+        return workspace.Spec.load(b.project["name"]) if b.project else None
+    except workspace.Refused, FileNotFoundError:
+        return None
+
+
+async def live(conn, b, *, opening: bool = False, ended: bool = False) -> str | None:
+    """The live session of chat session `b`'s chat: `b` while it is open
+    (`ended` False). Once it has ended, the chat's open session; with none,
+    one opened (`opening`, `request`'s) or else `b` itself, read but never
+    opened (`record.waits` reads its hearer). Never one of a chat whose
+    project is placed on another Mac: that report is the operator session's
+    here, or None where this Mac has none."""
+    from core import intake, tasks
+
+    if not ended and machine.fold(await ledger.read(conn, b.id)).state not in tasks.TERMINAL:
+        return b.id
+    spec = _spec(b)
+    if spec is not None and not spec.placed_here:
+        return await intake.operator_session(conn)
+    found = await intake.chat_session(conn, b.chat["channel"], b.chat["chat_id"])
+    if found is not None:
+        return found
+    if opening:
+        return await intake.session_for(conn, b.chat["channel"], b.chat["chat_id"], spec)
+    return None if ended else b.id
 
 
 async def owe(conn, task_id: str) -> list[str]:
@@ -206,16 +229,6 @@ async def owe(conn, task_id: str) -> list[str]:
                     text="\n\n".join([lead(head, "I have a question for you."), question]),
                 )
             )
-            if asked["at"] < datetime.now(UTC) - timedelta(days=board.STALE_DAYS):
-                made.append(
-                    await request(
-                        conn,
-                        task_id,
-                        kind="question",
-                        about_key=f"stale:{f.open_question}",
-                        text="\n\n".join([lead(head, STALE.format(days=board.STALE_DAYS)), question]),
-                    )
-                )
     ended = f"ended:{(f.entry or {}).get('id')}"
     if f.state is State.ENDED and f.entry is not None and not await _made(conn, task_id, ended):
         said = await unanswered(conn, task_id, rows)
