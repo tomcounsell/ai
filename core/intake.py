@@ -1074,6 +1074,8 @@ ASKED = "asked"
 ROOM_LINES, ROOM_CHARS = 8, 300
 # What `reaction.completed` is told of a message judged worth only an emoji.
 ACKNOWLEDGED = "an untagged remark worth a reaction, not a reply: acknowledge its mood"
+# What it is told of one judged meant for Valor after his session read it.
+READ_FIRST = "meant for Valor; his session read it before it was judged so, and handled it there"
 
 UNADDRESSED = (
     "SELECT h.id, h.task_id, h.payload FROM events h WHERE h.type = 'message.heard' "
@@ -1202,7 +1204,9 @@ async def address(port, conn, item: dict[str, Any], dsn: str) -> str | None:
     mention does, 👀 and all; `mistake` and `offer` steer it marked not
     addressed to him, with why (`NOT_ADDRESSED`); `react` owes it a done
     reaction; `none`, or an abstain, leaves it heard. A message the session
-    already read is not steered again. The label, or None when no judgement
+    already read is not steered again; an `engaged` one still gets its 👀
+    and its done owed at once (`READ_FIRST`), which no turn would owe it.
+    The label, or None when no judgement
     answered (asked again on a later wake, up to
     `judgement.UNANSWERED_RUNS`)."""
     from core.judgement_tasks import ADDRESSED
@@ -1241,6 +1245,9 @@ async def address(port, conn, item: dict[str, Any], dsn: str) -> str | None:
             await reactions.acknowledge(conn, task_id, received[0], outcome=ACKNOWLEDGED)
             return label
         if _read(rows, item["id"]):
+            if label == "engaged":
+                await reactions.on_bound(conn, received[0], task_id, "steer")
+                await reactions.acknowledge(conn, task_id, received[0], outcome=READ_FIRST)
             return label
         await ledger.append(conn, task_id, "message.steered",
                             {**p, "addressed": label, "judgement_id": j.judgement_id})  # fmt: skip

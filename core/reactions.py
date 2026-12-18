@@ -12,7 +12,8 @@ a new task) and a `none` owe their `done` at once (`reaction.owed`); a
 gets nothing; so in a team chat whose spec lists it under `mentions`, only
 a message that names Valor or replies to him is marked, until the
 `intake.addressed` question judges a heard one meant for him (👀, as a
-steer) or worth an emoji (its done owed at once, `acknowledge`).
+steer; when his session already read it, its done owed at once too) or
+worth an emoji (its done owed at once, `acknowledge`).
 
 When a turn of the task is collected (`core/session.py`, `record`),
 `owe` writes, in the collection's transaction, a `reaction.owed` row for

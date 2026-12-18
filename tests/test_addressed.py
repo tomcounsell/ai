@@ -358,9 +358,39 @@ def test_a_failed_ask_is_asked_again_until_the_unanswered_runs_then_never(dsn, t
     assert not steers(rows, m["received_id"])
 
 
+def reacted(rows, rid) -> list[tuple[str, str, str | None]]:
+    """A message's reaction rows: type, stage, and an owed row's outcome."""
+    return [
+        (r["type"], r["payload"]["stage"], r["payload"].get("outcome"))
+        for r in rows
+        if r["type"] in ("reaction.requested", "reaction.owed") and r["payload"]["received_id"] == rid
+    ]
+
+
+async def read_mid_turn(dsn, text) -> tuple[str, str, dict]:
+    """A running turn that took `text`, heard, mid-turn with a later
+    mention's steer: its session, the turn, and the heard message."""
+    await fresh(dsn)
+    opener = await said(dsn, "valor, start", chat=QUIET_GROUP)
+    s, turn_id = opener["task_id"], ledger.new_id()
+    async with await db.connect(dsn) as conn:
+        await ledger.append(conn, s, "turn.started", {"turn_id": turn_id, "state": "clarify"})
+    m = await said(dsn, text, chat=QUIET_GROUP)
+    y = await said(dsn, "valor, and this", chat=QUIET_GROUP)
+    (y_row,) = [
+        r
+        for r in await rows_of(dsn, s)
+        if r["type"] == "message.steered" and r["payload"]["received_id"] == y["received_id"]
+    ]
+    async with await db.connect(dsn) as conn:
+        await ledger.append(conn, s, "message.delivered", {"steered_id": y_row["id"], "turn_id": turn_id})
+    return s, turn_id, m
+
+
 def test_a_message_the_session_already_read_is_not_steered_again(dsn, team):
-    """Read by a finished turn's prompt, by a running turn's prompt, or
-    taken mid-turn with another message's steer: no second wake."""
+    """Read by a finished turn's prompt, or taken mid-turn with another
+    message's steer: no second wake, but judged `engaged` it still gets its
+    👀 and its done owed at once, which no turn owes it."""
 
     async def go():
         out = []
@@ -370,26 +400,43 @@ def test_a_message_the_session_already_read_is_not_steered_again(dsn, team):
         await turn(dsn, m["task_id"])
         out.append((await address(dsn, Port("engaged"), m["task_id"]), m))
         # A running turn took it mid-turn with a mention's steer.
-        await fresh(dsn)
-        opener = await said(dsn, "valor, start", chat=QUIET_GROUP)
-        s, turn_id = opener["task_id"], ledger.new_id()
-        async with await db.connect(dsn) as conn:
-            await ledger.append(conn, s, "turn.started", {"turn_id": turn_id, "state": "clarify"})
-        m = await said(dsn, "second, unaddressed", chat=QUIET_GROUP)
-        y = await said(dsn, "valor, and this", chat=QUIET_GROUP)
-        (y_row,) = [
-            r
-            for r in await rows_of(dsn, s)
-            if r["type"] == "message.steered" and r["payload"]["received_id"] == y["received_id"]
-        ]
-        async with await db.connect(dsn) as conn:
-            await ledger.append(conn, s, "message.delivered", {"steered_id": y_row["id"], "turn_id": turn_id})
+        s, _, m = await read_mid_turn(dsn, "second, unaddressed")
         out.append((await address(dsn, Port("engaged"), s), m))
-        return out, [await rows_of(dsn, x["task_id"]) for _, x in out]
+        async with await db.connect(dsn) as conn:
+            due = {i["row"]["received_id"]: i["stage"] for i in await reactions.pending(conn)}
+        return out, [await rows_of(dsn, x["task_id"]) for _, x in out], due
 
-    out, rows = run(go())
+    out, rows, due = run(go())
     for (labels, m), r in zip(out, rows, strict=True):
         assert labels == ["engaged"] and not steers(r, m["received_id"])
+        assert reacted(r, m["received_id"]) == [
+            ("reaction.requested", "seen", None),
+            ("reaction.owed", "done", intake.READ_FIRST),
+        ]
+        assert due[m["received_id"]] == "done"
+
+
+@pytest.mark.parametrize("pick", ["none", "offer", "mistake", "react"])
+def test_a_read_message_judged_anything_else_gets_no_eyes(dsn, team, pick):
+    async def go():
+        s, _, m = await read_mid_turn(dsn, "an unaddressed remark")
+        await address(dsn, Port(pick), s)
+        return reacted(await rows_of(dsn, s), m["received_id"])
+
+    got = run(go())
+    assert got == ([("reaction.owed", "done", intake.ACKNOWLEDGED)] if pick == "react" else [])
+
+
+def test_the_running_turn_that_read_it_owes_it_no_second_done(dsn, team):
+    async def go():
+        s, turn_id, m = await read_mid_turn(dsn, "third, unaddressed")
+        await address(dsn, Port("engaged"), s)
+        async with await db.connect(dsn) as conn:
+            await ledger.append(conn, s, "turn.ended", {"turn_id": turn_id, "outcome": "done", "result": {}})
+            await reactions.owe(conn, s, turn_id, [], [])
+        return reacted(await rows_of(dsn, s), m["received_id"])
+
+    assert [x for x in run(go()) if x[0] == "reaction.owed"] == [("reaction.owed", "done", intake.READ_FIRST)]
 
 
 def test_a_heard_row_from_before_the_mark_is_never_asked(dsn, team):
