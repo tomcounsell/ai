@@ -458,7 +458,8 @@ scheduler, supervisor, or watchdog on the machine.
     "/Applications/Google Chrome.app" --args --profile-directory=<p>
     --restore-last-session`. That never shows the picker, and restores that
     profile's windows and tabs whatever its startup setting. Chrome running
-    with a needed profile unbridged (the picker case) opens just that one.
+    with a needed profile unbridged (the picker case) opens just that one,
+    without `--restore-last-session`, so its open windows never double.
     One still unbridged after 30 s is not opened again while Chrome's
     process is the same, and one notice says so.
   - **The picker:** before opening a downed Chrome, the routine turns off

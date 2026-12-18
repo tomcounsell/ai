@@ -38,6 +38,7 @@ from pathlib import Path
 
 from core import signin
 from core.permissions import CHROME_APP
+from core.runs import alive  # noqa: F401  (the routine's `mac.alive`)
 from core.settings import settings
 from core.signin import bridges  # noqa: F401  (the routine's `mac.bridges`)
 
@@ -77,9 +78,8 @@ def needed() -> list[str]:
     """The profiles a turn can name: signed in as Valor's own Google
     account or one of this Mac's projects' (`google`), with byob's extension."""
     from bridges.meet.google import Account
-    from core.workspace import Spec
 
-    accounts = {Account.own().email} | {s.google.lower() for s in Spec.here() if s.google}
+    accounts = {a.email.lower() for a in Account.here()}
     try:
         profiles = signin._profiles()
     except OSError, ValueError, KeyError, TypeError:
@@ -126,18 +126,11 @@ def versions() -> tuple[str | None, str | None]:
     return running, installed
 
 
-def open_profile(profile: str) -> None:
-    subprocess.run(
-        [
-            "/usr/bin/open",
-            "-na",
-            CHROME_APP,
-            "--args",
-            f"--profile-directory={profile}",
-            "--restore-last-session",
-        ],
-        check=False,
-    )
+def open_profile(profile: str, restore: bool = True) -> None:
+    """`profile` opened by name; with its last session only when Chrome was
+    down, since a profile whose bridge died may still have its windows open."""
+    argv = ["/usr/bin/open", "-na", CHROME_APP, "--args", f"--profile-directory={profile}"]
+    subprocess.run([*argv, "--restore-last-session"] if restore else argv, check=False)
 
 
 def kill(number: int) -> None:
@@ -147,16 +140,6 @@ def kill(number: int) -> None:
         os.kill(number, signal.SIGTERM)
     except ProcessLookupError:
         pass
-
-
-def alive(number: int) -> bool:
-    try:
-        os.kill(number, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 async def tabs(device: str) -> list[str]:

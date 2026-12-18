@@ -36,7 +36,14 @@ class Mac:
         self.need, self.last, self.vers, self.quits = list(needed), list(last_active), versions, quits
         self.connects = set(needed if connects is None else connects)
         self.pages = {p: list(t) for p, t in (tabs or {}).items()}
-        self.snap, self.opened, self.killed, self.reopened, self.picker = snap, [], [], {}, []
+        self.snap, self.opened, self.killed, self.reopened, self.picker, self.restored = (
+            snap,
+            [],
+            [],
+            {},
+            [],
+            [],
+        )
 
     def pid(self):
         return self.number
@@ -57,8 +64,9 @@ class Mac:
         self.picker.append(True)
         return True
 
-    def open_profile(self, profile):
+    def open_profile(self, profile, restore=True):
         self.opened.append(profile)
+        self.restored.append(restore)
         if self.number is None:
             self.number = 200
             self.vers = (self.vers[1], self.vers[1])
@@ -151,10 +159,15 @@ def test_chrome_at_the_picker_with_no_bridges_opens_every_needed_profile(fresh, 
     assert mac.opened == ["Default", "Profile 2"] and mac.picker == [] and mac.killed == []
 
 
-def test_one_needed_profile_missing_opens_only_that_one(fresh, quiet):
+def test_one_needed_profile_missing_opens_only_that_one_without_its_last_session_so_no_window_doubles(
+    fresh, quiet
+):
     mac = Mac(live=["Default"], needed=["Default", "Profile 4"])
     fire(fresh, mac)
-    assert mac.opened == ["Profile 4"]
+    assert mac.opened == ["Profile 4"] and mac.restored == [False]
+    down = Mac(pid=None)
+    fire(fresh, down)
+    assert down.restored == [True]
 
 
 def test_a_profile_still_without_a_bridge_is_opened_once_noticed_once_and_again_only_after_chrome_restarts(
@@ -193,10 +206,10 @@ def test_a_staged_update_is_applied_in_its_hour_with_every_profile_and_tab_back(
     restored = {"Default": ["https://a.example/"], "Profile 4": ["https://b.example/"]}
     real_open = mac.open_profile
 
-    def open_restoring(profile):
+    def open_restoring(profile, restore=True):
         if mac.number is None:
             mac.pages = {p: list(t) for p, t in restored.items()}
-        real_open(profile)
+        real_open(profile, restore)
 
     mac.open_profile = open_restoring
     did, objective = fire(fresh, mac, now=AT_SIX)
@@ -333,9 +346,11 @@ def test_a_profile_is_opened_by_path_by_name_with_its_last_session(monkeypatch):
     monkeypatch.setattr(signin.subprocess, "run", lambda a, **kw: argv.append(a))
     chrome.open_profile("Profile 4")
     signin._open("Profile 4")
+    chrome.open_profile("Profile 4", restore=False)
     assert argv == [
         ["/usr/bin/open", "-na", "/Applications/Google Chrome.app", "--args", "--profile-directory=Profile 4",
          "--restore-last-session"],
+        ["/usr/bin/open", "-na", "/Applications/Google Chrome.app", "--args", "--profile-directory=Profile 4"],
         ["/usr/bin/open", "-na", "/Applications/Google Chrome.app", "--args", "--profile-directory=Profile 4"],
     ]  # fmt: skip
 

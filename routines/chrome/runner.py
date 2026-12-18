@@ -71,7 +71,8 @@ def runner(*, mac: ModuleType | Any = chrome, poll_s: float = 1.0, tz: tzinfo | 
                 mac.drop_snapshot()
                 return Ran(None, "failed", f"Chrome did not quit for {versions[1]}")
             number = None
-        if number is None:
+        restore = number is None
+        if restore:
             did["picker_off"] = mac.picker_off()
             opened = list(dict.fromkeys([*mac.last_active(), *(snap or {}), *needed]))
             waiting = []
@@ -89,7 +90,7 @@ def runner(*, mac: ModuleType | Any = chrome, poll_s: float = 1.0, tz: tzinfo | 
                 )
             return Ran(None, "nothing_due", "Chrome is open with every needed profile bridged")
         for profile in opened:
-            mac.open_profile(profile)
+            mac.open_profile(profile, restore)
         live = await bridged(needed)
         number = mac.pid()
         waiting += [f"{p}@{number}" for p in opened if p in needed and p not in live]

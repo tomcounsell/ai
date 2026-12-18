@@ -56,10 +56,9 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
      `profile.last_active_profiles`, each with its session. Then each needed
      profile still without a live bridge after 30 s is opened once by path
      with `--profile-directory=`.
-     - **If a picker window is up anyway:** the record names it
-       (`picker: true`, read from the window titles through System Events),
-       and the routine closes it only once every needed bridge is live, so
-       nothing someone is doing at the Mac is cut off.
+     - **A picker window up anyway** is left as it is: profiles opened by
+       name get their bridges past it, and reading or closing it would need
+       System Events (Accessibility). Dropped in build.
      - A profile still without a bridge is not opened again until its
        bridge comes back or everyday Chrome's pid changes.
      - That incident is kept in the ledger (`chrome.opened`, keyed
@@ -117,8 +116,8 @@ Chrome profile (Tom, Slack DM 2026-12-18 09:00 UTC). **Appetite:** medium.
   - Chrome down opens every needed profile.
   - Chrome down: a plain open by path first, then `--profile-directory`
     only for needed profiles still without a bridge.
-  - Running with no bridges (the picker) opens them all. A picker window
-    is named in the record, and closed only once every bridge is live.
+  - Running with no bridges (the picker) opens them all, without
+    `--restore-last-session`, so an open profile's windows never double.
   - One missing opens only that one.
   - All live does nothing.
   - A profile still without a bridge after one open is not reopened on the
