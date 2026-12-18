@@ -33,27 +33,37 @@ governance is added, and two mechanisms are removed.
 
 1. **`routines/review`** (02:00 Mac time, every Mac, `ceiling = "read"`,
    starts no turn). Its runner reads this Mac's record (`tasks.open_ids`,
-   every project, wherever it is placed) and, in one transaction, so that
-   each session takes one turn, writes `review` reports (`notices.request`,
-   about key `review:<Bangkok date>`):
+   every project, wherever it is placed). First it finds each report's
+   hearer, opening a chat's session where one is needed, outside any
+   transaction (as `shipped` does). Then it writes every `review` report in
+   one transaction (`notices.request` with `session=`, about key
+   `review:<Bangkok date>`), so each session takes one turn:
    - **each open task that is not a chat session, call or routine run**, when
      it waits on a question or its last row is a day old. The task is the
      reporter, so its `child_id` gives the hearer reach to answer, steer or
      stop it. The text gives the request, the state, the started and last-row
      times, the open question with its wall-clock and Tom-working hours
      waited, and the project's Mac when that is not this one;
-   - **each live chat session with pending post wakes**, from itself
-     (no `child_id`): each post, its link, when it was set and is due, and
-     its note;
+   - **each live chat session with pending post wakes, or whose project is
+     placed on another Mac** (b0f888c6, opened on the Cowboy only because a
+     report landed there), from itself (no `child_id`): each post, its link,
+     when it was set and is due, and its note, and the project's Mac. A
+     session on another Mac's project ends itself (`stop.md`) unless it is
+     still talking. A live session with no wakes on a project of this Mac
+     is the chat's current session, which the next message wakes anyway: it
+     is left out on purpose;
    - **each ended chat session holding pending post wakes**, once per
      session ever (about key `wakes:<session>`), to its chat's live session.
      That session sets again the wakes still open.
    `review` joins `ACTED`. In `request`, `child_id` is never the hearer
    itself.
 2. **`notices.hears`**: a terminal chat session, whether it is the reporter
-   or the nearest ancestor, resolves to its chat's live session
-   (`intake.session_for`, which opens one). `ended` keeps its rule that it
-   is heard only when a message is unanswered.
+   or the nearest ancestor, resolves to its chat's live session.
+   `hears` only looks it up (`intake.chat_session`); it never opens one,
+   because `record.waits` calls it on a read path (`valor-record waits`, the
+   Desk sync). `request`, and the review runner before its transaction, open
+   it (`intake.session_for`) when the lookup finds none. `ended` keeps its
+   rule that it is heard only when a message is unanswered.
 3. **`record.waits`** lists no wake of a terminal session once its
    `wakes:<id>` report exists. Before that, the wake stays listed, so it
    stays on the Desk until it is handed on.
@@ -71,8 +81,13 @@ governance is added, and two mechanisms are removed.
    each item, decide and act, posting nothing at night unless an item needs
    it now, with one line per item in the turn's note:
    - **settled, moot or superseded**: `act stop` it, or `drop` its wake;
-   - **another Mac's project**: hand its ask on (`act steer --in`), then stop
-     it here;
+   - **another Mac's project**: hand on to that project's chat
+     (`act steer --in <chat> --from <record>`, where the record is the
+     message that asked for the task, read with `valor-record messages`),
+     with `--text` holding the open question, its stated default and its
+     deadline. Then stop the task here. The receiving session, on the
+     project's Mac, asks Tom again there and sets a wake naming him, so the
+     ask reaches the Desk from that Mac (`asks` covers only `Spec.here()`);
    - **waiting on Tom**: its wake note is his Desk row (first line,
      `Recommend:`, and what Valor does if he leaves it, by when), re-set a
      day on;
@@ -91,7 +106,18 @@ governance is added, and two mechanisms are removed.
 for a project placed on another Mac (its own bug-fix commit, as a separate
 task); changes to the Desk tabs (6aaf3f4b's work); any new check.
 
-**Order.** Build on main after 6aaf3f4b merges (rebase onto `core/desk.py`).
+**Order.** Build on whatever main holds when the build starts: `core/todo.py`
+now, `core/desk.py` once 6aaf3f4b lands (then rebase). Rollout's Done waits
+on 6aaf3f4b being live, since only it names the tab "At Tom's laptop".
+
+**Lag accepted.** A default is acted on at the first nightly review after
+its deadline, up to about a day late (a question to Tom at 03:00 Bangkok,
+due after 9 working hours, is answered the next night at 02:00). The
+delivery says so.
+
+**For Tom, in the delivery.** The 7-day "still worth doing?" follow-up was
+his own ask (2026-11-06). It is removed because the nightly review replaces
+it (rule 4), and the delivery names that removal for him (rule 2).
 
 ## Tests
 
@@ -105,12 +131,17 @@ task); changes to the Desk tabs (6aaf3f4b's work); any new check.
   - a second run on the same date writes nothing new, and the next date
     writes again;
   - a project placed on another Mac is named;
-  - all reports go in one transaction.
+  - a live session of a project placed on another Mac gets a report, even
+    with no wakes;
+  - the sessions it needs are opened before the transaction, and all the
+    reports go in one transaction.
 - **Ended session:** its wake is listed by `waits` before the review and not
   after. Its `wakes:` report goes to the chat's live session, or to one
   opened, once ever.
 - **`hears`:**
   - a task under an ended session gets the chat's live session;
+  - `record.waits` and `todo.asks` open no session when a question's hearer
+    has ended and the chat has none; `request` does open one;
   - `ended` still needs an unanswered message.
 - **`drop`:** `drop post:` and `drop name:` each remove only that wake; a
   malformed `drop` is refused like any bad line.
@@ -131,6 +162,11 @@ until 02:00. Done when a nightly run on each Mac has closed or kept every
 item, and Tom has opened Tom's Desk and found every wait on him there,
 recorded with the date (rule 5).
 
-Stakes: a misrouted report wakes the wrong session or leaves an ask unseen,
-and a wrong close drops a real wait. Text and routing only, no stored data
-changed, undone with a revert.
+Stakes: the review lets sessions stop tasks and answer Tom's questions with
+their defaults at night, so a wrong stop loses a task's work and a wrong
+default builds what Tom did not choose. A misrouted report leaves an ask
+unseen. The code is undone with a revert; a stop or an answer already made
+is not. The tests cover the runner and routing only, not what the converse
+paragraph makes a session do, so the review stage reads that paragraph
+closely: when to stop, when a default applies, and that a one-way door keeps
+waiting.
