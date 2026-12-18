@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from core import db, ledger, machine, reactions, workspace
+from core import db, intake, ledger, machine, reactions, workspace
 
 LIMIT, MOST = 50, 200
 # A memory search's page: popoto's context assembler's ten, at most fifty.
@@ -558,6 +558,31 @@ def link(
     return None
 
 
+async def _told(conn, session: str | None, at: datetime) -> str | None:
+    """The link of the first post `session` sent at or after `at`: where it
+    told its chat of a question asked then, so where it is answered."""
+    if session is None:
+        return None
+    row = await (
+        await conn.execute(
+            "SELECT s FROM events e, jsonb_array_elements(e.payload->'result'->'sent') s "
+            "WHERE e.task_id = %s AND e.type = 'effect.outcome' AND e.at >= %s "
+            "AND jsonb_typeof(e.payload->'result'->'sent') = 'array' AND s ? 'chat_id' ORDER BY e.id LIMIT 1",
+            (session, at),
+        )
+    ).fetchone()
+    if row is None or not isinstance(row[0], dict) or not row[0].get("chat_id"):
+        return None
+    s = row[0]
+    chat = f"{s.get('channel')}:{s['chat_id']}"
+    return link(
+        chat,
+        s.get("message_id"),
+        s.get("thread_ts"),
+        s.get("conversation") or (await _dms(conn, [chat])).get(chat),
+    )
+
+
 async def _dms(conn, chats: list[str]) -> dict[str, str]:
     """Each Slack DM of `chats` with the conversation (`D...`) its latest
     send recorded: its chat names the person, a link needs the DM."""
@@ -620,12 +645,14 @@ async def waits(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], qu
             continue
         hears = await notices.hears(conn, task_id, "question")
         chat = tasks.get(hears, {}).get("chat")
-        where = _key(chat) if chat else None
+        operator = intake.operator_chat()
+        where = _key(chat) if chat else f"{operator[0]}:{operator[1]}" if operator else None
         found.append({
             "kind": "question", "task_id": task_id, "question_id": qid, "blocks": tasks[task_id].get("instruction"),
-            "question": p.get("text"), "asked_in": _key(chat) if chat else "the operator chat",
+            "question": p.get("text"), "asked_in": where or "the operator chat",
             "room": spec.rooms.get(_key(chat)) if chat else None, "since": at, "relayed": None,
-            "link": link(where, conversation=(await _dms(conn, [where])).get(where)) if where else None,
+            "link": await _told(conn, hears, at) or (
+                link(where, conversation=(await _dms(conn, [where])).get(where)) if where else None),
             **_waited(at, now),
         })  # fmt: skip
     questions = {q["task_id"]: q for q in found}

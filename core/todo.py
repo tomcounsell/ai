@@ -206,8 +206,6 @@ async def done(key: str, today: date, google: Google = own) -> bool:
 # A bare id in a note or question: a task's or turn's (12 hex) or a Slack
 # message's ts. Ids belong in links and commands only.
 IDS = re.compile(r"\s*\(?\b(?:(?:task|turn|post|message) )?(?:[0-9a-f]{12}|\d{10}\.\d{6})\b\)?")
-# A question's lines that carry Valor's recommendation or stated default.
-RECOMMENDS = re.compile(r"(?i)\b(recommend|default|i'll assume|i will assume|i'd go|my pick)\b")
 CELL = 2000  # a Context cell's most characters: the rest is in the thread
 
 
@@ -245,8 +243,8 @@ def _lines(note: str | None) -> tuple[str, str, str, str]:
 
 def _where(chat: str, room: str | None) -> str:
     """Where Tom answers when there is no link: the chat as he knows it."""
-    channel = chat.partition(":")[0].capitalize()
-    return f"Tom's DM on {channel}" if toms(chat) else (room or f"a {channel} chat")
+    channel = chat.partition(":")[0].capitalize() or "chat"
+    return f"Tom's DM on {channel}" if toms(chat) else (room or "its chat")
 
 
 def _row(machine: str, project: str, key: str, since, needed: str, context: str, recommend: str, cmd: str,
@@ -254,7 +252,7 @@ def _row(machine: str, project: str, key: str, since, needed: str, context: str,
     from core.record import TZ
 
     return [
-        _plain(needed), _plain(context)[:CELL], _plain(recommend) or "In the thread", cmd, project,
+        _plain(needed), _plain(context)[:CELL], _plain(recommend) or "None given", cmd, project,
         since.astimezone(TZ).strftime("%Y-%m-%d %H:%M"), where or "", f"{machine}:{key}",
     ]  # fmt: skip
 
@@ -263,15 +261,61 @@ def _mentions_tom(note: str | None) -> bool:
     return re.search(r"\bTom\b", note or "") is not None
 
 
-async def asks(conn) -> list[list[str]]:
+def _sentence(text: str | None) -> str:
+    """The first sentence of `text`'s first line with words on it."""
+    line = next((s.strip(" -*#>") for s in (text or "").splitlines() if s.strip(" -*#>")), "")
+    return re.split(r"(?<=[.?!])\s", line, maxsplit=1)[0][:200]
+
+
+# The one call that words an ask as Tom's row (light seat, no tools): the
+# text a task or session wrote is rarely a line he can act on.
+WORDING = (
+    "You turn one item waiting on Tom (the CEO) into a row of his to-do list, read at his laptop. "
+    'Reply with JSON only: {"ask": true or false, "needed": "...", "recommendation": "...", "command": "..."}. '
+    "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
+    "someone else or on an event, says there is no question, or is a note the writer keeps for itself. "
+    "needed: one line under 120 characters, starting with a verb, saying what Tom must decide or do and what "
+    "it unblocks, in plain words; no ids, task or turn numbers, timestamps or file names. "
+    "recommendation: Valor's recommendation or stated default as the text gives it, in one or two plain "
+    'sentences; "" when it gives none. command: the exact command Tom is to run, when his part is to run '
+    'one; else "".'
+)
+
+Word = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+def parse(said: str) -> dict[str, Any]:
+    """The wording call's JSON reply; ValueError when it is not one."""
+    start = min((i for i in (said.find("{"), said.find("[")) if i >= 0), default=-1)
+    got = json.loads(said[start : max(said.rfind("}"), said.rfind("]")) + 1]) if start >= 0 else None
+    got = got[0] if isinstance(got, list) and got else got
+    if not isinstance(got, dict) or "ask" not in got:
+        raise ValueError(f"not a row: {said[:200]!r}")
+    return {k: got.get(k) or "" for k in ("needed", "recommendation", "command")} | {"ask": bool(got["ask"])}
+
+
+def digest(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode()).hexdigest()[:24]
+
+
+async def asks(
+    conn, word: Word | None = None, words: dict[str, Any] | None = None, used: dict[str, Any] | None = None
+) -> list[list[str]]:
     """This Mac's waits on Tom (`record.waits` of each project placed here),
     one `LAPTOP_HEADER` row each, oldest first, each once: a task's open
-    question, unless the post relaying it waits on someone else; a post a
-    session awaits a reply to in Tom's own chat or whose note names him.
-    A question links to its board post when there is one, else to the post
-    relaying it, else to its chat; a post to itself."""
-    from core import board, notices, record, workspace
+    question, unless the post relaying it waits on someone else; a sent post
+    a session awaits a reply to in Tom's own chat or whose note names him.
+    A note a session wrote as his row (a `Recommend:` line) is the row; any
+    other is worded by `word` (`WORDING`), kept in `words` by its text's
+    digest so it is worded once (each one used this time also in `used`), and left out when that says it asks Tom
+    nothing; when `word` fails, the row is its first sentence. A question
+    links to its board post, else the post relaying it, else the first post
+    its session sent after it was asked, else its chat; a post to itself."""
+    from core import board, record, workspace
 
+    words, used = words or {}, {} if used is None else used
     found: dict[str, list[str]] = {}
     for spec in workspace.Spec.here():
         tasks = await record.reach(conn, spec)
@@ -290,39 +334,71 @@ async def asks(conn) -> list[list[str]]:
                     where = r.get("link") or _where(r["chat"], r["room"])
                 else:
                     where = w["link"] or _where(w["asked_in"], w["room"])
-                first, rest, recommend, cmd = _lines((r or {}).get("note"))
-                question = str(w["question"] or "")
-                recommend = recommend or " ".join(s for s in question.splitlines() if RECOMMENDS.search(s))
-                needed = first or f"Decide: {notices.short(_plain(w['blocks']), 150) or 'a task'}"
-                context = "\n\n".join(x for x in (rest, question, f"It holds up: {w['blocks'] or ''}") if x)
+                note, question = (r or {}).get("note") or "", str(w["question"] or "")
+                context = "\n\n".join(x for x in (question, f"It holds up: {w['blocks'] or ''}") if x)
                 key = f"q:{w['task_id']}:{w.get('question_id')}"
             elif (
                 w["kind"] == "post"
-                and w["status"] != "gone"
+                and w["status"] == "sent"
                 and (toms(w["chat"]) or _mentions_tom(w["note"]))
             ):
-                needed, context, recommend, cmd = _lines(w["note"])
+                note, question, context = w["note"] or "", "", ""
                 where = w.get("link") or _where(w["chat"], w["room"])
                 key = f"post:{w['chat']}:{w['post']}"
             else:
                 continue
-            found.setdefault(key, _row(settings.machine, spec.name, key, w["since"], needed, context, recommend,
-                                       cmd, where))  # fmt: skip
+            if key in found:
+                continue
+            first, rest, recommend, cmd = _lines(note)
+            if not recommend:
+                text = f"Project: {spec.name}\n\n{note}\n\n{context}".strip()
+                said = used.get(digest(text)) or words.get(digest(text))
+                if said is None and word is not None:
+                    try:
+                        said = parse(await word(text))
+                    except Exception:  # noqa: BLE001 - unworded, the row still shows
+                        said = None
+                if said is not None:
+                    used[digest(text)] = said
+                if said is not None and not said["ask"]:
+                    continue
+                if said is not None:
+                    first, recommend, cmd = said["needed"], said["recommendation"], said["command"] or cmd
+                else:
+                    first = _sentence(question or note)
+            context = "\n\n".join(x for x in (rest, context) if x) if note else context
+            found[key] = _row(
+                settings.machine, spec.name, key, w["since"], first, context, recommend, cmd, where
+            )
     return sorted(found.values(), key=lambda r: r[SINCE])
 
 
-def save(rows: list[list[str]], folder: Path) -> bool:
-    """This Mac's asks to `<folder>/<Mac>.json`, when they changed; whether
-    it wrote."""
+def save(rows: list[list[str]], folder: Path, words: dict[str, Any] | None = None) -> bool:
+    """This Mac's asks to `<folder>/<Mac>.json`, with the wordings it used,
+    when they changed; whether it wrote."""
     path = folder / f"{settings.machine}.json"
+    body = {"rows": rows, "words": words or {}}
     try:
-        if json.loads(path.read_text()) == rows:
+        if json.loads(path.read_text()) == body:
             return False
     except OSError, ValueError:
         pass
     folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rows, indent=1))
+    path.write_text(json.dumps(body, indent=1))
     return True
+
+
+def _read(path: Path) -> dict[str, Any]:
+    got = json.loads(path.read_text())
+    return got if isinstance(got, dict) else {"rows": got, "words": {}}
+
+
+def words(folder: Path) -> dict[str, Any]:
+    """This Mac's saved wordings, by digest."""
+    try:
+        return dict(_read(folder / f"{settings.machine}.json").get("words") or {})
+    except OSError, ValueError:
+        return {}
 
 
 def load(folder: Path) -> dict[str, list[list[str]]]:
@@ -331,8 +407,8 @@ def load(folder: Path) -> dict[str, list[list[str]]]:
     found = {}
     for path in sorted(folder.glob("*.json")):
         try:
-            found[path.stem] = [[str(c) for c in r] for r in json.loads(path.read_text())]
-        except OSError, ValueError:
+            found[path.stem] = [[str(c) for c in r] for r in _read(path)["rows"]]
+        except OSError, ValueError, KeyError, TypeError:
             continue
     return found
 

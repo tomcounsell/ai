@@ -243,14 +243,38 @@ def test_the_macs_tab_takes_old_rows_by_their_header_and_gives_each_step_its_com
     assert "AT VALOR'S MACS" in todo.MARK and todo.MARK in g.description
 
 
-def test_asks_are_this_macs_waits_on_tom_in_plain_words_each_linked_to_where_he_answers(fresh, tmp_path):
+class Wording:
+    """The light seat's wording call: each text's reply by a phrase in it; each text asked."""
+
+    def __init__(self, replies: dict[str, dict]):
+        self.replies, self.asked = replies, []
+
+    async def __call__(self, text: str) -> str:
+        self.asked.append(text)
+        for phrase, reply in self.replies.items():
+            if phrase in text:
+                return "```json\n" + json.dumps(reply) + "\n```"
+        raise todo.gws.Failed("no reply")  # any failure: the row stands, unworded
+
+
+def test_asks_are_this_macs_waits_on_tom_each_a_line_he_can_act_on_linked_to_where_he_answers(
+    fresh, tmp_path
+):
     """Tom, 2026-12-18: one list of what he can act on at his laptop, "see all the context without
-    listing naked id numbers"."""
+    listing naked id numbers"; Valor's check of 12-18 05:20 UTC: Needed was the task's request, links
+    were channels, a session's note to itself was a row, and Recommendation said "In the thread"."""
     from core import db, ledger, tasks
     from tests import bridges
     from tests.test_record import SPEC, _asks, _wakes, session_brief
 
     team, dm = "-1001234567890", bridges.OPERATOR_CHAT
+    word = Wording({
+        "Which open?": {"ask": True, "needed": "Pick the open page's colour so its build can finish",
+                        "recommendation": "Blue, the brand colour.", "command": ""},
+        "No question.": {"ask": False, "needed": "", "recommendation": "", "command": ""},
+        "approve the invoice": {"ask": True, "needed": "Approve the March invoice so it can be sent",
+                                "recommendation": "", "command": ""},
+    })  # fmt: skip
     with bridges.operator(tmp_path):
         chats = f'"telegram:{team}", "telegram:{dm}", "slack:T1/C1"'
         spec = SPEC.format(name="a", chats=chats) + 'board = "slack:T1/C1"\n'
@@ -262,11 +286,13 @@ def test_asks_are_this_macs_waits_on_tom_in_plain_words_each_linked_to_where_he_
             async with await db.connect(fresh) as conn:
                 room = await tasks.start(conn, session_brief("a", team, tmp_path / "s1"))
                 mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s2"))
-                t = {k: await tasks.start_child(conn, room, instruction=f"Build the {k} page (task 0123456789ab)",
-                                                project={"name": "a"})
-                     for k in ("open", "relayed", "elsewhere", "answered", "board")}  # fmt: skip
+                req = "Follow-up to task 0123456789ab (moved to the Bald). Read its delivery first"
+                t = {k: await tasks.start_child(conn, room, instruction=req, project={"name": "a"})
+                     for k in ("open", "relayed", "elsewhere", "answered", "board", "none", "unworded")}  # fmt: skip
+                texts = {"open": "Which open? I recommend blue.", "none": "Waiting for the merge. No question.",
+                         "unworded": "I stopped before rolling the key. Can you make a token?"}  # fmt: skip
                 for k, task in t.items():
-                    await _asks(conn, task, f"Which {k}? I recommend blue.", answer=k == "answered")
+                    await _asks(conn, task, texts.get(k, f"Which {k}?"), answer=k == "answered")
                 # The board question's post, the one Tom reacts to.
                 eff = ledger.new_id()
                 await ledger.append(
@@ -282,50 +308,88 @@ def test_asks_are_this_macs_waits_on_tom_in_plain_words_each_linked_to_where_he_
                 )
                 await ledger.append(conn, room, "effect.outcome", {"effect_id": eff, "kind": "done",
                     "result": {"sent": [{"message_id": "1797564847.985189"}]}})  # fmt: skip
-                # Relayed to Tom in his DM, a sent post with a link, its note in his row's words.
+                # The room session tells its chat of the questions in a thread: where Tom answers them.
+                await ledger.append(conn, room, "effect.outcome", {"effect_id": "e0", "kind": "done", "result": {
+                    "sent": [{"channel": "telegram", "chat_id": team, "message_id": "70"}]}})  # fmt: skip
+                # Relayed to Tom in his DM, its note written as his row.
                 await ledger.append(conn, mine, "effect.outcome", {"effect_id": "e1", "kind": "done",
                     "result": {"sent": [{"channel": "telegram", "chat_id": dm, "message_id": "77"}]}})  # fmt: skip
-                await _wakes(conn, mine, "77", f"Tom: pick the relayed page's colour ({t['relayed']})\n"
+                await _wakes(conn, mine, "77", f"Pick the relayed page's colour ({t['relayed']})\n"
                              "It holds up the launch on 1797564847.985189.\nRecommend: blue\n"
                              "Command: `valor-record act answer x --text blue`")  # fmt: skip
                 await _wakes(conn, room, "78", f"waits on Kim for {t['elsewhere']}'s copy")
-                # Posts: in Tom's DM; in the team chat naming Tom, or not; one gone; one replied to.
-                await _wakes(conn, mine, "79", "Tom: approve the invoice")
-                await _wakes(conn, room, "80", "Tom: the logo, yes or no?\nRecommend: yes")
-                await _wakes(conn, room, "81", "Kim: the copy")
-                await _wakes(conn, mine, "x.json", "Tom: never sent")
+                # Posts: in Tom's DM; one never sent (a session's note to itself); one replied to; Kim's.
+                await _wakes(conn, mine, "79", "Tom: approve the invoice? (0) check e2 landed")
+                await _wakes(conn, mine, "x.json", "Check bfile.json landed WITH the file; waiting on Tom")
                 await _wakes(conn, mine, "82", "Tom: answered already")
                 await ledger.append(conn, mine, "message.heard", {"reply_to": "82", "text": "yes"})
+                await _wakes(conn, room, "81", "Kim: the copy")
                 await _wakes(conn, room, None, "morning brief", name="rhythm")
-                return t, await todo.asks(conn)
+                used: dict = {}
+                rows = await todo.asks(conn, word, {}, used)
+                asked = len(word.asked)
+                again = await todo.asks(conn, word, used)
+                return t, rows, asked, again
 
-        t, rows = asyncio.run(go())
-    by = {r[todo.ASK_KEY].partition(":")[2]: dict(zip(todo.LAPTOP_HEADER, r)) for r in rows}
-    m = "m-test"  # `bridges.operator`'s machine
-    # Each once, though two specs reach it; oldest first.
+        t, rows, asked, again = asyncio.run(go())
+    by = {r[todo.ASK_KEY].partition(":")[2]: dict(zip(todo.LAPTOP_HEADER, r, strict=True)) for r in rows}
+    # Each once, though two specs reach it; oldest first; the key names this Mac.
     assert len(by) == len(rows) and [r[todo.SINCE] for r in rows] == sorted(r[todo.SINCE] for r in rows)
-    assert set(by) == {f"q:{t['open']}:{t['open']}-q1", f"q:{t['relayed']}:{t['relayed']}-q1",
-                       f"q:{t['board']}:{t['board']}-q1", f"post:telegram:{dm}:79", f"post:telegram:{team}:80"}  # fmt: skip
-    assert all(r[todo.ASK_KEY].startswith(f"{m}:") for r in rows)
+    assert all(r[todo.ASK_KEY].startswith("m-test:") for r in rows)
+    # Waits on Kim or a merge, a never-sent note, a replied post: no row.
+    assert set(by) == {f"q:{t[k]}:{t[k]}-q1" for k in ("open", "relayed", "board", "unworded")} | {
+        f"post:telegram:{dm}:79"
+    }
     q = by[f"q:{t['open']}:{t['open']}-q1"]
-    assert q["Needed"] == "Decide: Build the open page" and "Which open?" in q["Context"]
-    assert q["Recommendation"] == "Which open? I recommend blue." and q["Project"] == "a"
-    assert q["Answer here"] == "https://t.me/c/1234567890"  # the chat it was asked in
+    assert q["Needed"] == "Pick the open page's colour so its build can finish"
+    assert q["Recommendation"] == "Blue, the brand colour." and q["Project"] == "a"
+    assert "Which open?" in q["Context"]
+    # Where the session told its chat: the post, not the channel.
+    assert q["Answer here"] == "https://t.me/c/1234567890/70"
     r = by[f"q:{t['relayed']}:{t['relayed']}-q1"]
-    assert r["Needed"] == "Tom: pick the relayed page's colour"
+    assert r["Needed"] == "Pick the relayed page's colour"
     assert r["Recommendation"] == "blue" and r["Command"] == "valor-record act answer x --text blue"
     assert r["Answer here"] == "Tom's DM on Telegram"
-    b = by[f"q:{t['board']}:{t['board']}-q1"]
-    assert b["Answer here"] == "https://slack.com/archives/C1/p1797564847985189"
-    assert by[f"post:telegram:{dm}:79"]["Needed"] == "Tom: approve the invoice"
-    assert by[f"post:telegram:{team}:80"]["Recommendation"] == "yes"
-    assert by[f"post:telegram:{team}:80"]["Answer here"] == "https://t.me/c/1234567890/80"
+    assert (
+        by[f"q:{t['board']}:{t['board']}-q1"]["Answer here"]
+        == "https://slack.com/archives/C1/p1797564847985189"
+    )
+    # Unworded (the call failed): its first sentence, never the task's request.
+    u = by[f"q:{t['unworded']}:{t['unworded']}-q1"]
+    assert u["Needed"] == "I stopped before rolling the key." and u["Recommendation"] == "None given"
+    assert by[f"post:telegram:{dm}:79"]["Needed"] == "Approve the March invoice so it can be sent"
+    # A note written as his row is not worded; a worded one is worded once.
+    assert not any("Pick the relayed" in a for a in word.asked)
+    assert asked == 5 and len(word.asked) == asked + 2  # only the two it failed on are tried again
+    assert again == rows
     # No bare id in a cell Tom reads: ids live in links, commands and the hidden key.
     for row in by.values():
-        for col in ("Needed", "Context", "Recommendation"):
+        for col in ("Needed", "Context", "Recommendation", "Project", "Answer here"):
             assert not any(i in row[col] for i in (*t.values(), "0123456789ab", "1797564847.985189")), row[
                 col
             ]
+    assert not any("operator chat" in row["Answer here"] for row in by.values())
+
+
+def test_a_question_reported_to_the_operator_chat_links_to_toms_dm_not_a_placeholder(fresh, tmp_path):
+    """Valor's check of 12-18: a row read "a The operator chat chat"."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, _asks
+
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats='"telegram:-1005"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                task = await tasks.start(
+                    conn, tasks.Brief(instruction="Merge the PRs", project={"name": "a"})
+                )
+                await _asks(conn, task, "Merge #1707 now?")
+                return await todo.asks(conn)
+
+        rows = asyncio.run(go())
+    assert [r[6] for r in rows] == ["Tom's DM on Telegram"]
 
 
 def test_a_question_in_toms_slack_dm_links_to_the_dm_a_send_there_recorded(fresh, tmp_path):
@@ -353,7 +417,17 @@ def test_a_question_in_toms_slack_dm_links_to_the_dm_a_send_there_recorded(fresh
 
         before, after = asyncio.run(go())
     assert [r[6] for r in before] == ["Tom's DM on Slack"]
-    assert [r[6] for r in after] == [
-        "https://slack.com/archives/D9",
-        "https://slack.com/archives/D9/p17975?thread_ts=1796.1&cid=D9",
-    ]
+    # Once a post there is sent, both link to it, in its thread.
+    assert [r[6] for r in after] == ["https://slack.com/archives/D9/p17975?thread_ts=1796.1&cid=D9"] * 2
+
+
+def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_is_refused():
+    row = {"ask": True, "needed": "Approve it", "recommendation": "Yes.", "command": ""}
+    assert todo.parse("```json\n" + json.dumps(row) + "\n```") == row
+    assert todo.parse(json.dumps([row])) == row
+    for bad in ("no JSON here", '{"needed": "x"}', "[]"):
+        try:
+            todo.parse(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)

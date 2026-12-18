@@ -45,7 +45,10 @@ work. A need gone is marked done there; a Mac not read keeps its rows. A
 saves what waits on Tom in its own projects (`todo.asks`) to its file in
 the synced Valor folder, and the main Mac puts every Mac's on the Sheet's
 "At my laptop" tab (`todo.reconcile_laptop`), last, so a failure there
-holds up nothing before it. A Mac not back
+holds up nothing before it. An ask not yet worded as Tom's row is worded by
+one call on the light seat (`todo.WORDING`), through a gateway this run
+starts only then, on a run of its own, as the `hours` routine titles its
+blocks. A Mac not back
 from its weekly restart is the restart routine's to report
 (`core/restart.py`), in the slot Tom is present for.
 
@@ -55,6 +58,8 @@ on a Mac with no session to hear it (the Mac watching the main Mac, whose
 session may be what is down), it is a fatal Sentry event instead.
 """
 
+import asyncio
+import contextlib
 import json
 import shlex
 import shutil
@@ -65,10 +70,10 @@ from typing import Any
 
 import sentry_sdk
 
-from core import health, intake, ledger, machine, notices, tasks, todo
+from core import health, intake, ledger, machine, notices, routines, tasks, todo, workspace
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
-from core.settings import settings
+from core.settings import resolve_model, settings
 
 HOLDS = "~/.config/brew-nightly"
 UNREACHABLE_REPORT = timedelta(hours=24)
@@ -172,6 +177,48 @@ async def _macs(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[
             )
 
 
+class _Words:
+    """`todo.Word` for one watch run: one `claude -p` on the light seat
+    each, through a gateway started at the first, on a run task of the
+    watch's objective (the `hours` routine's pattern); `close` ends it."""
+
+    def __init__(self, ctx):
+        self.ctx, self.run_id, self.gw, self.base = ctx, None, None, None
+        self.held = contextlib.AsyncExitStack()
+
+    async def __call__(self, text: str) -> str:
+        from core.gateway import ClaudeLogin, Gateway, ask
+
+        if self.base is None:
+            self.run_id = await tasks.start_child(
+                self.ctx.conn, self.ctx.objective, ceiling=self.ctx.routine.ceiling,
+                marker={"objective": self.ctx.routine.name}, by="routine",
+                via=f"python -m core routine {self.ctx.routine.name}", routine=self.ctx.routine.name,
+                instruction=f"routine {self.ctx.routine.name}: word Tom's asks", model=resolve_model("light"),
+            )  # fmt: skip
+            self.home = Path(settings.work_dir).expanduser() / self.run_id / "words"
+            self.home.mkdir(parents=True, exist_ok=True)
+            # The gateway records this lock as each call's holder.
+            await self.held.enter_async_context(routines.holding(self.ctx.conn, f"run:{self.run_id}"))
+            self.gw = Gateway(self.ctx.dsn, credential=ClaudeLogin())
+            await self.gw.start()
+            self.base = self.gw.issue(self.run_id, "words")
+        return await ask(settings.claude, self.base, self.home, "light", todo.WORDING, text)
+
+    async def close(self) -> None:
+        if self.run_id is None:
+            return
+        try:
+            if self.gw is not None:
+                try:
+                    await self.gw.drain(self.run_id)
+                finally:
+                    await self.gw.close()
+        finally:
+            await self.held.aclose()
+            await asyncio.to_thread(workspace.rmtree, self.home.parent)
+
+
 REPAIR = (
     "{host}'s update has failed since {since} UTC, at {step}: {reason}. It takes no merged change until "
     'that is cleared. Repair it yourself; Tom is not told (2026-11-24: "don\'t report to me. self-heal"). '
@@ -255,14 +302,23 @@ def runner(
     sheet: Callable[..., Awaitable[None]] = todo.reconcile,
     laptop: Callable[..., Awaitable[None]] = todo.reconcile_laptop,
     asks: Path | None = None,
+    word: Callable[[Any], todo.Word] | None = None,
 ):
     """The `watch` runner; tests give their own `remote`, hold directory,
-    targets, own health, Sheet tabs (`sheet`, `laptop`) and asks folder."""
+    targets, own health, Sheet tabs (`sheet`, `laptop`), asks folder and
+    wording call (`word`, given the run's context)."""
 
     async def _laptop(ctx, mine: bool) -> None:
         """This Mac's asks saved; on the main Mac, every Mac's on the tab."""
         folder = asks or Path(settings.asks_dir)
-        todo.save(await todo.asks(ctx.conn), folder)
+        used: dict[str, Any] = {}
+        say = word(ctx) if word is not None else _Words(ctx)
+        try:
+            rows = await todo.asks(ctx.conn, say, todo.words(folder), used)
+        finally:
+            if isinstance(say, _Words):
+                await say.close()
+        todo.save(rows, folder, used)
         if mine:
             await laptop(todo.load(folder))
 

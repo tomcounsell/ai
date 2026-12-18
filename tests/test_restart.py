@@ -838,6 +838,12 @@ def test_pending_takes_only_macos_updates_of_the_running_major_release():
 
 
 def watch(dsn, objective, peers, own, targets=(), sheet=None, laptop=None, asks=None):
+    def word(ctx):
+        async def say(text):
+            return f"worded: {text}"
+
+        return say
+
     from routines.watch import runner as w
 
     async def nowhere(macs):
@@ -847,7 +853,7 @@ def watch(dsn, objective, peers, own, targets=(), sheet=None, laptop=None, asks=
         async with await db.connect(dsn) as conn:
             ctx = SimpleNamespace(conn=conn, objective=objective, now=datetime.now(UTC), start_project=None)
             return await w.runner(remote=peers, holds=Path("/nonexistent"), targets=targets, own=own,
-                                  sheet=sheet, laptop=laptop or nowhere,
+                                  sheet=sheet, laptop=laptop or nowhere, word=word,
                                   asks=asks or Path(tempfile.mkdtemp()))(ctx)  # fmt: skip
 
     return run(go())
@@ -963,7 +969,11 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
     mine = [["Decide: the logo", "", "yes", "", "a", "2026-12-18 10:00", "", f"{settings.machine}:q:t:q"]]
     other = [["Reply: the invoice", "", "", "", "b", "2026-12-17 10:00", "", "Valor the Bravo:post:c:1"]]
 
-    async def asks(conn):
+    given = []
+
+    async def asks(conn, word, words, used):
+        given.append((await word("text"), words))
+        used["d1"] = {"ask": True, "needed": "Decide the logo", "recommendation": "yes", "command": ""}
         return mine
 
     monkeypatch.setattr(w.todo, "asks", asks)
@@ -983,7 +993,10 @@ def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_l
     heard.chat[0] = None
     mine = [*mine, mine[0][:-1] + [f"{settings.machine}:q:t2:q"]]
     watch(fresh, objective, Peers(), _empty, sheet=sheet, laptop=laptop, asks=tmp_path)
-    assert len(tabs) == 1 and json.loads((tmp_path / f"{settings.machine}.json").read_text()) == mine
+    saved = json.loads((tmp_path / f"{settings.machine}.json").read_text())
+    assert len(tabs) == 1 and saved["rows"] == mine and list(saved["words"]) == ["d1"]
+    # Each run's wording is the run's own call, given what earlier runs worded.
+    assert given[0] == ("worded: text", {}) and given[1] == ("worded: text", saved["words"])
 
 
 def test_a_laptop_tab_that_cannot_be_written_holds_up_nothing_before_it(fresh, heard, tmp_path):

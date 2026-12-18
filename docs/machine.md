@@ -424,7 +424,11 @@ scheduler, supervisor, or watchdog on the machine.
   wait on Tom that `valor-record waits` shows in any project on any Mac (a
   task's question; a post awaiting his reply in his DM, or whose wake note
   names him): what is needed, context, recommendation, command, project,
-  since, and a link to where he answers. Each Mac's watch saves its own to
+  since, and a link to where he answers (a board post, the post relaying
+  it, else the first post its session sent after it was asked). A row is
+  worded once by the light seat (`todo.WORDING`), and left out when that
+  says it asks Tom nothing; a wake note a session wrote as his row (a
+  `Recommend:` line) is used as it is. Each Mac's watch saves its own to
   `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
   deletes a row once its ask is gone.
 - **Everyday Chrome at login** (`com.valor.chrome`): every update writes it
