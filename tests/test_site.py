@@ -23,6 +23,7 @@ PAGES = sorted(SITE.rglob("*.html"))
 NEW = [p for p in PAGES if OLD not in p.parents]
 REPO = "https://github.com/tomcounsell/ai/"
 ABILITIES = ["product", "engineering", "chat", "judgement", "trust", "durability"]
+VS = ["firstmate", "openclaw", "claude", "muse", "grok-bot", "dots"]
 
 
 class _Page(HTMLParser):
@@ -100,7 +101,7 @@ def test_sitemap_lists_exactly_the_pages():
 
 def test_each_removed_page_redirects_to_the_page_that_covers_it():
     worker = (ROOT / "src" / "index.js").read_text()
-    moved = dict(re.findall(r'"(/[\w/-]+)":\s*"(/[\w.-]*)"', worker))
+    moved = dict(re.findall(r'"(/[\w/-]+)":\s*"(/[\w.#-]*)"', worker))
     research = {
         f"/research/{name}"
         for name in (
@@ -121,12 +122,18 @@ def test_each_removed_page_redirects_to_the_page_that_covers_it():
         "/codebase": "/engineering.html",
         "/work": "/product.html",
         "/runtime": "/durability.html",
-        "/comparisons": "/",
         "/research": "/",
-    } | dict.fromkeys(research | vs, "/")
+        "/vs/firstmate": "/comparisons.html#firstmate",
+        "/vs/openclaw": "/comparisons.html#openclaw",
+        "/vs/meta-muse": "/comparisons.html#muse",
+        "/vs/openai-dots": "/comparisons.html#dots",
+        "/vs/grok-bot": "/comparisons.html#grok-bot",
+    } | dict.fromkeys(research, "/")
     for old, new in moved.items():
         assert not (SITE / (old.lstrip("/") + ".html")).exists(), old
-        assert (SITE / (new.lstrip("/") or "index.html")).is_file(), new
+        page, _, anchor = new.lstrip("/").partition("#")
+        assert (SITE / (page or "index.html")).is_file(), new
+        assert not anchor or anchor in PARSED[SITE / page].ids, new
 
 
 INTRO = [
@@ -151,7 +158,7 @@ def _text(html):
 
 def test_the_home_page_is_a_profile_then_six_pages_then_the_portfolio():
     assert [p.relative_to(SITE).as_posix() for p in NEW] == sorted(
-        ["404.html", "index.html"] + [f"{name}.html" for name in ABILITIES]
+        ["404.html", "index.html", "comparisons.html"] + [f"{name}.html" for name in ABILITIES]
     )
     home = (SITE / "index.html").read_text()
     profile, rest = home.split('<section id="how">', 1)
@@ -182,7 +189,21 @@ def test_each_ability_page_is_a_problem_and_one_figure(name):
     assert 'viewBox="0 0 360 ' in svg  # drawn for a phone's width
     sizes = [float(s) for s in re.findall(r'font-size="([\d.]+)"', page.split("<svg", 1)[1].split("</svg>")[0])]
     assert sizes and min(sizes) >= 14
-    assert '<p class="problem">' in page and 'href="index.html' in page
+    problem = _text(re.search(r'<p class="problem">(.*?)</p>', page).group(1))
+    # The problem is what AI agents tend to do without a system, then why Valor does what he does
+    # (Tom, 2026-12-18): never written as Valor's own problem.
+    assert problem.startswith("Without a system AI") and " tend to " in problem and "Valor" in problem.split("That's why ", 1)[1]
+    assert 'href="index.html' in page and 'href="comparisons.html"' in page
+
+
+def test_the_comparison_page_compares_six_agents_and_every_page_links_it():
+    page = (SITE / "comparisons.html").read_text()
+    assert set(VS) <= PARSED[SITE / "comparisons.html"].ids
+    assert [f"#{name}" for name in VS] == re.findall(r'<th scope="row"><a href="(#[\w-]+)">', page)
+    assert "checked on 18 December 2026" in page
+    for path in NEW:
+        if path.name != "404.html":
+            assert 'href="comparisons.html"' in path.read_text(), path.name
 
 
 OLD_REF = "0c8960476"  # site/ as it was live on 2026-12-18 before this rebuild (5d2717574^)
@@ -388,5 +409,7 @@ def test_old_pages_are_served_unindexed_and_redirects_land_on_the_new_pages():
     for path in ("/", "/trust.html", "/engineering"):
         got = _serve(path)
         assert got["robots"] is None and got["status"] == 200, path
+    got = _serve("/vs/openclaw")
+    assert got["status"] == 301 and got["location"] == "https://valorengels.com/comparisons.html#openclaw"
     got = _serve("/rules.html")
     assert got["status"] == 301 and got["location"] == "https://valorengels.com/judgement.html"

@@ -91,3 +91,29 @@ footer.site a { color: inherit; text-decoration: underline; text-underline-offse
   figure.flow { margin-left: -6px; margin-right: -6px; padding: 14px 2px; }
   section { margin-top: 52px; }
 }
+
+/* Header nav, and the comparisons page. */
+header.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header.bar.home { justify-content: flex-end; }
+header.bar nav { display: flex; gap: 16px; font-size: 0.92rem; }
+header.bar nav a { color: var(--muted); font-weight: 500; }
+header.bar nav a[aria-current] { color: var(--ink); }
+.problem b { display: block; margin-top: 8px; font-weight: 600; }
+main.ability section { margin-top: 44px; }
+main.ability section > h2 { font-size: 1.3rem; }
+.src { font-size: 0.85rem; color: var(--faint); }
+div.table { overflow-x: auto; margin: 24px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; min-width: 520px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+thead th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+tbody th { white-space: nowrap; }
+@media (max-width: 640px) {
+  header.bar nav { gap: 12px; font-size: 0.88rem; }
+  table { min-width: 0; }
+  thead { display: none; }
+  tr, tbody th, td { display: block; }
+  tr { padding: 10px 0; border-bottom: 1px solid var(--border); }
+  tbody th, td { border: 0; padding: 2px 0; }
+  td::before { content: attr(data-label) ": "; color: var(--faint); }
+  .profile { padding-top: 12px; }
+}
