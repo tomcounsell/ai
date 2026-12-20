@@ -4,6 +4,7 @@ home page is a profile with a portfolio and links six pages that each show one
 figure, the removed pages redirect to the page that covers them, the site as it
 was before 2026-12-18 is kept at /old/ unindexed, and nothing private is published."""
 
+import html
 import json
 import os
 import re
@@ -194,6 +195,13 @@ def test_each_ability_page_is_a_problem_and_one_figure(name):
     # (Tom, 2026-12-18): never written as Valor's own problem.
     assert problem.startswith("Without a system AI") and " tend to " in problem and "Valor" in problem.split("That's why ", 1)[1]
     assert 'href="index.html' in page and 'href="comparisons.html"' in page
+
+
+def test_the_trust_page_is_the_record_valor_cannot_rewrite():
+    # Tom, 2026-12-20: about the append-only decision log, not about Tom typing stop.
+    page = html.unescape(_text((SITE / "trust.html").read_text()))
+    assert "A record he can't rewrite" in page and "who said it, where and when" in page
+    assert "never changed or deleted" in page and "stop" not in page.lower()
 
 
 def test_the_comparison_page_compares_six_agents_and_every_page_links_it():
