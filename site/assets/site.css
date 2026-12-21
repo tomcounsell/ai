@@ -31,6 +31,7 @@ p { margin: 0 0 16px; }
 main { max-width: var(--measure); margin: 0 auto; padding: 0 28px 80px; }
 h1 { font-size: 2.5rem; line-height: 1.1; letter-spacing: -0.022em; font-weight: 700; margin: 0 0 6px; }
 .lede { font-size: 1.12rem; color: var(--ink); }
+h1 + .lede { margin-top: 14px; }
 
 /* Home, first screen: the profile. */
 .profile { display: grid; grid-template-columns: 220px 1fr; gap: 36px; align-items: start; padding-top: 56px; }
@@ -61,6 +62,7 @@ ul.work small { display: block; color: var(--faint); margin-top: 2px; font-size:
 
 figure.activity { margin: 18px 0; overflow-x: auto; }
 figure.activity object { display: block; width: 100%; min-width: 600px; height: auto; aspect-ratio: 760 / 150; }
+.swipe { display: none; }
 
 /* An ability page: the problem, one figure, a few lines. */
 header.bar { max-width: var(--measure); margin: 0 auto; padding: 18px 28px 0; }
@@ -76,7 +78,8 @@ figure.flow svg { display: block; width: 100%; max-width: 400px; height: auto; m
 
 footer.site { border-top: 1px solid var(--border); }
 footer.site .inner { max-width: var(--measure); margin: 0 auto; padding: 26px 28px 40px; font-size: 0.8rem; color: var(--faint); }
-footer.site a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+footer.site .inner { font-size: 0.85rem; }
+footer.site a { color: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-block; padding: 6px 2px; }
 
 @media (max-width: 640px) {
   body { font-size: 16.5px; }
@@ -100,7 +103,6 @@ header.bar nav a { color: var(--muted); font-weight: 500; }
 header.bar nav a[aria-current] { color: var(--ink); }
 .problem b { display: block; margin-top: 8px; font-weight: 600; }
 main.ability section { margin-top: 44px; }
-main.ability section > h2 { font-size: 1.3rem; }
 .src { font-size: 0.85rem; color: var(--faint); }
 div.table { overflow-x: auto; margin: 24px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; min-width: 520px; }
@@ -116,4 +118,15 @@ tbody th { white-space: nowrap; }
   tbody th, td { border: 0; padding: 2px 0; }
   td::before { content: attr(data-label) ": "; color: var(--faint); }
   .profile { padding-top: 12px; }
+  /* Tap targets of at least 44 px, and the inner header's nav on its own row. */
+  header.bar nav a { padding: 10px 0; }
+  header.bar:not(.home) nav { width: 100%; }
+  ul.links li { padding: 8px 14px; }
+  footer.site .sep { display: none; }
+  footer.site .who, footer.site .where { display: block; }
+  footer.site a { padding: 10px 1px; }
+  main.ability { padding-top: 16px; }
+  /* The commits graphic keeps a readable width; a fade and a line say it scrolls. */
+  figure.activity { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); padding-right: 56px; }
+  .swipe { display: inline; }
 }

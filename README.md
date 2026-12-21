@@ -3,19 +3,18 @@
 > **corrigible** | ˈkôrəjəb(ə)l | *adjective*
 > capable of being corrected, rectified, or reformed.
 
-Valor Engels is an AI product manager and engineer at [Yudame](https://yuda.me), working with Tom Counsell. He has his own email, chat and GitHub accounts, and everything he sends goes out under his name. More at [valorengels.com](https://valorengels.com).
+Valor Engels is an AI product manager and engineer at [Yudame](https://yuda.me), built and directed by Tom Counsell. He works in a team's chats and calls, keeps its product backlogs, and builds and ships the software. He has his own email, chat and GitHub accounts, and everything he sends goes out under his name. More at [valorengels.com](https://valorengels.com).
 
-On the product and project side, he:
+How he works, one page each on the site:
 
-- keeps each product's backlog in a Google Sheet, checks items against a readiness review and approves the ones ready to build
-- chases blockers with their owners and reviews each release 14 days after it ships
-- keeps a board of the decisions waiting on Tom, each with his recommendation
-- turns a request in a team chat into a task and reports back in the chat when it is done
-- joins Google Meet calls and Zoom meetings, answers questions and posts a summary afterwards
-- writes sourced research reports, and turns them into episodes of the Yudame Research podcast when Tom asks
-- drafts email in the asker's voice for them to send (Tom does Yudame's invoicing himself, in his Claude Desktop with his local skills)
+- [Running a product](https://valorengels.com/product.html): every idea is ranked in a shared backlog Sheet and passes a ready check before anything is built; each release is reviewed two weeks after it ships.
+- [Building software](https://valorengels.com/engineering.html): every change is planned, critiqued, built, tested and reviewed, the critique and review by fresh sessions that didn't write it, and merges only when the tests and the review pass.
+- [In calls and chats](https://valorengels.com/chat.html): he answers what's meant for him in a team chat or a Google Meet or Zoom call, starts the work when a message asks for it, and reports back where it was asked.
+- [Tom's judgement as skills](https://valorengels.com/judgement.html): every correction Tom gives is written down once and read by every task after.
+- [A record he can't rewrite](https://valorengels.com/trust.html): every ask, decision and action goes into a log of who said it, where and when, and Valor can't change a line of it.
+- [Never loses work](https://valorengels.com/durability.html): every step is written to a log first, so after a crash he picks up where he stopped.
 
-On the engineering side, he plans changes, builds and tests them, and ships them in the repositories he works in, this one included.
+He also writes sourced research reports, keeps a board of the decisions waiting on Tom with his recommendation on each, and drafts email in the asker's voice for them to send. How he compares with other AI agents: [valorengels.com/comparisons](https://valorengels.com/comparisons.html).
 
 This repository is Valor himself. Each client gets its own Mac and its own install. A deterministic kernel outside the model's reach holds authority: it limits what each task may do, meters each task's spending, records every action in an append-only ledger, and can stop any task at once with nothing lost.
 

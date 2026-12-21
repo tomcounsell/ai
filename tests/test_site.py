@@ -169,7 +169,6 @@ def test_the_home_page_is_a_profile_then_six_pages_then_the_portfolio():
         assert paragraph in _text(profile)
     for link in PROFILE_LINKS:
         assert f'href="{link}"' in profile
-    assert "valor@yuda.me" in profile
     assert [f"{name}.html" for name in ABILITIES] == re.findall(r'<li><a href="(\w+\.html)">', rest.split("</section>")[0])
     assert rest.index('id="clients"') < rest.index('id="open-source"')
     assert home.count("<!-- clients -->") == 1
@@ -179,6 +178,8 @@ def test_the_home_page_is_a_profile_then_six_pages_then_the_portfolio():
         text = path.read_text()
         assert "mailto:" not in text and "<script" not in text, path.relative_to(SITE)
         assert "in/valor-engels" not in text, path.relative_to(SITE)
+        # Tom, 2026-12-21: no email address on the site; it only draws spam.
+        assert "valor@yuda.me" not in text, path.relative_to(SITE)
 
 
 @pytest.mark.parametrize("name", ABILITIES)
@@ -212,6 +213,29 @@ def test_the_comparison_page_compares_six_agents_and_every_page_links_it():
     for path in NEW:
         if path.name != "404.html":
             assert 'href="comparisons.html"' in path.read_text(), path.name
+
+
+def test_inner_pages_share_one_header_and_one_name_for_how_he_works():
+    # Site audit, 2026-12-21: the same three links on every inner page, the six
+    # ability pages marked as part of "How he works", and one name for it.
+    nav = r'<nav><a href="index.html#how"( aria-current="page")?>How he works</a><a href="index.html#clients">Clients</a><a href="comparisons.html"( aria-current="page")?>Comparisons</a></nav>'
+    for name in ABILITIES + ["comparisons"]:
+        page = (SITE / f"{name}.html").read_text()
+        m = re.search(nav, page)
+        assert m, name
+        assert bool(m.group(1)) == (name in ABILITIES) and bool(m.group(2)) == (name == "comparisons"), name
+        assert "How Valor works" not in page and ">All six<" not in page, name
+    for path in NEW:
+        assert '<span class="where">' in path.read_text(), path.name  # footer links break onto their own line on a phone
+
+
+def test_the_commits_graphic_tells_a_phone_reader_it_scrolls():
+    # Site audit, 2026-12-21: on a phone the graphic keeps a readable width, so it
+    # scrolls; a fade at its edge and a line above it say so.
+    css = (SITE / "assets" / "site.css").read_text()
+    phone = css.split("@media (max-width: 640px)")[-1]
+    assert re.search(r"figure\.activity \{[^}]*mask-image", phone) and ".swipe { display: inline; }" in phone
+    assert 'class="swipe"' in (SITE / "index.html").read_text()
 
 
 OLD_REF = "0c8960476"  # site/ as it was live on 2026-12-18 before this rebuild (5d2717574^)
@@ -421,3 +445,11 @@ def test_old_pages_are_served_unindexed_and_redirects_land_on_the_new_pages():
     assert got["status"] == 301 and got["location"] == "https://valorengels.com/comparisons.html#openclaw"
     got = _serve("/rules.html")
     assert got["status"] == 301 and got["location"] == "https://valorengels.com/judgement.html"
+
+
+def test_the_readme_opens_with_the_six_pages_of_the_site():
+    # Tom, 2026-12-21: the README says what Valor is today, as the site does.
+    top = (ROOT / "README.md").read_text().split("## Mission", 1)[0]
+    assert "AI product manager and engineer" in top
+    for name in ABILITIES:
+        assert f"https://valorengels.com/{name}.html" in top, name
