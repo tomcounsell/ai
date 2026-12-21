@@ -218,7 +218,7 @@ def test_the_comparison_page_compares_six_agents_and_every_page_links_it():
 def test_inner_pages_share_one_header_and_one_name_for_how_he_works():
     # Site audit, 2026-12-21: the same three links on every inner page, the six
     # ability pages marked as part of "How he works", and one name for it.
-    nav = r'<nav><a href="index.html#how"( aria-current="page")?>How he works</a><a href="index.html#clients">Clients</a><a href="comparisons.html"( aria-current="page")?>Comparisons</a></nav>'
+    nav = r'<nav><a href="index.html#how"( aria-current="true")?>How he works</a><a href="index.html#clients">Clients</a><a href="comparisons.html"( aria-current="page")?>Comparisons</a></nav>'
     for name in ABILITIES + ["comparisons"]:
         page = (SITE / f"{name}.html").read_text()
         m = re.search(nav, page)

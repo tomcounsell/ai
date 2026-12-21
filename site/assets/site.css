@@ -77,8 +77,7 @@ figure.flow svg { display: block; width: 100%; max-width: 400px; height: auto; m
 .next { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); }
 
 footer.site { border-top: 1px solid var(--border); }
-footer.site .inner { max-width: var(--measure); margin: 0 auto; padding: 26px 28px 40px; font-size: 0.8rem; color: var(--faint); }
-footer.site .inner { font-size: 0.85rem; }
+footer.site .inner { max-width: var(--measure); margin: 0 auto; padding: 26px 28px 40px; font-size: 0.85rem; color: var(--faint); }
 footer.site a { color: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-block; padding: 6px 2px; }
 
 @media (max-width: 640px) {
@@ -119,7 +118,7 @@ tbody th { white-space: nowrap; }
   td::before { content: attr(data-label) ": "; color: var(--faint); }
   .profile { padding-top: 12px; }
   /* Tap targets of at least 44 px, and the inner header's nav on its own row. */
-  header.bar nav a { padding: 10px 0; }
+  header.bar nav a { padding: 12px 0; }
   header.bar:not(.home) nav { width: 100%; }
   ul.links li { padding: 8px 14px; }
   footer.site .sep { display: none; }
