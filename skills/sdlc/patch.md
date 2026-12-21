@@ -5,7 +5,8 @@ or answered with a reason. Your prompt holds all of them at once; you are
 the session that built this, so you know why each line is there.
 
 **Exit evidence.** As for build: every change committed, then
-`.valor/done.md`, a note to Tom, a line that is exactly `---`, then what
+`.valor/done.md`, a note to Tom, a line that is exactly `---`, the
+`Title:` line again for the whole change (not for this patch), then what
 changed for each finding and why for any you answered without a change,
 and, when the work commits a business decision, its `decision-record`
 block as build describes, updated if the decision changed.

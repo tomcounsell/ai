@@ -219,6 +219,92 @@ def test_other_pull_requests_are_left_alone(hub):
     assert stale["state"] == fork["state"] == "OPEN" and mine["state"] == "MERGED"
 
 
+# -- the title: what the whole change does, from the delivery -------------------------------
+
+TITLE = "Pin every GitHub Action to a commit SHA"
+
+
+@pytest.mark.parametrize("n", [1, 3])
+def test_the_pull_request_and_its_squash_take_the_deliverys_title_not_the_last_commits(hub, n):
+    """The popoto case (2026-12-22): a squash titled for the last commit's
+    small fix. With one commit GitHub would title the squash for it too,
+    unless the merge names the subject."""
+    for i in range(n):
+        head = commit(hub.mirror, "app.txt", f"{i}\n", f"CLAUDE.md: move a paragraph {i}")
+    hub.set(view={"statusCheckRollup": GREEN})
+    hub.performer()._perform(hub.action(head, pr_title=TITLE))
+    (pr,) = hub.read()["prs"]
+    assert pr["title"] == TITLE and git(hub.remote, "log", "-1", "--format=%s", "main") == TITLE
+
+
+def test_a_reused_pull_request_is_retitled_only_when_its_title_differs(hub):
+    candidate = commit(hub.mirror, "app.txt", "x\n", "the change")
+    head = commit(hub.mirror, "docs.md", "docs\n", "docs")
+    hub.open_pr("valor/eng-1", candidate)  # titled "task's own"
+    hub.set(view={"statusCheckRollup": GREEN})
+    hub.performer()._perform(hub.action(head, candidate, pr_title=TITLE))
+    (pr,) = hub.read()["prs"]
+    assert pr["title"] == TITLE and len(hub.calls("edit")) == 1
+    assert git(hub.remote, "log", "-1", "--format=%s", "main") == TITLE
+
+    again = commit(hub.mirror, "b.txt", "y\n", "again")
+    hub.open_pr("valor/eng-2", again, title=TITLE)
+    hub.performer()._perform(hub.action(again, pr_title=TITLE))
+    assert len(hub.calls("edit")) == 1
+
+
+def test_a_delivery_without_a_title_keeps_the_old_titles(hub):
+    """A merge requested before the title was asked for: a new pull request
+    takes the candidate's subject; a reused one keeps its own title."""
+    commit(hub.mirror, "app.txt", "x\n", "first")
+    head = commit(hub.mirror, "app.txt", "y\n", "the change")
+    hub.set(view={"statusCheckRollup": GREEN})
+    hub.performer()._perform(hub.action(head))
+    assert git(hub.remote, "log", "-1", "--format=%s", "main") == "the change"
+    other = commit(hub.mirror, "b.txt", "z\n", "one")
+    head = commit(hub.mirror, "b.txt", "w\n", "two")
+    hub.open_pr("valor/eng-1", other)
+    hub.performer()._perform(hub.action(head, other))
+    assert git(hub.remote, "log", "-1", "--format=%s", "main") == "task's own" and hub.calls("edit") == []
+
+
+def _fold(summary: str | None):
+    return SimpleNamespace(
+        delivery={"summary": summary}, checks={machine.Check.DOCS: SimpleNamespace(payload={})}, carried=[],
+        candidate=SimpleNamespace(sha="c" * 40, turn_id="t1"),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Title: {TITLE}",
+        f"**Title:** {TITLE}",
+        f"  **Title**: `{TITLE}`",
+        f'title: "{TITLE}"',
+        f"_Title:_ {TITLE}",
+    ],
+)
+def test_the_merge_reads_the_title_from_the_report_as_a_model_writes_it(line):
+    from core.tasks import Brief
+
+    b = Brief("do it", workspace="/x", origin_url=URL, target_branch="main")
+    done = f"Title: the note is not the title\n---\n{line}\n\nWhat was delivered."
+    p = verdicts.merge_action(_fold(done), b).payload
+    assert p["pr_title"] == TITLE
+    assert p["pr_body"].startswith("What was delivered.") and "Title" not in p["pr_body"]
+
+
+def test_a_report_without_a_title_requests_none_and_a_long_one_is_cut():
+    from core.tasks import Brief
+
+    b = Brief("do it", workspace="/x", origin_url=URL, target_branch="main")
+    p = verdicts.merge_action(_fold("Note.\n---\nWhat was delivered."), b).payload
+    assert "pr_title" not in p and p["pr_body"].startswith("What was delivered.")
+    long = verdicts.merge_action(_fold("Note.\n---\nTitle: " + "x" * 300), b).payload
+    assert long["pr_title"] == "x" * 200
+
+
 # -- already landed ------------------------------------------------------------------------
 
 

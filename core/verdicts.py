@@ -14,6 +14,7 @@ a breadth judgement reads that row itself: the behaviors come from the
 kernel's table, never from the caller's text.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -334,13 +335,35 @@ def merge_action(f: machine.Fold, b: tasks.Brief) -> broker.Action | None:
             # this one supersedes, and the pull request's body.
             "earlier": [c["from"]["head"] for c in f.carried if (c.get("from") or {}).get("head")],
             "pr_body": _pr_body(f, b),
+            **({"pr_title": title} if (title := _pr_title(f)) else {}),
         },
     )
 
 
+# A report's title line (`skills/sdlc/build.md`): `Title: ...`, as a model
+# writes it, bold, quoted or in backticks.
+_TITLE = re.compile(r"^[\s*_]*title[\s*_]*:[\s*_]*(.*?)[\s*_]*$", re.IGNORECASE)
+
+
+def _report(f: machine.Fold) -> list[str]:
+    """The lines of the delivery's report: `done.md` below its `---`."""
+    return ((f.delivery or {}).get("summary") or "").split("\n---\n", 1)[-1].strip().splitlines()
+
+
+def _pr_title(f: machine.Fold) -> str | None:
+    """The pull request's title, the report's first `Title:` line: what the
+    whole change does, for its squash commit. None when it has none."""
+    for line in _report(f):
+        if m := _TITLE.match(line):
+            return m.group(1).strip("`\"' ")[:200].strip() or None
+    return None
+
+
 def _pr_body(f: machine.Fold, b: tasks.Brief) -> str:
     review = f.checks.get(Check.REVIEW)
-    summary = ((f.delivery or {}).get("summary") or "").split("\n---\n", 1)[-1].strip()
+    lines = _report(f)
+    at = next((i for i, line in enumerate(lines) if _TITLE.match(line)), None)
+    summary = "\n".join(lines[:at] + lines[at + 1 :] if at is not None else lines).strip()
     lines = [summary or b.instruction.strip()[:2000], "", f"Valor task `{b.id}`."]
     if review is not None:
         lines.append(f"Valor's review of this head: {review.verdict}.")

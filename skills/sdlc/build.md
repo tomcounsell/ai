@@ -8,7 +8,10 @@ choice you cannot explain, search memory for why (`valor-record memory
 
 **Exit evidence.** Every change committed (nothing left uncommitted or
 untracked), then `.valor/done.md`. It opens with a note to Tom, then a
-line that is exactly `---`, then the report: what you delivered, how you
+line that is exactly `---`, then the report. Its first line is
+`Title: <what the change does as a whole>`, one line: on a project that
+lands by pull request it is the pull request's title and its squash
+commit's. Then what you delivered, how you
 verified it, and the decisions Tom might want to change, the one that most
 changes the outcome first. The note is what Tom reads in his chat, after the merge: a few
 plain sentences on what changed for him or the business, never a request

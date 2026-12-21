@@ -285,7 +285,7 @@ class PullRequestMerge(Merge):
         the lookup fetched), the one `head` fast-forwards first."""
         prs = self._json(
             "pr", "list", "-R", slug, "--base", branch, "--state", "open",
-            "--json", "number,url,headRefName,headRefOid,isDraft,isCrossRepository",
+            "--json", "number,url,title,headRefName,headRefOid,isDraft,isCrossRepository",
         )  # fmt: skip
         ours = []
         for pr in prs or ():
@@ -329,15 +329,21 @@ class PullRequestMerge(Merge):
         pr = reuse or next(
             (x for x in prs if x["headRefName"] == pr_branch and not x["isCrossRepository"]), None
         )
+        # The delivery's title for the whole change; a delivery without one
+        # (written before it was asked for) keeps its last commit's subject.
+        title = p.get("pr_title") or git.out(
+            self.workspace, "log", "-1", "--format=%s", (p.get("candidate") or {}).get("sha") or head
+        )
         if pr is None:
-            title = git.out(
-                self.workspace, "log", "-1", "--format=%s", (p.get("candidate") or {}).get("sha") or head
-            )
             made = self._gh(
                 "pr", "create", "-R", slug, "--base", branch, "--head", pr_branch, "--title", title,
                 body=p.get("pr_body") or f"Valor task {self.task_id}.",
             ).strip()  # fmt: skip
-            pr = {"number": int(made.rstrip("/").rsplit("/", 1)[-1]), "url": made, "isDraft": False}
+            number = int(made.rstrip("/").rsplit("/", 1)[-1])
+            pr = {"number": number, "url": made, "isDraft": False, "title": title}
+        elif p.get("pr_title") and pr.get("title") != title:
+            self._gh("pr", "edit", str(pr["number"]), "-R", slug, "--title", title)
+            pr["title"] = title
         for old in ours:
             if old["number"] != pr["number"] and old["headRefName"] != pr_branch:
                 self._gh(
@@ -348,8 +354,9 @@ class PullRequestMerge(Merge):
             self._gh("pr", "ready", number, "-R", slug)
         self._ready(slug, number)
         self._gh(
-            "pr", "merge", number, "-R", slug, "--squash", "--delete-branch", "--match-head-commit", head
-        )
+            "pr", "merge", number, "-R", slug, "--squash", "--delete-branch", "--match-head-commit", head,
+            "--subject", pr.get("title") or title,
+        )  # fmt: skip
         squash = (
             self._json("pr", "view", number, "-R", slug, "--json", "mergeCommit").get("mergeCommit") or {}
         )

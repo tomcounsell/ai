@@ -81,6 +81,8 @@ def run(state, argv):
     pr = next(p for p in prs if p["number"] == int(args[0]))
     if verb == "close":
         pr.update(state="CLOSED", comment=flag(args, "--comment"))
+    elif verb == "edit":
+        pr["title"] = flag(args, "--title")
     elif verb == "ready":
         pr["isDraft"] = False
     elif verb == "view":
@@ -95,7 +97,13 @@ def run(state, argv):
             return RuntimeError("GraphQL: Head branch was modified. Review and try the merge again.")
         base = tip(repo, pr["base"])
         tree = git(repo, "merge-tree", "--write-tree", base, head).splitlines()[0]
-        squash = git(repo, "commit-tree", tree, "-p", base, "-m", pr["title"])
+        # GitHub's default squash title (COMMIT_OR_PR_TITLE): a lone commit's
+        # subject, else the pull request's title; `--subject` overrides both.
+        commits = git(repo, "rev-list", f"{base}..{head}").split()
+        lone = git(repo, "log", "-1", "--format=%s", head) if len(commits) == 1 else None
+        squash = git(
+            repo, "commit-tree", tree, "-p", base, "-m", flag(args, "--subject") or lone or pr["title"]
+        )
         git(repo, "update-ref", f"refs/heads/{pr['base']}", squash, base)
         if "--delete-branch" in args:
             git(repo, "update-ref", "-d", f"refs/heads/{pr['headRefName']}")

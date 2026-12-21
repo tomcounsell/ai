@@ -643,7 +643,11 @@ Otherwise it takes the task's open pull request (from the same repository,
 its head a commit the task added) and pushes the head to its branch when
 that is a fast-forward, or pushes to `valor/<task id>` under an explicit
 lease and closes the superseded one naming the new one; it opens a pull
-request when there is none and marks a draft ready. It merges only once the
+request when there is none and marks a draft ready. Its title, and its
+squash commit's, is the `Title:` line of the delivery's report (`done.md`
+below `---`, read by `verdicts.merge_action` as `pr_title`), and a reused
+pull request is retitled to it; a delivery without one falls back to the
+candidate's last commit subject for a new pull request. It merges only once the
 pull request's own checks have passed: a failed check (a red CI) sends the
 work to `patch` (`checks.failed`, naming the pull request and the checks,
 spending no round), whose next candidate fast-forwards the same pull
@@ -654,7 +658,8 @@ state GitHub has not settled (`BLOCKED`, `UNKNOWN`) leave the merge
 after the candidate first waited. The kernel waits on the checks itself
 because the repository's own rules may not hold Valor: Valor's account is an
 admin that bypasses a ruleset's required checks. It then squashes with `gh
-pr merge --squash --delete-branch --match-head-commit <head>`, and records
+pr merge --squash --delete-branch --match-head-commit <head> --subject
+<title>`, and records
 the squash commit (`squash_sha`), which the merge's revert reading and the
 next round's work branch build on. gh runs with the same token as
 `GH_TOKEN`; a token GitHub refuses or one without pull-request rights takes
