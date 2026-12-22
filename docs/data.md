@@ -74,7 +74,8 @@ once and never changes. The `task` document is the Brief as the task
 started: instruction, effect ceiling,
 workspace, model, harness settings, and where a merge
 goes: the target branch, the merge's URL (`origin_url`: the project's
-`merge_url` when the spec names one, else the task's own origin), and the
+`merge_url` when the spec names one, else its `repo`, never the task's
+own origin), and the
 workspace's head at start (`core/tasks.py`, `Brief`); for a task the kernel
 provisioned, also the kernel mirror's path (`mirror`), where
 `push_branch` goes (`push_url`), and the project spec as it was at start

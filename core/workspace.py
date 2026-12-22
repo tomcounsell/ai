@@ -8,9 +8,8 @@ starts, from a project spec the kernel reads (never the candidate).
       bin/                 shared tools
       <task_id>/
         repo/              the builder's clone: the working session's cwd
-        origin.git/        local bare origin: push_branch's target, and the
-                           merge's when the spec has no merge_url; no turn
-                           writes it
+        origin.git/        local bare origin: push_branch's target, never
+                           the merge's; no turn writes it
         kernel.git/        the kernel mirror: the base, plan commits,
                            candidates, docs heads; no turn writes it
         home/              pgpass, profiles/*.sb
@@ -1055,9 +1054,11 @@ def _provision(lay: Layout, task_id: str, spec: Spec, ports: dict[str, int], *, 
         workspace=str(lay.repo),
         mirror=str(lay.mirror),
         # push_branch lands on the task's own bare origin; the merge lands on
-        # the spec's merge_url when it has one, recorded here in the Brief.
+        # the project's own repository (`merge_url`, else `repo`), recorded
+        # here in the Brief: a merge into the bare origin ended `merged` with
+        # nothing on GitHub (30 tasks of one project, 11-12 to 12-22).
         push_url=str(lay.origin),
-        origin_url=spec.merge_url or str(lay.origin),
+        origin_url=spec.merge_url or spec.repo,
         target_branch=target,
         base_sha=base_sha,
         harness=harness,

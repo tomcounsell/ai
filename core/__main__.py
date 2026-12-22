@@ -77,7 +77,7 @@ start INSTRUCTION --project NAME_OR_FILE [--branch B] [--base SHA] ...
                                spec (clone at the base, bare origin, kernel
                                mirror, its own Postgres and Redis, setup), then
                                start it; the merge lands on the spec's
-                               merge_url, else on its own origin, at the
+                               merge_url, else on its repo, at the
                                target branch recorded at start
 routine NAME [--restart]       run a routine (routines/NAME/routine.toml): the
                                first run registers its objective; stops at once

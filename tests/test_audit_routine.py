@@ -252,13 +252,16 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
 
 
 def test_only_a_fixed_line_clears_and_a_cleared_finding_that_returns_starts_again(fresh, here):
+    (here / "valor.toml").write_text(bridges.VALOR_SPEC + 'audit_day = "off"\n')  # Tom's own chat's project
     spec(here, "alpha", "acme/app")
     s = Started()
     fire(fresh, "dependencies", WED, s)
     end(fresh, s.reviews()[0]["task"], NOTE)
     fire(fresh, "dependencies", WED, s, hour=13)
     (cve_fix, pkg_fix) = [c["task"] for c in s.fixes()]
-    assert {c["parent"] for c in s.fixes()} == {s.reviews()[0]["parent"]}  # no dev room: the objective
+    # No dev room: the `now` fix is the operator session's, the `week` fix the objective's.
+    assert s.fixes()[1]["parent"] == s.reviews()[0]["parent"]
+    assert asyncio.run(_chat_of(fresh, s.fixes()[0]["parent"])) == bridges.OPERATOR_CHAT
     end(fresh, cve_fix, "Done: shipped")
     end(fresh, pkg_fix, "Done: blocked")
     # A nothing-new note and a note that omits a held key clear nothing.
@@ -333,3 +336,44 @@ def test_a_fix_line_with_several_keys_starts_one_task_holding_them_all(fresh, he
     end(fresh, s.reviews()[-1]["task"], f"Done:\nFIX {b} week still unused\n")
     fire(fresh, "dependencies", WED_LATER, s, hour=13)
     assert len(s.fixes()) == 1
+
+
+def test_a_live_secret_in_a_repo_with_no_dev_room_wakes_the_operator_at_once(fresh, here):
+    """Observed 2026-12-16: a live key found in a repository with no dev
+    room ended `Done:` under the routine's objective, and its report sat
+    quietly in Tom's chat about 12 hours until his next turn. A `week`
+    finding in the same note stays quiet; a repository with a dev room
+    keeps both there."""
+    from core import notices
+
+    (here / "valor.toml").write_text(bridges.VALOR_SPEC + 'audit_day = "off"\n')  # Tom's own chat's project
+    spec(here, "vault", "acme/vault")
+    spec(here, "alpha", "acme/app", f'chats = ["slack:{ROOM}"]\nboard = "slack:{ROOM}"')
+    s = Started()
+    fire(fresh, "security", WED, s)
+    for review in s.reviews():
+        repo = review["marker"]["audit"]["repo"]
+        end(fresh, review["task"], f"Done:\nFIX security:{repo}:secret:k:f:c now rotate\n"
+                                   f"FIX security:{repo}:config:x week tidy\n")  # fmt: skip
+    fire(fresh, "security", WED, s, hour=13)
+    by = {(c["project"], c["marker"]["finding"]["keys"][0].endswith(":c")): c for c in s.fixes()}
+    secret, tidy = by[("vault", True)], by[("vault", False)]
+    assert asyncio.run(_chat_of(fresh, secret["parent"])) == bridges.OPERATOR_CHAT
+    assert tidy["parent"] == s.reviews()[0]["parent"]
+    assert {asyncio.run(_chat_of(fresh, by[("alpha", k)]["parent"])) for k in (True, False)} == {ROOM}
+
+    async def reports():
+        async with await db.connect(fresh) as conn:
+            for fix in (secret, tidy):
+                await ledger.append(conn, fix["task"], "task.ended", {"kind": "decided", "by": "valor",
+                                                                      "turn_id": "t", "text": "Done: x"})  # fmt: skip
+                await notices.request(
+                    conn, fix["task"], kind="ended", about_key=f"ended:{fix['task']}", text="x"
+                )
+            rows = await (await conn.execute(
+                "SELECT payload->>'from', payload->>'quiet' FROM events WHERE type = 'child.reported'"
+            )).fetchall()  # fmt: skip
+            return dict(rows)
+
+    heard = asyncio.run(reports())
+    assert heard[secret["task"]] is None and heard[tidy["task"]] == "true"

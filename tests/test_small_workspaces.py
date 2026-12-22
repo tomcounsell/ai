@@ -4,6 +4,7 @@ history from the kernel's cache (the Charlie fell to 416 MB free on
 2026-11-06 with every task holding its own copy of both)."""
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -112,3 +113,28 @@ def test_a_cache_made_before_this_change_is_set_to_keep_every_object(made):
     git(cache, "config", "--unset", "gc.pruneExpire")
     workspace._cache(spec, None, work)
     assert git(cache, "config", "gc.pruneExpire") == "never"
+
+
+def test_a_merge_lands_on_the_projects_repo_never_the_tasks_bare_origin(made, tmp_path):
+    """Observed 2026-12-22 (review task 5700a0e4): a spec with no merge_url
+    merged into the task's own bare origin, and 30 tasks ended `merged`
+    with nothing on the project's GitHub."""
+    from core import broker
+    from tools import push_branch
+
+    p, lay, _, origin, spec, work, _ = made
+    assert spec.merge_url is None and p.origin_url == spec.repo and p.push_url == str(lay.origin)
+    # The kernel's merge, built from the Brief as `core/__main__.py` builds it.
+    sha = scripted.commit(lay.repo, "fix.txt", "fixed\n", "the fix")
+    git(lay.mirror, "fetch", "-q", "--no-tags", str(lay.repo), f"+{sha}:refs/valor/c")
+    merge = push_branch.Merge(lay.mirror, url=p.origin_url, branch=p.target_branch)
+    merge._perform(
+        broker.Action("merge", "main", {"url": p.origin_url, "target_branch": "main", "head_sha": sha})
+    )
+    assert git(origin, "rev-parse", "refs/heads/main") == sha
+    assert git(lay.origin, "rev-parse", "refs/heads/main") != sha
+    # A merge_url, when the spec names one, still wins.
+    elsewhere = tmp_path / "elsewhere.git"
+    subprocess.run([settings.git_bin, "clone", "-q", "--bare", str(origin), str(elsewhere)], check=True)
+    named = workspace.provision(ledger.new_id(), replace(spec, merge_url=str(elsewhere)), {}, work=work)
+    assert named.origin_url == str(elsewhere)

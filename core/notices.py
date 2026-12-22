@@ -33,7 +33,8 @@ A routine's result (`RESULTS` from background work, `tasks.routine_of`) is
 routine result held in the record. A routine's
 question wakes the session, as everything else does, and so does the
 result of a routine's task started as a child of the session that hears it
-(a weekly review's fix task under its project's dev room,
+(a weekly review's fix task under its project's dev room, or a `now`
+one under the operator session when there is no dev room,
 `routines/audit`): that room is where its findings go.
 
 `owe(conn, task_id)` writes the reports a task's fold owes: its open

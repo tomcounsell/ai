@@ -239,8 +239,11 @@ async def harvest_note(
     """Read one run's `Done:` note: each `FIX <key>[,<key>...] <now|week>
     <text>` line whose keys all start `prefix` starts one fix task through
     `start_fix` (`finding(keys, when, text)` makes its finding) on
-    `project`, a child of the project's dev room's session, else of
-    `objective`; each `FIXED <key>` an ended task holds is cleared. A
+    `project`, a child of the project's dev room's session; with none, a
+    `now` line's (a live secret, an exploited vulnerability) of the
+    operator session, whose turn its reports wake (a live key's waited 12
+    hours held quietly on 2026-12-16), and a `week` line's, or one with no
+    operator session here, of `objective`; each `FIXED <key>` an ended task holds is cleared. A
     `HARVESTED` row on `objective` names `run`, so the note is read once.
     Returns (started, held, cleared)."""
     lines = [
@@ -250,8 +253,9 @@ async def harvest_note(
     fixes = [x for x in lines if all(k.startswith(prefix) for k in x[0])]
     made, kept = [], []
     if fixes:
-        parent = await dev_room(conn, workspace.Spec.load(project)) or objective
+        room = await dev_room(conn, workspace.Spec.load(project))
         for keys, when, said in fixes:
+            parent = room or (await intake.operator_session(conn) if when == "now" else None) or objective
             task, new = await start_fix(
                 conn, finding(keys, when, said), parent=parent, routine=routine,
                 start_project=start_project, project=project,

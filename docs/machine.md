@@ -624,7 +624,8 @@ session cannot ([projects/README.md](../projects/README.md)).
 
 **Where a merge lands.** A merge lands on the URL and target branch the
 kernel recorded in the task's Brief at start: the project spec's
-`merge_url`, else the task's own bare origin, and the spec's
+`merge_url`, else its `repo` (never the task's own bare origin, which
+only `push_branch` writes), and the spec's
 `target_branch` or `branch`, else the branch the source's HEAD names. No
 turn changes either, and the broker refuses a merge naming any other. Any
 branch may be the target, the remote's default branch included. The URL

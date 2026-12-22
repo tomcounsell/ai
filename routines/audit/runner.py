@@ -13,8 +13,11 @@ lines clear held keys. Only keys under the task's own prefix,
 `<routine>:<owner/repo>:`, count; a line with any other key starts
 nothing. A fix task is a
 child of the project's dev room's session (`board`, else its first
-`engineer` chat), whose room hears its reports (`core/notices.py`), else
-of the objective, whose report the operator chat holds quietly. A task
+`engineer` chat), whose room hears its reports (`core/notices.py`); with
+no dev room, a `now` line's (a live secret, or a known-exploited
+vulnerability from the dependency review) is a child of the operator
+chat's session, which its reports wake at once, and a `week` line's of
+the objective, whose report the operator chat holds quietly. A task
 that ended merged, stopped or failed wrote no note: nothing starts,
 nothing clears.
 

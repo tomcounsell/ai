@@ -44,9 +44,11 @@ it (they come from settings), and loading a spec names the folder.
   that builds only on Linux): the check records the last line it printed
   and is not failed for it, and the tests its report holds are compared as
   usual.
-- Without `merge_url` the merge lands on the task's own bare origin. With
-  it, the merge lands on that URL; the kernel records it, and the target
-  branch, in the task's Brief at start, and no turn changes either. The
+- The merge lands on `merge_url`, else on `repo`: a spec without
+  `merge_url` (and without `merge = "pr"`) pushes straight to its `repo`'s
+  target branch. It never lands on the task's own bare origin, which only
+  `push_branch` writes. The kernel records the URL and the target branch
+  in the task's Brief at start, and no turn changes either. The
   GitHub token's own reach bounds which repositories that can be
   ([machine.md](../docs/machine.md), Where a merge lands).
 - `merge = "pr"` lands a project's merges through the task's GitHub pull
