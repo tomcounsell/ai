@@ -327,7 +327,8 @@ lowest class its job needs.
 reports to, and each is ledgered against the run (Mission item 6). Its result is a quiet report: it
 wakes no turn and is shown at the session's next one as "A routine result, held in the record",
 unless the task was started as a child of the chat session that hears it (a
-weekly review's fix task under its project's dev room), whose turn it wakes. A
+weekly review's fix task under its project's dev room, or a `now` one under
+the operator session when there is no dev room), whose turn it wakes. A
 routine's attention is counted on the same footing as its money when the
 ninety-day review below asks whether it earned its place.
 
@@ -580,9 +581,12 @@ like any other: the loop adds no merge path and no gate.
   `secret:<detector>:<path>:<commit>`, `code:<rule>:<path>`,
   `config:<item>`). Each fix starts on the review's project, as a child of
   the project's dev room's session (its `board`, else its first `engineer`
-  chat), else of the objective. Its reports wake that session, which tells
-  its room what was found and done; under the objective they are a
-  routine's quiet result (`core/notices.py`). Reviews and fixes are given goals, with the
+  chat); with no dev room, a `now` fix is a child of the operator session
+  (`intake.operator_session`) and a `week` fix of the objective (a `now`
+  one too where the Mac has no operator session). Its reports wake the
+  session it is a child of, which tells its room what was found and done;
+  under the objective they are a routine's quiet result
+  (`core/notices.py`). Reviews and fixes are given goals, with the
   cadence table as reference, not steps (Tom, 2026-12-08). How a finding
   is raised and whether a fix is pushed or merged unattended follow the
   project's own practice (its CLAUDE.md and CONTRIBUTING, past fixes, dev
@@ -596,8 +600,9 @@ like any other: the loop adds no merge path and no gate.
 - **`sentry`.** Keys are `sentry:VALOR-N`, one per GitHub issue the run
   filed, from the `FIX` lines of its `Done:` note, read by the `task`
   runner at the next firing (`findings.harvest_runs`, above). Each fix
-  starts on the routine's project under its dev room's session, else the
-  objective, as the weekly reviews' fixes do; a `FIXED` line clears a key.
+  starts on the routine's project under its dev room's session, else (a
+  `now` fix) the operator session or the objective, as the weekly
+  reviews' fixes do; a `FIXED` line clears a key.
 
 ## When a routine exists and when it is deleted
 
