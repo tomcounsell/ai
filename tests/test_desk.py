@@ -711,9 +711,9 @@ def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_a
 
 
 def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
-    """Tom's tab, 2026-12-18 10:05 UTC: the PsyOptimal stage key twice, a hand row and the DM session's."""
+    """Tom's tab, 2026-12-18 10:05 UTC: one ask twice, a hand row and the DM session's."""
     link = "https://slack.com/archives/D9/p17975?thread_ts=1797.1&cid=D9"
-    hand = ["Roll the key", "", "Roll it", "", "psyoptimal", "2026-12-17 10:53", link, "hand:ask:stage-key"]
+    hand = ["Roll the key", "", "Roll it", "", "acme", "2026-12-17 10:53", link, "hand:ask:roll-key"]
     other = [
         "Purge history?",
         "",

@@ -12,7 +12,7 @@ probably move back to PRs".
   waits on the PR's own checks, then `gh pr merge --squash --delete-branch
   --match-head-commit`. The target is never pushed. The spec is read live at
   each merge try (`core/__main__.py:265`), so running tasks follow it.
-  mastery's spec already uses it, so every Mac's kernel knows the key.
+  a client project's spec already uses it, so every Mac's kernel knows the key.
 - popoto's spec (`~/Desktop/Valor/projects/popoto.toml`, private) has
   `merge_url` and no `merge`, so it lands by direct push to `main`. That is
   why `guard-main-push.yml` went red: the guard exempts only a commit that a
@@ -28,7 +28,7 @@ probably move back to PRs".
 1. **The popoto spec:** add `merge = "pr"` with a comment citing Tom's
    2026-12-17 answer. Load it with `workspace.Spec.load` and put the diff and
    the load result in the delivery (projects/README.md, Editing a spec).
-   This is per project. mastery is unchanged.
+   This is per project. Other projects are unchanged.
 2. **A red CI is a failure to fix:**
    - `verdicts.CHECKS_FAILED` holds the words `_ready` already raises
      ("checks failed"). `_ready` also names the PR URL, the same way

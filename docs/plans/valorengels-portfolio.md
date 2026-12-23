@@ -17,8 +17,8 @@ valor@yuda.me as plain text (no mailto, as the current test requires). Lower hal
   or three starter kits. Each number says "as of 2026-12-18".
 - The commits graphic (`/activity.svg`) under open source.
 - Clients, as yuda.me names them and with what yuda.me says was achieved, framed as work done
-  with Tom and Yudame: Mastery, Cyndra AI, PsyOptimal, Fuse, Official (acquired by Bumble Inc),
-  Simplenight. The builder reads yuda.me and /track-record/ live and copies its claims, no more.
+  with Tom and Yudame: the six clients yuda.me names. The builder reads yuda.me and
+  /track-record/ live and copies its claims, no more.
 - Six cards linking the ability pages.
 
 **Client names stay out of this public repository** (the public-repo rule; 903a9b978).

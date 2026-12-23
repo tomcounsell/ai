@@ -24,8 +24,9 @@ carry. The fix is the text; no check, hook or gate is added (none is granted).
    session's"; the hand row's project becomes the made-up `acme` and its key
    `hand:ask:roll-key`. Nothing else in the test reads those values, so it asserts
    the same behaviour.
-3. f66fa252 plan: "mastery's spec" becomes "a client project's spec"; "mastery is
-   unchanged" becomes "Other projects are unchanged".
+3. f66fa252 plan: the line naming the other project with `merge = "pr"` becomes "a
+   client project's spec"; the line saying that project is unchanged becomes "Other
+   projects are unchanged".
 4. One commit, landed the way 903a9b978 landed: committed on the task branch, merged
    by the kernel. The dev room hears it in the end note.
 
@@ -41,8 +42,9 @@ carry. The fix is the text; no check, hook or gate is added (none is granted).
 
 - `pytest tests/test_desk.py` passes, including the renamed fixture's test.
 - Full suite passes (under 5 minutes), `ruff check` clean.
-- `git grep -i` for each client name from the private specs and the portfolio list
-  returns no hit in the three files, with any remaining repo-wide hit accounted for.
+- A repo-wide `git grep -i` over the final tree, and over the branch's commit messages,
+  for every client name in the private specs and the portfolio list returns no client
+  hit, this plan included. popoto and cuttlefish are Yudame's own and are not hits.
 
 Stakes: text-only, reversible; a slip leaves a name public a little longer.
 Critique rounds 0, review rounds 0.
