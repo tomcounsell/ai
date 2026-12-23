@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from core import db, ledger, tasks
-from core.settings import PRICES, SEATS, compaction, resolve_model
+from core.settings import PRICES, SEATS, compaction, model_effort, resolve_model
 from harnesses import claude_code
 from tests import bridges, scripted
 from tests.test_compaction import chat_task, say, turns, wake
@@ -124,6 +124,16 @@ def test_fable_is_priced_and_compacted_like_opus():
     assert (fable.input, fable.output, fable.cache_write, fable.cache_write_1h, fable.cache_read) == (
         8.00, 40.00, 10.00, 16.00, 0.20)  # fmt: skip
     assert resolve_model("chat") == resolve_model("reviewer") == "claude-opus-5-5"
+
+
+def test_the_5_6_models_are_priced_windowed_and_opus_runs_at_medium():
+    """Anthropic's pricing page, 2026-12-23: reads 0.05x input on Opus and Sonnet 5.5 and 5.6."""
+    rows = {m: (p.input, p.output, p.cache_write, p.cache_write_1h, p.cache_read) for m, p in PRICES.items()}
+    assert rows["claude-opus-5-6"] == rows["claude-opus-5-5"] == (4.00, 20.00, 5.00, 8.00, 0.20)
+    assert rows["claude-sonnet-5-6"] == rows["claude-sonnet-5-5"] == (2.00, 10.00, 2.50, 4.00, 0.10)
+    assert compaction("claude-opus-5-6") == compaction("claude-sonnet-5-6") == compaction("claude-opus-5-5")
+    assert model_effort("claude-opus-5-6") == model_effort("claude-opus-5-5") == ["--effort", "medium"]
+    assert model_effort("claude-sonnet-5-6") == []
 
 
 def test_news_follows_the_prompt_and_subagents_get_the_cut_without_it():

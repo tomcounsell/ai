@@ -99,10 +99,12 @@ class Price:
 # charge marked `unpriced`. A dated id (`claude-haiku-4-5-20251001`) takes its undated entry.
 PRICES: dict[str, Price] = {
     "claude-fable-5-2": Price(8.00, 40.00, 10.00, 16.00, 0.20, date(2026, 11, 16)),
+    "claude-opus-5-6": Price(4.00, 20.00, 5.00, 8.00, 0.20, date(2026, 12, 23)),
     "claude-opus-5-5": Price(4.00, 20.00, 5.00, 8.00, 0.20, date(2026, 10, 1)),
     "claude-opus-5": Price(5.00, 25.00, 6.25, 10.00, 0.50, date(2026, 10, 1)),
     "claude-opus-4-8": Price(5.00, 25.00, 6.25, 10.00, 0.50, date(2026, 10, 1)),
-    "claude-sonnet-5-5": Price(2.00, 10.00, 2.50, 4.00, 0.20, date(2026, 10, 1)),
+    "claude-sonnet-5-6": Price(2.00, 10.00, 2.50, 4.00, 0.10, date(2026, 12, 23)),
+    "claude-sonnet-5-5": Price(2.00, 10.00, 2.50, 4.00, 0.10, date(2026, 12, 23)),
     "claude-sonnet-5": Price(2.00, 10.00, 2.50, 4.00, 0.20, date(2026, 10, 1)),
     # Haiku 5.5 rates hold to 100K input tokens; past that, $0.50 input and $2.50 output.
     "claude-haiku-5-5": Price(0.10, 0.50, 0.125, 0.20, 0.01, date(2026, 10, 15)),
@@ -244,7 +246,7 @@ EFFORT: dict[str, str] = {}
 # The level every Claude Code call on a model runs at when its turn names
 # none, so a change of Claude Code's default cannot move it: "Keep Opus on
 # Medium all the time" (Tom, 2026-11-17).
-MODEL_EFFORT: dict[str, str] = {"claude-opus-5-5": "medium"}
+MODEL_EFFORT: dict[str, str] = {"claude-opus-5-6": "medium", "claude-opus-5-5": "medium"}
 
 
 def model_effort(model: str) -> list[str]:
@@ -260,7 +262,12 @@ def seat_effort(name: str) -> dict[str, str]:
 # The model windows a chat session compacts against, by pinned id. Claude
 # Code's calls on the frontier seat reached 947,155 input tokens before a
 # compaction (docs/harnesses.md), so it has the 1M window.
-WINDOWS = {"claude-opus-5-5": 1_000_000, "claude-fable-5-2": 1_000_000}
+WINDOWS = {
+    "claude-opus-5-6": 1_000_000,
+    "claude-sonnet-5-6": 1_000_000,
+    "claude-opus-5-5": 1_000_000,
+    "claude-fable-5-2": 1_000_000,
+}
 # A chat session is reminded of its context size as it passes each of these,
 # and compacted for it past `FORCE` (Tom, 2026-10-17), on a 1M window.
 REMIND = (150_000, 250_000, 350_000, 450_000, 550_000, 600_000)
