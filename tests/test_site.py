@@ -262,18 +262,23 @@ def test_old_is_the_site_before_the_rebuild_with_its_links_kept_inside_old():
         assert (OLD / rel).read_bytes() == _archived(blob, rel), rel
 
 
+SITE_PRIVATE = Path.home() / "Desktop/Valor/projects/valorengels-site"
+
+
+def _private(env, name):
+    path = Path(os.environ.get(env, SITE_PRIVATE / name))
+    if not path.is_file():
+        pytest.skip(f"the private {name} is not on this machine")
+    return path.read_text()
+
+
 def _clients():
-    fragment = Path(
-        os.environ.get("VALOR_SITE_CLIENTS", Path.home() / "Desktop/Valor/projects/valorengels-site/clients.html")
-    )
-    if not fragment.is_file():
-        pytest.skip("the private client list is not on this machine")
-    return re.findall(r"<b>([^<→]+?)(?: →[^<]*)?</b>", fragment.read_text())
+    return re.findall(r"<b>([^<→]+?)(?: →[^<]*)?</b>", _private("VALOR_SITE_CLIENTS", "clients.html"))
 
 
 def test_no_client_is_named_in_the_public_repository():
     names = _clients()
-    assert len(names) >= 6
+    assert names
     found = []
     for path in [*SITE.rglob("*"), *(ROOT / "tests").glob("test_site*.py"), ROOT / "src" / "index.js"]:
         if path.suffix not in (".html", ".css", ".js", ".xml", ".txt", ".py"):
@@ -281,6 +286,15 @@ def test_no_client_is_named_in_the_public_repository():
         text = path.read_text()
         found += [f"{path.relative_to(ROOT)}: {n}" for n in names if re.search(rf"\b{re.escape(n)}\b", text)]
     assert not found, found
+
+
+def test_clients_valor_did_not_serve_are_not_listed():
+    # Tom, 2026-12-23: list only clients Valor served. The dropped names stay
+    # in the private folder beside the list, never in this public repository.
+    gone = _private("VALOR_SITE_CLIENTS_DROPPED", "clients-dropped.txt").split()
+    listed = _private("VALOR_SITE_CLIENTS", "clients.html")
+    assert gone
+    assert not [n for n in gone if re.search(rf"\b{re.escape(n)}\b", listed, re.I)]
 
 
 def test_the_build_puts_the_client_list_in_place_of_the_marker(tmp_path):
