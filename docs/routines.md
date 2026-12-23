@@ -68,7 +68,8 @@ below). The `sentry` run writes `FIX sentry:VALOR-N` for each issue it
 filed; the fix starts at the next nightly firing.
 
 The `audit` runner (`routines/audit`) runs the weekly `security` and
-`dependencies` reviews (Tom, 2026-12-08). Every fifteen minutes on each Mac
+`dependencies` reviews (Tom, 2026-12-08), on `claude-opus-5-5` by id, not
+the `frontier` seat, as are their fix tasks (Tom, 2026-12-23). Every fifteen minutes on each Mac
 it reads the `Done:` notes of the reviews that ended since and starts their
 fixes (Findings, below). Then, from 12:00 UTC, it starts one review task per
 GitHub repository not reviewed today whose owner is placed here and has

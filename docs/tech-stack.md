@@ -266,14 +266,16 @@ reviewer_openai; the judgement legs are pinned beside the seats.
 - **Frontier**: Opus 5.5, for turns. A task Tom starts from a
   message runs on it, the same seat a kernel task's build lead runs on,
   and so do critique, docs, the advisor's Claude seat, a call's worker and
-  routines.
+  routines, except the weekly security and dependency reviews and their
+  fix tasks, which name `claude-opus-5-5` by id so a seat move leaves them
+  there (Tom, 2026-12-23; docs/research/opus-5-6.md).
 - **Chat**: Opus 5.5, every chat session's turn (Tom, 2026-12-03).
   `core/intake.py` starts a chat session on it, and `tasks.turn_model`
   runs every chat session's working turn on it whatever model its Brief
   was written with. A call's worker
   is a fresh turn and keeps its Brief's model.
 - **Effort**: passed as `--effort`. `MODEL_EFFORT` in `core/settings.py`
-  runs every Claude Code call on Opus 5.5 at medium unless its turn names a
+  runs every Claude Code call on Opus 5.5 or 5.6 at medium unless its turn names a
   level (Tom, 2026-11-17: "Keep Opus on Medium all the time"). `EFFORT`, by
   seat or stage, names a level and is empty; chat and review run at Claude
   Code's default, medium (docs/research/effort-levels.md). A task keeps the
