@@ -28,18 +28,29 @@ off` and re-render `--append-system-prompt` on every `--resume`
 `claude_code.workspace_turn` with `model="claude-opus-5-6"`, through the
 turn's metered gateway, in a throwaway clone:
 
-- **Chat-shaped:** turn 1 `--session-id`, turn 2 `--resume` with the
-  same frozen Brief (as a chat session holds it) and a new prompt; then a
-  turn 3 whose Brief differs by a line (news, a re-rendered date), since
-  Claude Code's own system prompt re-renders too.
+- **Chat-shaped, same model:** turn 1 `--session-id`, turn 2 `--resume`
+  with the same frozen Brief and a new prompt, turn 3 whose Brief differs
+  by a line (news, a re-rendered date; Claude Code's own prompt re-renders
+  too), then a `/compact` turn (as `core/session.py` sends it) and a turn
+  resumed after it, since compaction rewrites earlier context.
+- **Chat-shaped, across models:** `tasks.turn_model` (`core/tasks.py:334`)
+  runs every chat turn on the `chat` seat whatever its Brief says, so after
+  the move each live chat session on all four Macs resumes a transcript
+  begun on 5.5 with `--model claude-opus-5-6`. Turn 1 on `claude-opus-5-5`,
+  turn 2 `--resume` on `claude-opus-5-6`. And the reverse (begun on 5.6,
+  resumed on 5.5), which is what a rollback does.
 - **Multi-stage task:** plan-stage Brief, then `--resume` with the
   build-stage Brief (the stage section differs), each turn using tools.
 
 Record each turn's exit, any 400 and its text, and cache read/write.
 If any resume 400s: fix the harness at the cause, with a test, before
-step 3. The likely fix is to keep the system prompt byte-identical across
-a conversation's resumes and carry what changed in the turn's prompt; the
-builder confirms the cause from the captured request before choosing.
+step 3; the builder confirms the cause from the captured request first.
+Likely fixes: a changed system prompt, keep it byte-identical across a
+conversation's resumes and carry what changed in the turn's prompt; a
+model change, a chat session keeps the model its conversation began on
+until it next starts a fresh conversation (record the model with the
+session). If the reverse resume fails and is not fixed, the report says
+rollback needs a fresh conversation per chat, not one line.
 Either way the result is written up.
 
 ## 3. Replays, then the seat move
@@ -71,11 +82,17 @@ and the report says which arm fell short. Results go in
   effort medium, as documented above (extend `tests/test_frozen_brief.py`,
   `tests/test_compaction.py`).
 - Every Opus seat runs at medium: `tests/test_effort.py:166` keyed on the
-  seat's model in `MODEL_EFFORT`, not a pinned id; seat assertions in
-  `tests/test_frozen_brief.py:118,126` follow the move.
+  seat's model in `MODEL_EFFORT`, not a pinned id.
+- Assertions that follow the move to the documented seats:
+  `tests/test_frozen_brief.py:114` (stored Brief model = frontier's),
+  `:116` (default task model), `:118` (frontier), `:122` (Fable compacts
+  like the chat model), `:126` (chat and reviewer); written against
+  `resolve_model` or the new id, not left on 5.5.
 - A task already on 5.5 still passes `--effort medium`.
-- If step 2 needs a harness fix: a test that a resumed turn's system
-  prompt equals the first turn's while the changed text reaches the prompt.
+- If step 2 needs a harness fix, a test of that fix: a resumed turn's
+  system prompt equals the first turn's while the changed text reaches the
+  prompt; or a chat session begun on one model resumes on that model after
+  the seat moves, and its next fresh conversation takes the new one.
 - Full suite under 5 minutes, ruff clean.
 
 ## Out of scope
