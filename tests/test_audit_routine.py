@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from core import db, findings, ledger, routines, tasks, workspace
-from core.settings import settings
+from core.settings import resolve_seat, settings
 from routines.audit import runner as audit
 from tests import bridges
 
@@ -120,6 +120,12 @@ def test_both_routines_load_with_the_audit_runner_and_carry_their_cadence_tables
     for r in (sec, dep):
         assert r.instruction.startswith("Goal:") and "Reference, not a script" in r.instruction
         assert "How this project raises and lands work is its own" in r.instruction
+
+
+def test_the_security_reviews_and_their_fixes_stay_on_opus_5_5_whatever_the_frontier_seat():
+    """Tom, 2026-12-23: the weekly security and dependency reviews and their fix tasks stay on Opus 5.5."""
+    for r in (routines.load("security"), routines.load("dependencies")):
+        assert r.model == "claude-opus-5-5" and resolve_seat(r.model) == ("claude_code", "claude-opus-5-5")
 
 
 def test_tiers_monthly_on_the_first_audit_day_quarterly_in_its_quarter_month():

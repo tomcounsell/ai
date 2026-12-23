@@ -1,7 +1,10 @@
 name = "dependencies"
 runner = "audit"
 ceiling = "act"
-model = "frontier"
+# Opus 5.5 by id, not the frontier seat, so a seat move leaves these reviews and
+# their fix tasks where they are (Tom, 2026-12-23: Opus 5.6 softens security
+# work; docs/research/opus-5-6.md).
+model = "claude-opus-5-5"
 mission_item = "Tom's ask (rule 2): every software repository gets a dependency look each week without anyone asking, and fixes start on their own"
 need = [
     "Tom, #valor-product 2026-12-08 03:28 UTC: a weekly dependency review of every software project actively in development; 04:03 Wednesdays unless a project says otherwise; 04:05 every default cadence one step faster",

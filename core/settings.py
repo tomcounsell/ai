@@ -223,7 +223,9 @@ OPENAI_LOOPING_TOOLS = frozenset({"web_search", "file_search", "mcp"})
 # this is a change inside the trust boundary, reviewed like kernel code.
 # `chat` is every chat session's turn (`tasks.turn_model`), and `reviewer`
 # code review, both on Opus 5.5 (Tom, 2026-12-03: Fable cost twice as much
-# a call for results Opus matched, docs/research/effort-levels.md).
+# a call for results Opus matched, docs/research/effort-levels.md). Opus 5.6
+# stays off them: in replays it cost 47% more and softened a security review
+# (2026-12-23, docs/research/opus-5-6.md).
 SEATS: dict[str, tuple[str, str]] = {
     "frontier": ("claude_code", "claude-opus-5-5"),
     "chat": ("claude_code", "claude-opus-5-5"),

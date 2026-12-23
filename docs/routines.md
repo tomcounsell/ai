@@ -20,7 +20,7 @@ reads it from `settings.routines_dir` and never from a task's workspace.
 | Key | Holds | Serves |
 |---|---|---|
 | `name`, `runner` | the directory name, and which of the kernel's runners does the work (`expiry`, `conditions`, `verify`, `hours`, `invites`, `restart` (the `weekly_restart` routine's), `update`, `watch`, `task`) | Mac native (launchd for scheduling) |
-| `ceiling`, `model` | the effect class every run's tree is capped at, and the model seat | Bounded authority, metered spending |
+| `ceiling`, `model` | the effect class every run's tree is capped at, and the model seat or an exact model id | Bounded authority, metered spending |
 | `mission_item`, `need` | the mission item it serves and the demonstrated need, shown on the status page and never enforced | Mission item 5 |
 | `created`, `instruction` | the date, and the text a run is given | Mission item 5 |
 | `project`, `branch` | the project spec and branch a runner that starts a workspace task provisions | |
