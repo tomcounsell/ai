@@ -5557,9 +5557,15 @@ def test_in_a_group_a_late_unsure_or_failed_judgement_and_the_holding_line(dsn, 
         judge.delay, judge.fail = 0.0, tasks.TaskStopped("stopped")
         await heard_out(c, LOGAN, "Valor, the deadline?", [LOOKUP, "Friday."], call.ACK_AFTER_S + 0.6)
         judge.fail = None
-        await heard_out(
-            c, LOGAN, "Valor, and the emails?", ["Sent."], call.ACK_AFTER_S + 2 * call.HOLD_AFTER_S
-        )
+        # Its mind released once the holding line is asked for: the hold's wait starts when the "Sure."
+        # is over, after its say's broker round trip, so a fixed release time raced it (verify red at feee5c1f4).
+        held = c.the.said_short["holds"]
+        c.gemini.think_gate = asyncio.Event()
+        c.gemini.minds.append(["Sent."])
+        await says(c, LOGAN, "Valor, and the emails?")
+        assert await until(lambda: c.the.said_short["holds"] > held, 15.0)
+        c.gemini.think_gate.set()
+        await settle(c.the)
         await finish(c)
         return late, await effects(dsn, c.the.id)
 
