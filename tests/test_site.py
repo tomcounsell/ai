@@ -297,6 +297,15 @@ def test_clients_valor_did_not_serve_are_not_listed():
     assert not [n for n in gone if re.search(rf"\b{re.escape(n)}\b", listed, re.I)]
 
 
+def test_each_client_says_what_valor_shipped_counted_from_git_on_a_dated_day():
+    # Tom, 2026-12-24: show what Valor shipped for each client, from git history,
+    # not the agency's descriptions of the clients.
+    intro = (SITE / "index.html").read_text().split('<section id="clients">', 1)[1].split("<!-- clients -->")[0]
+    assert "counted from their git history on 24 December 2026" in intro and "describes them" not in intro
+    entries = re.findall(r"<li>.*?</li>", _private("VALOR_SITE_CLIENTS", "clients.html"))
+    assert entries and all(re.search(r"[\d,]+ commits .*under Valor's account", e) for e in entries)
+
+
 def test_the_build_puts_the_client_list_in_place_of_the_marker(tmp_path):
     fragment = tmp_path / "clients.html"
     fragment.write_text('  <ul class="work"><li><b>Example Client</b></li></ul>\n')
