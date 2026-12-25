@@ -1,7 +1,9 @@
 # A Mac's disk, 2026-12-25: clear caches, say what filled it
 
 Task b100ffa08693. Operations on that Mac over ssh, the same steps as
-89a67ebc (2026-11-24) and ffae3377 (2026-12-03). No code change: the plan stage
+89a67ebc (2026-11-24) and its follow-up 2c9b1b30 (the screenshot browser in a
+venv of its own, unused Whisper models deleted), with the cache list and uv
+check of 04e12032 (that Mac, 2026-12-02). No code change: the plan stage
 found no defect. Stakes: deleting only caches that re-download and finished
 task folders. A mistake costs a re-download, unless it hits a live task's folder,
 which this plan never touches.
@@ -31,40 +33,66 @@ which this plan never touches.
   after 5 days. No task finished more than 24 h ago still has a folder. So the
   folders are not what filled the disk.
 - **Caches:** `~/.cache/uv` 4.4 GB, `~/.npm` 1.2 GB, Playwright 762 MB
-  (chromium 1248, headless_shell 1208/1248, ffmpeg 1011/1013; `VALOR_BROWSER`
-  is headless_shell-1208), pip 75 MB, Homebrew 44 MB. That is about 6.5 GB at most.
+  (chromium 1248, headless_shell 1208/1248, ffmpeg 1011/1013), ollama update
+  zips 231 MB, Sparkle_generate_appcast 246 MB, org.swift.swiftpm 160 MB, pip
+  75 MB, Homebrew 44 MB. No bun cache and no `~/.cache/puppeteer`.
+- **The screenshot browser is safe from a uv clean:** `VALOR_BROWSER` is
+  headless_shell-1208, and Playwright's `.links` names
+  `~/.local/share/valor-browser` (2c9b1b30's venv, present). It does not name
+  uv's cache.
+- **Hugging Face** holds `mlx-community/whisper-small.en-mlx` (about 481 MB),
+  which docs/local-models.md lists as Unused on this Mac. Parakeet, Silero and
+  all-MiniLM-L6-v2 are required.
+- In all, about 7.5 GB at most.
 
 ## Build: operations on that Mac
 
 1. Record `df` before. Confirm no turn is mid-install: no `uv`, `pip`, `npm`,
-   `npx`, `pnpm`, `playwright`, `cargo` or `brew` process (`ps -axo
-   pid,etime,command`). If one is running, wait for it to end. Keep clear of
-   that Mac's restart slot.
+   `npx`, `bun`, `pnpm`, `playwright`, `cargo`, `ollama pull` or `brew`
+   process (`ps -axo pid,etime,command`). If one is running, wait for it to end.
+   List processes whose executable or cwd is under `~/.cache/uv` or `~/.bun`
+   (uvx or bunx MCP servers, ca511f31b4b4's among them; `ps` plus `lsof -d
+   cwd,txt`). With any, use `uv cache prune`, not `clean`, and skip bun.
 2. Caches, with `df` after each:
-   - `uv cache clean`
+   - `uv cache clean`, or `prune` as in step 1
    - `npm cache clean --force`
    - `pip cache purge`
-   - `pnpm store prune`, if pnpm is there
+   - `pnpm store prune` and `bun pm cache rm`, if present
    - `brew cleanup -s --prune=all`
-   - Playwright: remove only builds that no `browsers.json` under `~/src`,
-     `~/valor-tasks/*`, `~/.npm/_npx` or Valor's `.venv` names. Never remove one a
-     process holds (`lsof +D`), and never headless_shell-1208.
+   - by path: `~/Library/Caches/ollama/updates`, `Sparkle_generate_appcast`,
+     `org.swift.swiftpm`
+   - Playwright: find every `browsers.json` with recursive `find` under
+     `~/src`, `~/valor-tasks` (each live folder's `node_modules/playwright-core`,
+     ca511f31b4b4's above all), `~/.npm/_npx`, Valor's `.venv` and
+     `~/.local/share/valor-browser`, plus the live `.links` targets. Remove only
+     builds none of them names. Never remove one a process holds (`lsof +D`),
+     and never headless_shell-1208.
+   - `whisper-small.en-mlx`, as 2c9b1b30 did: no process holds its blobs
+     (`lsof`) and no `mlx_whisper` is running. Then `hf cache rm -y
+     model/mlx-community/whisper-small.en-mlx`, with a dated Deleted row in
+     docs/local-models.md that names no client.
 3. Finished folders: list tasks merged, ended or stopped more than 24 h ago that
    still have a folder, and remove each with `python -m core workspace remove
    <id>` (`VALOR_PGPORT=5433`). Expected: none. b89c52f70749 frees itself
    after 06:40 UTC on 12-26.
-4. 5d0c8cd97b74: read its fold. If it is open, waiting on a child or answer, it
-   stays. If it finished and the cleanup cannot see it because it has no
-   provisioned row, that is a defect. Fix it as a bug: a commit with a test that
-   fails on the old code.
+4. 5d0c8cd97b74: read its fold. The sweep skips it by design: `RECLAIMABLE`
+   (`core/serve.py`) needs a mirror or a provisioned row, and a folder whose
+   provisioning died is removed by hand with `workspace remove`'s
+   `_unfinished` path (`core/__main__.py`). If it is stopped, merged or ended,
+   remove it that way. If open, it stays. It is a bug only if the fold shows
+   such children are meant to be swept by themselves. The fix then goes in
+   `RECLAIMABLE`/`reclaim`, not a new check, with a test in the serve reclaim
+   tests: a finished child with only a folder is removed after 24 h.
 5. Voice: post a `say` sample to the voice service's `/transcribe`. It must come
    back as the sentence. Then `ls` the Parakeet, Silero and Kokoro files.
 6. `df` after.
 
 ## Not touched
 
-- Every model in docs/local-models.md, plus `~/.ollama`, `~/.cache/huggingface`,
-  `~/.cache/kokoro-onnx`, `~/.cache/yudame` and Yudame Tools' models.
+- Every required or kept model in docs/local-models.md, plus `~/.ollama`, the
+  rest of `~/.cache/huggingface`, `~/.cache/whisper`, `~/.cache/kokoro-onnx`,
+  `~/.local/share/valor-browser`, `~/.cache/yudame` and Yudame Tools' models
+  (`YudameTools-test-models`).
 - `~/src`, Postgres data, `~/valor-backups`, apps, staged macOS updates,
   `~/valor-tasks/cache`, and every live, running or under-24 h folder (above all
   ca511f31b4b4).
@@ -82,13 +110,11 @@ build while ca511f31b4b4 runs can fill the disk again.
 ## Tests
 
 No code change unless step 4 finds a defect, and then its test. Verification is
-`df` before and after, the ledger showing no finished folder past 24 h, and the
-transcription check.
+`df` before and after, the ledger showing no finished folder past 24 h,
+`INSTALLATION_COMPLETE` at the `VALOR_BROWSER` path, and the transcription
+check.
 
 ## Report (text, to the chat session)
 
-- Free space before and after.
-- Each removal with its size.
-- What filled the disk on 12-20 and since.
-- Whether the 24-hour cleanup is running.
-- The risk from the running Rust task.
+Free space before and after, each removal with its size, what filled the disk
+on 12-20 and since, whether the 24-hour cleanup runs, and the Rust-build risk.
