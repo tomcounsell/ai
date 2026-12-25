@@ -212,10 +212,12 @@ it (they come from settings), and loading a spec names the folder.
 - `audit_day` is the weekday (`monday`..`sunday`, the UTC date, from 12:00 UTC)
   the weekly `security` and `dependencies` reviews look at the project's
   repository, or `off` for none (a notes vault, say); absent is
-  `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Where
+  `wednesday` (Tom, 2026-12-08; [routines](../docs/routines.md)). Any day
+  but `off` also has the repository's open Dependabot alerts matched
+  against CISA's known-exploited list every day. Where
   several specs name one repository, only the first by name sets its day
   and Mac (its owner; the others' `audit_day` and `machine` start no
-  review of it). A key the
+  review or daily check of it). A key the
   running code does not know is ignored and logged, so a process started
   before a key was added reads the rest of the spec; code before the 12-10
   call fixes refused the spec whole ([docs/rollout.md](../docs/rollout.md)).
