@@ -85,6 +85,7 @@ and its app not installed or not set to use it. 28.6 GB freed in all.
 | u2net (`~/.u2net/u2net.onnx`) | 176 MB | one Mac | rembg's background-removal model; no repository on that Mac uses rembg, and rembg downloads it again on first use. |
 | Yudame Tools `canary-180m-flash-Q8_0.gguf` | 218 MB | one Mac | That Mac's Dictation is on Accurate (Parakeet), by default. Choosing Fast downloads Canary again. |
 | mlx-community/whisper-medium.en-mlx, whisper-small.en-mlx | 1.5 GB and 481 MB (1.87 GiB freed) | one Mac | Deleted 2026-11-24. A client task downloaded them that day to transcribe a video, and it had ended; no process held them. Valor's own path is the voice service, which transcribed after a restart. |
+| mlx-community/whisper-small.en-mlx | 481 MB | one Mac | Deleted 2026-12-25 in a disk cleanup. A turn downloaded it again on 2026-12-08; no code names it and no process held it. The voice service transcribed afterwards. |
 
 A model found unused later is listed here before it is deleted. Deleting:
 `ollama rm NAME` for Ollama; `hf cache rm -y model/ORG/NAME` (the `hf` in
