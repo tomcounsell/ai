@@ -377,8 +377,12 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
                 const made = ctx.createBufferSource.bind(ctx); window.stopped = 0;
                 ctx.createBufferSource = () => { const s = made(); const stop = s.stop.bind(s);
                     s.stop = (...a) => { window.stopped++; return stop(...a); }; return s; }; }""")
-            for f in (True, False, True):
-                await zp.page.evaluate(end, [chunk, call.OUT_RATE, f])
+            # All three in one evaluate: a round trip between them (0.2 s under load) let the first
+            # chunk finish before the third was queued, and a finished chunk needs no stop.
+            await zp.page.evaluate(
+                """async ([b, r]) => { for (const f of [true, false, true]) await window.valorZoom.stream(b, r, f); }""",
+                [chunk, call.OUT_RATE],
+            )
             await zp.stop()
             stopped = await zp.page.evaluate("window.stopped")
             await browser.close()
