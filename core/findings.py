@@ -72,7 +72,7 @@ def instruction(finding: Finding, source: str) -> str:
     )
 
 
-async def _started(conn, key: str) -> list[tuple[str, int]]:
+async def started_with(conn, key: str) -> list[tuple[str, int]]:
     """Each task started with `key`, latest first: (task id, row id)."""
     rows = await (
         await conn.execute(
@@ -99,7 +99,7 @@ async def _cleared_after(conn, key: str, started_id: int) -> bool:
 
 async def holder(conn, key: str) -> str | None:
     """The task holding `key`, or None."""
-    for task_id, started_id in await _started(conn, key):
+    for task_id, started_id in await started_with(conn, key):
         state = await routines.state_of(conn, task_id)
         if state == "merged":
             continue
@@ -221,6 +221,16 @@ async def dev_room(conn, spec: workspace.Spec) -> str | None:
     return await intake.session_for(conn, channel, chat_id, spec)
 
 
+async def fix_parent(conn, spec: workspace.Spec, when: str, objective: str) -> str:
+    """A fix task's parent: the project's dev room's session; with none, for
+    a `now` fix (a live secret, an exploited vulnerability) the operator
+    session, whose turn its reports wake (a live key's waited 12 hours held
+    quietly on 2026-12-16); else, or with no operator session here,
+    `objective`, whose reports the operator chat holds quietly."""
+    room = await dev_room(conn, spec)
+    return room or (await intake.operator_session(conn) if when == "now" else None) or objective
+
+
 Goal = Callable[[tuple[str, ...], str, str], Finding]
 
 
@@ -239,11 +249,7 @@ async def harvest_note(
     """Read one run's `Done:` note: each `FIX <key>[,<key>...] <now|week>
     <text>` line whose keys all start `prefix` starts one fix task through
     `start_fix` (`finding(keys, when, text)` makes its finding) on
-    `project`, a child of the project's dev room's session; with none, a
-    `now` line's (a live secret, an exploited vulnerability) of the
-    operator session, whose turn its reports wake (a live key's waited 12
-    hours held quietly on 2026-12-16), and a `week` line's, or one with no
-    operator session here, of `objective`; each `FIXED <key>` an ended task holds is cleared. A
+    `project`, a child of `fix_parent`'s choice; each `FIXED <key>` an ended task holds is cleared. A
     `HARVESTED` row on `objective` names `run`, so the note is read once.
     Returns (started, held, cleared)."""
     lines = [
@@ -253,9 +259,9 @@ async def harvest_note(
     fixes = [x for x in lines if all(k.startswith(prefix) for k in x[0])]
     made, kept = [], []
     if fixes:
-        room = await dev_room(conn, workspace.Spec.load(project))
+        spec = workspace.Spec.load(project)
         for keys, when, said in fixes:
-            parent = room or (await intake.operator_session(conn) if when == "now" else None) or objective
+            parent = await fix_parent(conn, spec, when, objective)
             task, new = await start_fix(
                 conn, finding(keys, when, said), parent=parent, routine=routine,
                 start_project=start_project, project=project,

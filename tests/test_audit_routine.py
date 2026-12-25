@@ -20,10 +20,24 @@ WED, WED_LATER, FRI = "2026-12-02", "2026-12-09", "2026-12-11"  # 12-02 is the m
 
 
 class GitHub:
-    """Packages and commits per repository; a repository in `unread` fails."""
+    """Packages, commits and open Dependabot alerts per repository; a
+    repository in `unread` fails. `read` lists the repositories whose alerts
+    were asked for."""
 
-    def __init__(self, packages=None, commits=None, unread=()):
-        self.p, self.c, self.unread = packages or {}, commits or {}, set(unread)
+    def __init__(self, packages=None, commits=None, unread=(), alerts=None):
+        self.p, self.c, self.unread, self.a, self.read = (
+            packages or {},
+            commits or {},
+            set(unread),
+            alerts or {},
+            [],
+        )
+
+    def alerts(self, repo):
+        self.read.append(repo)
+        if repo in self.unread:
+            raise audit.Unread("HTTP 403: Dependabot alerts are disabled")
+        return self.a.get(repo, [])
 
     def packages(self, repo):
         if repo in self.unread:
@@ -66,13 +80,26 @@ class Started:
         return [c for c in self.calls if "finding" in c["marker"]]
 
 
-def fire(dsn, name, day, started, gh=None, hour=12):
+class Kev:
+    """CISA's feed: `listed` (CVE: dateAdded), or a failure; `reads` counts its reads."""
+
+    def __init__(self, listed=None, fails=False):
+        self.listed, self.fails, self.reads = listed or {}, fails, 0
+
+    def __call__(self):
+        self.reads += 1
+        if self.fails:
+            raise audit.Unread("HTTP 403: Forbidden")
+        return self.listed
+
+
+def fire(dsn, name, day, started, gh=None, hour=12, kev=None):
     """A firing at `hour`:00 UTC on `day`."""
     now = datetime.fromisoformat(f"{day}T{hour:02d}:00").replace(tzinfo=UTC)
 
     async def go():
         async with await db.connect(dsn) as conn:
-            await routines.run(conn, name, {"audit": audit.runner(github=gh or GitHub())}, now=now,
+            await routines.run(conn, name, {"audit": audit.runner(github=gh or GitHub(), feed=kev or Kev())}, now=now,
                                start_project=started)  # fmt: skip
             objective = (await routines.registrations(conn, name))[-1]["objective"]
             return (await routines.runs(conn, [objective]))[-1]
@@ -383,3 +410,152 @@ def test_a_live_secret_in_a_repo_with_no_dev_room_wakes_the_operator_at_once(fre
 
     heard = asyncio.run(reports())
     assert heard[secret["task"]] is None and heard[tidy["task"]] == "true"
+
+
+# -- the daily KEV check (P-061) -------------------------------------------------------
+
+TUE = "2026-12-08"
+VITE, STAR = "CVE-2026-140097", "CVE-2026-48710"
+LISTED = {VITE: "2026-12-11", STAR: "2025-09-10"}
+
+
+def alert(cve, ghsa, opened, manifest="package-lock.json", pkg="vite", n=1):
+    return {
+        "number": n,
+        "html_url": f"https://github.com/acme/app/security/dependabot/{n}",
+        "created_at": opened,
+        "dependency": {
+            "package": {"ecosystem": "npm", "name": pkg},
+            "manifest_path": manifest,
+            "scope": "development",
+        },
+        "security_advisory": {"cve_id": cve, "ghsa_id": ghsa},
+        "security_vulnerability": {"severity": "high", "first_patched_version": {"identifier": "8.3.7"}},
+    }
+
+
+VITE_ALERT = alert(VITE, "GHSA-vite-0001-aaaa", "2026-12-17T03:00:00Z")
+KEYS = ["dependencies:acme/app:vuln:CVE-2026-140097", "dependencies:acme/app:vuln:GHSA-vite-0001-aaaa"]
+
+
+@pytest.mark.parametrize("day", [TUE, WED])
+def test_a_kev_listed_open_alert_starts_one_now_fix_in_the_dev_room_on_any_day(fresh, here, day):
+    spec(here, "alpha", "acme/app", f'chats = ["slack:{ROOM}"]\nboard = "slack:{ROOM}"')
+    s = Started()
+    ran = fire(fresh, "dependencies", day, s, GitHub(alerts={"acme/app": [VITE_ALERT]}), kev=Kev(LISTED))
+    (fix,) = s.fixes()
+    assert fix["marker"]["finding"]["keys"] == KEYS and fix["project"] == "alpha"
+    assert asyncio.run(_chat_of(fresh, fix["parent"])) == ROOM
+    assert "act on it at once" in fix["instruction"]
+    for fact in ("npm/vite", "package-lock.json", "(development)", "severity high", "opened 2026-12-17",
+                 "added 2026-12-11", "first patched version 8.3.7"):  # fmt: skip
+        assert fact in fix["instruction"]
+    assert "kev fixes started 1, held 0" in ran["summary"]
+    assert len(s.reviews()) == (1 if day == WED else 0)
+
+
+def test_a_cve_not_on_kev_or_an_alert_with_no_cve_starts_nothing(fresh, here):
+    spec(here, "alpha", "acme/app")
+    gh = GitHub(
+        alerts={
+            "acme/app": [alert("CVE-2026-1", "GHSA-x", "2026-12-01"), alert(None, "GHSA-y", "2026-12-01")]
+        }
+    )
+    s = Started()
+    assert (
+        fire(fresh, "dependencies", TUE, s, gh, kev=Kev(LISTED))["outcome"] == "nothing_due" and not s.calls
+    )
+
+
+def test_an_alert_opened_before_or_after_its_kev_listing_starts_one_fix(fresh, here):
+    spec(here, "alpha", "acme/app")
+    spec(here, "beta", "acme/api")
+    starlette = alert(STAR, "GHSA-star-0001-bbbb", "2025-06-01T00:00:00Z", "uv.lock", "starlette")
+    s = Started()
+    fire(fresh, "dependencies", TUE, s, GitHub(alerts={"acme/api": [starlette], "acme/app": [VITE_ALERT]}),
+         kev=Kev(LISTED))  # fmt: skip
+    assert sorted(c["marker"]["finding"]["keys"][0] for c in s.fixes()) == [
+        f"dependencies:acme/api:vuln:{STAR}",
+        f"dependencies:acme/app:vuln:{VITE}",
+    ]
+
+
+def test_one_cve_in_two_manifests_is_one_fix_naming_both(fresh, here):
+    spec(here, "alpha", "acme/app")
+    other = alert(VITE, "GHSA-vite-0001-aaaa", "2026-12-17T03:00:00Z", "web/pnpm-lock.yaml", n=2)
+    s = Started()
+    ran = fire(
+        fresh, "dependencies", TUE, s, GitHub(alerts={"acme/app": [VITE_ALERT, other]}), kev=Kev(LISTED)
+    )
+    (fix,) = s.fixes()
+    assert fix["marker"]["finding"]["keys"] == KEYS
+    assert "package-lock.json" in fix["instruction"] and "web/pnpm-lock.yaml" in fix["instruction"]
+    assert "held 0" in ran["summary"]
+
+
+@pytest.mark.parametrize("state", ["running", "decided", "stopped", "merged"])
+def test_the_check_reads_once_a_day_and_never_restarts_a_flaw_a_task_was_started_for(fresh, here, state):
+    spec(here, "alpha", "acme/app")
+    gh, kev = GitHub(alerts={"acme/app": [VITE_ALERT]}), Kev(LISTED)
+    s = Started()
+    fire(fresh, "dependencies", TUE, s, gh, kev=kev)
+    fire(fresh, "dependencies", TUE, s, gh, hour=13, kev=kev)
+    assert len(s.fixes()) == 1 and kev.reads == 1 and gh.read == ["acme/app"]
+    if state != "running":
+        end(fresh, s.fixes()[0]["task"], "Done: shipped" if state == "decided" else None, kind=state)
+    ran = fire(fresh, "dependencies", WED, s, gh, kev=kev)
+    assert len(s.fixes()) == 1 and kev.reads == 2 and "kev fixes started 0, held 1" in ran["summary"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_later_wednesday_note_naming_the_flaw_by_either_id_is_held(fresh, here, key):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", WED, s, GitHub(alerts={"acme/app": [VITE_ALERT]}), kev=Kev(LISTED))
+    (fix,) = s.fixes()
+    end(fresh, s.reviews()[0]["task"], f"Done:\nFIX {key} now vite 8.3.7, on KEV\n")
+    ran = fire(fresh, "dependencies", WED, s, hour=13)
+    assert len(s.fixes()) == 1 and holder(fresh, key) == fix["task"] and "held 1" in ran["summary"]
+
+
+def test_an_unreadable_repo_is_named_once_and_a_kev_feed_failure_retries_next_firing(fresh, here):
+    spec(here, "alpha", "acme/app")
+    spec(here, "beta", "acme/api")
+    gh = GitHub(alerts={"acme/app": [VITE_ALERT]}, unread={"acme/api"})
+    s = Started()
+    ran = fire(fresh, "dependencies", TUE, s, gh, kev=Kev(fails=True))
+    assert not s.calls and gh.read == [] and "not read: CISA KEV feed: HTTP 403" in ran["summary"]
+    ran = fire(fresh, "dependencies", TUE, s, gh, hour=13, kev=Kev(LISTED))
+    assert [c["project"] for c in s.fixes()] == ["alpha"]
+    assert (
+        ran["summary"].count("acme/api") == 1
+        and "not read: acme/api: dependabot alerts: HTTP 403" in ran["summary"]
+    )
+
+
+def test_a_repo_owned_on_another_mac_or_off_is_not_read(fresh, here):
+    spec(here, "alpha", "acme/app", 'machine = "elsewhere"')
+    spec(here, "beta", "acme/app")
+    spec(here, "gamma", "acme/notes", 'audit_day = "off"')
+    spec(here, "delta", "acme/api")
+    gh = GitHub(alerts={r: [VITE_ALERT] for r in ("acme/app", "acme/notes", "acme/api")})
+    s = Started()
+    fire(fresh, "dependencies", TUE, s, gh, kev=Kev(LISTED))
+    assert gh.read == ["acme/api"] and [c["project"] for c in s.fixes()] == ["delta"]
+
+
+def test_with_no_dev_room_the_kev_fix_wakes_the_operator_session(fresh, here):
+    (here / "valor.toml").write_text(bridges.VALOR_SPEC + 'audit_day = "off"\n')  # Tom's own chat's project
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "dependencies", TUE, s, GitHub(alerts={"acme/app": [VITE_ALERT]}), kev=Kev(LISTED))
+    (fix,) = s.fixes()
+    assert asyncio.run(_chat_of(fresh, fix["parent"])) == bridges.OPERATOR_CHAT
+
+
+def test_the_security_routine_reads_no_alerts_and_starts_no_daily_fix(fresh, here):
+    spec(here, "alpha", "acme/app")
+    gh, kev = GitHub(alerts={"acme/app": [VITE_ALERT]}), Kev(LISTED)
+    s = Started()
+    fire(fresh, "security", TUE, s, gh, kev=kev)
+    assert not s.calls and gh.read == [] and kev.reads == 0

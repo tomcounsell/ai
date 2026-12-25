@@ -89,6 +89,21 @@ change fixes share a line, and one task holds all their keys) and a
 `FIXED <key>` line per held one now gone. Dependency vulnerabilities are
 the dependencies review's alone.
 
+Between reviews, the `dependencies` routine also matches every open
+Dependabot alert against CISA's known-exploited (KEV) list once per UTC
+day from 12:00, audit days too, on each repository whose owner is placed
+here and not `off` (P-061; a KEV-listed alert opened the day after a
+Wednesday review sat 5 days, 2026-12-17). Each CVE matched starts one `now`
+fix (`findings.fix_parent`, as a note's `now` line), keyed
+`dependencies:<repo>:vuln:<CVE>` and by its alerts' GHSA ids, its
+evidence every manifest the CVE is open in. It is first response only: a
+flaw any task was ever started for starts nothing, so re-raising one still
+open after its fix is the weekly review's, and a key a daily fix that ended
+unmerged holds stays held until a note lists it `FIXED`. An `audit.kev` row
+on the objective marks the day read; an unreadable KEV feed writes none and
+the next firing retries; unreadable alerts are named `not read` in
+`routine.ran`'s summary.
+
 A routine is deleted by deleting its directory. Every update's check of
 the Mac's setup (`core.permissions.ensure`) then boots out the routine's
 launchd job and deletes its plist, so it leaves every Mac's schedule as
