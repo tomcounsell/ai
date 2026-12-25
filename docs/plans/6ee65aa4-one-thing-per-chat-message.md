@@ -39,49 +39,45 @@ Done when Tom has seen ops briefs and questions to a client written this way.
 
 ## What will be built (change existing text; no new rule beside it)
 
-One question rule, the persona's existing one: `persona/conduct.md:190`
-"A live chat asks one at a time, most load-bearing first". A chat with a
-client is a live chat; chat.md and ops.md point at that rule instead of
-stating a third. It avoids Tom's 2026-12-04 drip because a person's held
-questions are all asked in one sitting, the next as soon as the last is
-answered, never spread across days or briefs. `conduct.md` itself is
-unchanged (it is at its word cap and already says this).
+**Questions, one rule in two cases.** Live (the person is answering now):
+the persona's existing `persona/conduct.md:190`, "A live chat asks one at a
+time, most load-bearing first", reused, not restated. Not live (a brief, a
+sweep, or a question left unanswered past the sitting) with more than one
+blocking question for that person: one short chat line saying how many, and
+every question numbered with its default in an attached page or an email,
+the "numbered batch only in an email or a document" case. So nothing waits
+behind an unanswered question 1 and nothing drips across briefs (Tom,
+2026-12-04). `conduct.md` is unchanged.
 
 **yudame/skills, by PR from valorengels (as PR #10 and #18), merged first:**
 - `chat.md` **Length** becomes **One thing per message**: a few lines,
-  readable on a phone in 30 seconds, about one thing the reader can answer or
-  act on in a line, with at most one ask. When several things are happening,
-  send the one that matters most; the rest go in an attached file (or its
-  thread, once asked for), or as their own short messages later, as each
-  comes up. Never one message holding them all, and never a burst of them.
-- `chat.md` **Questions** (one line beside it): one per message, with your
-  default, asked one at a time, most load-bearing first, the next once the
-  last is answered, so a one-word answer always matches its question, with or
-  without threads. A numbered list of questions belongs in an email or a
-  document.
+  readable on a phone in 30 seconds, one thing the reader can answer or act
+  on in a line, at most one ask. When several things are happening, send the
+  one that matters most; the rest go in an attached file (or its thread, once
+  asked for), or as their own short message later as each comes up. Never one
+  message holding them all, never a burst.
+- `chat.md` **Questions**: the two cases above, in one line; a numbered list
+  of questions goes only in an email or a document.
 - `tests/check_writing.py` asserts both; `plans/` gets the repo's usual note.
 
 **This repo, merged by the kernel after the skills PR is merged:**
-- `ops.md` morning brief becomes one short message, readable on a phone in
-  30 seconds. It keeps "Give before asking: lead with something made for
-  them": the thing made for them (or, on a day with none, the one thing that
-  matters most today), then at most one question. Done since last, today's
-  plan, waiting-on-whom, Monday's week ahead and the monthly review go in the
-  Sheet or an attached page the brief names in a phrase, and in its thread
-  only when asked (as today). The same holds in a chat without threads: no
-  further messages at 06:30.
+- `ops.md` morning brief: one short message, readable on a phone in 30
+  seconds; keeps "Give before asking": the thing made for them (or the one
+  thing that matters most today), then at most one ask: a single question, or
+  the line naming how many with the numbered page. Done, plan,
+  waiting-on-whom, Monday's week and the monthly review go in the Sheet or an
+  attached page, in its thread only when asked; in a chat without threads,
+  no further messages. "At most one held batch" goes.
+- `ops.md` end-of-day sweep: its "No surprises" post, when it posts, holds
+  the slip that matters most; any others go in the Sheet or a page it names.
 - `ops.md` "Fewer questions": keeps "only when one blocks work, then all of
-  that person's at once" and "No drip of batches" (Tom, 2026-12-04);
-  "numbered, each with its default" becomes: in one sitting, one at a time as
-  your persona's live-chat rule says, each with its default; a numbered batch
-  only in an email or a document. The brief's "At most one held batch"
-  becomes "at most one question; the rest of that person's follow it one at
-  a time once it is answered".
+  that person's at once" and "No drip of batches"; "numbered, each with its
+  default" becomes the two cases above.
 - `voice.md`: "One thought per message" is no longer scoped to chitchat; it
-  covers updates and briefs too, with the rest in a made thing or asked for.
-- `tests/test_kernel.py`: the voice test and the ops-rhythm test assert the
-  new wording, that "numbered, each with its default" and "At most one held
-  batch" are gone, and that "Give before asking" stays.
+  covers updates and briefs, the rest in a made thing or asked for.
+- `tests/test_kernel.py`: the voice and ops-rhythm tests assert the new
+  wording, that "numbered, each with its default", "At most one held batch"
+  and "in chitchat" scoping are gone, and that "Give before asking" stays.
 
 ## Out of scope
 
@@ -93,11 +89,11 @@ either public repo (tests use made-up names).
 
 - `python3 tests/check_writing.py` and `check_skills.py` pass in yudame/skills.
 - Here: the two updated kernel tests; full suite under 5 minutes.
-- Cases beyond the obvious, each an assertion on the wording: a chat without
-  threads (iMessage) asks one question at a time and its brief sends no
-  further messages; an email or document keeps a numbered batch; the brief's
-  Monday and month-start additions go to the Sheet or page, not the lead or
-  the thread; held questions stay in one sitting (no drip); the rendered
-  persona (chat session and every task stage) carries the voice sentence.
+- Cases, each an assertion on the wording: live questions one at a time;
+  several blocking questions outside a live exchange go as one line plus a
+  numbered page or email; a threadless chat gets no burst after the brief;
+  the brief's extras and the sweep's further slips go to the Sheet or page;
+  the rendered persona (chat session and every task stage) carries the
+  voice sentence.
 - Report: two of the dense client messages rewritten under the new wording,
   in the report only, never sent.
