@@ -1692,7 +1692,9 @@ def test_team_chats_and_dms_write_like_the_chat_and_move_a_long_answer_into_a_ma
         "A team chat is any chat with people besides Tom, other than an engineering room",
         "Write like the people around you".lower(),
         "yours should be about as long",
-        "One thought per message: say the one thing",
+        "One thought per message, in an update or a brief as in chitchat: say the one thing",
+        # Tom, 2026-12-25: several things at once are no longer one dense message to a client.
+        "when several things are happening at once, the rest go in a made thing or a later message",
         "No bullet lists, headers, bold labels or wrap-up summaries in chitchat",
         "the opposite of the casual down to earth that people prefer",
         "longer than the chat's own messages",
@@ -2012,6 +2014,17 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "Never link it, quote it or name it in a client's room",
         "decide yourself what a person's `trust` fact covers",
         "Ask held questions only when one blocks work, then all of that person's at once",
+        # Tom, 2026-12-25: in a chat, live questions go one at a time (the persona's rule), the
+        # rest as one line with a numbered page or email, never a numbered list in a chat message.
+        "while they are answering, one at a time, as your persona says a live chat asks",
+        "one short line saying how many, with every question numbered in an attached page or an email",
+        "never a numbered list in a chat message",
+        "The brief itself is one short message, readable on a phone in 30 seconds",
+        "Give before asking: lead with something made for them",
+        "then at most one ask, only for what now blocks work",
+        "goes in the Sheet or an attached page the brief names, and in its thread only when asked",
+        "in a chat without threads, no further messages",
+        "then one short message on the slip that matters most, the others in the Sheet or a page it names",
         "No drip of batches, and nothing asked twice",
         "record a `trust` fact about them naming that kind of decision",
         "`<delay> name: rhythm`",
@@ -2027,7 +2040,11 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "When `valor-record waits` lists no `rhythm` wake for this room",
     ):
         assert line in ops, line
+    for gone in ("at once, numbered, each with its default", "At most one held batch"):
+        assert gone not in ops, gone
     conduct = " ".join((REPO / "persona" / "conduct.md").read_text().split())
+    # The live-chat rule the ops role points at is the persona's own, unchanged.
+    assert "A live chat asks one at a time, most load-bearing first" in conduct
     assert "record a `--kind trust` fact naming that kind of decision" in conduct
     # Tom, 2026-12-15: a business-model sheet per product in every project, kept apart from the client.
     assert "keep one business-model sheet per product beside its backlog Sheet (Tom, 2026-12-15)" in conduct
