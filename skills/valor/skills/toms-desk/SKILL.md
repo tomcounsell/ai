@@ -1,6 +1,6 @@
 ---
 name: toms-desk
-description: Put an item on Tom's Desk, Tom's decision and action board (a Google Sheet with a card canvas), say what a good card holds, read the decision he writes on a card, and regenerate the canvas. Use when Tom says "put it on my desk", when something waits on Tom's decision or action, or when a report "From Tom's Desk" arrives.
+description: Put an item on Tom's Desk, Tom's decision and action board (a Google Sheet with a card canvas), say what a good card holds, read the decision he writes on a card, and regenerate the canvas; and keep a desk sheet for anyone else Valor works with, of what waits on them. Use when Tom says "put it on my desk", when something waits on Tom's (or someone's) decision or action, when the chat should say "I have N things to run by you", or when a report "From Tom's Desk" arrives.
 ---
 
 # Tom's Desk
@@ -96,3 +96,38 @@ reconcile never moves a live row or writes the Decision column. A
 Decision counts only on a row that still holds the Key the last refresh
 left there; one found under another Key is cleared, and its card shows
 open again.
+
+## Someone else's desk
+
+Anyone Valor works with can have a desk too (Tom, 2026-12-26): one Google
+Sheet per person per client, of what waits on them, so a chat message to
+them mentions only what is both urgent and important and the rest waits
+there ("I have 8 things to run by you at some point; they're on your desk
+sheet", with the link). It is the same mechanism as Tom's laptop tab, built
+from the same waits and held questions; the watch rewrites it every 30
+minutes. It has one tab, read-only for them: Needed, Context,
+Recommendation, Priority, Waiting since, and Answer here (where they
+reply). It never holds another client's rows.
+
+- **An item goes on it only by a `Desk: <name>` line**, their name or an
+  alias from their dossier, because they read it. On a post wait, it is a
+  line of the wake note; on a held question, a line of the `question`
+  fact's claim. Write the rest of that note or claim for them: first line
+  what they must decide or do, then the context, `Recommend:` and
+  `Priority:` as for Tom's card, with no internal names or private notes.
+  A held question with no `Desk:` line stays private.
+- **One item, one row.** When you ask a held question in the chat and set
+  a wake on that post, add `Fact: <the fact's name>` to the wake note, so
+  the post's row stands for the fact. The same works for Tom's held
+  questions, which are on his laptop tab without a `Desk:` line.
+- **Answered drops off.** A post's row goes with its wake; a question's
+  once its fact is superseded by the `decision` fact.
+- **See it before sharing:** `cd ~/src/ai && .venv/bin/python -m core desk
+  rows --project P --person NAME` prints what it shows now, writing
+  nothing.
+- **Open it:** `... -m core desk open --project P --person NAME --folder
+  FOLDER --email EMAIL` makes "<Name>'s desk" in FOLDER (the client's
+  product folder, next to its backlog Sheet: the `product-sheet` skill) as
+  the project's Google account, shares it with them as a commenter, and
+  records it; run again, it returns the same Sheet. Open the first desk for
+  a client's person only once Tom has seen what one looks like.

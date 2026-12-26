@@ -49,6 +49,13 @@ desk add --mac MAC --step STEP --why WHY --link URL [--command CMD]
                                thread that raised it and the command to copy;
                                prints its key (core/desk.py)
 desk done KEY                  mark that row done
+desk rows --project P --person NAME
+                               what that person's desk shows now, across the
+                               project's client, as JSON; writes nothing
+desk open --project P --person NAME --folder FOLDER [--email E]
+                               that person's desk Sheet (the live one, else a new
+                               one in FOLDER as the project's Google account,
+                               shared with E as a commenter); prints its id
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
@@ -1430,6 +1437,20 @@ def _sync(args) -> bool:
 
         if args.desk_command == "add":
             print(asyncio.run(desk.add(args.mac, args.step, args.why, args.link, date.today(), cmd=args.cmd)))
+        elif args.desk_command in ("rows", "open"):
+            from datetime import UTC, datetime
+
+            async def _person():
+                async with await db.connect() as conn:
+                    if args.desk_command == "rows":
+                        got = await desk.rows(conn, args.project, args.person)
+                        return json.dumps([dict(zip(desk.LAPTOP_HEADER, r)) for r in got], indent=1)
+                    today = datetime.now(UTC).date()
+                    return await desk.open_desk(
+                        conn, args.project, args.person, args.folder, args.email, today
+                    )
+
+            print(asyncio.run(_person()))
         elif not asyncio.run(desk.done(args.key, date.today())):
             raise SystemExit(f"no open row {args.key} on {desk.URL}")
     elif args.command == "backup":
@@ -1642,6 +1663,13 @@ def main() -> None:
         desk_add.add_argument(flag, required=True)
     desk_add.add_argument("--command", dest="cmd", default="")
     desk_cmd.add_parser("done").add_argument("key")
+    for name in ("rows", "open"):
+        person = desk_cmd.add_parser(name)
+        person.add_argument("--project", required=True)
+        person.add_argument("--person", required=True)
+        if name == "open":
+            person.add_argument("--folder", required=True)
+            person.add_argument("--email")
     sub.add_parser("permissions").add_argument("--probe", action="store_true")
     update = sub.add_parser("update")
     update.add_argument("--wait", action="store_true", help="wait for it to end or fail")

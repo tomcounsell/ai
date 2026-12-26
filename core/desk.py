@@ -45,12 +45,19 @@ each Mac then `deliver`s its own: a question's is its answer, a post's goes
 to every session waiting in that thread as a `desk` report, and its row's
 post waits set before it are no longer asks. One it cannot place (the ask
 gone first, or a row Tom added himself) goes to the chat it came from, else
-the operator chat's session, so none is lost."""
+the operator chat's session, so none is lost.
+
+A person's desk (Tom, 2026-12-26: "keep a sheet of items on someone's
+'desk' like you do for me"): the same `asks` for anyone else, one Sheet per
+person per client (`clients`), its id a `desk` fact about them, owned by
+the project's Google account (`account`) and shared with them; only what
+was written for them (a `Desk:` line) is on it, and `keep` rewrites each
+when it differs. Read-only for them: no canvas, no Decision."""
 
 import json
 import re
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -97,9 +104,18 @@ Google = Callable[[tuple[str, ...], str, dict[str, Any], dict[str, Any] | None],
 
 async def own(resource: tuple[str, ...], method: str, params: dict, body: dict | None = None) -> dict:
     """gws as Valor's own Google account."""
-    from bridges.meet.google import Account
+    return await account(None)(resource, method, params, body)
 
-    return await gws.call(settings.gws, resource, method, params, body, Account.own().env)
+
+def account(project: str | None) -> Google:
+    """gws as the Google account `project`'s spec names (`Account.of`), else Valor's own."""
+
+    async def call(resource: tuple[str, ...], method: str, params: dict, body: dict | None = None) -> dict:
+        from bridges.meet.google import Account
+
+        return await gws.call(settings.gws, resource, method, params, body, Account.of(project).env)
+
+    return call
 
 
 def split(need: str) -> tuple[str, str]:
@@ -118,10 +134,12 @@ def command(step: str) -> str:
     return m[1] if m else ""
 
 
-async def _table(tab: str, header: list[str], google: Google) -> tuple[list[list[str]], bool]:
+async def _table(
+    tab: str, header: list[str], google: Google, sheet: str = SHEET
+) -> tuple[list[list[str]], bool]:
     """The tab's rows, each in `header`'s order by the tab's own header row,
     and whether that row is `header` already."""
-    got = (await google(VALUES, "get", {"spreadsheetId": SHEET, "range": f"'{tab}'!A1:Z"}, None)).get(
+    got = (await google(VALUES, "get", {"spreadsheetId": sheet, "range": f"'{tab}'!A1:Z"}, None)).get(
         "values"
     )
     if not got:
@@ -131,11 +149,13 @@ async def _table(tab: str, header: list[str], google: Google) -> tuple[list[list
     return [[r[names.index(h)] if h in names else "" for h in header] for r in rows], names == header
 
 
-async def _put(tab: str, header: list[str], rows: list[list[str]], was: int, google: Google) -> None:
+async def _put(
+    tab: str, header: list[str], rows: list[list[str]], was: int, google: Google, sheet: str = SHEET
+) -> None:
     """The tab as `header` and `rows`, blank rows over any of the `was` it
     held beyond them, so a dropped row leaves no cells behind."""
     blank = [[""] * len(header)] * max(0, was - len(rows))
-    await google(VALUES, "update", {"spreadsheetId": SHEET, "range": f"'{tab}'!A1", "valueInputOption": "RAW"},
+    await google(VALUES, "update", {"spreadsheetId": sheet, "range": f"'{tab}'!A1", "valueInputOption": "RAW"},
                  {"values": [header, *rows, *blank]})  # fmt: skip
 
 
@@ -260,10 +280,34 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
         label, _, value = line.partition(":")
         if label.strip().lower() in said and value.strip():
             said[label.strip().lower()] = value.strip().strip("`")
+        elif label.strip().lower() in LABELS and value.strip():
+            continue
         elif line.strip():
             rest.append(line.strip())
     first = rest.pop(0) if rest else ""
     return first, "\n".join(rest), said["recommend"], said["command"], said["priority"]
+
+
+LABELS = ("desk", "fact")  # a note's `Desk: <person>` and `Fact: <fact name>` lines
+
+
+def _labelled(text: str | None, label: str) -> list[str]:
+    """The values of `text`'s `<label>: <value>` lines."""
+    found = []
+    for line in (text or "").splitlines():
+        name, _, value = line.partition(":")
+        if name.strip().lower() == label and value.strip():
+            found.append(value.strip().strip("`"))
+    return found
+
+
+def _fold(name: str) -> str:
+    return " ".join(str(name).split()).casefold()
+
+
+def _for(text: str | None, names: set[str]) -> bool:
+    """Whether `text` has a `Desk:` line naming one of `names` (folded)."""
+    return any(_fold(v) in names for v in _labelled(text, "desk"))
 
 
 def priority(said: Any) -> str:
@@ -345,6 +389,8 @@ async def asks(
     word: Word | None = None,
     words: dict[str, Any] | None = None,
     used: dict[str, Any] | None = None,
+    person: str | None = None,
+    specs: list | None = None,
 ) -> list[list[str]]:
     """This Mac's waits on Tom (`record.waits` of each project placed here),
     one `LAPTOP_HEADER` row each, oldest first, each once: a task's open
@@ -360,18 +406,50 @@ async def asks(
     links to its board post, else the post relaying it, else the first post
     its session sent after it was asked, else its chat; a post to itself.
     A post wait set before a decision on its row was delivered (`deliver`)
-    is no longer an ask."""
+    is no longer an ask.
+
+    Held questions are rows too: each live `question` fact about Tom in
+    the project (`_dossier`), keyed `fact:<project>:<fact>`, until it is
+    superseded or a decision on it is delivered; a wait whose note has a
+    `Fact: <fact name>` line stands for it instead. With memory off or
+    unreachable there are none, and the waits' rows stand.
+
+    `person` (a name; None is Tom) makes it that person's desk, of `specs`
+    (default this Mac's): a post wait whose note has a `Desk: <name>`
+    line naming them (their name or an alias), and a `question` fact about
+    them whose claim has one, each its own lines unworded (`_lines`), its
+    Answer here the post's link or the fact's http source, else `REPLY`:
+    opted in, since they read it, so no note or private fact written
+    before reaches them."""
     from core import board, record, workspace
 
     words, used = words or {}, {} if used is None else used
     found: dict[str, list[str]] = {}
     decided = await _decided(conn)
-    for spec in workspace.Spec.here():
+    held: list[tuple[Any, dict[str, Any], set[str]]] = []  # each spec's facts about them, and their names
+    cited: set[str] = set()  # the facts a wait stands for
+    for spec in workspace.Spec.here() if specs is None else specs:
+        dossier = await _dossier(conn, spec, person)
+        names = {_fold(person)} if person else set()
+        if dossier is not None:
+            names |= {_fold(n) for n in (dossier["name"], *dossier["aliases"])}
+            held.append((spec, dossier, names))
         tasks = await record.reach(conn, spec)
         posts: dict[str, str] = {}
         if spec.board:
             posts = await board._posts(conn, spec.board.partition(":")[2])
         for w in await record.waits(conn, spec, tasks, {}):
+            cited |= set(_labelled(w.get("note"), "fact")) | set(
+                _labelled((w.get("relayed") or {}).get("note"), "fact")
+            )
+            if person is not None:
+                if w["kind"] != "post" or w["status"] != "sent" or not _for(w["note"], names):
+                    continue
+                first, rest, recommend, cmd, rank = _lines(w["note"])
+                key = post_key(w)
+                found[key] = _row(settings.machine, spec.name, key, w["since"], first, rest, recommend, cmd,
+                                  w.get("link") or REPLY, rank)  # fmt: skip
+                continue
             if w["kind"] == "question":
                 r = w["relayed"]
                 if r and not (toms(r["chat"]) or _mentions_tom(r.get("note"))):
@@ -442,7 +520,67 @@ async def asks(
             found[key] = _row(
                 settings.machine, spec.name, key, w["since"], first, context, recommend, cmd, where, rank
             )
+    seen: set[str] = set()
+    for spec, dossier, names in held:
+        for f in dossier["facts"]:
+            name = f["fact"]
+            if _fold(f["kind"]) != "question" or name in cited or name in seen:
+                continue
+            if person is not None and not _for(f["claim"], names):
+                continue
+            key = f"fact:{spec.name}:{name}"
+            if f"{settings.machine}:{key}" in decided:
+                continue
+            seen.add(name)
+            first, rest, recommend, cmd, rank = _lines(f["claim"])
+            source = str(f.get("source") or "")
+            if source.startswith("http"):
+                where = source
+            elif person is not None:
+                where = REPLY
+            else:
+                where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
+            found[key] = _row(settings.machine, spec.name, key, _day(f["since"]), first, rest, recommend, cmd,
+                              where, rank)  # fmt: skip
     return sorted(found.values(), key=lambda r: r[SINCE])
+
+
+REPLY = "Reply to Valor in our chat"  # where someone answers a row with no link
+
+
+async def _dossier(conn, spec, person: str | None) -> dict[str, Any] | None:
+    """`person`'s dossier in `spec`'s project (Tom's for None), by exact
+    name or alias; None when they have none there or memory is off or
+    unreachable."""
+    from core import memory, persona
+
+    if not memory.on():
+        return None
+    who = person or persona.identity(settings.persona_dir)["operator"]
+    got = await _recall(memory.people(conn, spec, who))
+    if got is None:
+        return None
+    return next(
+        (d for d in got["people"] if _fold(who) in {_fold(n) for n in (d["name"], *d["aliases"])}), None
+    )
+
+
+async def _recall(read: Awaitable[dict[str, Any]]) -> dict[str, Any] | None:
+    """A memory read's answer; None when the store cannot be reached, or
+    has no tables yet (nothing was ever written to it: a new Mac's)."""
+    from psycopg.errors import UndefinedTable
+
+    from core import memory
+
+    try:
+        return await read
+    except memory.Unavailable, UndefinedTable:
+        return None
+
+
+def _day(text: str) -> datetime:
+    """A fact's date (`YYYY-MM-DD`, or with `HH:MM UTC`) as a time."""
+    return datetime.fromisoformat(str(text).removesuffix(" UTC")).replace(tzinfo=UTC)
 
 
 def post_key(w: dict[str, Any]) -> str:
@@ -592,7 +730,7 @@ async def reconcile_laptop(
             or r[ASK_KEY].startswith(HAND)
             and _thread(r[LINK]) in threads
             # A row Tom added by hand, decided: returned once, then gone (`deliver` reports it).
-            or not r[ASK_KEY].partition(":")[2].startswith(("q:", "post:"))
+            or not r[ASK_KEY].partition(":")[2].startswith(("q:", "post:", "fact:"))
             and (r[ASK_KEY] or r[NEEDED]) in decided
         ):
             r[:] = [""] * len(LAPTOP_HEADER)
@@ -671,7 +809,9 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
     """This Mac's Decisions to what waits on them, each once: a question
     row's is its task's answer (by Tom, via Tom's Desk); a post row's is a
     `desk` report to each session with a post wait in that thread (`asks`
-    then drops them). One with nothing left to take it, and on the main
+    then drops them); a held question's (`fact:`) is a `desk` report to its
+    project's product room session, else the operator chat's (`asks` then
+    drops it). One with nothing left to take it, and on the main
     Mac (`mine`) a row of no Mac in `macs`, is a `desk` report to its chat's
     session, else the operator chat's (`notices.request` makes each report once)."""
     from core import intake, notices, session
@@ -697,6 +837,16 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
                 if await _answered(conn, task_id, qid, text):
                     continue
             hearer = await notices.hears(conn, task_id, "question")
+        elif mac == settings.machine and key.startswith("fact:"):
+            # A held question: to the session that keeps the project's backlog, which supersedes the fact.
+            room = _product_room(key.split(":", 2)[1])
+            channel, _, chat_id = (room or "").partition(":")
+            hearer = (
+                room and await intake.chat_session(conn, channel, chat_id)
+            ) or await intake.operator_session(conn)
+            if hearer is not None:
+                await notices.request(conn, hearer, kind="desk", about_key=about, text=said, session=hearer)
+            continue
         elif mac == settings.machine and key.startswith("post:"):
             waits = await _post_waits(conn) if waits is None else waits
             # The waits the card stood for when Tom wrote on it: none set after its time.
@@ -715,6 +865,15 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
         if hearer is not None:
             await notices.request(conn, hearer, kind="desk", about_key=about, text=f"{said}\n{UNPLACED}",
                                   session=hearer)  # fmt: skip
+
+
+def _product_room(project: str) -> str | None:
+    from core import workspace
+
+    try:
+        return workspace.Spec.load(project).product_room
+    except workspace.Refused:
+        return None
 
 
 async def _answered(conn, task_id: str, question_id: str, text: str) -> bool:
@@ -742,3 +901,109 @@ async def _post_waits(conn) -> dict[str, list[tuple[str, datetime]]]:
             if key and w["since"] > decided.get(f"{settings.machine}:{key}", w["since"] - timedelta(1)):
                 found.setdefault(key, []).append((w["session"], w["since"]))
     return found
+
+
+# -- A person's desk ------------------------------------------------------------------------
+
+PERSON_TAB = "Desk"
+PERSON_HEADER = ["Needed", "Context", "Recommendation", "Priority", "Waiting since", "Answer here"]
+SHOWN = [LAPTOP_HEADER.index(h) for h in PERSON_HEADER]
+
+
+def clients(specs: list) -> list[list]:
+    """`specs` grouped by client (a spec with none is its own): a desk
+    covers one group, so it never holds another client's rows."""
+    found: dict[str, list] = {}
+    for s in specs:
+        found.setdefault(f"client:{s.client}" if s.client else f"project:{s.name}", []).append(s)
+    return list(found.values())
+
+
+async def desks(conn, specs: list) -> list[tuple[str, str, list]]:
+    """Each person's desk among `specs`: their name, its Sheet (a live
+    `desk` fact about them, its claim the Sheet's id) and the client's specs
+    it covers; none with memory off or unreachable."""
+    from core import memory
+
+    if not memory.on():
+        return []
+    found: dict[tuple[int, str], tuple[str, str, list]] = {}
+    for n, group in enumerate(clients(specs)):
+        for spec in group:
+            got = await _recall(memory.facts_read(conn, spec, {"kind": "desk"}))
+            if got is None:
+                return []
+            for f in got["facts"]:
+                for who in f["about"]:
+                    found.setdefault((n, _fold(who)), (who, f["claim"].strip(), group))
+    return list(found.values())
+
+
+async def write_desk(sheet: str, rows: list[list[str]], google: Google) -> bool:
+    """A desk's tab to `rows` (`asks`' rows), shown as `PERSON_HEADER`,
+    most urgent first then oldest; written only when it differs. Whether
+    it wrote."""
+    shown = sorted(([r[i] for i in SHOWN] for r in rows), key=lambda r: (r[3], r[4]))
+    got, current = await _table(PERSON_TAB, PERSON_HEADER, google, sheet)
+    if current and [r for r in got if any(r)] == shown:
+        return False
+    await _put(PERSON_TAB, PERSON_HEADER, shown, len(got), google, sheet)
+    return True
+
+
+async def keep(conn, specs: list | None = None, google: Callable[[str], Google] = account) -> None:
+    """Every desk of `specs` (default this Mac's) to what waits on its
+    person now, as its client's project's Google account (`google`)."""
+    from core import workspace
+
+    for who, sheet, group in await desks(conn, workspace.Spec.here() if specs is None else specs):
+        await write_desk(sheet, await asks(conn, person=who, specs=group), google(group[0].name))
+
+
+def _group(project: str) -> list:
+    from core import workspace
+
+    spec = workspace.Spec.load(project)
+    return next(
+        g for g in clients([spec, *(s for s in workspace.Spec.all() if s.name != spec.name)]) if spec in g
+    )
+
+
+async def rows(conn, project: str, person: str) -> list[list[str]]:
+    """What `person`'s desk shows now, across `project`'s client; writes nothing."""
+    return await asks(conn, person=person, specs=_group(project))
+
+
+async def open_desk(
+    conn, project: str, person: str, folder: str, email: str | None, today: date,
+    google: Callable[[str], Google] = account,
+) -> str:  # fmt: skip
+    """`person`'s desk Sheet across `project`'s client: the live one, else
+    a new "<Name>'s desk" in `folder` as the project's Google account,
+    shared with `email` as a commenter, recorded as a `desk` fact about
+    them in each of the client's projects they are in, and filled. Its id."""
+    from core import memory
+
+    group = _group(project)
+    for who, sheet, _ in await desks(conn, group):
+        if _fold(who) == _fold(person):
+            return sheet
+    held = [(s, d) for s in group if (d := await _dossier(conn, s, person)) is not None]
+    if not held:
+        raise LookupError(f"no dossier for {person!r} in {project}'s client (or memory is off)")
+    name, g = held[0][1]["name"], google(project)
+    made = await g(("drive", "files"), "create", {"supportsAllDrives": True}, {
+        "name": f"{name}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet", "parents": [folder]})  # fmt: skip
+    sheet = made["id"]
+    await g(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": [
+        {"updateSheetProperties": {"properties": {"sheetId": 0, "title": PERSON_TAB}, "fields": "title"}}]})  # fmt: skip
+    if email:
+        await g(("drive", "permissions"), "create",
+                {"fileId": sheet, "sendNotificationEmail": False, "supportsAllDrives": True},
+                {"role": "commenter", "type": "user", "emailAddress": email})  # fmt: skip
+    for s, d in held:
+        await memory.fact_write(conn, s, [{
+            "op": "fact", "kind": "desk", "claim": sheet, "about": [d["name"]], "since": today.isoformat(),
+            "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="python -m core desk open")  # fmt: skip
+    await write_desk(sheet, await asks(conn, person=name, specs=group), g)
+    return sheet

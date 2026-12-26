@@ -47,7 +47,9 @@ the synced Valor folder, and the main Mac puts every Mac's on Tom's Desk's
 "At Tom's laptop" tab (`desk.reconcile_laptop`), last, so a failure there
 holds up nothing before it, and saves the Decisions Tom wrote on its cards
 for every Mac; each Mac delivers its own (`desk.deliver`) first in its next
-run, so the ask it answers is gone from that run's list. An ask not yet worded as Tom's row is worded by
+run, so the ask it answers is gone from that run's list. Then each Mac
+rewrites the desk Sheet of each person among its projects (`desk.keep`).
+An ask not yet worded as Tom's row is worded by
 one call on the light seat (`desk.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its
 blocks. A Mac not back
@@ -332,6 +334,8 @@ def runner(
             decided, placed = await laptop(macs, placed=desk.read_placed(folder))
             desk.save_placed(placed, folder)
             desk.save_decided(decided, folder, live)
+        # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
+        await desk.keep(ctx.conn)
         return getattr(say, "run_id", None)
 
     async def run(ctx: Context) -> Ran:

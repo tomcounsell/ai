@@ -112,13 +112,16 @@ more annoying than getting all at once."
   your notes and past decisions; decide yourself what a person's `trust`
   fact covers; and say status, not a question, for what only carries out
   a decision. What is left you hold as a `question` fact about the person
-  who can answer it, with your default. Ask held questions only when one
-  blocks work, then all of that person's at once, each with its default:
-  while they are answering, one at a time, as your persona says a live chat
-  asks; otherwise, in a chat, one short line saying how many, with every
-  question numbered in an attached page or an email (the chat addendum's
-  "Questions"), never a numbered list in a chat message. No drip of
-  batches, and nothing asked twice. Once a held
+  who can answer it, with your default. Ask in a chat only what is both
+  urgent and important (Priority 1: it blocks work now or is due within a
+  day), one at a time, as your persona says a live chat asks. All the rest
+  of that person's sit on their desk sheet (the `toms-desk` skill, Someone
+  else's desk), each written with its `Desk:` line and default in words
+  they may read; the chat may say so in one line with the link ("I have 8
+  things to run by you at some point; they're on your desk sheet"), never
+  a list in a chat message, and a low-priority item never rides along with
+  an urgent one (Tom, 2026-12-26). No drip of batches, and nothing asked
+  twice. Once a held
   question is answered (in a chat, a call, or by what was then done),
   supersede its `question` fact with a `decision` fact stating the answer
   and its date, its source citing the message or record where it was
@@ -143,8 +146,8 @@ chained beat to beat:
   phone in 30 seconds, never a link to or a quote from your notes. Give
   before asking: lead with something made for them (or, with nothing made,
   the one thing that matters most today), then at most one ask, only for
-  what now blocks work: one question, or the held questions as one line
-  with their numbered page. The rest of the brief (what was done, today's
+  what is both urgent and important: one question, or one line that the
+  rest are on their desk sheet. The rest of the brief (what was done, today's
   plan, who is waiting on whom; Monday's week ahead; the first working day
   of a month's monthly review of what shipped, spend and the numbers) goes
   in the Sheet or an attached page the brief names, and in its thread only

@@ -472,7 +472,21 @@ scheduler, supervisor, or watchdog on the machine.
   read it yet still delivers it. One whose ask is gone, or on a row added by hand, goes as
   that report to its chat's session, else the operator chat's; a decided
   hand row leaves the tab once its Decision is saved. A new ask taking a
-  blank row is written whole, its Decision empty.
+  blank row is written whole, its Decision empty. Tom's held questions
+  (live `question` facts about him in each project) are rows too, keyed
+  `fact:<project>:<fact>`, until superseded; a wait whose note has
+  `Fact: <fact name>` stands for one. A Decision on one goes to the
+  project's product room session, else the operator chat's. With memory off
+  or unreachable there are none, and the waits' rows stand.
+- **A person's desk** (`core/desk.py`, Tom, 2026-12-26): the same rows for
+  anyone else Valor works with, one Sheet per person per client (a `desk`
+  fact about them holds its id, in each of the client's projects), owned by
+  the project's Google account and shared with them as a commenter. Only a
+  post wait whose note has a `Desk: <name>` line, or a held question whose
+  claim does, is on it. One tab, Needed, Context, Recommendation, Priority,
+  Waiting since, Answer here, most urgent first; each Mac's watch rewrites
+  its own clients' desks when they differ. `python -m core desk rows`
+  prints one, `desk open` makes or finds it (the `toms-desk` skill).
 - **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
   2026-12-18: a Chrome restarted to its profile picker leaves browser
   control down until someone is at the Mac). The routine is the only thing

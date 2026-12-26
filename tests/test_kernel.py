@@ -1693,8 +1693,9 @@ def test_team_chats_and_dms_write_like_the_chat_and_move_a_long_answer_into_a_ma
         "Write like the people around you".lower(),
         "yours should be about as long",
         "One thought per message, in an update or a brief as in chitchat: say the one thing",
-        # Tom, 2026-12-25: several things at once are no longer one dense message to a client.
-        "when several things are happening at once, the rest go in a made thing or a later message",
+        # Tom, 2026-12-25: several things at once are no longer one dense message to a client;
+        # 2026-12-26: only the urgent and important, the rest on the person's desk sheet.
+        "are happening at once, mention only what is both urgent and important, and the rest go on the person's desk sheet",
         "No bullet lists, headers, bold labels or wrap-up summaries in chitchat",
         "the opposite of the casual down to earth that people prefer",
         "longer than the chat's own messages",
@@ -2013,15 +2014,19 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "`python3 sheet.py notes <project> --share tom@yuda.me < notes.md`",
         "Never link it, quote it or name it in a client's room",
         "decide yourself what a person's `trust` fact covers",
-        "Ask held questions only when one blocks work, then all of that person's at once",
-        # Tom, 2026-12-25: in a chat, live questions go one at a time (the persona's rule), the
-        # rest as one line with a numbered page or email, never a numbered list in a chat message.
-        "while they are answering, one at a time, as your persona says a live chat asks",
-        "one short line saying how many, with every question numbered in an attached page or an email",
-        "never a numbered list in a chat message",
+        # Tom, 2026-12-04: all at once, not a drip of batches: now the desk sheet holds them all.
+        # Tom, 2026-12-26: a chat asks only what is urgent and important, one at a time (the persona's
+        # rule); the rest sit on the person's desk sheet, which the chat may name in one line.
+        "Ask in a chat only what is both urgent and important (Priority 1",
+        "one at a time, as your persona says a live chat asks",
+        "All the rest of that person's sit on their desk sheet",
+        "each written with its `Desk:` line and default in words they may read",
+        "I have 8 things to run by you at some point; they're on your desk sheet",
+        "a low-priority item never rides along with an urgent one",
+        "only for what is both urgent and important: one question, or one line that the rest are on their desk sheet",
         "The brief itself is one short message, readable on a phone in 30 seconds",
         "Give before asking: lead with something made for them",
-        "then at most one ask, only for what now blocks work",
+        "then at most one ask, only for what is both urgent and important",
         "goes in the Sheet or an attached page the brief names, and in its thread only when asked",
         "in a chat without threads, no further messages",
         "then one short message on the slip that matters most, the others in the Sheet or a page it names",
@@ -2040,8 +2045,26 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "When `valor-record waits` lists no `rhythm` wake for this room",
     ):
         assert line in ops, line
-    for gone in ("at once, numbered, each with its default", "At most one held batch"):
+    for gone in (
+        "at once, numbered, each with its default",
+        "At most one held batch",
+        # Tom, 2026-12-26: the desk sheet replaces the numbered page.
+        "with every question numbered",
+        "with their numbered page",
+    ):
         assert gone not in ops, gone
+    desk = " ".join((REPO / "skills/valor/skills/toms-desk/SKILL.md").read_text().split())
+    for line in (
+        "## Someone else's desk",
+        "one Google Sheet per person per client, of what waits on them",
+        "It never holds another client's rows",
+        "An item goes on it only by a `Desk: <name>` line",
+        "A held question with no `Desk:` line stays private",
+        "add `Fact: <the fact's name>` to the wake note",
+        "-m core desk rows --project P --person NAME",
+        "Open the first desk for a client's person only once Tom has seen what one looks like",
+    ):
+        assert line in desk, line
     conduct = " ".join((REPO / "persona" / "conduct.md").read_text().split())
     # The live-chat rule the ops role points at is the persona's own, unchanged.
     assert "A live chat asks one at a time, most load-bearing first" in conduct

@@ -1182,3 +1182,313 @@ def test_a_decision_on_a_question_card_is_its_answer_and_one_with_its_ask_gone_i
     assert all(desk.UNPLACED in r["text"] for r in room_heard)
     # Tom's own row (no Mac): to the operator chat's session; another Mac's: left to it.
     assert [r["text"].splitlines()[0] for r in op_heard or []] == ['On "call the bank", Tom decided: done it']
+
+
+# -- A person's desk (task c5064fe2) ------------------------------------------------------------
+
+JO = "Jo Park"
+
+
+def _fact(name, claim, kind="question", source="telegram:x/1", since="2026-12-20"):
+    return {"fact": name, "kind": kind, "claim": claim, "source": source, "since": since, "about": []}
+
+
+class Memory:
+    """The memory store as `desk` reads it: each project's people (dossiers, by spec name), their
+    live facts, and each fact written; `down` makes it unreachable."""
+
+    def __init__(self, people: dict[str, list[dict]], down=False):
+        self.by, self.down, self.written = people, down, []
+
+    def install(self, monkeypatch):
+        from core import memory
+
+        monkeypatch.setattr(memory, "on", lambda: True)
+        monkeypatch.setattr(memory, "people", self.people)
+        monkeypatch.setattr(memory, "facts_read", self.facts_read)
+        monkeypatch.setattr(memory, "fact_write", self.fact_write)
+        return self
+
+    def _check(self):
+        from core import memory
+
+        if self.down:
+            raise memory.Unavailable("the memory store could not be reached (test)")
+
+    async def people(self, conn, spec, about):
+        self._check()
+        return {"people": [d for d in self.by.get(spec.name, []) if desk._fold(about) in
+                           {desk._fold(n) for n in (d["name"], *d["aliases"])}]}  # fmt: skip
+
+    async def facts_read(self, conn, spec, query):
+        self._check()
+        return {"facts": [{**f, "about": [d["name"]]} for d in self.by.get(spec.name, []) for f in d["facts"]
+                          if f["kind"] == query["kind"]]}  # fmt: skip
+
+    async def fact_write(self, conn, spec, writes, via=""):
+        for w in writes:
+            self.written.append((spec.name, w))
+            for d in self.by.get(spec.name, []):
+                if d["name"] in w["about"]:
+                    d["facts"].append(_fact(f"L/{len(self.written)}", w["claim"], w["kind"], w["source"]))
+        return {}
+
+
+class Sheets:
+    """Google as the person-desk code calls it: Sheets made in Drive, their tabs, shares, and the
+    account (project) each call ran as."""
+
+    def __init__(self):
+        self.tabs: dict[str, list[list[str]]] = {}
+        self.shared: list[dict] = []
+        self.made: list[dict] = []
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, project):
+        async def call(resource, method, params, body=None):
+            self.calls.append((project, f"{resource[-1]} {method}"))
+            if resource == ("drive", "files"):
+                self.made.append(body)
+                self.tabs[f"S{len(self.made)}"] = []
+                return {"id": f"S{len(self.made)}"}
+            if resource == ("drive", "permissions"):
+                self.shared.append({**body, "fileId": params["fileId"]})
+                return {}
+            if resource == ("sheets", "spreadsheets"):
+                return {}
+            assert params["range"].startswith(f"'{desk.PERSON_TAB}'!A1")
+            if method == "get":
+                got = [r for r in self.tabs[params["spreadsheetId"]] if any(r)]
+                return {"values": got} if got else {}
+            self.tabs[params["spreadsheetId"]] = body["values"]
+            return {}
+
+        return call
+
+
+async def _sent_wait(conn, session, chat, message_id, note):
+    from core import ledger
+    from tests.test_record import _wakes
+
+    await ledger.append(conn, session, "effect.outcome", {"effect_id": f"e{session}{message_id}", "kind": "done", "result": {
+        "sent": [{"channel": "telegram", "chat_id": chat, "message_id": message_id}]}})  # fmt: skip
+    await _wakes(conn, session, message_id, note)
+
+
+def test_a_persons_desk_holds_only_what_was_written_for_them_and_an_answered_item_drops_off(
+    fresh, tmp_path, monkeypatch
+):
+    """Tom, 2026-12-26: keep a sheet of items on someone's desk like his. A wait or a held question is
+    on a person's desk only by its `Desk:` line (they read it, so nothing written before reaches
+    them); one item is one row; an answered item drops off; none of it is on Tom's tab."""
+    from core import db, ledger, persona, tasks
+    from core.settings import settings
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room, dm = "-1001234567890", bridges.OPERATOR_CHAT
+    with bridges.operator(tmp_path):
+        tom = persona.identity(settings.persona_dir)["operator"]
+        spec = SPEC.format(name="a", chats=f'"telegram:{room}", "telegram:{dm}"')
+        (tmp_path / "projects" / "a.toml").write_text(
+            spec + 'client = "acme"\nproduct_room = "telegram:-1001234567890"\n'
+        )
+        jo = {"name": JO, "aliases": ["Jo"], "facts": [
+            _fact("L/10", "Pick the domain for the shop\nRecommend: acme.com\nPriority: 3\nDesk: Jo"),
+            _fact("L/11", "Jo seems unsure about the budget; check with Kim first"),  # private: no Desk line
+            _fact("L/12", "Choose the hosting plan\nDesk: Jo Park"),  # asked in the chat since: one row
+            _fact("L/13", "Send Jo the invoice\nDesk: Jo", kind="owed"),
+        ]}  # fmt: skip
+        boss = {"name": tom, "aliases": [], "facts": [
+            _fact("T/1", "Decide the launch price\nRecommend: 40 a month", source="https://example.com/t/1"),
+            _fact("T/2", "Approve the hire"),
+        ]}  # fmt: skip
+        mem = Memory({"a": [jo, boss]}).install(monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                mine = await tasks.start(conn, session_brief("a", dm, tmp_path / "s2"))
+                await _sent_wait(
+                    conn,
+                    s,
+                    room,
+                    "90",
+                    "Approve the logo so print can start\n"
+                    "The printer needs it by Friday.\nRecommend: the blue one\nPriority: 1\nDesk: Jo",
+                )
+                await _sent_wait(conn, s, room, "91", "Jo: chase the invoice")  # a mention, not opted in
+                await _sent_wait(conn, s, room, "92", "Choose the hosting plan\nDesk: Jo\nFact: L/12")
+                await _sent_wait(conn, s, room, "93", "Sign the lease\nDesk: Jo")
+                await ledger.append(conn, s, "message.heard", {"reply_to": "93", "text": "signed"})
+                await _sent_wait(conn, mine, dm, "94", "Tom: approve the hire?\nRecommend: yes\nFact: T/2")
+                desk_rows = await desk.asks(conn, person="Jo")
+                toms = await desk.asks(conn)
+                jo["facts"].pop(0)  # the domain question answered: superseded by its decision
+                after = await desk.asks(conn, person="Jo")
+                return desk_rows, toms, after
+
+        jo_rows, toms, after = asyncio.run(go())
+    by = {r[desk.NEEDED]: dict(zip(desk.LAPTOP_HEADER, r)) for r in jo_rows}
+    assert set(by) == {
+        "Approve the logo so print can start",
+        "Choose the hosting plan",
+        "Pick the domain for the shop",
+    }
+    logo = by["Approve the logo so print can start"]
+    assert logo["Context"] == "The printer needs it by Friday." and logo["Recommendation"] == "the blue one"
+    assert logo["Priority"] == "1" and logo["Answer here"] == "https://t.me/c/1234567890/90"
+    assert "fact:" not in by["Choose the hosting plan"]["Key"]  # the wait stands for the fact
+    domain = by["Pick the domain for the shop"]
+    assert (
+        domain["Answer here"] == desk.REPLY and domain["Priority"] == "3" and "Desk" not in domain["Context"]
+    )
+    assert not any("budget" in c or "invoice" in c for r in jo_rows for c in r)
+    # Tom's tab: his held question once, the cited one as its wait; none of Jo's.
+    tom_by = {r[desk.NEEDED]: r for r in toms}
+    assert (
+        "Decide the launch price" in tom_by
+        and tom_by["Decide the launch price"][desk.LINK] == "https://example.com/t/1"
+    )
+    assert tom_by["Decide the launch price"][desk.ASK_KEY].endswith(":fact:a:T/1")
+    assert not any(r[desk.ASK_KEY].endswith("fact:a:T/2") for r in toms)
+    assert not any(k in tom_by for k in by)
+    assert [r[desk.NEEDED] for r in after] == [
+        "Approve the logo so print can start",
+        "Choose the hosting plan",
+    ]
+    assert mem.written == []
+
+
+def test_one_desk_per_person_per_client_as_its_google_account_and_none_of_another_clients_rows(
+    fresh, tmp_path, monkeypatch
+):
+    """One desk per person across their client's projects, opened once, read and written as the
+    project's Google account, holding nothing of another client's though the name is the same."""
+    from core import db, gws, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    chats = {"a": "-1001", "b": "-1002", "c": "-1003"}
+    with bridges.operator(tmp_path):
+        for name, client in (("a", "acme"), ("b", "acme"), ("c", "other")):
+            extra = f'client = "{client}"\n' + ('google = "ops@acme.example"\n' if name == "a" else "")
+            (tmp_path / "projects" / f"{name}.toml").write_text(
+                SPEC.format(name=name, chats=f'"telegram:{chats[name]}"') + extra)  # fmt: skip
+        mem = Memory({n: [{"name": JO, "aliases": ["Jo"], "facts": []}] for n in chats}).install(monkeypatch)
+        sheets = Sheets()
+        envs: list[dict] = []
+
+        async def fake_gws(gws_, resource, method, params, body=None, env=None):
+            envs.append(env or {})
+            return await sheets("a")(resource, method, params, body)
+
+        async def go():
+            from core import workspace
+
+            async with await db.connect(fresh) as conn:
+                for name, chat in chats.items():
+                    s = await tasks.start(conn, session_brief(name, chat, tmp_path / f"s{name}"))
+                    await _sent_wait(conn, s, chat, "90", f"Approve the {name} copy\nDesk: Jo")
+                first = await desk.open_desk(
+                    conn, "a", "Jo", "FOLDER", "jo@acme.example", TODAY, google=sheets
+                )
+                again = await desk.open_desk(conn, "b", "jo park", "FOLDER", None, TODAY, google=sheets)
+                found = await desk.desks(conn, workspace.Spec.all())
+                monkeypatch.setattr(gws, "call", fake_gws)
+                await desk.keep(conn, workspace.Spec.all())
+                return first, again, found, await desk.rows(conn, "c", "Jo")
+
+        first, again, found, other = asyncio.run(go())
+    assert first == again == "S1" and len(sheets.made) == 1
+    assert sheets.made[0] == {"name": f"{JO}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet",
+                              "parents": ["FOLDER"]}  # fmt: skip
+    assert sheets.shared == [
+        {"role": "commenter", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1"}
+    ]
+    assert sorted(s for s, _ in mem.written) == ["a", "b"]  # recorded in each of the client's projects
+    assert [(who, sheet, sorted(s.name for s in group)) for who, sheet, group in found] == [
+        (JO, "S1", ["a", "b"])
+    ]
+    tab = sheets.tabs["S1"]
+    assert tab[0] == desk.PERSON_HEADER
+    assert sorted(r[0] for r in tab[1:]) == ["Approve the a copy", "Approve the b copy"]
+    # Kept as the project's own Google account, never Valor's.
+    assert envs and all(
+        e.get("GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "").endswith("gws-ops@acme.example") for e in envs
+    )
+    assert [r[desk.NEEDED] for r in other] == ["Approve the c copy"]
+
+
+def test_a_desk_is_written_sorted_most_urgent_first_and_only_when_it_changed():
+    sheets = Sheets()
+    sheets.tabs["S"] = []
+    row = lambda need, rank, since: [need, "", "", "", "a", since, "", f"m:{need}", rank]
+    rows = [row("later", "3", "2026-12-01 00:00:00"), row("now", "1", "2026-12-20 00:00:00"),
+            row("soon", "2", "2026-12-02 00:00:00")]  # fmt: skip
+    assert run(desk.write_desk("S", rows, sheets("a")))
+    assert [r[0] for r in sheets.tabs["S"][1:]] == ["now", "soon", "later"]
+    assert not run(desk.write_desk("S", rows, sheets("a")))
+    assert run(desk.write_desk("S", rows[1:], sheets("a")))
+    assert [r[0] for r in sheets.tabs["S"] if any(r)][1:] == ["now", "soon"]
+
+
+def test_with_memory_unreachable_waits_still_make_rows_and_no_desk_is_kept(fresh, tmp_path, monkeypatch):
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    dm = bridges.OPERATOR_CHAT
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{dm}"'))
+        Memory({}, down=True).install(monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1"))
+                await _sent_wait(
+                    conn, s, dm, "90", "Tom: approve the copy\nThe page waits on it.\nRecommend: yes"
+                )
+                return await desk.asks(conn), await desk.desks(conn, [])
+
+        toms, found = asyncio.run(go())
+    assert [r[desk.NEEDED] for r in toms] == ["Tom: approve the copy"] and found == []
+
+
+def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room_once(
+    fresh, tmp_path, monkeypatch
+):
+    """A held question's card is no row added by hand: its Decision is handed back by key, reaches the
+    session keeping the project's backlog once, and the card is then no longer an ask."""
+    from core import db, persona, tasks
+    from core.settings import settings
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "-1001234567890"
+    with bridges.operator(tmp_path):
+        tom = persona.identity(settings.persona_dir)["operator"]
+        (tmp_path / "projects" / "a.toml").write_text(
+            SPEC.format(name="a", chats=f'"telegram:{room}"') + f'product_room = "telegram:{room}"\n')  # fmt: skip
+        Memory({"a": [{"name": tom, "aliases": [], "facts": [_fact("T/1", "Decide the launch price")]}]}).install(
+            monkeypatch)  # fmt: skip
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                rows = await desk.asks(conn)
+                g = Google()
+                _, placed = await desk.reconcile_laptop({settings.machine: rows}, g)
+                g.tabs[desk.LAPTOP][1][desk.DECISION] = "40 a month"
+                decided, _ = await desk.reconcile_laptop({settings.machine: rows}, g, placed=placed)
+                kept = g.tabs[desk.LAPTOP][1][desk.DECISION]
+                await desk.deliver(conn, decided, set(), True)
+                await desk.deliver(conn, decided, set(), True)
+                return rows, decided, kept, await _reports(conn, s), await desk.asks(conn)
+
+        rows, decided, kept, heard, after = asyncio.run(go())
+        key = f"{settings.machine}:fact:a:T/1"
+    assert [r[desk.ASK_KEY] for r in rows] == [key]
+    assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
+    assert [r["text"] for r in heard] == ['On "Decide the launch price", Tom decided: 40 a month']
+    assert after == []
