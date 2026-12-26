@@ -250,7 +250,11 @@ The routines the kernel holds:
   that holds the Key the last run left there, `asks/desk/rows.json`) to
   `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
   what waits on them first in its next run (a question's answer, or a
-  "From Tom's Desk" report to the sessions waiting in that thread). An
+  "From Tom's Desk" report to the sessions waiting in that thread). Then
+  each Mac rewrites the desk Sheet of each person among its projects, one
+  per person per client, from the waits and held questions written for
+  them (`desk.keep`, as the project's Google account, only when it
+  differs; [machine.md](machine.md), A person's desk). An
   ask not yet worded as Tom's row costs one light-seat call, on a run task
   of the watch's objective through a gateway started only then; the
   wording is kept in that file, so each ask is worded once, and again only when the prompt changes or something new is said in its thread. `watch.needs` records each Mac's list when it changes
