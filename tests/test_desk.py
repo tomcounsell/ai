@@ -1428,6 +1428,7 @@ def test_a_desk_is_written_sorted_most_urgent_first_and_only_when_it_changed():
             row("soon", "2", "2026-12-02 00:00:00")]  # fmt: skip
     assert run(desk.write_desk("S", rows, sheets("a")))
     assert [r[0] for r in sheets.tabs["S"][1:]] == ["now", "soon", "later"]
+    assert sheets.tabs["S"][1][4] == "2026-12-20"  # the day only: the time would be Tom's zone
     assert not run(desk.write_desk("S", rows, sheets("a")))
     assert run(desk.write_desk("S", rows[1:], sheets("a")))
     assert [r[0] for r in sheets.tabs["S"] if any(r)][1:] == ["now", "soon"]

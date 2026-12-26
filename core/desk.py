@@ -941,9 +941,13 @@ async def desks(conn, specs: list) -> list[tuple[str, str, list]]:
 
 async def write_desk(sheet: str, rows: list[list[str]], google: Google) -> bool:
     """A desk's tab to `rows` (`asks`' rows), shown as `PERSON_HEADER`,
-    most urgent first then oldest; written only when it differs. Whether
-    it wrote."""
-    shown = sorted(([r[i] for i in SHOWN] for r in rows), key=lambda r: (r[3], r[4]))
+    most urgent first then oldest, each waiting since its day (the time is
+    Tom's zone, not theirs); written only when it differs. Whether it
+    wrote."""
+    shown = [
+        [*r[:4], r[4][:10], r[5]]
+        for r in sorted(([r[i] for i in SHOWN] for r in rows), key=lambda r: (r[3], r[4]))
+    ]
     got, current = await _table(PERSON_TAB, PERSON_HEADER, google, sheet)
     if current and [r for r in got if any(r)] == shown:
         return False
