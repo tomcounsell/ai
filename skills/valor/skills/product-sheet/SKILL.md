@@ -84,6 +84,23 @@ the file alone with Tom as editor; and writes a `Business model:
 folder, which is what Sharing gives people. Without a backlog Sheet, leave
 out `--backlog`.
 
+The Strategy tab opens with the product's **unique value**: one or two
+plain sentences on something people want that they cannot get elsewhere,
+and the read on the market behind it (what the market takes for granted
+that is not true). Under it, how the product delivers that value
+(including what it leaves out) and how the messaging, branding and
+pricing communicate it, so the two match. Before writing it down, run
+three checks on the wording (Alex M H Smith, "Deeply understand strategy
+in 45 mins", 2026-12-17; Tom, 2026-12-26):
+- **Opposites.** Its opposite is a real choice another business could
+  make (local or long distance), not nonsense (serving customers worse).
+- **Ask how.** Ask "how?" until the answer tells the team what to do;
+  while it still reads as an ambition (be number one, double revenue),
+  it is a goal.
+- **No value words.** Strike good, best, better, leading, innovative,
+  world-class and the like; what is left is the strategy. Nothing left
+  means there is none yet: say so on the sheet rather than fill the gap.
+
 ## Ranking
 
 `python3 sheet.py order SHEET` sorts the Queue and numbers the ready rows,

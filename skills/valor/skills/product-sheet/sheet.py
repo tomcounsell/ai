@@ -48,6 +48,7 @@ from pathlib import Path
 # "Product sheet template" in valor@yuda.me's Drive.
 TEMPLATE = "1aL39ddaSXTGan43epPbDemccTrLynwyhCoYQ5rYOzkE"
 # The business-model template (Tom, 2026-11-16): tabs Business Model, Strategy, Persona, Metrics Log, Decisions.
+# Strategy opens with Unique value, Read on the market, Product delivers it by, Messaging delivers it by (Tom, 2026-12-26).
 MODEL_TEMPLATE = "1vMxceG7DN9-9sWh-HrxpAsNhFNBlEeYnDJpgs7guqX4"
 SHEET_TYPE = "application/vnd.google-apps.spreadsheet"
 

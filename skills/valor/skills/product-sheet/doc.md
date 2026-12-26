@@ -43,13 +43,13 @@ put corrections in the product room instead.
 | tab | column | values | meaning |
 |---|---|---|---|
 | Goal | field | Product goal, Outcome metric, Baseline, Target, Measured by, Review on, Set by, Now, Next, Later, Strategy, WIP limit, Companion Doc, Business model: <product> | The name of the setting on this row. |
-| Goal | value | text | The setting. The goal and metric are drafted by Valor from what the product's owners said and replaced by their word; Set by says whose it is. Strategy holds what an incumbent proves users want (second mover) and what to eliminate, reduce, raise and create (blue ocean). WIP limit is how many items may be approved or building at once (default 2). Business model: <product> links that product's business-model sheet, the ops lead's working, which the goal and strategy draw on. |
+| Goal | value | text | The setting. The goal and metric are drafted by Valor from what the product's owners said and replaced by their word; Set by says whose it is. Strategy holds how the goal will be reached, not the goal again: the unique value from the business-model sheet, what an incumbent proves users want (second mover) and the difference we bring that they cannot copy, and what to eliminate, reduce, raise and create (blue ocean). WIP limit is how many items may be approved or building at once (default 2). Business model: <product> links that product's business-model sheet, the ops lead's working, which the goal and strategy draw on. |
 | Queue | id | P-001, P-002, ... | The item's id, never reused. |
 | Queue | lane | mandatory, bet | mandatory: a bug that breaks a job, security, compliance, or a dated commitment; it comes before every bet. bet: everything else. |
 | Queue | rank | 1, 2, 3, ... or blank | The order to build in, on ready rows only; blank on every other row. |
 | Queue | item | text | A short name for the bug or feature. |
 | Queue | goal | text | The goal or Now theme the item serves; blank only in the mandatory lane. |
-| Queue | value | high, medium, low | How much it moves the goal, as a coarse opinion with its evidence in Pitches. |
+| Queue | value | high, medium, low | How much it moves the goal, as a coarse opinion with its evidence in Pitches. An item that delivers or communicates the product's unique value rates above one that only tunes what any competitor could also do. |
 | Queue | appetite | small, medium, large | The most time it is worth, a cap and not an estimate: small up to 1 week, medium up to 3, large up to 6. |
 | Queue | due | YYYY-MM-DD or blank | A date someone committed to; blank when there is none. |
 | Queue | status | raw, shaping, shaped, ready, approved, building, shipped, reviewed | Where the item is; each status is a row below. |

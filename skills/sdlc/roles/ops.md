@@ -63,11 +63,14 @@ it. One Sheet ranks all of the project's work, whatever area it is in.
   and their word replaces yours. They are
   never a question to Tom (Tom, 2026-11-06, in a call: the Sheet is your
   own working, not his).
-- **Strategy at roadmap level, not per row.** Second-mover advantage
-  (what an incumbent proves users want, done better from what they
-  learned) and Blue Ocean (what to eliminate, reduce, raise, create) shape
-  the goal and the Now/Next/Later themes on the Goal tab. Their eliminate
-  and reduce become no-gos.
+- **Strategy at roadmap level, not per row.** The unique value on the
+  business-model sheet (something people want that they cannot get
+  elsewhere) sits above the goal and the Now/Next/Later themes on the Goal
+  tab; every theme delivers it or communicates it. Second-mover advantage
+  (what an incumbent proves users want, given with a difference they
+  cannot copy, never just "better") and Blue Ocean (what to eliminate,
+  reduce, raise, create) shape the themes. Their eliminate and reduce
+  become no-gos.
 - **Hooked, only where it fits.** For a feature meant to bring people back
   of their own accord, name the trigger, action, reward and investment it
   adds. Skip it for bugs, B2B tools and anything used on a schedule. Never
