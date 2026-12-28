@@ -1710,7 +1710,7 @@ def test_team_chats_and_dms_write_like_the_chat_and_move_a_long_answer_into_a_ma
     rooms and Tom's own chats keep the ordinary document."""
     from core import persona
 
-    flat = " ".join(persona.render(REPO / "persona").split())
+    flat = " ".join(persona.render(REPO / "persona", "chat").split())
     for line in (
         "### Writing in a team chat or a DM",
         "A team chat is any chat with people besides Tom, other than an engineering room",
@@ -2256,7 +2256,7 @@ def test_a_subagent_gets_the_workers_cut_and_the_turn_its_whole_text(dsn, tmp_pa
     assert bare["subagent"].startswith("# Brief\n\nTask: ") and bare["subagent"].endswith(rules)
     assert "Instruction: Reword it\nContext: From #product." in bare["subagent"]
     assert own["subagent"].index("Say less.") < own["subagent"].index("## Governance")
-    assert own["text"].startswith(persona.render(settings.persona_dir))
+    assert own["text"].startswith(persona.render(settings.persona_dir, "task"))
     assert "Say less." in own["text"] and "## Voice" in own["text"]
     assert "\nRoom: Prompt text only; never merge." in chat["subagent"] and "Say less." in chat["subagent"]
     assert converse[:200] in chat["text"] and tasks.role_text("teammate") in chat["text"]
@@ -2679,6 +2679,62 @@ def test_a_repositorys_own_local_pass_is_the_builds_not_its_people():
     )
     review = " ".join((REPO / "skills/sdlc/review.md").read_text().split())
     assert "a verdict pending local checks with no approving follow-up is `changes` too" in review
+
+
+def test_each_kind_of_turn_gets_only_its_own_rooms_sections_from_one_text():
+    """Tom, 2026-12-28: the persona's call section goes only to a call's
+    worker, its chat sections only to a chat session; a task's turns get
+    neither and keep the rest, the team-chat definition and "Live audio"
+    included. Each kind's text, less its own sections, is the task's."""
+    d = settings.persona_dir
+    task, chat, call = (persona.render(d, kind) for kind in ("task", "chat", "call"))
+    own = {kind: [persona.section(d, t) for t, k in persona.ONLY.items() if k == kind] for kind in ("chat", "call")}
+    assert set(persona.ONLY) == {"In a call", "In a team chat", "Writing in a team chat or a DM"}
+    for title in persona.ONLY:
+        assert f"### {title}" not in task and persona.section(d, title)[40:200] not in task
+    for kept in ("### Own the outcome", "### Run the project", "### Live audio", "### Take correction",
+                 "### Instructions come from Tom and the Brief", "## Delivery format", "## Governance",
+                 "A team chat is any chat with people besides Tom, other than an engineering room."):  # fmt: skip
+        assert " ".join(kept.split()) in " ".join(task.split()), kept
+    assert all(s in chat for s in own["chat"]) and "### In a call" not in chat
+    assert all(s in call for s in own["call"]) and "### In a team chat" not in call
+    assert "### Writing in a team chat or a DM" not in call
+    for text, kind in ((chat, "chat"), (call, "call")):
+        for s in own[kind]:
+            text = text.replace(s + "\n\n", "")
+        assert text == task
+    assert persona.render(d) == task
+
+
+def test_dispatch_renders_the_persona_for_the_kind_of_turn(dsn, tmp_path):
+    """A task's turn and a fresh session (critique, review) carry no call or
+    chat section; a chat session's working turn the chat sections; a call's
+    worker the call section. Each turn records its own persona's digest."""
+    group = f"-{uuid.uuid4().int % 10**12}"
+
+    async def go():
+        async with await db.connect(dsn) as conn:
+            task = await tasks.start(conn, tasks.Brief(instruction="Reword it", workspace=str(tmp_path)))
+            chat = await tasks.start(conn, tasks.Brief(instruction="chat", workspace=str(tmp_path),
+                                                       chat={"channel": "telegram", "chat_id": group}))  # fmt: skip
+            return [
+                await tasks.dispatch(conn, task),
+                await tasks.dispatch(conn, task, fresh="review"),
+                await tasks.dispatch(conn, chat),
+                await tasks.dispatch(conn, chat, fresh="call"),
+            ]
+
+    with bridges.operator(tmp_path):
+        own, review, chat, call = run(go())
+    for turn, kind in ((own, "task"), (review, "task"), (chat, "chat"), (call, "call")):
+        assert turn["persona_sha256"] == persona.digest(persona.render(settings.persona_dir, kind)), kind
+    for turn in (own, review):
+        assert "### In a call" not in turn["text"] and "### In a team chat" not in turn["text"]
+        assert "### Writing in a team chat or a DM" not in turn["text"]
+    assert "### In a team chat" in chat["text"] and "### Writing in a team chat or a DM" in chat["text"]
+    assert "### In a call" not in chat["text"]
+    assert "### In a call" in call["text"] and "### In a team chat" not in call["text"]
+    assert all("### In a call" not in t["subagent"] for t in (own, chat, call))
 
 
 def test_the_working_rules_are_governance_and_the_conduct_of_doing_work():

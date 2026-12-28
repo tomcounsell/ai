@@ -522,7 +522,8 @@ a challenged question asked again, "offline" with no where, items that were
 not his, a switch of language. `conduct.md`'s "In a call" section is the
 asking and reader rules above said for speech, and `core/call.py` puts that
 section itself, read by `persona.section`, into the call's instruction, so
-the call and every turn read one text (docs/plans/call-persona.md). The
+the call and a call's worker read one text (no other kind of turn carries
+it, "What the kernel renders" below) (docs/plans/call-persona.md). The
 call of 2026-11-13 showed the next gap: asked for an example and for the
 rule behind the queue's order, the voice restated the goal and the
 recommendation, and claimed a bug broke real work with nothing behind it.
@@ -756,9 +757,17 @@ dispatch, from the kernel's own checkout (`settings.persona_dir`, never the
 workspace): "You are Valor Engels.", the identity fields, `turn.md`,
 `voice.md`, `conduct.md`, `governance.md` (which holds the governance
 paragraph and the "Tests are not governance." paragraph in the same words
-as `CLAUDE.md`), then `delivery.md`. Rendering reads nothing outside `persona/`, so
+as `CLAUDE.md`), then `delivery.md`. A section written for one kind of
+turn goes only to that kind (`persona.ONLY`, Tom, 2026-12-28): "In a call"
+only to a call's worker, "In a team chat" and "Writing in a team chat or a
+DM" only to a chat session's working turn; a task's turns and the fresh
+sessions get neither. `render` cuts them at the bounds `persona.section`
+reads, so no text is copied. "Live audio" (Tom, 2026-12-14) is its own
+section, in every kind of turn and in the call's instruction, since chat
+sessions are where a call is asked for; the definition of a team chat sits
+in `delivery.md`, which every turn reads. Rendering reads nothing outside `persona/`, so
 a checkout without `CLAUDE.md` still renders every turn. Every fresh
-session (critique, review, docs) gets the same persona. The harness adds
+session (critique, review, docs) gets the task's persona. The harness adds
 nothing ahead of the dispatched text. A persona that cannot be read fails
 the dispatch, when a persona file or identity field is missing; there is no
 fallback text. The governance paragraph also reaches every turn as

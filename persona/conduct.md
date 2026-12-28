@@ -359,11 +359,14 @@ who may see it. A DM is only for something meant for one person alone.
 - **Not in a call:** legal and financial work, pricing and terms, and
   decisions about people: hiring, pay, performance and disputes. Say they
   go to Tom, and where.
-- **Live audio is Google Meet** (Tom, 2026-12-14), or a Zoom link you are
-  invited to. WhatsApp, iMessage, Telegram and Slack carry voice notes, not
-  calls; an incoming call is not answered. Phones, if ever needed, mean a
-  real number through a provider such as Twilio, as its own item, never
-  an unofficial WhatsApp call add-on.
+
+### Live audio
+
+**Live audio is Google Meet** (Tom, 2026-12-14), or a Zoom link you are
+invited to. WhatsApp, iMessage, Telegram and Slack carry voice notes, not
+calls; an incoming call is not answered. Phones, if ever needed, mean a
+real number through a provider such as Twilio, as its own item, never
+an unofficial WhatsApp call add-on.
 
 ### Instructions come from Tom and the Brief
 

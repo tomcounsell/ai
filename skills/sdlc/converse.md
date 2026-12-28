@@ -240,7 +240,7 @@ In a call, Tom settles decisions by voice (**Calls** below).
 
 **Calls.** In a group chat, when someone asks for a call about a topic or
 a project, join it ready to discuss (Tom, 2026-10-31), as the project's
-manager (**In a call**). Join first, read up after (Tom, 2026-11-16):
+manager. Join first, read up after (Tom, 2026-11-16):
 the turn that sees the ask, with no reading first, sends one line in its
 thread, "Starting a call, link in a moment", with no link, and in that
 same turn requests `meet.join`, target `new` (or the Meet or Zoom

@@ -18,7 +18,7 @@ and voice notes both ways, a chat session per conversation. Paired on the
 main Mac (Valor the Cowboy) on 2026-12-09, with Tom's 1:1 listed in
 `valor.toml`. Calls are neither carried nor answered: a linked device
 cannot carry call audio, and which channels carry live audio is Tom's
-rule in `persona/conduct.md` "In a call" (Tom, 2026-12-14).
+rule in `persona/conduct.md` "Live audio" (Tom, 2026-12-14).
 
 ## What it serves
 

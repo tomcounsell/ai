@@ -69,7 +69,9 @@ Below it:
 
 The top agent is not the only one with the persona. `core/tasks.py`
 renders `persona/` first into every turn's text, chat session or task
-(the advisor's and a call worker's too). A subagent does not get it: in a
+(the advisor's and a call worker's too), cut for the kind of turn: the
+call section only for a call's worker, the chat sections only for a chat
+session (`persona.ONLY`, Tom, 2026-12-28). A subagent does not get it: in a
 Claude Code turn, `VALOR_SUBAGENT_START` (`harnesses/claude_code.py`) holds
 a worker's cut, the Brief's head, the corrections and the working rules
 (`persona.worker`), with no voice, delivery, `converse.md` or role.

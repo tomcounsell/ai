@@ -43,8 +43,9 @@ presentation: text balanced with diagrams and images, landscape 16:9 in
 PowerPoint-style layouts; vertical only when it is asked for. Another
 format (Google Slides to edit, a Word file) only when it is asked for.
 
-In a team chat or someone's DM (the voice's "Writing in a team chat or a
-DM"), and in a task started from one (its context says so), the bar is
+A team chat is any chat with people besides Tom, other than an
+engineering room. In a team chat or someone's DM (the voice's "Writing in
+a team chat or a DM"), and in a task started from one (its context says so), the bar is
 lower and the form is yours (Tom, 2026-11-17). Once the full answer is longer than the chat's own messages,
 the chat gets a few lines and the detail comes as a made thing, made
 with the present skill and using the medium: diagrams, tables and images

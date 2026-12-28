@@ -12,7 +12,7 @@ asking chat sends that summary there as a file.
 A Zoom meeting is the same call on Zoom's page: [zoom.md](zoom.md).
 
 Which channels carry live audio, and what a phone line would take, is
-Tom's rule in `persona/conduct.md` "In a call" (Tom, 2026-12-14).
+Tom's rule in `persona/conduct.md` "Live audio" (Tom, 2026-12-14).
 
 **Status.** Built: `meet.join` (`tools/meet.py`), the call session and its
 end (`core/call.py`), the call's process (`python -m core call SESSION`),

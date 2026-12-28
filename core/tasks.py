@@ -509,14 +509,19 @@ async def dispatch(
     prompt. `compaction` marks its `/compact` turn, which takes the
     snapshot and no news. A persona that cannot be
     read (a missing persona file or identity field) raises
-    `persona.PersonaUnreadable`; there is no fallback text."""
+    `persona.PersonaUnreadable`; there is no fallback text. The persona is
+    rendered for the kind of turn (`persona.ONLY`): a chat session's
+    working turn gets the chat sections, a call's worker the call section,
+    every other turn neither."""
 
     b = await brief(conn, task_id)
     rows = await ledger.read(conn, task_id)
     f = machine.fold(rows)
     state = state or f.state
     standing = await corrections.in_force(conn)
-    rendered = persona.render(settings.persona_dir)
+    # The persona's chat sections go to a chat session's working turn, its call section to a call's worker.
+    kind = "call" if fresh == "call" else "chat" if b.chat and not fresh else "task"
+    rendered = persona.render(settings.persona_dir, kind)
     head = f"# Brief\n\nTask: {b.id}\nInstruction: {b.instruction}"
     if b.context:
         head += f"\nContext: {b.context}"

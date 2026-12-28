@@ -149,7 +149,7 @@ def test_the_persona_keeps_a_rooms_work_and_files_in_the_room():
     from core import persona
     from tests.test_kernel import REPO
 
-    flat = " ".join(persona.render(REPO / "persona").split())
+    flat = " ".join(persona.render(REPO / "persona", "chat").split())
     assert "Work that starts in a room stays in that room (Tom, 2026-11-10)." in flat
     assert (
         "A file for the people in a room is sent in that room's thread, since the room is who may see it."

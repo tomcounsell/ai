@@ -3,7 +3,8 @@
 The text lives in `persona/` (`settings.persona_dir`) in the kernel's own
 checkout and changes only by a reviewed diff: the identity as data in
 `identity.toml`, then `turn.md` (what one turn is), `voice.md`,
-`conduct.md`, `governance.md` (the heading, the line that introduces the
+`conduct.md` (less the sections `ONLY` gives to another kind of turn),
+`governance.md` (the heading, the line that introduces the
 rules, the governance paragraph, and the "Tests are not governance."
 paragraph, each the same words as in `CLAUDE.md`), and `delivery.md`.
 Rendering reads nothing outside `persona/`.
@@ -32,6 +33,11 @@ IDENTITY = (
 )
 
 TEXTS = ("voice.md", "conduct.md")
+# The voice and conduct sections written for one kind of turn (Tom,
+# 2026-12-28): `render` keeps each only in that kind's text. A turn is a
+# `task` (a task's turns, critique, review, docs, the advisor), a `chat`
+# (a chat session's working turn) or a `call` (a call's worker).
+ONLY = {"In a call": "call", "In a team chat": "chat", "Writing in a team chat or a DM": "chat"}
 CLOSING = "delivery.md"
 # The working rules a subagent gets (`worker`): the conduct sections that bear
 # on doing work, after the governance section.
@@ -65,10 +71,11 @@ def identity(directory: str | Path) -> dict[str, str]:
     return {key: str(data[key]).strip() for key, _ in IDENTITY}
 
 
-def render(directory: str | Path) -> str:
-    """The persona as a turn reads it: the identity and what one turn is,
-    the voice, the conduct, the governance section with the governance
-    and tests paragraphs, the delivery format. The same files give the same
+def render(directory: str | Path, turn: str = "task") -> str:
+    """The persona as a turn of kind `turn` reads it: the identity and what
+    one turn is, the voice, the conduct, the governance section with the
+    governance and tests paragraphs, the delivery format. A section `ONLY`
+    gives to another kind of turn is left out. The same files give the same
     bytes."""
     directory = Path(directory)
     who = identity(directory)
@@ -79,25 +86,40 @@ def render(directory: str | Path) -> str:
         + "\n\n"
         + _text(directory, "turn.md")
     )
-    sections = [head, *(_text(directory, name) for name in TEXTS)]
+    texts = []
+    for name in TEXTS:
+        lines = _text(directory, name).splitlines()
+        for title, kind in ONLY.items():
+            bounds = _bounds(lines, title)
+            if bounds and kind != turn:
+                lines[bounds[0] : bounds[1]] = []
+        texts.append("\n".join(lines).strip())
+    sections = [head, *texts]
     sections.append(_text(directory, "governance.md"))
     sections.append(_text(directory, CLOSING))
     return "\n\n".join(sections)
 
 
+def _bounds(lines: list[str], title: str) -> tuple[int, int] | None:
+    """Where the `### title` section starts and ends in `lines`: up to the
+    next `##` or `###` heading."""
+    if f"### {title}" not in lines:
+        return None
+    start = lines.index(f"### {title}")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith(("## ", "### "))), len(lines))
+    return start, end
+
+
 def section(directory: str | Path, title: str) -> str:
     """One `### title` section of the voice or conduct, heading included,
-    as `render` puts it in every turn: the call's instruction reads its
-    section here (`core/call.py`), so the two never drift."""
+    as `render` puts it in the turns that carry it: the call's instruction
+    reads its sections here (`core/call.py`), so the two never drift."""
     directory = Path(directory)
     for name in TEXTS:
         lines = _text(directory, name).splitlines()
-        if f"### {title}" in lines:
-            start = lines.index(f"### {title}")
-            end = next(
-                (i for i in range(start + 1, len(lines)) if lines[i].startswith(("## ", "### "))), len(lines)
-            )
-            return "\n".join(lines[start:end]).strip()
+        bounds = _bounds(lines, title)
+        if bounds:
+            return "\n".join(lines[bounds[0] : bounds[1]]).strip()
     raise PersonaUnreadable(f"{directory}: no section '### {title}' in {', '.join(TEXTS)}")
 
 

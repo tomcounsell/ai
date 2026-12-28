@@ -678,7 +678,7 @@ INSTRUCTIONS = (
     "`settle`. Nothing follows the read-back in that reply.\n"
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold, nor a "
     "time or effort estimate unless asked: those are Tom's.\n"
-    "- Call `settle`, `ask`, `post` or `leave` with your reply, in the same answer.\n"
+    "- Call `settle`, `ask`, `post` or `leave` with your reply.\n"
     "- For anything to look up (code, records, documents, figures), call `ask` and say you "
     "will check: your worker's answer comes to you to say. Never guess a fact. Asked what you "
     "think, `ask` with `view` true.\n{backlog}"
@@ -695,7 +695,7 @@ INSTRUCTIONS = (
     'after talking (`why` "wrapped up"); say goodbye. An opening bye may be your name misheard: greet them. '
     "A question, a challenge, a pause or your own sense that the call is done is no goodbye. Never leave "
     "because the meeting's scheduled time has passed.\n\n"
-    "How you work, from your persona:\n\n{conduct}\n\n{process}"
+    "How you work, from your persona:\n\n{conduct}\n\n{audio}\n\n{process}"
 )
 TURN = "{here}\n\n{state}\n\n{kept}{reading}The call so far:\n{so_far}\n\nNow: {now}"
 NOW_SPOKEN = (
@@ -1009,8 +1009,8 @@ def app(kind: str) -> str:
 
 def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
     """The mind's standing instruction: Valor in the call, its tools, and
-    the persona's "In a call" section and its "How product decisions are
-    made" (Valor's own process as the project's ops lead, Tom, 2026-11-13),
+    the persona's "In a call" and "Live audio" sections and its "How
+    product decisions are made" (Valor's own process as the project's ops lead, Tom, 2026-11-13),
     read as the call starts; with a `sheet`, when to use `backlog`. What
     changes from turn to turn (who is here, the meeting now, the call so
     far) is the turn's own (`Call.prompt`)."""
@@ -1019,6 +1019,7 @@ def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
         name=persona.identity(settings.persona_dir)["name"],
         project=project or "Valor",
         conduct=persona.section(settings.persona_dir, "In a call"),
+        audio=persona.section(settings.persona_dir, "Live audio"),
         process=persona.section(settings.persona_dir, "How product decisions are made"),
         backlog=BACKLOG_LINE if sheet else "",
     )
