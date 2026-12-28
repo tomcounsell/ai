@@ -1,5 +1,5 @@
 """A chat session's hands on work: `task.start`, `task.answer`,
-`task.steer`, `task.stop`, which the session asks for in its turn with
+`task.steer`, `task.stop`, `task.used`, which the session asks for in its turn with
 `valor-record act` (the gateway's `act` route), reading the outcome before
 it writes the reply that reports it; they offer no effect-file usage.
 
@@ -36,10 +36,16 @@ them (`board.covers`), which is how a stale one is closed; and the chat
 session a call reported to answers a question Tom settled in it (`call.settles`).
 A call's session (`core/call.py`) takes a steer while the call is open,
 posted in the call's chat, and refuses one once the call has ended.
+`task.used` marks a delivered job used (`outcomes.mark_used`, the
+pointer as its note): someone outside Valor used it (docs/mission.md,
+Evidence, "Finished without Tom"). It takes any task on this Mac's
+ledger, since who used a job is not the session's to bound, and adds no
+refusal of its own: a task with no delivery fails as `mark_used` fails.
 `lookup` reads the ledger, which is how a dangling intent is reconciled:
 a start by its idempotency key on the child's `task.started`, an answer
 by the question it answered, a steer by its key on the `message.steered`,
-`feedback.given` or `question.answered` row, a stop by the task's stop.
+`feedback.given` or `question.answered` row, a stop by the task's stop,
+a mark by its `delivery.used` row with the same `by` and note.
 """
 
 import json
@@ -54,6 +60,7 @@ from core import (
     intake,
     ledger,
     machine,
+    outcomes,
     record,
     remote,
     session,
@@ -368,6 +375,38 @@ class TaskStop(_ChatTask):
         return {"task_id": action.target} if f.state is State.STOPPED else None
 
 
+class TaskUsed(_ChatTask):
+    action_type = "task.used"
+
+    async def refuse(self, conn, action) -> str | None:
+        return None
+
+    async def perform(self, action, key: str) -> dict:
+        p = action.payload
+        async with await db.connect(self.dsn) as conn:
+            try:
+                used_id = await outcomes.mark_used(
+                    conn, action.target, by=str(p.get("by") or "valor"), via=str(p.get("via") or "chat"),
+                    note=str(p.get("pointer") or ""),
+                )  # fmt: skip
+            except LookupError as exc:
+                raise broker.Failed(str(exc.args[0])) from None
+        return {"task_id": action.target, "used_id": used_id}
+
+    async def lookup(self, action, key: str) -> dict | None:
+        async with await db.connect(self.dsn) as conn:
+            rows = await ledger.read(conn, action.target)
+        p = action.payload
+        for r in rows:
+            if (
+                r["type"] == outcomes.USED
+                and r["payload"].get("note") == str(p.get("pointer") or "")
+                and (r["payload"].get("provenance") or {}).get("by") == str(p.get("by") or "valor")
+            ):
+                return {"task_id": action.target, "used_id": r["payload"]["used_id"]}
+        return None
+
+
 async def _ended(conn, task_id: str) -> bool:
     row = await (
         await conn.execute("SELECT 1 FROM events WHERE task_id = %s AND type = 'call.ended'", (task_id,))
@@ -377,4 +416,4 @@ async def _ended(conn, task_id: str) -> bool:
 
 def performers(brief: tasks.Brief, dsn: str | None = None) -> list:
     """A chat session's: none for any other task."""
-    return [cls(brief, dsn) for cls in (TaskStart, TaskAnswer, TaskSteer, TaskStop)] if brief.chat else []
+    return [cls(brief, dsn) for cls in (TaskStart, TaskAnswer, TaskSteer, TaskStop, TaskUsed)] if brief.chat else []

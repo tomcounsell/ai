@@ -4,7 +4,7 @@ It also answers a turn's `valor-record` (`GET <base>/record/<verb>`, and
 `POST <base>/record/facts` for the project's facts) from `core/record.py`,
 for the project of the token's task, never upstream; and a chat session's
 `valor-record act` (`POST <base>/record/act`), which requests its
-`task.start|answer|steer|stop` from the broker in the turn, so the turn
+`task.start|answer|steer|stop|used` from the broker in the turn, so the turn
 reads the outcome before it writes the reply that reports it.
 
 A local HTTP proxy with two model routes. A turn is pointed at it with a per-turn
@@ -275,7 +275,7 @@ class OpenAIKey:
 
 
 # A chat session's task actions, `valor-record act <verb>`.
-ACTS = ("start", "answer", "steer", "stop")
+ACTS = ("start", "answer", "steer", "stop", "used")
 
 
 @dataclass(frozen=True)

@@ -5,9 +5,9 @@ ends with, the transitions those verdicts select, and what the ledger records at
 state machine is kernel code in `core/`. The work done inside a state is a skill; the kernel decides
 which state a task is in, which state comes next, and what may leave the machine.
 
-This doc serves the acceptance question in [mission.md](mission.md): Tom gives Valor an imperfectly
-specified goal and returns to something that works and needed less of his attention than doing it
-himself.
+This doc serves the acceptance question in [mission.md](mission.md): Tom, or a client's lead, gives
+Valor an imperfectly specified goal and returns to something that works and needed less of their
+attention than doing it themselves.
 
 ## The pipeline Tom set
 

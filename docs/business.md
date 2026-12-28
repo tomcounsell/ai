@@ -5,7 +5,7 @@ document states objectives, constraints, and evidence. It prescribes no
 mechanism; a later document will, and it will cite this one by item.
 "Business item 2" means item 2 of the Objectives below.
 
-Everything here inherits from [mission.md](mission.md). The mission's six
+Everything here inherits from [mission.md](mission.md). The mission's seven
 items still apply unchanged; this document says what they mean when the
 deliverable is a decision, a document, a relationship, or a number instead
 of a merge.

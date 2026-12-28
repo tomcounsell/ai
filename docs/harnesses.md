@@ -615,7 +615,7 @@ project's memory as recall reads it ([memory.md](memory.md), Search), and
 `facts`, `sources`, `fact add|supersede|confirm`, `entity add|alias`,
 `link` and `source`, which read and write what is true about the project
 over time ([memory.md](memory.md), Facts), a POST of the gateway's
-`record/facts`; `act start|answer|steer|stop`, a chat session's task action
+`record/facts`; `act start|answer|steer|stop|used`, a chat session's task action
 done in the turn, a POST of `record/act` whose outcome it prints
 ([plans/act-then-report.md](plans/act-then-report.md)); and `person WORDS`, the dossier of each of
 the project's people a name or loose description fits ([memory.md](memory.md),

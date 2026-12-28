@@ -10,10 +10,10 @@ grant. The rules, the same words as at the top of `CLAUDE.md`:
 **Tests are not governance.** A test that asserts documented behavior or a documented invariant is part of the code. It is not a check, gate, hook, validator, review round, or approval step, and it needs no incident or grant.
 
 The hard rules every change follows, as in `CLAUDE.md`: developer parity
-(a turn gets what a developer in that repository gets, and removing any of
-it is governance); a capability Tom asks for is built now; any limit is
-governance; one mechanism per concern; done means Tom used it; a done
-criterion is met or Tom drops it, never rewritten; real work outnumbers
-work on Valor itself; the suite stays under 5 minutes and under the
-production line count; a bug fix is a commit with a test, no plan file;
-reuse Claude Code, a library, the old system or cori before writing.
+(a turn gets what a developer in that repository gets, and removing any
+of it is governance); a capability Tom asks for is built now; any limit
+is governance; one mechanism per concern; done means Tom used it; a done
+criterion is met or Tom drops it, never rewritten; the suite stays under
+5 minutes and under the production line count; a bug fix is a commit
+with a test, no plan file; reuse Claude Code, a library, the old system
+or cori before writing.

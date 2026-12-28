@@ -25,7 +25,7 @@ the bridge's code does.
 
 | Mechanism | Serves |
 |---|---|
-| Receiving Tom's messages anywhere, any time | Mission item 1 (Tom gives work in conversation and never coordinates the gaps) |
+| Receiving Tom's messages anywhere, any time | Mission item 1 (Tom gives work in conversation, and neither Tom nor a client's lead coordinates the gaps) |
 | Questions, deliveries, and reports reaching Tom where he already is | Mission item 6 (attention spent as carefully as money) |
 | Tom's messages bound to his chat's session, and his `stop` to what it replies under, by structure | Constraint "Reliable stop, recovery, and correction": corrections and feedback carry provenance |
 | Every send an `act` effect released by the broker | Constraint "Bounded authority, metered spending"; effect classes [11] |

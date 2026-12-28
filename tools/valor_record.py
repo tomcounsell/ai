@@ -24,6 +24,7 @@ valor-record act answer TASK --text TEXT --by WHO [--via HOW] [--question-id Q] 
 valor-record act steer TASK --text TEXT --by WHO [--key K]
 valor-record act steer --in CHAT --from RECORD --by WHO [--text NOTE] [--key K]
 valor-record act stop TASK --why TEXT --by WHO [--via HOW] [--key K]
+valor-record act used TASK --pointer WHERE --by WHO [--via HOW] [--key K]
 
 Reads the ledger of this turn's own project: its chats, the messages each
 received and what they were bound to, its tasks and what became of them.
@@ -54,8 +55,9 @@ their live facts (team, role, organisation, asks, decisions, what is owed
 and delivered), each dated and sourced (docs/memory.md, People).
 `act` is a chat session's hands on its tasks, done now, in the turn
 (`core/gateway.py`, `tools/chat_tasks.py`): it starts, answers, steers or
-stops a task and prints `done` and what it did (a start prints the new
-task's id), or the error, exiting 1; so the turn writes its reply from
+stops a task, or marks a delivered one used (`used`: who used it, and
+`--pointer`, what shows it; any task on this Mac), and prints `done` and
+what it did (a start prints the new task's id), or the error, exiting 1; so the turn writes its reply from
 what happened. `act steer --in CHAT --from RECORD` hands the message
 `messages` prints as #RECORD to CHAT's session, any project's on any Mac,
 as said by whoever said it; `--text` is the session's note beside it.
@@ -186,7 +188,8 @@ def act_request(args: argparse.Namespace) -> dict:
     """The `act` body for the gateway: `task.<verb>`'s target and payload,
     as the chat_tasks performers read them, and the request's key."""
     names = {"start": ("instruction", "by", "context", "project", "in"), "answer": ("text", "by", "via", "question_id"),
-             "steer": ("text", "by", "in", "from"), "stop": ("why", "by", "via")}[args.op]  # fmt: skip
+             "steer": ("text", "by", "in", "from"), "stop": ("why", "by", "via"),
+             "used": ("pointer", "by", "via")}[args.op]  # fmt: skip
     attr = {"in": "into", "from": "record"}
     payload = {n: getattr(args, attr.get(n, n), None) for n in names}
     payload = {k: v.lstrip("#") if k == "from" else v for k, v in payload.items() if v is not None}
@@ -278,11 +281,11 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("channel")
     src.add_argument("--failed", action="store_true", help="the read failed")
     src.add_argument("--upto", help="how far it read: the last sha or message id")
-    acts = sub.add_parser("act", help="start, answer, steer or stop a task, now").add_subparsers(
+    acts = sub.add_parser("act", help="start, answer, steer or stop a task, or mark one used, now").add_subparsers(
         dest="op", required=True
     )
     ops = []
-    for op in ("start", "answer", "steer", "stop"):
+    for op in ("start", "answer", "steer", "stop", "used"):
         o = acts.add_parser(op)
         if op == "start":
             o.add_argument("--instruction", required=True, help="the request as written, with what it needs")
@@ -298,10 +301,13 @@ def main(argv: list[str] | None = None) -> int:
             o.add_argument(
                 "--from", dest="record", help="with --in: the message's record number, as messages prints it"
             )
+        elif op == "used":
+            o.add_argument("task", help="the delivered task's id")
+            o.add_argument("--pointer", required=True, help="what shows it was used: a message, the artifact")
         else:
             o.add_argument("task", help="the task's id")
             o.add_argument("--why" if op == "stop" else "--text", required=True)
-        if op in ("answer", "stop"):
+        if op in ("answer", "stop", "used"):
             o.add_argument("--via", help="how it came: chat, slack reaction :+1:, meet call")
         if op == "answer":
             o.add_argument("--question-id", help="only this open question")

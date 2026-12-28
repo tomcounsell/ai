@@ -15,7 +15,7 @@ import urllib.request
 import pytest
 
 from core import __main__ as kernel_main
-from core import broker, db, ledger, serve, tasks
+from core import broker, db, ledger, outcomes, serve, tasks
 from core.gateway import Gateway
 from tests.ports import listen
 from tests.test_board import channel, session_task
@@ -266,6 +266,95 @@ def test_a_chat_session_is_offered_no_task_effect_file_and_its_prompts_name_the_
 
 def test_both_the_task_read_and_the_act_command_parse(monkeypatch, capsys):
     monkeypatch.delenv("VALOR_RECORD_URL", raising=False)
-    for argv in (["task", "abc"], START, ["act", "stop", "t1", "--why", "done", "--by", "tom"]):
+    for argv in (["task", "abc"], START, ["act", "stop", "t1", "--why", "done", "--by", "tom"], used("t1")):
         assert valor_record.main(argv) == 2  # parsed; no kernel in this turn
-    assert capsys.readouterr().err.count("VALOR_RECORD_URL is not set") == 3
+    assert capsys.readouterr().err.count("VALOR_RECORD_URL is not set") == 4
+
+
+async def delivered(dsn) -> str:
+    """A task, reporting to no chat session, that has delivered."""
+    async with await db.connect(dsn) as conn:
+        t = await tasks.start(conn, tasks.Brief(instruction="the client's report"))
+        async with conn.transaction():
+            await ledger.append(conn, t, "task.delivered", {"summary": "done", "candidate": "abc"})
+    return t
+
+
+def used_rows(dsn, task_id):
+    return [r["payload"] for r in asyncio.run(rows_of(dsn, task_id)) if r["type"] == outcomes.USED]
+
+
+def used(task_id, pointer="slack:T0/C1/1798.1 'we sent it to the board'", by="tom"):
+    return ["act", "used", task_id, "--pointer", pointer, "--by", by, "--via", "chat"]
+
+
+def test_a_session_marks_any_delivered_job_used_with_its_pointer_once_per_act(dsn, room):
+    """Tom, 2026-12-28, item 16: "Start marking jobs used, each with a pointer
+    to what shows it." The task reports to no session: who used a job is not
+    the session's to bound."""
+    job = asyncio.run(delivered(dsn))
+    out, _ = asyncio.run(acting(dsn, room, used(job), used(job)))
+    (rc1, said1, _), (rc2, said2, _) = out
+    (mark,) = used_rows(dsn, job)
+    assert rc1 == rc2 == 0 and said1 == said2 and f"used_id {mark['used_id']}" in said1
+    assert mark["note"] == "slack:T0/C1/1798.1 'we sent it to the board'"
+    assert {k: mark["provenance"][k] for k in ("by", "via", "role_played")} == {
+        "by": "tom", "via": "chat", "role_played": False,
+    }  # fmt: skip
+
+
+def test_a_second_pointer_on_the_same_job_is_a_second_mark(dsn, room):
+    job = asyncio.run(delivered(dsn))
+    out, _ = asyncio.run(acting(dsn, room, used(job), used(job, pointer="the deck on their drive")))
+    assert [rc for rc, _, _ in out] == [0, 0] and len(used_rows(dsn, job)) == 2
+
+
+def test_a_job_with_no_delivery_or_no_task_is_not_marked_and_says_why(dsn, room):
+    async def bare():
+        async with await db.connect(dsn) as conn:
+            return await tasks.start(conn, tasks.Brief(instruction="not delivered"))
+
+    undelivered = asyncio.run(bare())
+    out, _ = asyncio.run(acting(dsn, room, used(undelivered), used("nosuchtask")))
+    (rc1, said1, _), (rc2, said2, _) = out
+    assert rc1 == rc2 == 1 and used_rows(dsn, undelivered) == []
+    assert "has no delivery to mark used" in said1 and "no task nosuchtask" in said2
+
+
+def test_a_mark_left_in_flight_by_a_killed_kernel_is_settled_by_recover(fresh, dm, monkeypatch):  # noqa: F811
+    chat = channel()
+    site, _ = names()
+    spec(site, chats=[chat])
+
+    class StuckUsed(chat_tasks.TaskUsed):
+        async def perform(self, action, key):
+            done = await super().perform(action, key)
+            self.started.set()
+            await asyncio.Event().wait()
+            return done
+
+    async def go():
+        session = await session_task(fresh, chat)
+        job = await delivered(fresh)
+        action = broker.Action("task.used", job, {"pointer": "their reply", "by": "tom", "via": "chat"})
+        async with await db.connect(fresh) as conn:
+            b = await tasks.brief(conn, session)
+        p = StuckUsed(b, fresh)
+        p.started = asyncio.Event()
+        conn = await db.connect(fresh)
+        requesting = asyncio.create_task(
+            broker.request(conn, broker.Performers(p), session, action, request_id="turn-1/act/u")
+        )
+        await p.started.wait()
+        requesting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await requesting
+        await conn.close()
+        async with await db.connect(fresh) as conn:
+            settled = await serve.recover(conn, factory(fresh), live=set())
+        return session, job, settled
+
+    session, job, settled = asyncio.run(go())
+    assert len(settled["reconciled"]) == 1 and len(used_rows(fresh, job)) == 1
+    outcomes_ = [r["payload"] for r in asyncio.run(rows_of(fresh, session)) if r["type"] == "effect.outcome"]
+    assert [o["kind"] for o in outcomes_] == ["done"]

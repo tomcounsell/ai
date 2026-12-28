@@ -61,7 +61,7 @@ page, and turns: a turn reads its own project's record (every chat the project's
 ways; Tom, 2026-10-24) through the gateway, which answers `valor-record` on the turn's token from
 `core/record.py` (and searches the project's memory the same way, `valor-record memory`, and reads and appends the project's facts, `valor-record facts` and `fact`, [memory.md](memory.md), Facts), so the turn never holds a ledger credential ([harnesses.md](harnesses.md),
 Reading the project's record). A chat session's `valor-record act` goes the same way: the gateway
-requests its `task.start|answer|steer|stop` from the broker in the turn, so the session reads the outcome
+requests its `task.start|answer|steer|stop|used` from the broker in the turn, so the session reads the outcome
 before it writes the reply that reports it ([plans/act-then-report.md](plans/act-then-report.md)).
 
 ## The task and its Brief
@@ -133,7 +133,7 @@ class; the requester never names a class. For each request the broker, under the
 Performing writes `effect.intent` and commits it before the performer runs, then `effect.outcome`,
 holding a session lock on the effect throughout. A kill between the two leaves a dangling intent,
 never a silent effect, and frees the lock. The resident kernel settles a dangling `push_branch` or
-`merge` from the target, and a chat session's dangling `task.start|answer|steer|stop` from the ledger
+`merge` from the target, and a chat session's dangling `task.start|answer|steer|stop|used` from the ledger
 (`tools/chat_tasks.py` `lookup`), on restart and when it regains its database (`broker.reconcile`, never on an unanswered lookup; the rule is
 in [data.md](data.md)), and a bridge's outbox settles its own sends; the intent carries the action,
 so any dangling intent can be reconciled.
@@ -358,7 +358,7 @@ measurably costs a turn.
 ## The attention log
 
 Attention spent is a ledger item. Mission item 6 puts it beside metered spending, and the Evidence
-section calls it "the one outcome number the system cannot perform against".
+section calls it "hard to perform against".
 
 **Built.** Every question is a `question.asked` row and its answer a `question.answered` row; every
 piece of feedback on a delivery is a `feedback.given` row naming the delivery it answers; every
@@ -474,7 +474,8 @@ re-take theirs and recovery runs without killing: no reap, no charge at an estim
 turn ends `interrupted` only when none of its processes runs. A
 provisioning a killed kernel left unfinished is redone by provisioning, not by recovery: it reaps
 what the dead attempt left running, clears its directory, and makes it again. Serves reliable stop
-and recovery, and Mission item 1: Tom never coordinates the gaps between steps.
+and recovery, and Mission item 1: neither Tom nor a client's lead coordinates the gaps between
+steps.
 
 The kernel rolls itself forward to its own merges (`core/rollout.py`): a merge whose outcome names
 the push URL and branch of the checkout it runs from. A merge that changes only `persona/`,

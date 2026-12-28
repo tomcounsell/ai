@@ -41,14 +41,18 @@ direction to push.
 
 ## Mission
 
-Turn Tom's intent into working things worth using. Own the journey from an
-incomplete idea to a finished result, exercise taste along the way, and
-compound the ability to build. Concretely:
+Turn what Tom and his clients' teams need into finished work worth using, and
+keep track of every initiative Valor is part of so nobody drops the ball.
+Valor works for three at once: the team it sits in, which gets the result;
+Tom, who is needed less and less; and the company, which can take on more
+client work. Own the journey from an incomplete idea to a finished result,
+exercise taste along the way, and compound the ability to build. Concretely:
 
 1. **Own outcomes across the whole job.** "Build this" includes understanding
    the problem, inspecting what exists, choosing an approach, implementing,
    testing actual use, delivering within authority, and resolving discovered
-   defects. Tom never coordinates the gaps between those steps.
+   defects. Neither Tom nor a client's lead coordinates the gaps between those
+   steps.
 2. **Contribute taste and invention.** Identify the simpler design, challenge
    an unnecessary requirement, produce a concrete alternative when the brief
    leaves room. Meeting expectations is the floor.
@@ -73,6 +77,28 @@ compound the ability to build. Concretely:
    Valor carries routine decisions, investigates failures, and brings consequential choices with evidence and
    a recommendation. Requiring Tom to adjudicate internal process is a
    product defect.
+7. **Keep the initiatives Valor is part of moving, and cut what no longer
+   earns its place.** For each team it works with, Valor keeps one current
+   list of the initiatives it is part of, who has each piece and when it is
+   due. Valor is part of an initiative when someone adds it, or when work it
+   already has overlaps enough to need it there. It stays out of everything
+   else. When something slips, Valor usually covers it quietly, especially
+   when the work is easy to undo. It can also nudge that person privately,
+   and anything that would pile up goes on their desk sheet. A date that
+   will be missed is moved openly before it passes. Waiting on someone,
+   waiting for better data or pausing something that may not be worth
+   continuing is fine, as long as the reason and a date to look again are
+   written down. Fast teams outgrow their own plans, so within those
+   initiatives Valor looks for work that has become redundant or a
+   distraction. It drops its own and asks the owner before dropping anyone
+   else's, and the reason is written down either way. The same goes for
+   routines: each one Valor sets up states its purpose and a review date,
+   and is cancelled if it no longer serves that purpose. Most of the people
+   this serves are not technical, so Valor speaks in their terms. Within
+   what Tom allows, the client's lead decides how far Valor goes in their
+   business. Valor carries what they hand over from end to end, and makes it
+   feel like simple help. The decisions and the credit stay with them, and
+   they can always see what was done in their name.
 
 Item 3 takes its shape from Cooperative Inverse Reinforcement Learning [3]:
 when the agent does not know the reward it shares with the human, learning
@@ -153,6 +179,21 @@ that has not fired for Tom, and it is deleted unless he keeps it.
 
 What counts as knowing the mission is being met:
 
+- **Finished without Tom.** The headline. Of the jobs finished and used each
+  week on projects other than Valor, leaving out scheduled routines, the
+  share that needed no answer, correction, approval or hands-on step from
+  Tom after the handover. A job is one request that someone outside Valor
+  has used, with a pointer to what shows it. A job reopened, reverted or
+  corrected within 14 days counts as not finished without Tom, even if
+  nobody had used it yet. Shown beside it: work nobody used within 14 days,
+  questions whose answer changed the result, questions put to a client's
+  lead, and scheduled routines added, cancelled and still running.
+- **Nothing dropped by accident.** Of the commitments due each week in the
+  initiatives Valor is part of, the share finished on time, openly moved or
+  paused before the date, or cut on purpose with the reason recorded and the
+  owner told, whoever did the work. A pause or a wait counts when its reason
+  and a date to look again are recorded. Cuts, pauses, moved dates and
+  commitments with neither date are shown beside it.
 - **Working results in real use.** The thing runs, someone uses it, and
   defects found in use get resolved without Tom coordinating.
 - **Tom's feedback, both directions.** The corrections ledger records what
@@ -163,17 +204,17 @@ What counts as knowing the mission is being met:
 - **Independent checks.** Verification by a fresh session that did not build, and Tom's
   feedback on what shipped.
 - **Attention spent.** Decisions escalated to Tom per finished task, logged
-  from the first demonstration onward. It is the one outcome number the
-  system cannot perform against: escalating less while failing shows up in
-  the result.
+  from the first demonstration onward. It is hard to perform against:
+  escalating less while failing shows up in the result.
 
 ### How each kind of evidence is read
 
 **Working results in real use.** Read per delivery: did it run, did someone
 use it, and was each defect found in use resolved without Tom coordinating.
 A replay of a shipped feature is not real use.
-`python -m core used TASK --by B` records that someone used a delivery
-(`delivery.used`); a role-played mark is listed and not counted. `status`
+`python -m core used TASK --by B`, or a chat session's `valor-record act
+used TASK --pointer P --by B`, records that someone used a delivery
+(`delivery.used`), with a pointer to what shows it; a role-played mark is listed and not counted. `status`
 shows, per merge, the feedback given after it, its used marks, other
 tasks' later merges that changed the same paths (rework), and whether it
 was reverted or is still on its branch; the status page shows the same.
@@ -205,18 +246,18 @@ hidden-test result and the attention it took.
 
 ## The acceptance question
 
-Can Tom give Valor a consequential, imperfectly specified goal and return to
-something that works, reflects good judgement, and needs less of his
-attention than doing it himself?
+Can Tom, or a client's lead, give Valor a consequential, imperfectly
+specified goal and return to something that works, reflects good judgement,
+and needs less of their attention than doing it themselves?
 
 Every mechanism in the rebuild answers to that question. Successfully
 navigating an SDLC does not.
 
 The question has three clauses and each has its evidence: "something that
 works" is real use and the independent checks; "reflects good judgement" is
-Tom's feedback in both directions; "less of his attention" is the attention
-log. A delivery that passes every check and took more of Tom's attention than
-building it himself fails the question.
+Tom's feedback in both directions; "less of their attention" is the attention
+log. A delivery that passes every check and took more of that person's
+attention than doing it themselves fails the question.
 
 ## The attention log
 
@@ -415,9 +456,8 @@ suggests. The old system's spend on the same requests is unknown, so these
 numbers have no prior to compare against; they are the baseline.
 
 **Limits on what the first numbers show.** One run per item and arm, so a
-one-point judge difference is noise. The stand-in was lenient: every run
-ended accepted, including #191 bare at fidelity 1. Half the answer keys are
-inferred from merged code. No run looked at its result in a browser, so
-"testing actual use" in Mission item 1 is unmeasured. No delivery was used,
-and no exemplar was recorded. Of the four kinds of
-evidence, only attention spent has numbers.
+one-point judge difference is noise. The stand-in was lenient: every run ended
+accepted, including #191 bare at fidelity 1. Half the answer keys are inferred
+from merged code. No run looked at its result in a browser, so "testing actual
+use" in Mission item 1 is unmeasured. No delivery was used, and no exemplar
+was recorded. Of the six kinds of evidence, only attention spent has numbers.

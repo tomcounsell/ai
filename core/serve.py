@@ -276,6 +276,7 @@ async def recover(
         "task.answer",
         "task.steer",
         "task.stop",
+        "task.used",
     ),
     *,
     checkout: Path | None = None,

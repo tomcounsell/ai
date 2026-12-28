@@ -651,8 +651,10 @@ reads kernel-written rows only and lists:
   in that window led to no use.
 
 A routine whose toml cannot be read is reported in the run's line and the rest
-go on. The routine only reports. Tom decides what to delete and asks for it;
-no merge of a deletion comes from the routine (Mission item 5).
+go on. The routine only reports. At its review date, Valor stops a routine of
+its own that no longer serves its purpose, and asks whoever requested any
+other. Stopping is easy to undo. Files are deleted only after Tom has seen the
+list; no merge of a deletion comes from the routine (Mission item 5).
 
 **Review date.** Every routine states its `purpose` and a `review` date
 (Tom, 2026-12-28, Mission item 7). From that date `routines.due` lists it as

@@ -67,6 +67,14 @@ come before the act it reports.
 - `valor-record act stop <task> --why "..." --by <who asked> [--via
   "<chat | slack reaction :-1:>"]` stops it. The board chat's session also
   stops any task of its project.
+- `valor-record act used <task> --pointer "<what shows it>" --by <who used
+  it> [--via "<chat | email | meet call>"]` marks a delivered job used:
+  "one request that someone outside Valor has used" (Tom, 2026-12-28),
+  shown by their message (its link or record number) or the artifact in
+  use. Mark it in the turn you see that, on the Mac whose ledger holds the
+  task (another Mac's task answers `no task`). A merge, a thanks or a
+  reaction is not use; a mark cannot be taken back, so when unsure, don't.
+  Work done in a chat with no task behind it has no delivery to mark.
 - `valor-record act steer --in <chat> --from <record> --by <who asked to
   hand it on> [--text "<your note>"]` hands a message to another chat's
   session, any project's, on any Mac (Tom, 2026-11-24). The message is the

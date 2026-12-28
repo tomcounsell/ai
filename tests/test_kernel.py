@@ -814,7 +814,7 @@ def test_every_reply_in_toms_dm_is_his_sessions_with_the_post_it_is_under(dsn, d
             b = await tasks.brief(conn, chat)
             reporting = await tasks.reporting(conn, chat)
             rows = await ledger.read(conn, chat)
-        _, answering, _, _ = chat_tasks.performers(b, dsn)
+        _, answering, _, _, _ = chat_tasks.performers(b, dsn)
         async with await db.connect(dsn) as conn:
             refused = await answering.refuse(conn, broker.Action("task.answer", waiting, {"text": "blue"}))
         await answering.perform(broker.Action("task.answer", waiting, {"text": "blue", "by": "tom"}), "a1")
@@ -899,7 +899,7 @@ def test_a_root_task_with_no_session_reports_to_the_operator_chats_session(dsn, 
             await notices.credential(conn, root, "abc", missing=True)
             operator = await intake.chat_session(conn, "telegram", bridges.OPERATOR_CHAT)
             b = await tasks.brief(conn, operator)
-        _, answer, steer, stop = chat_tasks.performers(b, dsn)
+        _, answer, steer, stop, _ = chat_tasks.performers(b, dsn)
         async with await db.connect(dsn) as conn:
             refused = await steer.refuse(
                 conn, broker.Action("task.steer", await new_task(dsn), {"text": "x"})
@@ -2053,7 +2053,12 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "then at most one ask, only for what is both urgent and important",
         "goes in the Sheet or an attached page the brief names, and in its thread only when asked",
         "in a chat without threads, no further messages",
-        "then one short message on the slip that matters most, the others in the Sheet or a page it names",
+        # Tom, 2026-12-28, items 10 and 11 (thread 1798464597.212289).
+        "then one short private message to that person on the slip that matters most, the others on their "
+        "desk sheet if they wait on that person, otherwise in the Sheet",
+        "Stay out of initiatives you weren't added to, unless they overlap your own work enough to need you there",
+        "Record the reason either way (Tom, 2026-12-26 and 2026-12-27)",
+        "mark it in that turn with `valor-record act used`",
         "No drip of batches, and nothing asked twice",
         "record a `trust` fact about them naming that kind of decision",
         "`<delay> name: rhythm`",
@@ -2330,7 +2335,7 @@ def test_a_chat_session_starts_answers_and_stops_its_tasks_which_report_only_to_
         session_id = (await said(dsn, "valor, bump the stripe sdk"))["task_id"]
         async with await db.connect(dsn) as conn:
             b = await tasks.brief(conn, session_id)
-        start, answer, _, stop = chat_tasks.performers(b, dsn)
+        start, answer, _, stop, _ = chat_tasks.performers(b, dsn)
         made = await start.perform(
             broker.Action("task.start", "work", {"instruction": "Bump stripe", "by": "Robin"}), "k1"
         )

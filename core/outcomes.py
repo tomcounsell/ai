@@ -1,7 +1,8 @@
 """What came after a task's merges and deliveries: Tom's feedback after a
 merge, later merges by other tasks that touched the same paths, whether the
 merge was reverted or is still on its branch, and whether someone used the
-work (`delivery.used`, written only by `python -m core used`).
+work (`delivery.used`, written by `python -m core used` or a chat
+session's `valor-record act used`, `tools/chat_tasks.py`).
 
 What a merge landed (`landed`: the head it came after, its own commits, and
 the paths they change) is recorded by the broker on the merge's

@@ -27,8 +27,7 @@ Adopted 2026-10-15 from "Valor rebuild: missteps and hard rules"
    replays are evidence, never the finish line.
 6. **Bars do not move.** A done criterion is met or Tom drops it in
    writing. No agent rewrites, replaces or marks one done on its own say-so.
-7. **Real work outnumbers self-work.** In any week, most merged tasks are
-   on projects other than Valor.
+7. Dropped (Tom, 2026-12-27)
 8. **Bloat is refused, not budgeted.** No line count is a bar (Tom,
    2026-10-16). Production code that nothing in production uses fails the
    suite (`tests/test_bloat.py`). The reviewer refuses a line that buys
