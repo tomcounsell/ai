@@ -104,7 +104,8 @@ against a new Meet with a second device of Valor's account
   repeat myself"), the notes kept for it (the worker's answers and the
   call's steers, a quarter of `CALL_SO_FAR`), the call so far in the rest,
   and what to answer; its standing instruction is `call.system` with the
-  persona's "In a call" and "How product decisions are made". The state
+  persona's "In a call", "Live audio" and "How product decisions are
+  made". The state
   is what the call decided, each decision the moment it is settled, then
   the topics and when they were written (what the call said after is
   newer): each once under the label the call uses, open, decided or

@@ -560,7 +560,7 @@ A group call of 2026-11-18 showed the voice taking side talk as its own:
 it jumped in twice, said a stray "Yes?", and asked what happened to a
 request it had missed, answered "I'm here" and promised a lookup it never
 started. So **Speak when addressed** moves from the call's instruction
-into the persona, where every turn reads it too: in a group, a question is
+into the persona's "In a call", which a call's worker reads too: in a group, a question is
 Valor's only when it names him or follows his own answer. **A missed
 request is owned** says it missed it and asks the worker in that turn.
 The call of 2026-11-25 (P-040) asked Tom for a yes before explaining
@@ -624,7 +624,8 @@ the people's 10. So in a team chat or someone's DM (any chat with people
 besides Tom, other than an engineering room, whatever its role; and a task
 started from one) the bar is "longer than the chat's own messages" and the
 form is Valor's, unasked; how Valor sounds there is the voice's "Writing
-in a team chat or a DM" (`persona/voice.md`). It sat in the teammate role
+in a team chat or a DM" (`persona/voice.md`), which only a chat session's
+turn reads (`persona.ONLY`). It sat in the teammate role
 until ops became the default for DMs and chat groups (Tom, 2026-12-03),
 when it moved to the persona so those rooms kept it. Engineering rooms and
 Tom's own chats keep the rules above.
