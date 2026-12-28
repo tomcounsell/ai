@@ -893,6 +893,10 @@ the rows.
 
 ## Backups
 
+**Purpose:** a Mac's ledger survives a bad migration or a damaged
+database, from last night's dump. **Review:** 2027-03-29 (the routines
+pass, Tom 2026-12-28; `com.valor.backup`, 03:00, every Mac).
+
 `python -m core backup` dumps the kernel database to the `backup_dir`
 setting, by default `~/valor-backups` on the Mac's own disk, which covers a
 bad migration or a damaged database but not the disk itself.
