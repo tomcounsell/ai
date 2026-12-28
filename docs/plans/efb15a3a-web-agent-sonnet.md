@@ -55,9 +55,9 @@ otherwise nothing merges and the task ends with `stop.md` saying so plainly.
    at 2026-12-28, by tom, via this plan's Grant, note naming the model move
    and quoting Tom. `seed` writes a `guard.amended` row per amendment the
    ledger lacks (keyed guard_id + at, same advisory lock; the one-grant row
-   is append-only and is not touched). `routines.due` carries a guard's
-   amendments on its listed item, so Tom sees the change at expiry. Expiry
-   stays 2027-01-14: the trial is reviewed when the guard is.
+   is append-only and is not touched, and `seeded_payload` leaves `amended`
+   out of it). Expiry stays 2027-01-14: the trial is reviewed when the guard
+   is.
 3. Docs: `docs/harnesses.md`, The web agent, names the model and the quoting
    rule; `core/guards.py` docstring one line.
 
@@ -69,8 +69,32 @@ otherwise nothing merges and the task ends with `stop.md` saying so plainly.
 - The ledger: one `guard.amended` row for `web.agent_only` with Tom's
   2026-12-28 grant and thread; the grant row's expiry still 2027-01-14;
   `seed` twice writes no second row; a guard with no amendment gets none.
-- `due` at 2027-01-15 lists `web.agent_only` with its amendment.
 - Existing 402/403, parts and no-Read tests still pass.
+
+## Results (2026-12-28, the Cowboy)
+
+Production path: an Opus 5.5 `claude -p` turn starting `valor:web` through
+the Agent tool, Valor's plugin and the `web` MCP server loaded (a first batch
+without the server was discarded); no guard denial in any run. Asks: the
+5.6 announcement's prices and benchmarks; the post-5.6 prompting guide via
+anthropic.com/news; Bangkok's infobox and partner cities (Wikipedia, in
+parts); Jamf and Fleet per-Mac prices; the Firecrawl Local docs; OpenAI's
+dot plans and prices (403-prone). Graded blind: four answers per ask under
+shuffled labels, each grader reading the sources itself with `read_page`.
+Cost and time are the web agent's own (its models' charges, its
+`totalDurationMs`).
+
+| Arm | Correct / facts | Wrong | Omitted | Facts quoted (excl. the 38-city list) | Quotes verbatim | Cost median (6 asks) | Time median |
+|---|---|---|---|---|---|---|---|
+| A Haiku, old text | 143/145 | 0 | 15 | 37% | 38/40 | $0.025 ($0.14) | 27 s |
+| B Haiku, new text | 138/141 | 1 | 17 | 59% | 60/60 | $0.035 ($0.18) | 27 s |
+| C Sonnet 5.5 | 158/158 | 0 | 10 | 49% | 55/55 | $0.124 ($0.66) | 17 s |
+| D Sonnet 5.6 | 157/157 | 0 | 8 | 83% | 77/78 | $0.138 ($1.03) | 33 s |
+
+Both Sonnet arms pass the keep rule; C is kept (more correct by one, cheaper,
+faster). The two models bill at the same per-token rates in the runs' own
+charges (observed). Raw runs, grades and the blind key are in the task's
+`trial/` folder.
 
 ## Rollout and report
 

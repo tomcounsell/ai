@@ -813,7 +813,15 @@ plugin (`skills/valor/agents/web.md`) whose tools are those two and
 `mcp__web__read_page`, Yudame Tools' Web Pages (`yudame-tools web mcp`, each
 Mac's user-scope `web` server, docs/rollout.md step 9), which it tries when
 WebFetch gets a 402, a 403 or an empty page: Firecrawl Local on the Mac,
-with Chrome started without its own sandbox inside a turn's. A long page
+with Chrome started without its own sandbox inside a turn's. It runs on
+`claude-sonnet-5-5` and returns, for every fact, the passage it rests on,
+quoted word for word, with that page's URL; where the exact words matter
+(figures, prices, tables, dates, names) it reads the page with `read_page`
+rather than WebFetch, which answers through its own summarizing model, and
+marks a fact resting only on a summary. Tom, 2026-12-28, thread
+1798041512.183639; measured on six past asks
+([plans/efb15a3a-web-agent-sonnet.md](plans/efb15a3a-web-agent-sonnet.md),
+Results), and ledgered as the guard's `guard.amended` row. A long page
 (a Wikipedia article, 35k-309k characters) comes from `read_page` in parts
 small enough that Claude Code shows them whole, each ending with a line
 naming the next part, and the agent asks for parts until it has the answer.

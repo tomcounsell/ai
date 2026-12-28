@@ -7,7 +7,8 @@ The four granted with the pipeline on 2026-10-01, and the web guard granted on
 2026-11-01 (docs/plans/one-voice.md), and the read-only mail sign-in
 granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
 mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), are seeded by `db.migrate` on the
-`guards` stream, once each. This module records; the expiry routine (`core/routines.py`) reads the
+`guards` stream, once each. A granted change to one (the web agent's model,
+2026-12-28) is its own `guard.amended` row, once per guard and date. This module records; the expiry routine (`core/routines.py`) reads the
 rows and proposes the deletion of what is due.
 """
 
@@ -114,6 +115,25 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "via": "the 2026-10-16 orchestration rulings, seeded by migrate",
         # It fires inside a turn, which cannot reach the ledger.
         "firing_record": False,
+        "amended": (
+            {
+                "at": "2026-12-28",
+                "change": (
+                    "the agent behind the guard moves from claude-haiku-5-5 to claude-sonnet-5-5 and quotes "
+                    "the page, with its URL, for every fact it reports; the hook is unchanged"
+                ),
+                "evidence": (
+                    "six past web asks, graded blind against the source pages: 158 of 158 facts correct "
+                    "against 143 of 145, 10 omissions against 15, median $0.12 against $0.03 per ask "
+                    "(docs/plans/efb15a3a-web-agent-sonnet.md, Results)"
+                ),
+                "note": (
+                    'Tom, 2026-12-28, thread 1798041512.183639: "2 and 3 are approved"; item 3: "try Sonnet '
+                    'for my web agent, quoting pages word for word, instead of Haiku summarizing them."'
+                ),
+                "via": "docs/plans/efb15a3a-web-agent-sonnet.md, Grant",
+            },
+        ),
     },
     {
         "guard_id": "update.room",
@@ -235,7 +255,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
 def seeded_payload(guard: dict[str, Any]) -> dict[str, Any]:
     """A seeded guard's row: the pipeline's grant date, expiry, note and
     provenance unless the entry carries its own."""
-    entry = {k: v for k, v in guard.items() if k != "via"}
+    entry = {k: v for k, v in guard.items() if k not in ("via", "amended")}
     granted = entry.setdefault("granted_at", GRANTED.isoformat())
     entry.setdefault("expires", EXPIRES.isoformat())
     entry.setdefault("note", NOTE)
@@ -250,9 +270,21 @@ def seeded_payload(guard: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def amended_payload(guard_id: str, change: dict[str, Any]) -> dict[str, Any]:
+    """A granted change to a seeded guard: its own `guard.amended` row, since
+    the grant row is never changed."""
+    entry = {k: v for k, v in change.items() if k != "via"}
+    return {
+        "guard_id": guard_id,
+        **entry,
+        "provenance": {"by": "tom", "via": change["via"], "role_played": False, "at": change["at"]},
+    }
+
+
 def seed(conn) -> int:
-    """Seed the granted guards that the ledger does not hold yet, as the
-    owner, synchronously. Returns how many were written."""
+    """Seed the granted guards, and their granted changes (`amended`), that
+    the ledger does not hold yet, as the owner, synchronously. Returns how
+    many rows were written."""
     from psycopg.types.json import Jsonb
 
     written = 0
@@ -269,4 +301,16 @@ def seed(conn) -> int:
                     (STREAM, Jsonb(seeded_payload(guard))),
                 )
                 written += 1
+            for change in guard.get("amended", ()):
+                found = conn.execute(
+                    "SELECT 1 FROM events WHERE type = 'guard.amended' AND payload->>'guard_id' = %s "
+                    "AND payload->>'at' = %s",
+                    (guard["guard_id"], change["at"]),
+                ).fetchone()
+                if found is None:
+                    conn.execute(
+                        "INSERT INTO events (task_id, type, payload) VALUES (%s, 'guard.amended', %s)",
+                        (STREAM, Jsonb(amended_payload(guard["guard_id"], change))),
+                    )
+                    written += 1
     return written

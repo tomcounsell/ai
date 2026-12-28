@@ -43,7 +43,11 @@ def test_only_the_web_agent_reaches_the_web():
         assert out["permissionDecision"] == "deny" and "valor:web" in out["permissionDecisionReason"]
     front = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---")[1]
     tools = next(line for line in front.splitlines() if line.startswith("tools:"))
-    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {"WebFetch", "WebSearch", "mcp__web__read_page"}
+    assert {t.strip() for t in tools.removeprefix("tools:").split(",")} == {
+        "WebFetch",
+        "WebSearch",
+        "mcp__web__read_page",
+    }
     registered = json.loads((Path(VALOR_PLUGIN) / "hooks" / "hooks.json").read_text())["hooks"]
     assert registered["PreToolUse"][0]["matcher"] == "WebFetch|WebSearch"
 
@@ -63,6 +67,44 @@ def test_the_web_agent_reads_a_long_page_in_parts_with_no_file_access():
     line = next(line for line in body.splitlines() if "part" in line and "not the page" in line)
     assert "read_page" in line
     assert not re.search(r"\bRead\b", body) and "saved to a file" not in body
+
+
+def test_the_web_agent_runs_on_sonnet_and_quotes_the_page_for_every_fact():
+    # docs/harnesses.md, The web agent (Tom, 2026-12-28, thread 1798041512.183639):
+    # Sonnet 5.5, a quoted passage and URL per fact, and read_page's own text where
+    # the exact words matter, since WebFetch answers through a summarizing model.
+    _, front, body = (Path(VALOR_PLUGIN) / "agents" / "web.md").read_text().split("---", 2)
+    assert "model: claude-sonnet-5-5" in front.splitlines()
+    returned = next(line for line in body.splitlines() if line.startswith("Return findings"))
+    assert all(words in returned for words in ("for every fact", "quoted word for word", "URL"))
+    exact = next(line for line in body.splitlines() if "exact words matter" in line)
+    assert all(words in exact for words in ("read_page", "parts", "figures", "tables", "WebFetch", "summar"))
+    assert "rests only on a WebFetch or search summary" in exact
+
+
+def test_a_granted_change_to_a_guard_is_its_own_row_once(dsn):
+    with psycopg.connect(dsn) as conn:
+        grant = conn.execute(
+            "SELECT payload FROM events WHERE type = 'guard.granted' AND payload->>'guard_id' = 'web.agent_only'"
+        ).fetchone()[0]
+        amended = [
+            r[0] for r in conn.execute("SELECT payload FROM events WHERE type = 'guard.amended'").fetchall()
+        ]
+    # The grant row is untouched: same expiry, no amendment inside it.
+    assert "amended" not in grant and grant["expires"] == "2027-01-14"
+    assert [(a["guard_id"], a["at"]) for a in amended] == [("web.agent_only", "2026-12-28")]
+    (web,) = amended
+    assert "claude-sonnet-5-5" in web["change"] and "1798041512.183639" in web["note"]
+    assert web["provenance"] == {
+        "by": "tom",
+        "via": "docs/plans/efb15a3a-web-agent-sonnet.md, Grant",
+        "role_played": False,
+        "at": "2026-12-28",
+    }
+    with psycopg.connect(
+        settings.dsn(owner=True, database=psycopg.conninfo.conninfo_to_dict(dsn)["dbname"])
+    ) as conn:
+        assert guards.seed(conn) == 0
 
 
 def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
