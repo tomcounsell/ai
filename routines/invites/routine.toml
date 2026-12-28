@@ -8,6 +8,8 @@ need = [
     "Tom's invite for 2026-11-12 sat unanswered: no code read invites, and a call was joined only when asked in a chat",
 ]
 created = 2026-11-11
+purpose = "Valor accepts the calendar invites its projects' people send and joins each call on time, prepared."
+review = 2027-03-29
 instruction = "Accept each Google Calendar invite with a Meet link on Valor's calendar whose project is placed on this Mac, and wake that project's call chat minutes before each starts."
 
 [schedule]

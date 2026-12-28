@@ -8,6 +8,8 @@ need = [
     "2026-10-30 outage (text = smallint in intake.root_of, chat down on all four Macs) reached no exception tracker",
 ]
 created = 2026-10-30
+purpose = "No exception in Valor goes unseen: each unresolved Sentry issue is sorted nightly and a real defect gets an issue and a fix task."
+review = 2027-03-29
 project = "valor"
 branch = "main"
 instruction = """Review the unresolved issues of the `valor` Sentry project with `sentry-cli` (check `sentry-cli issues --help` for the verbs and flags).

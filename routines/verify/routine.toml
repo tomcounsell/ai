@@ -8,6 +8,8 @@ need = [
     "Hand runs on 2026-10-12 found 7c57334f8 had left test_advisor red on the branch, unnoticed",
 ]
 created = 2026-10-12
+purpose = "A red test on Valor's main branch gets a fix task the night it appears."
+review = 2027-03-29
 project = "valor"
 branch = "main"
 instruction = "Run the project's suite at the head of its branch in the check sandbox, and start one fix task for each group of red tests that no task already holds."

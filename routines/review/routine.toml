@@ -9,6 +9,8 @@ need = [
   "2026-11-20 to 2026-12-18: #valor-dev's session bcfdda8e1251 ended on a usage limit holding four asks on Tom whose wakes could never fire",
 ]
 created = 2026-12-18
+purpose = "Every open item on a Mac is decided nightly, and every wait on Tom is on Tom's Desk."
+review = 2027-03-29
 instruction = "Report each open item on this Mac (tasks waiting or quiet, chat sessions' pending waits, ended sessions' leftover waits) to the session that hears it, which decides it. Start no turn and send no one anything."
 
 [schedule]

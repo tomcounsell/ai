@@ -442,6 +442,8 @@ def _reporter(p: dict[str, Any]) -> str:
         )
     if kind == "review":
         return f"The nightly review ({who})"
+    if kind == "expiry":
+        return f"The expiry routine, on routines past their review date ({who})"
     if p.get("stream"):
         return f"The kernel reports ({who}, {kind})"
     if p.get("ops"):

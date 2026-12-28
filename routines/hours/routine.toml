@@ -8,6 +8,8 @@ need = [
     "The old system logged it (tools/valor_calendar.py at old-system); without it October's hours were rebuilt by hand",
 ]
 created = 2026-11-01
+purpose = "Valor's working time on each client project is on that project's calendar, for invoicing."
+review = 2027-03-29
 instruction = "Write the time Valor worked on each client project placed on this Mac, from its record, to the project's calendar for the last seven days."
 
 [schedule]

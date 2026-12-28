@@ -11,7 +11,8 @@ routine's spending. `routine.ran` rows on the objective record each firing.
 `run` is `python -m core routine NAME`: launchd runs it, the routine's
 runner starts or continues the run, and the resident kernel drives the
 run's tasks as background work (`tasks.background`). `due` is the expiry
-sweep's one fold: the guards and routines whose ninety days are up.
+sweep's one fold: the guards and routines whose ninety days are up, and the
+routines past their review date.
 `report` is the period spending fold the command line and the status page
 both read. Spending is reported and never stops anything.
 """
@@ -74,8 +75,9 @@ class Refused(ValueError):
 
 @dataclass(frozen=True)
 class Routine:
-    """`routine.toml`, as the kernel's checkout holds it. `need` is stored
-    and shown, never enforced. `project` and `branch` name the project spec
+    """`routine.toml`, as the kernel's checkout holds it. `need`, `purpose`
+    and `review` are stored and shown, never enforced: at `review` the
+    expiry run asks whether the routine still serves `purpose`. `project` and `branch` name the project spec
     and branch a runner that starts a workspace task provisions."""
 
     name: str
@@ -92,6 +94,8 @@ class Routine:
     project: str | None = None
     at_load: bool = False
     branch: str | None = None
+    purpose: str | None = None
+    review: date | None = None
 
 
 def load(name: str, directory: str | Path | None = None) -> Routine:
@@ -141,6 +145,12 @@ def load(name: str, directory: str | Path | None = None) -> Routine:
     created = found["created"]
     if not isinstance(created, date) or isinstance(created, datetime):
         raise Refused(f"{path}: created is a date")
+    review = found.get("review")
+    if review is not None and (not isinstance(review, date) or isinstance(review, datetime)):
+        raise Refused(f"{path}: review is a date")
+    purpose = found.get("purpose")
+    if purpose is not None and not isinstance(purpose, str):
+        raise Refused(f"{path}: purpose is text")
     need = found.get("need") or []
     if not isinstance(need, list) or not all(isinstance(n, str) for n in need):
         raise Refused(f"{path}: need is a list of text")
@@ -159,6 +169,8 @@ def load(name: str, directory: str | Path | None = None) -> Routine:
         project=found.get("project"),
         branch=found.get("branch"),
         at_load=at_load,
+        purpose=purpose,
+        review=review,
     )
 
 
@@ -375,7 +387,12 @@ async def report(conn, name: str, now: datetime | None = None) -> dict[str, Any]
             entry["outcome"] = "stopped"  # a stop after the firing outlives its outcome
     in_period = [e for e in listed if since < e["started_at"] <= now]
     last = listed[-1] if listed else None
+    try:
+        review = load(name).review
+    except Refused:
+        review = None
     return {
+        "review": review,
         "name": name,
         "objectives": objectives,
         "ceilings": sorted({r["ceiling"] for r in registered}),
@@ -419,9 +436,10 @@ def listing(rep: dict[str, Any]) -> str:
         if last
         else "never run"
     )
+    review = f"; review {rep['review']}" if rep.get("review") else ""
     return (
         f"{rep['name']}: {seen}; over the last {rep['period_days']} days "
-        f"{tasks.usd(rep['period_spent_usd_micros'])} in {rep['period_runs']} runs"
+        f"{tasks.usd(rep['period_spent_usd_micros'])} in {rep['period_runs']} runs{review}"
     )
 
 
@@ -683,6 +701,33 @@ async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
                 "firing_record": True,
             }
         )
+    for name in names():
+        try:
+            r = load(name)
+        except Refused:
+            continue  # reported once above, or by the next run
+        if r.review is None or today < r.review:
+            continue
+        # Keyed by name and date, apart from the ninety-day key: neither
+        # listing hides the other, and a moved date is listed when it passes.
+        key = ("review", f"{name}@{r.review.isoformat()}")
+        if listed_recently(key):
+            continue
+        items.append(
+            {
+                "kind": "review",
+                "id": key[1],
+                "routine": name,
+                "name": f"the routine {name}",
+                "purpose": r.purpose,
+                "incident": "; ".join(r.need) or None,
+                "mission_items": [r.mission_item],
+                "granted_at": r.created.isoformat(),
+                "expires": r.review.isoformat(),
+                "last_firing": None,
+                "firing_record": True,
+            }
+        )
     return {"items": items, "malformed": malformed}
 
 
@@ -713,6 +758,13 @@ def render(found: dict[str, list[dict[str, Any]]], r: Routine) -> str:
     with its incident, mission item, grant date, expiry, and last firing."""
 
     def entry(i: dict[str, Any]) -> str:
+        if i["kind"] == "review":
+            return (
+                f"- review {i['routine']}: past its review date {i['expires']}\n"
+                f"  purpose: {i['purpose'] or '(none stated)'}\n"
+                f"  requested: {i['incident']}\n"
+                f"  mission items: {', '.join(str(m) for m in i['mission_items'] or [])}"
+            )
         firing = (
             f"last fired {i['last_firing']}"
             if i["last_firing"]
@@ -771,11 +823,51 @@ async def task_runner(ctx: Context) -> Ran:
     return Ran(run_id, "started", summary, cleared)
 
 
+REVIEW_HEAD = (
+    "Routines past their review date (docs/routines.md, Expiry). For each: stop a routine of Valor's own "
+    "that no longer serves its purpose (`python -m core stop <objective>` on every Mac it runs on; stopping "
+    "is easy to undo, and no file is deleted before Tom has seen the list), ask whoever requested any other "
+    "(on their desk, with your recommendation), or commit a new `review` date to its routine.toml with what "
+    "showed it still serves its purpose (`python -m core routines` on each Mac)."
+)
+
+
 async def expiry_runner(ctx: Context) -> Ran:
-    """Report what is past its ninety days to Tom, as the run's summary. It
-    starts no task and deletes nothing: a deletion is Tom's to ask for."""
+    """Report what is past its ninety days, as the run's summary. It starts
+    no task and deletes nothing: a deletion is Tom's to see first. Routines
+    past their review date also go, as one `expiry` report, to the session
+    of the `valor` project's first chat, on the Mac that project is placed
+    on, which decides each (`review_report`)."""
     found = await due(ctx.conn, ctx.now)
     unread = "".join(f"; not read, {m}" for m in found["malformed"])
     if not found["items"]:
         return Ran(None, "nothing_due", f"nothing due{unread}")
-    return Ran(None, "listed", render(found, ctx.routine) + unread)
+    text = render(found, ctx.routine)
+    reported = await review_report(
+        ctx.conn, ctx.objective, [i for i in found["items"] if i["kind"] == "review"], text
+    )
+    return Ran(None, "listed", text + unread + (f"; reported as {reported}" if reported else ""))
+
+
+async def review_report(conn, objective: str, items: list[dict[str, Any]], listed: str) -> str | None:
+    """One `expiry` report of the routines past their review date, to the
+    `valor` chat's session when that project is placed here; its about key
+    names every item, so the same list is reported once. None when there
+    is nothing to report, the project is elsewhere, or it was made."""
+    from core import intake, notices
+
+    if not items:
+        return None
+    try:
+        spec = workspace.Spec.load("valor")
+    except workspace.Refused, FileNotFoundError:
+        return None
+    if not spec.placed_here or not spec.chats:
+        return None
+    channel, _, chat_id = spec.chats[0].partition(":")
+    session = await intake.session_for(conn, channel, chat_id, spec)
+    if session is None:
+        return None
+    key = "expiry:" + ",".join(sorted(i["id"] for i in items))
+    return await notices.request(conn, objective, kind="expiry", about_key=key,
+                                 text=f"{REVIEW_HEAD}\n\n{listed}", session=session)  # fmt: skip

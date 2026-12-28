@@ -23,6 +23,7 @@ reads it from `settings.routines_dir` and never from a task's workspace.
 | `ceiling`, `model` | the effect class every run's tree is capped at, and the model seat or an exact model id | Bounded authority, metered spending |
 | `mission_item`, `need` | the mission item it serves and the demonstrated need, shown on the status page and never enforced | Mission item 5 |
 | `created`, `instruction` | the date, and the text a run is given | Mission item 5 |
+| `purpose`, `review` | one sentence on what the routine is for, and the date it is next looked at (Expiry, below); shown by `python -m core routines`, never enforced; every routine in `routines/` states both | Mission item 7 |
 | `project`, `branch` | the project spec and branch a runner that starts a workspace task provisions | |
 | `[schedule]` | `minute`, `hour`, `day`, `weekday`, `month` (whole numbers in launchd's ranges: 0-59, 0-23, 1-31, 0-7, 1-12), or `interval` in seconds, a whole number that fits a plist integer (signed 64-bit); calendar keys and `interval` are not given together, since the printer writes one trigger | launchd for the ranges; the printer for "not both" |
 
@@ -147,7 +148,8 @@ run and its period spending; a run stopped after its firing is listed
 The routines the kernel holds:
 
 - **expiry** (04:00 daily): `routines.due` folds the ledger and lists the
-  guards and routines past their ninety days. The list is the run's summary,
+  guards and routines past their ninety days, and the routines past their
+  `review` date. The list is the run's summary,
   held in the record. The run starts no task and deletes nothing. An expiry
   firing holds the session lock `routine:expiry` throughout.
 - **conditions** (05:00 daily, ceiling `propose`): checks each committed
@@ -648,3 +650,18 @@ reads kernel-written rows only and lists:
 A routine whose toml cannot be read is reported in the run's line and the rest
 go on. The routine only reports. Tom decides what to delete and asks for it;
 no merge of a deletion comes from the routine (Mission item 5).
+
+**Review date.** Every routine states its `purpose` and a `review` date
+(Tom, 2026-12-28, Mission item 7). From that date `routines.due` lists it as
+kind `review` (its expiry run included; the ninety-day rule never lists
+expiry), keyed by name and date apart from its ninety days, so neither
+listing hides the other and a date moved forward is listed when it passes.
+On the Mac the `valor` project is placed on, the expiry run writes the
+routines past their review date as one `expiry` report to the session of
+that project's first chat (`routines.review_report`), once per list; that
+session stops a routine of Valor's own that no longer serves its purpose
+(`python -m core stop <objective>` on each Mac), asks whoever requested any
+other, or commits a new `review` date with what showed it still serves.
+Scheduled jobs outside `routines/` (the backup, the nightly Homebrew job,
+the work vault's sync, a rhythm room's beats) state theirs where each is
+defined; nothing reads those on the day.

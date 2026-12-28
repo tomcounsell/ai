@@ -8,6 +8,8 @@ need = [
   "2026-11-13: the nightly upgrade broke every Mac's database; two were still broken twelve hours later, and no Mac noticed another's",
 ]
 created = 2026-11-13
+purpose = "The Macs heal each other: a broken Mac is held from the nightly upgrade and fixed, and only what stays broken is reported."
+review = 2027-03-29
 instruction = "Read the health of each Mac in VALOR_WATCH over ssh; hold the nightly upgrade of a broken one, fix what it could not fix itself, and report only what stays broken."
 
 [schedule]

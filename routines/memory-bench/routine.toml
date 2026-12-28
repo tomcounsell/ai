@@ -8,6 +8,8 @@ need = [
     "The old system's recall was never measured stably: its July baseline reported a 99% act rate while its outcome log held about 14,000 dismissals to 370 uses",
 ]
 created = 2026-11-09
+purpose = "Memory's long-term, episodic and seasonal recall is measured monthly, so a change to memory shows whether it helped."
+review = 2027-01-05
 project = "valor"
 branch = "main"
 instruction = """Re-run the private memory measurement (docs/plans/memory-measure.md, docs/memory.md "Measuring recall"). Everything it reads and writes is in ~/Desktop/Valor/memory-bench/ (its README.md says how); none of it goes in any repository, and you send no one anything.

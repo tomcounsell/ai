@@ -11,6 +11,8 @@ need = [
     "Observed 2026-12-08 (task ba373e6e4817): 1,302 open vulnerability alerts across 8 repositories, 37 critical, one on CISA's KEV list open since June, unworked",
 ]
 created = 2026-12-08
+purpose = "Each software repository's dependencies are looked at weekly, and a known-exploited one daily, with fixes started without anyone asking."
+review = 2027-03-29
 instruction = """Goal: know where this repository's dependencies stand this week (known vulnerabilities, exploited ones first, and the health of what it depends on), and get anything that needs fixing into the hands of a fix task, so nobody has to ask.
 
 How this project raises and lands work is its own: read it before acting (the repository's CLAUDE.md and CONTRIBUTING, how its past security and dependency fixes landed, its dev room's history, its spec's merge setting). The review itself reports; it changes no code.

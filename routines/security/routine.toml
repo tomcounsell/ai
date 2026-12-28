@@ -11,6 +11,8 @@ need = [
     "Observed 2026-12-08 (task 0d226f9d3fa4): no repository has secret or code scanning running, and client Sentry projects get no review",
 ]
 created = 2026-12-08
+purpose = "Each repository in active work gets a weekly security look, with fixes started without anyone asking."
+review = 2027-03-29
 instruction = """Goal: know where this repository's security stands this week, and get anything that needs fixing into the hands of a fix task, so nobody has to ask.
 
 How this project raises and lands work is its own: read it before acting (the repository's CLAUDE.md and CONTRIBUTING, how its past security and dependency fixes landed, its dev room's history, its spec's merge setting). The review itself reports; it changes no code. Known vulnerabilities in dependencies, and Dependabot's alerts and pull requests, are the weekly dependency review's: leave them out of this note.

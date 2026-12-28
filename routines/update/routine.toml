@@ -9,6 +9,8 @@ need = [
   "Tom, 2026-11-15 (Telegram DM 11867): history for the iCloud Valor folder in the work vault, keeping its auto-sync; the Oct 28 edit to its Homebrew script left no record",
 ]
 created = 2026-10-20
+purpose = "Each Mac runs the tip of its branch by morning with no one rolling it, its disk kept clear and the Valor folder's history committed."
+review = 2027-03-29
 instruction = "Roll this Mac's kernel to the tip of its branch overnight: one update request, which the resident kernel rolls; then prune uv's cache and tell Tom when the disk is low; where VALOR_SNAPSHOT_DIR is set, commit the night's copy of the Valor folder into the work vault."
 
 [schedule]
