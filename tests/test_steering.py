@@ -65,6 +65,16 @@ def given(log: Path) -> list[tuple[int, str, str]]:
     return out
 
 
+async def logged(log: Path, turn: asyncio.Task, until) -> None:
+    """Wait until a whole line of the stepper's log satisfies `until`, or the
+    turn has ended (its assertions then say what went wrong)."""
+    while not turn.done():
+        text = log.read_text() if log.exists() else ""
+        if any(until(json.loads(line)) for line in text[: text.rfind("\n") + 1].splitlines()):
+            return
+        await asyncio.sleep(0.02)
+
+
 async def steer(dsn, task, text) -> int:
     async with await db.connect(dsn) as conn:
         return await ledger.append(
@@ -93,7 +103,8 @@ def test_a_steer_lands_after_the_current_step_once_per_agent_and_is_never_shown_
                 gateway, task, build, dsn=dsn, state="build", read_upto=upto,
                 steering=lambda rows: session.mid_turn(rows, upto, False),
             ))  # fmt: skip
-            await asyncio.sleep(1.3)
+            # Step 0 is over for both agents (the subagent's hook runs last).
+            await logged(log, turn, lambda r: r["step"] == 0 and r["agent"] == "sub1")
             mid = await steer(dsn, task, "and make it bigger")
             ended = await turn
             late = await steer(dsn, task, "thanks")
@@ -154,7 +165,7 @@ def test_stop_kills_the_turn_at_once_while_steers_are_flowing(dsn, tmp_path):
             task = await new_task(dsn)
             upto = await last_id(dsn, task)
             gateway = await bridges.gateway(dsn)
-            build, _ = stepper(tmp_path, steps=600, pause=0.1)
+            build, log = stepper(tmp_path, steps=600, pause=0.1)
             turn = asyncio.create_task(runs.run_turn(
                 gateway, task, build, dsn=dsn, state="build", read_upto=upto,
                 steering=lambda rows: session.mid_turn(rows, upto, False),
@@ -168,7 +179,7 @@ def test_stop_kills_the_turn_at_once_while_steers_are_flowing(dsn, tmp_path):
                     await asyncio.sleep(0.05)
 
             flowing = asyncio.create_task(flow())
-            await asyncio.sleep(1.5)
+            await logged(log, turn, lambda r: bool(r["out"]))  # a steer was taken
             started = asyncio.get_running_loop().time()
             async with await db.connect(dsn) as conn:
                 assert await tasks.stop(conn, task, reason="test") is True
