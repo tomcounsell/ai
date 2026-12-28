@@ -61,13 +61,11 @@ are other tasks; this one is the repository and item 16.
      tasks with no delivery fail as `mark_used` already makes them fail. It adds
      no refusal of its own.
    - Guidance: the `skills/sdlc/converse.md` act list gets the command, and
-     `ops.md` gets a line saying when to use it. When someone outside Valor (Tom,
-     or a client's person) shows they used a delivered result, mark it with a
-     pointer to what shows it (their message, the artifact in use). Tom's item 6
-     sets the bar: "a job is one request that someone outside Valor has used".
-     A merge or
+     `ops.md` gets a line saying when to use it, in Tom's item 6 words: a job
+     is "one request that someone outside Valor has used", marked with a
+     pointer to what shows it (their message, the artifact in use). A merge or
      a thanks alone is not use. A mark cannot be taken back, so when unsure, do
-     not mark. The guidance uses Tom's phrase.
+     not mark.
    - The text saying use is "written only by `python -m core used`" is
      updated in `core/outcomes.py`, `docs/data.md` and `docs/mission.md`.
      Mission.md's "No delivery is marked used yet" is updated to match what
