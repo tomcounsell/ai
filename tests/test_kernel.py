@@ -283,6 +283,9 @@ def test_a_turns_tmpdir_is_emptied_before_it_and_removed_after_it(dsn, tmp_path,
         ended = run(go(workspace.check_harness(lay, check_dir, [], env, services=True)))
         assert ended["outcome"] == outcome and ended["returncode"] == code
         assert not (check_dir / "tmp").exists() and pathlib.Path(env["PGPASSFILE"]).exists()
+        # The check builds into the task's cargo directories, not its own layout's.
+        assert env["CARGO_TARGET_DIR"] == str(lay.root / "target")
+        assert env["CARGO_BUILD_BUILD_DIR"] == str(workspace.cargo_build_dir("project", lay.root.parent))
     assert outside.read_text() == "mine" and (check_dir / "claude").is_dir()
 
 
@@ -487,8 +490,37 @@ def test_a_turn_keeps_the_operators_path_and_knows_its_github_repo(tmp_path, mon
         name="p", repo="https://github.com/acme/widgets.git", kind="python-uv", suite="true"
     )
     lay = workspace.Layout(tmp_path)
-    found = workspace.harness_env(lay, spec, {}, {}, bin_dir=tmp_path / "bin", passfile=tmp_path / "pass")
+    cargo = workspace.cargo_dirs(lay, spec.name)
+    found = workspace.harness_env(
+        lay, spec, {}, {}, bin_dir=tmp_path / "bin", passfile=tmp_path / "pass", **cargo
+    )
     assert found["GH_REPO"] == "acme/widgets"
+
+
+def test_every_task_of_a_project_builds_into_one_cargo_directory_and_keeps_its_own_target(tmp_path):
+    """The Mac serving a Rust client project filled on 2026-12-20: two tasks
+    each built 8 GB into their own `target/`. Each task's turns and checks
+    get its own target (final binaries) and the project's one build
+    directory; a spec's `[env]` still decides."""
+    spec = workspace.Spec(
+        name="orchard", repo="https://github.com/acme/orchard.git", kind="plain", suite="true"
+    )
+    one, two = workspace.Layout(tmp_path / "aaaaaa"), workspace.Layout(tmp_path / "bbbbbb")
+    pg = {"bin_dir": tmp_path / "bin", "passfile": tmp_path / "pass"}
+    a = workspace.harness_env(one, spec, {}, {}, **pg, **workspace.cargo_dirs(one, spec.name))
+    b = workspace.harness_env(two, spec, {}, {}, **pg, **workspace.cargo_dirs(two, spec.name))
+    assert a["CARGO_TARGET_DIR"] == str(tmp_path / "aaaaaa" / "target") != b["CARGO_TARGET_DIR"]
+    assert a["CARGO_BUILD_BUILD_DIR"] == b["CARGO_BUILD_BUILD_DIR"]
+    assert a["CARGO_BUILD_BUILD_DIR"].startswith(f"{tmp_path / 'cargo'}/")
+    other = workspace.cargo_build_dir("orchard/x", tmp_path)
+    assert other != workspace.cargo_build_dir("orchard_x", tmp_path) and "/" not in other.name
+    own = dataclasses.replace(spec, env={"CARGO_TARGET_DIR": "/elsewhere"})
+    assert (
+        workspace.harness_env(one, own, {}, {}, **pg, **workspace.cargo_dirs(one, spec.name))[
+            "CARGO_TARGET_DIR"
+        ]
+        == "/elsewhere"
+    )
 
 
 def test_a_check_finds_cargo_where_rustup_put_it_though_the_kernels_path_lacks_it(tmp_path, monkeypatch):
@@ -542,7 +574,7 @@ def test_a_step_gets_the_repos_env_and_the_agent_gets_it_less_the_kernels_names(
         name="p", repo="https://github.com/yudame/fabrikam.git", kind="python-uv", suite="true"
     )
     with_db = dataclasses.replace(spec, services=("postgres",))
-    pg = {"bin_dir": tmp_path / "bin", "passfile": tmp_path / "pass"}
+    pg = {"bin_dir": tmp_path / "bin", "passfile": tmp_path / "pass", **workspace.cargo_dirs(lay, spec.name)}
     task = workspace.harness_env(lay, with_db, {"postgres": 5440}, {"app": "pw"}, **pg)
     step = workspace.turn_environment({"env": task})
     # The suite gets the whole .env, as a developer's does...

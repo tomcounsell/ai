@@ -17,6 +17,17 @@ borrow that cache's objects, so they hold only the task's own; the cache keeps e
 workspace still reads. Package caches are the Mac's own (`~/.cache/uv`, uv's Python directory,
 `~/.npm`), shared by every turn, setup and suite run as a developer's are; a workspace sets none.
 
+**Cargo.** A Rust build is 8 to 13 GB, and on 2026-12-20 two tasks of one project, each building
+into its own `target/`, filled a Mac's disk. So every turn and check of a project has cargo build
+into one directory of the project's, `work_dir/cargo/<name>-<digest>/` (`CARGO_BUILD_BUILD_DIR`,
+`workspace.cargo_build_dir`): dependencies are built once, a crate built for another branch
+overwrites the same files, and two builds at once wait on cargo's lock. Each task keeps its own
+`target/` (`CARGO_TARGET_DIR`) for the final binaries; nextest keeps its reports in each
+checkout's own `target/nextest/` (its default store, relative to the workspace root), so two
+tasks' checks never read each other's. A spec's `[env]` can set either. The reclaim pass removes a
+project's directory once no task of it has a workspace or a kernel job
+(`workspace.remove_cargo_builds`).
+
 | Part | What it is |
 |---|---|
 | `repo/` | the repository at the base commit with no later history, tags, or remotes besides `origin`, its objects borrowed from the kernel's `cache/<name>.git` (`--reference`); reflog expired and garbage collected; on a work branch; `.valor/` excluded from git |
@@ -25,6 +36,7 @@ workspace still reads. Package caches are the Mac's own (`~/.cache/uv`, uv's Pyt
 | `home/` | `pgpass` and the profiles: `turn.sb` and `service.sb` |
 | `tmp/` | the working session's `TMPDIR`: emptied before each turn starts and removed once it ends (`core/runs.py`), so a turn's scratch never outlives it; a fresh session's is its `checks/<name>/tmp/` |
 | `state/work/`, `checks/` | the working session's Claude Code config; each fresh session's checkout and `claude/`; each suite run's checkout. A check's `checks/<name>/` lasts as long as its run (`workspace.fresh`); its `checks/<name>.<step>.out` logs, and a suite run's JUnit report moved out to `checks/<name>.junit.xml`, stay until the workspace goes |
+| `target/` | cargo's `CARGO_TARGET_DIR`: final binaries; the build itself is the project's (**Cargo**, above) |
 | `pg/`, `redis/`, `ports.json` | the task's services, below, and their ports, recorded when chosen |
 | `setup/`, `turns/` | each setup command's whole output, and each turn's whole stdout and stderr |
 
