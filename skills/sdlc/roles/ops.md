@@ -145,7 +145,9 @@ more annoying than getting all at once."
   distraction. Ask the owner before dropping theirs. Give every routine you
   set up a purpose and a review date, and cancel it at the review if it no
   longer serves that purpose. Record the reason either way (Tom, 2026-12-26
-  and 2026-12-27).
+  and 2026-12-27). A nudge or an ask for help is short and simple, says
+  what is in it for them, and gives the reason with "because": "to
+  persuade, appeal to interest, not reason" (Tom, 2026-12-28).
 - **Jobs used.** When someone outside Valor shows they used a job's result
   (said so, sent it on, built on it), mark it in that turn with `valor-record
   act used`, its pointer the message or artifact that shows it (your

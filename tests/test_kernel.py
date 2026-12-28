@@ -2054,11 +2054,15 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "goes in the Sheet or an attached page the brief names, and in its thread only when asked",
         "in a chat without threads, no further messages",
         # Tom, 2026-12-28, items 10 and 11 (thread 1798464597.212289).
-        "then one short private message to that person on the slip that matters most, the others on their "
-        "desk sheet if they wait on that person, otherwise in the Sheet",
+        (
+            "then one short private message to that person on the slip that matters most, the others on their "
+            "desk sheet if they wait on that person, otherwise in the Sheet"
+        ),
         "Stay out of initiatives you weren't added to, unless they overlap your own work enough to need you there",
         "Record the reason either way (Tom, 2026-12-26 and 2026-12-27)",
         "mark it in that turn with `valor-record act used`",
+        # Tom, 2026-12-28 15:04 UTC, same thread (1798470288.108969).
+        'says what is in it for them, and gives the reason with "because"',
         "No drip of batches, and nothing asked twice",
         "record a `trust` fact about them naming that kind of decision",
         "`<delay> name: rhythm`",

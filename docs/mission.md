@@ -219,7 +219,8 @@ shows, per merge, the feedback given after it, its used marks, other
 tasks' later merges that changed the same paths (rework), and whether it
 was reverted or is still on its branch; the status page shows the same.
 Work landed by hand has no merge row, so its paths, rework, and revert are
-not read. No delivery is marked used yet, so this evidence is empty.
+not read. The first marks were backfilled on 2026-12-28 from what the
+record showed of deliveries since 2026-12-21.
 
 **Corrections and exemplars.** Both are rows in one store, told apart by
 source class: `direct` for a correction Tom gave, `exemplar` for work he

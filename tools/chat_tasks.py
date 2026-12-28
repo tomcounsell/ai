@@ -416,4 +416,8 @@ async def _ended(conn, task_id: str) -> bool:
 
 def performers(brief: tasks.Brief, dsn: str | None = None) -> list:
     """A chat session's: none for any other task."""
-    return [cls(brief, dsn) for cls in (TaskStart, TaskAnswer, TaskSteer, TaskStop, TaskUsed)] if brief.chat else []
+    return (
+        [cls(brief, dsn) for cls in (TaskStart, TaskAnswer, TaskSteer, TaskStop, TaskUsed)]
+        if brief.chat
+        else []
+    )

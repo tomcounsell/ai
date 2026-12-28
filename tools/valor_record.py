@@ -281,9 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("channel")
     src.add_argument("--failed", action="store_true", help="the read failed")
     src.add_argument("--upto", help="how far it read: the last sha or message id")
-    acts = sub.add_parser("act", help="start, answer, steer or stop a task, or mark one used, now").add_subparsers(
-        dest="op", required=True
-    )
+    acts = sub.add_parser(
+        "act", help="start, answer, steer or stop a task, or mark one used, now"
+    ).add_subparsers(dest="op", required=True)
     ops = []
     for op in ("start", "answer", "steer", "stop", "used"):
         o = acts.add_parser(op)
