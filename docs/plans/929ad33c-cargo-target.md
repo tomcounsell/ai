@@ -19,8 +19,6 @@ Observed today:
   builds. A check's second ~8 GB is read from the code (`checks.py:769`),
   not measured; the build measures it or the report keeps the label.
 - Baseline free with no Rust output is about 20 GB, so two builds fill it.
-- Cargo on that Mac is 1.100.1 (observed), so `build.build-dir`
-  (`CARGO_BUILD_BUILD_DIR`, stable since 1.91) is available.
 
 ## What will be built
 
