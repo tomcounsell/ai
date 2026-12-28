@@ -4123,11 +4123,13 @@ def test_a_call_ask_is_answered_and_joined_in_one_turn_with_notes_from_what_it_h
     assert "Prep it ahead" in invited and "its open decisions and its priority queue" in invited
 
 
-def test_tom_s_rule_on_audio_channels_is_in_its_own_section_once_and_the_bridges_point_to_it():
+def test_tom_s_rule_on_audio_channels_is_in_the_call_section_once_and_the_bridges_point_to_it():
     """Tom, #valor-product 2026-12-14: live audio is Google Meet; the chat
     channels carry voice notes, not calls; phones would be a real number
-    through a telephony provider, its own item. One copy, its own section,
-    which every kind of turn and the call read; the bridge docs point to it."""
+    through a telephony provider, its own item. One copy, which the call's
+    instruction carries beside "In a call": since the persona renders by
+    kind of turn (2026-12-28) it is its own "Live audio" section, so every
+    kind of turn reads it too; the bridge docs point to it."""
     flat = " ".join(persona.section(settings.persona_dir, "Live audio").split())
     told = " ".join(call.system("acme").split())
     turns = [" ".join(persona.render(settings.persona_dir, kind).split()) for kind in ("task", "chat", "call")]
