@@ -61,7 +61,7 @@ a small thing it starts a Claude Code subagent inside its turn; web
 searches and page reads go through the web agent (`valor:web`), which any
 agent at any depth can start, since subagents nest without limit; anything
 with a deliverable or a merge becomes a task it starts, answers, steers,
-or stops (`tools/chat_tasks.py`); a steer of a task that has delivered
+or stops, and marks used once someone has used it (`tools/chat_tasks.py`); a steer of a task that has delivered
 (`merged` or `ended`) reopens it to revise, so a deliverable's task is the
 worker for its revision rounds. An idea still being talked through is
 shaped first and starts nothing; what only the asker could settle is
