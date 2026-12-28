@@ -191,10 +191,17 @@ def test_each_ability_page_is_a_problem_and_one_figure(name):
     assert 'viewBox="0 0 360 ' in svg  # drawn for a phone's width
     sizes = [float(s) for s in re.findall(r'font-size="([\d.]+)"', page.split("<svg", 1)[1].split("</svg>")[0])]
     assert sizes and min(sizes) >= 14
-    problem = _text(re.search(r'<p class="problem">(.*?)</p>', page).group(1))
-    # The problem is what AI agents tend to do without a system, then why Valor does what he does
-    # (Tom, 2026-12-18): never written as Valor's own problem.
-    assert problem.startswith("Without a system AI") and " tend to " in problem and "Valor" in problem.split("That's why ", 1)[1]
+    para = re.search(r'<p class="problem">(.*?)</p>', page).group(1)
+    does = html.unescape(_text(re.search(r"<b>(.*?)</b>", para).group(1)))
+    problem = html.unescape(_text(para))
+    # What Valor does leads, then what AI agents tend to do without a system (Tom, 2026-12-28,
+    # after 2026-12-18): never written as Valor's own problem.
+    assert para.startswith("<b>") and "Valor" in does
+    assert problem.startswith(does + " Without a system, AI") and " tend to " in problem
+    source = html.unescape(page)
+    assert "That's why" not in source
+    for meta in re.findall(r'<meta (?:name|property)="(?:og:)?description" content="([^"]*)"', page):
+        assert html.unescape(meta) == problem  # link previews read as the page does
     assert 'href="index.html' in page and 'href="comparisons.html"' in page
 
 

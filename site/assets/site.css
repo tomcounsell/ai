@@ -71,7 +71,7 @@ header.bar img { border-radius: 6px; border: 1px solid var(--border); }
 main.ability { padding-top: 32px; max-width: 40rem; }
 .kicker { color: var(--faint); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 6px; }
 .problem { font-size: 1.2rem; margin: 14px 0 8px; }
-.problem span { display: block; font-size: 0.8rem; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+.problem span { display: block; margin-top: 8px; font-size: 1rem; color: var(--muted); }
 figure.flow { margin: 24px 0 28px; padding: 18px 8px; background: var(--soft); border-radius: 12px; }
 figure.flow svg { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto; }
 .next { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); }
@@ -100,7 +100,7 @@ header.bar.home { justify-content: flex-end; }
 header.bar nav { display: flex; gap: 16px; font-size: 0.92rem; }
 header.bar nav a { color: var(--muted); font-weight: 500; }
 header.bar nav a[aria-current] { color: var(--ink); }
-.problem b { display: block; margin-top: 8px; font-weight: 600; }
+.problem b { display: block; font-weight: 600; }
 main.ability section { margin-top: 44px; }
 .src { font-size: 0.85rem; color: var(--faint); }
 div.table { overflow-x: auto; margin: 24px 0; }
