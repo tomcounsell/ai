@@ -54,15 +54,17 @@ by Valor, so who, when and where hold for every answer. **Answered by is the
 desk owner's name by design**: one Sheet per person, so the name the canvas
 writes is the `{{NAME}}` the prompt was given.
 
-**Y and Z are one formula each, in the header row**, so an appended row gets
-them with nothing per row:
+**Y and Z are one formula each, in the header row, over whole columns**, so
+an appended row gets them with nothing per row, and a row inserted at row 2
+does not shift them (a formula over `A2:A` did, in the test):
 
 ```
-Y1: ={"Status";ARRAYFORMULA(IF(A2:A="","",IF((F2:F="FYI")+(D2:D="FYI"),"FYI",IF(Q2:Q<>"","Closed",IF(R2:R="Dismiss","Dismissed",IF(F2:F="Task",IF(T2:T=TRUE,"Done","Open"),IF(R2:R<>"",IF(N(Z2:Z)>0,"Waiting on tasks","Answered"),IF(U2:U<>"","Handed","Open"))))))))}
-Z1: ={"Open tasks";ARRAYFORMULA(IF(A2:A="","",IF(F2:F="Task","",COUNTIFS(B2:B,A2:A,F2:F,"Task",T2:T,"<>TRUE",R2:R,"<>Dismiss"))))}
+Y1: =ARRAYFORMULA(IF(ROW(A:A)=1,"Status",IF(A:A="","",IF((F:F="FYI")+(D:D="FYI"),"FYI",IF(Q:Q<>"","Closed",IF(R:R="Dismiss","Dismissed",IF(F:F="Task",IF(T:T=TRUE,"Done","Open"),IF(R:R<>"",IF(Z:Z>0,"Waiting on tasks","Answered"),IF(U:U<>"","Handed","Open")))))))))
+Z1: =ARRAYFORMULA(IF(ROW(A:A)=1,"Open tasks",IF(A:A="","",IF(F:F="Task","",COUNTIFS(B:B,A:A,F:F,"Task",T:T,"<>TRUE",R:R,"<>Dismiss")))))
 ```
-
-Validation: D and F from their lists above; T a checkbox. Row 1 frozen.
+Validation: D and F from their lists above; T a checkbox. Row 1 frozen. The
+tab has 1000 rows: Gemini binds the canvas to the grid as it is when built
+(`Items!A1:Z<rows>`), so appends stay inside it.
 
 ## Rules
 
@@ -78,6 +80,10 @@ Validation: D and F from their lists above; T a checkbox. Row 1 frozen.
 - **Short list:** at most 5 open cards in Now; the rest wait in Coming next
   and Bench, which Valor promotes as Now empties. FYI is one line each,
   nothing to answer.
+- **No bare dates or numbers in what can be tapped.** Valor writes cells as
+  plain text (RAW), but the canvas stores a tapped "March 3" as a date
+  number (seen in the test). Options and Proposed read as words ("Launch on
+  March 3"); an Input card does not ask for a bare date or number.
 - **Every card can be dismissed, nothing is deleted.** A card with tasks is
   not closed until each task is done or dismissed (Status Waiting on tasks).
 - **An answer reaches the waiting task.** Valor reads R–X by Key and acts on
@@ -100,7 +106,9 @@ empty state and the cell each control writes.
 2. Open it in that account's browser, Insert > Create a canvas, paste
    `desk-standard-prompt.txt` with `{{NAME}}` replaced by the person's first
    name, send.
-3. Check the result against the checklist; if anything differs, send the
+3. Gemini names the tab itself; rename it "Desk" (double-click the tab, or
+   the Sheets API's `updateSheetProperties`).
+4. Check the result against the checklist; if anything differs, send the
    fix-up prompt with the differing lines.
 
 ## Checklist

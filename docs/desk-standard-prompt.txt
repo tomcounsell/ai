@@ -20,7 +20,7 @@ LAYOUT, top to bottom. Content max width 960px, centred. Page background slate-5
 2. Filter row: two dropdowns, "Project" (All, then each distinct Project of the Now stack, A to Z) and "Type" (All, Approve, Choose, Do, Input); both start at All and filter only the Now stack. At the right of the row: "Card X of N" in slate-500.
 
 3. The card: only the first card of the filtered Now stack, one at a time. White, rounded-2xl, border slate-200, padding 24px, light shadow.
-   Top line: a Type chip (bg slate-100, text slate-700), a Project chip (bg indigo-50, text indigo-700), "Waiting N days" from Asked since (slate-500; "Waiting today" when 0), then "·" and the Title in small slate-500 text.
+   Top line: a Type chip (bg slate-100, text slate-700), a Project chip (bg indigo-50, text indigo-700), "Waiting N days" from Asked since (slate-500; "Waiting 1 day" when 1, "Waiting today" when 0), then "·" and the Title in small slate-500 text.
    Below, two columns on a wide screen (left 60%, right 40%), stacked on a narrow one.
    Left column:
    - The Question as the heading, 20px semibold slate-900.
@@ -32,11 +32,11 @@ LAYOUT, top to bottom. Content max width 960px, centred. Page background slate-5
    - Approve: buttons "Approve" and "Not yet". Choose: one button per value of Options (J), split on " | ". Do: buttons "Done" and "Not yet". For Approve and Do, when Options (J) has text, its values replace the two defaults.
    - Input: a textarea with placeholder "Your answer…" and a button "Send" that writes R = the text.
    - Every type then has two more buttons, "Other" and "Dismiss".
-   - Buttons fill a 2-column grid, full width each: white, border slate-200, rounded-lg, a radio circle at the left, hover border indigo-300. The button whose text equals Proposed (K) carries a small tag "Proposed" (bg emerald-50, text emerald-700). "Dismiss" has rose-600 text.
+   - Buttons fill a 2-column grid, full width each: white, border slate-200, rounded-lg, a radio circle at the left, hover border indigo-300. The button whose text equals Proposed (K) carries a small tag "Proposed" (bg emerald-50, text emerald-700); the button's full text always shows, with the tag below it when both do not fit on one line. "Dismiss" has rose-600 text.
    - One tap on a choice writes R = that choice's exact text. "Other" opens a textarea "What do you want instead?" with a button "Save" that writes R = "Other" and S = the text. "Dismiss" writes R = "Dismiss".
    - Under the buttons, two small links: "Add a note" opens a textarea and a button "Save note" that writes S; "Not me, ask…" opens a text field "Who should answer?" and a button "Hand over" that writes U = the name.
    - At the bottom of the panel: "Then:" in bold, followed by Then (L), small slate-600.
-   - A card whose Status is "Waiting on tasks" shows, in place of the buttons, "Answered: " and its R in an emerald box (bg emerald-50, text emerald-800) and "Waiting on N tasks" in amber-800, N from Open tasks (Z). It stays in the stack until its tasks are done or dismissed.
+   - A card whose Status is "Waiting on tasks" shows, in place of the buttons, "Answered: " and its R in an emerald box (bg emerald-50, text emerald-800) and "Waiting on N tasks" ("Waiting on 1 task" when 1) in amber-800, N from Open tasks (Z). It stays in the stack until its tasks are done or dismissed.
    After any answer, the card leaves the stack and the next card shows, and a dark toast (bg slate-900, white text) at the bottom reads "Saved: <answer>" with an "Undo" button, for 6 seconds; Undo clears R, S, T, U, V, W and X of that row.
    Under the card: buttons "← Previous" and "Next →" (white, border slate-200, rounded-lg), each disabled at its end.
    Empty stack: a white card with an emerald check icon and "All clear. Nothing needs you right now." When the filters hide every card: "No cards match these filters." and a button "Clear filters" that sets both to All.
