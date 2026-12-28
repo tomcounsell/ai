@@ -780,8 +780,7 @@ class Kernel:
         """Every `RECLAIM_EVERY_S`, remove the workspace of each task that
         finished `RECLAIM_AFTER_S` ago, or has been idle
         `IDLE_RECLAIM_AFTER_S` (`idle`), and runs no job here,
-        then each project's cargo build directory no task of it still has a
-        workspace or job for (`workspace.remove_cargo_builds`), then the copies of Chrome.app its launches left
+        then the copies of Chrome.app its launches left
         (`workspace.chrome_clones`). An open task keeps its services until
         it settles, so an idle one is settled first."""
         if time.monotonic() - self.reclaimed_at < RECLAIM_EVERY_S:
@@ -813,14 +812,6 @@ class Kernel:
                 continue
             if why:
                 _log(f"task {task_id}: removed its {why} workspace")
-        # A project's cargo build directory goes once no task of it has a
-        # workspace or a job here (one being provisioned has no row yet).
-        live = set()
-        for task_id in [*(t for (t,) in await (await conn.execute(RECLAIMABLE)).fetchall()), *self.jobs]:
-            if name := ((await tasks.brief(conn, task_id)).project or {}).get("name"):
-                live.add(name)
-        for d in await git.threaded(workspace.remove_cargo_builds, workspace.work_dir(), live):
-            _log(f"removed {d}, its project's last workspace gone")
         if gone := await git.threaded(workspace.chrome_clones):
             _log(f"removed {len(gone)} copies of Chrome.app its launches left")
 

@@ -749,39 +749,6 @@ def cache_path(origin: str, work: Path) -> Path:
     return work / "cache" / f"{name}.git"
 
 
-# Every task and check of a project has cargo build into one directory of
-# the project's (`CARGO_BUILD_BUILD_DIR`): dependencies are built once and a
-# workspace crate built for another branch overwrites the same files. Each
-# task keeps its own `CARGO_TARGET_DIR` for its final binaries.
-# On the Mac serving a Rust client project, 2026-12-20, two tasks each
-# building 8 GB into their own `target/` filled the disk.
-def cargo_build_dir(project: str, work: Path) -> Path:
-    """`cargo/<name>-<digest>` under `work`, keyed by the project's spec
-    name's digest so two names never share one."""
-    name = (
-        re.sub(r"[^A-Za-z0-9_.-]", "_", project)[:40]
-        + "-"
-        + hashlib.sha256(project.encode()).hexdigest()[:12]
-    )
-    return work / "cargo" / name
-
-
-def cargo_dirs(lay: Layout, project: str) -> dict[str, Path]:
-    """The task's `target_dir` and its project's `build_dir`, for `harness_env`."""
-    return {"target_dir": lay.root / "target", "build_dir": cargo_build_dir(project, lay.root.parent)}
-
-
-def remove_cargo_builds(work: Path, live: set[str]) -> list[Path]:
-    """Remove every project's cargo build directory under `work` but the
-    `live` projects'; returns those removed."""
-    keep = {cargo_build_dir(p, work) for p in live}
-    root = work / "cargo"
-    gone = [d for d in sorted(root.iterdir()) if d not in keep] if root.is_dir() else []
-    for d in gone:
-        rmtree(d)
-    return gone
-
-
 def _cache(
     spec: Spec,
     source: str | None,
@@ -895,15 +862,14 @@ def harness_env(
     bin_dir: Path,
     passfile: Path,
     target_dir: Path,
-    build_dir: Path,
 ) -> dict[str, str]:
     """The turn's environment for this project: tools (`bin_dir`, the work
     directory's `bin/`) first on PATH, then Postgres's, then the operator's; the database and Redis it was given, `passfile` as the
-    Postgres password file, cargo's `target_dir` (the task's) and
-    `build_dir` (the project's, `cargo_build_dir`), and the business's knowledge base folder
+    Postgres password file, cargo's `target_dir` (the task's, with
+    incremental builds off: `CARGO_TARGET_DIR`), and the business's knowledge base folder
     (`VALOR_KNOWLEDGE_BASE`) when the spec names one. The directories are
     passed, never derived from `lay`, so a check's own service layout gets
-    the task's `bin/` and cargo directories."""
+    the task's `bin/` and cargo target."""
     # Postgres's own programs, `pg_config` among them, when the task has a
     # database: Homebrew links only `pg_config-18`, and a driver such as
     # psycopg2 builds with it. Then the operator's own PATH.
@@ -911,8 +877,11 @@ def harness_env(
     env = {
         "PATH": os.pathsep.join([str(bin_dir), *pg, os.environ.get("PATH", "/usr/bin:/bin")]),
         "VALOR_BROWSER": settings.browser,
+        # Every turn and check of a task builds into the task's one target
+        # (one job per task at a time), incremental off (6 of a 13 GB
+        # target): on 2026-12-20 two Rust tasks' 8 GB builds filled a Mac.
         "CARGO_TARGET_DIR": str(target_dir),
-        "CARGO_BUILD_BUILD_DIR": str(build_dir),
+        "CARGO_INCREMENTAL": "0",
     }
     # The workspace's origin is the task's local bare copy, so `gh` is told
     # which GitHub repository it is working in.
@@ -1055,7 +1024,7 @@ def _provision(lay: Layout, task_id: str, spec: Spec, ports: dict[str, int], *, 
     if "redis" in spec.services:
         lay.redis.mkdir(parents=True, exist_ok=True)
     env = harness_env(lay, spec, ports, passwords, bin_dir=lay.root.parent / "bin",
-                      passfile=lay.home / "pgpass", **cargo_dirs(lay, spec.name))  # fmt: skip
+                      passfile=lay.home / "pgpass", target_dir=lay.root / "target")  # fmt: skip
     harness = {
         "sandbox_profile": str(lay.profiles / "turn.sb"),
         "claude_config_dir": str(lay.work_state / "claude"),
@@ -2089,7 +2058,7 @@ def check_services(
             svc.redis.mkdir(parents=True, exist_ok=True)
         start_services(task_id, svc, names, ports)
         yield harness_env(svc, spec, ports, passwords, bin_dir=work / "bin", passfile=passfile,
-                          **cargo_dirs(lay, spec.name))  # fmt: skip
+                          target_dir=lay.root / "target")  # fmt: skip
     finally:
         try:
             stop_services(task_id, svc)

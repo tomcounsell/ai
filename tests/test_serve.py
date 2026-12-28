@@ -646,40 +646,6 @@ def test_the_kernel_reclaims_a_workspace_recorded_in_the_task_document(dsn, tmp_
     assert not (tmp_path / "w").exists()
 
 
-def test_a_projects_cargo_build_directory_goes_with_its_last_workspace(dsn, tmp_path, monkeypatch):
-    """One build directory per project (`workspace.cargo_build_dir`) is
-    removed by the reclaim pass once no task of the project has a workspace
-    or a job here; one whose task is being provisioned (a job, no row yet)
-    or still has its folder stays."""
-    from core import workspace
-
-    monkeypatch.setattr(serve, "RECLAIM_AFTER_S", 0.0)
-    work = tmp_path / "work"
-    dirs = {p: workspace.cargo_build_dir(p, work) for p in ("open", "done", "starting", "orphan")}
-    for d in dirs.values():
-        (d / "deps").mkdir(parents=True)
-
-    async def task(conn, name, folder=None):
-        mirror = None
-        if folder:
-            (work / folder / "kernel.git").mkdir(parents=True)
-            mirror = str(work / folder / "kernel.git")
-        return await tasks.start(conn, tasks.Brief(instruction="x", mirror=mirror, project={"name": name}))
-
-    async def go():
-        async with await db.connect(dsn) as conn:
-            await task(conn, "open", "aaaaaa")
-            await tasks.stop(conn, await task(conn, "done", "bbbbbb"), reason="done")
-            kernel = serve.Kernel(None, {}, None, dsn)
-            kernel.jobs[await task(conn, "starting")] = None
-            await kernel.reclaim(conn)
-
-    with bridges.configure(work_dir=str(work)):
-        run(go())
-    assert {p for p, d in dirs.items() if d.exists()} == {"open", "starting"}
-    assert not (work / "bbbbbb").exists() and (work / "aaaaaa").exists()
-
-
 def test_the_kernel_and_routine_jobs_find_uv_after_the_system_directories(monkeypatch, tmp_path):
     """A routine runs the project's setup (`uv sync --frozen`) as the kernel
     does, so its launchd job gets the kernel's PATH, `uv`'s directory on it."""
