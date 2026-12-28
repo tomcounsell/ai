@@ -24,8 +24,9 @@ are other tasks; this one is the repository and item 16.
      opening sentence (9); `skills/sdlc/roles/ops.md`: the "Slips and cuts"
      bullet under "Your private notes, fewer questions, learned trust" (10),
      End-of-day sweep wording (11); `docs/routines.md` Expiry (12).
-2. **Rule 7.** `CLAUDE.md` rule 7 becomes `7. Dropped (Tom, 2026-12-27).`
-   with nothing else in the file changing. `persona/governance.md`: take out
+2. **Rule 7.** `CLAUDE.md` rule 7's text becomes exactly `Dropped (Tom,
+   2026-12-27)`, as he wrote it, with no full stop (`7. Dropped (Tom, 2026-12-27)`).
+   Nothing else in the file changes. `persona/governance.md`: take out
    "; real work outnumbers work on Valor itself". The persona renders from
    these files, so no other rendered copy exists. Nothing else in force
    states rule 7 or the over-half share. The grep turned up: the plans
@@ -33,6 +34,14 @@ are other tasks; this one is the repository and item 16.
    historical records, and `site/old/rules.html` and `site/old/alignment.html`,
    the archived old site at /old/. All four stay as they are and are listed in
    the report. No test, product-sheet skill text or routine text states either.
+   Item 2's old sentence is also paraphrased in two docs that cite it as in
+   force. Both become "neither Tom nor a client's lead coordinates the gaps":
+   `docs/architecture.md` (recovery, "Mission item 1: Tom never coordinates
+   the gaps between steps") and `docs/bridges/telegram.md`'s mechanism table
+   ("Tom ... never coordinates the gaps"). `docs/mission.md`'s "No delivery
+   was used" sits under "Limits on what the first numbers show". It describes
+   the 2026-10 demonstration and baseline runs, so it is historical, stays,
+   and is listed in the report.
 3. **Marking jobs used (item 16).** Reuse the existing record:
    `delivery.used` (`core/outcomes.py` `mark_used`), which `status` and
    mission.md's "Working results in real use" already read. A fact on the
@@ -43,7 +52,10 @@ are other tasks; this one is the repository and item 16.
    - `core/gateway.py` `ACTS` gains `used`. `tools/valor_record.py` gains
      the parser, the `act_request` names, and its docstring line.
      `tools/chat_tasks.py` gains `TaskUsed`, which calls `mark_used(note=pointer,
-     by, via)` and finds an earlier identical mark by the same `by` and note.
+     by, via)`, and its `lookup` finds an earlier identical mark by the same
+     `by` and note. `TaskUsed` is added to `performers()`. `core/serve.py`
+     `recover()`'s `kernel_types` gains `task.used`, so a `task.used` intent
+     left dangling by a kernel kill is settled like the other four.
    - `TaskUsed` overrides `refuse` and `_child`, so it takes any task on the
      Mac's ledger, not only those reporting to the session. Unknown tasks and
      tasks with no delivery fail as `mark_used` already makes them fail. It adds
@@ -51,17 +63,19 @@ are other tasks; this one is the repository and item 16.
    - Guidance: the `skills/sdlc/converse.md` act list gets the command, and
      `ops.md` gets a line saying when to use it. When someone outside Valor (Tom,
      or a client's person) shows they used a delivered result, mark it with a
-     pointer to what shows it (their message, the artifact in use). A merge or
+     pointer to what shows it (their message, the artifact in use). Tom's item 6
+     sets the bar: "a job is one request that someone outside Valor has used".
+     A merge or
      a thanks alone is not use. A mark cannot be taken back, so when unsure, do
-     not mark.
+     not mark. The guidance uses Tom's phrase.
    - The text saying use is "written only by `python -m core used`" is
      updated in `core/outcomes.py`, `docs/data.md` and `docs/mission.md`.
      Mission.md's "No delivery is marked used yet" is updated to match what
      the backfill leaves.
 4. **The backfill.** For tasks delivered from 2026-12-21 on, on all four Macs
    (Cowboy locally; Pirate, Captain and Bald over ssh as `valorengels`), read
-   the ledgers and chats. A job is marked only when the record shows Tom or a
-   client's person used the result: a message saying so, feedback acting on
+   the ledgers and chats. A job is marked only when the record shows it is
+   "one request that someone outside Valor has used" (Tom's item 6): a message saying so, feedback acting on
    it in real work, or the artifact found in use. The mark is `python -m core
    used TASK --by <who> --via "backfill from the record" --note <pointer>` on
    the Mac that holds the task. The report lists each mark with its pointer,
@@ -85,6 +99,8 @@ no reporting refusal.
 ## Tests
 
 `tests/test_act.py`:
+- A `task.used` intent left dangling is settled by `recover()` from its
+  `delivery.used` row.
 - A session's `act used` on a delivered task writes one `delivery.used` row
   carrying the pointer as `note`, with `by` and `via`. The same act twice
   writes one row.
@@ -106,3 +122,8 @@ with their pointers; and what in Tom's wording looks off:
 - The acceptance question now names a client's lead, but its "reflects good
   judgement" clause is still read only from Tom's feedback ledgers.
 - He dates the decision 2026-12-27 though the thread is 2026-12-28 UTC.
+- The two new Evidence kinds have no entry under "How each kind of evidence
+  is read". His wording adds none, so none is written.
+- Rule 5 stays as written, as he said: a task is done when Tom used it. Only
+  the new metric counts a client's use. The report says so, so the two aren't
+  read as being in conflict.
