@@ -150,7 +150,9 @@ The routines the kernel holds:
 - **expiry** (04:00 daily): `routines.due` folds the ledger and lists the
   guards and routines past their ninety days, and the routines past their
   `review` date. The list is the run's summary,
-  held in the record. The run starts no task and deletes nothing. An expiry
+  held in the record; the routines past their review date also go once to
+  the `valor` chat's session (Review date, below). The run starts no task
+  and deletes nothing. An expiry
   firing holds the session lock `routine:expiry` throughout.
 - **conditions** (05:00 daily, ceiling `propose`): checks each committed
   decision's watched conditions in the own repository of every business
@@ -638,7 +640,8 @@ child task that delivered, or an item put on the strategy meeting's agenda. A ro
 produced only "nothing found" is unused.
 
 **Expiry.** An unused routine is past expiry at ninety days. The expiry
-routine is itself a routine, and it never lists itself. `routines.due`
+routine is itself a routine, and the ninety-day rule never lists it (its
+review date does, below). `routines.due`
 reads kernel-written rows only and lists:
 
 - a seeded guard unfired at its expiry, or fired only on background work; a
