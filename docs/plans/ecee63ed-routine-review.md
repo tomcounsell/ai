@@ -41,20 +41,28 @@ governance added.
    routines` prints `review <date>` on each line. Every toml in `routines/`
    gets both, dates from the table below.
 2. **Expiry lists what is past its review date.** `routines.due` adds, beside
-   the 90-day items, each routine whose `review` is past (kind `routine`,
-   reason `review date`, with its `purpose` and `need`), once per review date.
-   When that list is not empty, the expiry run on the Mac the `valor` project
-   is placed on writes one `review` report (`notices.request`, about key
-   `expiry:<date>`) to the valor project's chat session, which decides each:
-   stops a routine of Valor's own that no longer serves its purpose (`core
-   stop <objective>` on each Mac), asks the requester about any other, or
-   commits a new review date. The 90-day items keep going to the record as
-   now. One mechanism: the expiry routine already owns routine lifecycle.
+   the 90-day items, each routine whose `review` is past (kind `review`, with
+   its `purpose` and `need`). Its dedupe key is `("review", "<name>@<review
+   date>")`, apart from the 90-day key `("routine", name)`, so neither listing
+   hides the other, and a moved date is listed when it passes, however soon.
+   The review listing covers every routine, `expiry` too (the 90-day rule
+   still skips it). When review items are due, the expiry run on the Mac the
+   `valor` project is placed on writes one `review` report
+   (`notices.request`, about key `expiry:<date>`) to the valor project's chat
+   session, which decides each: stops a routine of Valor's own that no longer
+   serves its purpose (`core stop <objective>` on each Mac, through
+   `core/remote`), asks the requester about any other, or commits a new
+   review date. The 90-day items keep going to the record as now. One
+   mechanism: the expiry routine already owns routine lifecycle.
 3. **Purpose and review written where the rest are defined:** the backup's
    section of `docs/machine.md`; the top of `brew/SETUP.md` in the Valor
    folder; the work vault's `.sync/` README (or install.sh header); each
    rhythm room's line in its private spec (one line, no client name in the
-   repo). Yudame Tools' job is Tom's product: listed, not edited.
+   repo). Yudame Tools' job is Tom's product: listed, not edited. The expiry
+   report reads only `routines/*.toml`, so these six dates have no reader on
+   the day: the delivery names this as open, with the earliest of them
+   (2027-01-12, the unanswered rhythm room) put to the session now as a
+   drafted question rather than left to a date.
 4. **Cancel:** stop the `invoices` objectives on all four Macs (`python -m
    core stop`), reason "invoicing removed at Tom's word; no toml, no job". No
    routine of Valor's own fails its purpose, so nothing else is stopped.
@@ -77,11 +85,13 @@ session, never sent).
 
 - `load` reads `purpose` and `review`; a toml without them still loads; a
   `review` that is not a date is refused like `created`.
-- Every routine in `routines/` has a `purpose` and a future `review` (a test of
-  the documented invariant).
+- Every routine in `routines/` has a `purpose` and a `review` that is a date
+  (presence and type only, so the suite never turns red as dates pass).
 - `due`: a routine past its review date is listed once with its purpose; one
-  before it is not; the expiry routine itself is never listed; listed again
-  only after its review date moves and passes again.
+  before it is not; the `expiry` routine is listed at its own review date but
+  never by the 90-day rule; a date moved and passed again is listed again,
+  even within 90 days; a review listing and a 90-day listing of the same
+  routine do not suppress each other.
 - `expiry_runner`: a past-review item writes one `review` report to the valor
   session on the valor project's Mac, none on another Mac, none twice the same
   day; with only 90-day items, no report (record only, as now).
@@ -92,4 +102,5 @@ The inventory table (routine, Macs, requested by, purpose, evidence, review
 date, action), the stops made with reasons, and the drafted questions to
 Tom with a recommendation each: `conditions` (never fired), `weekly_restart`
 (stalled; sudoers lines for the Macs desk), the rhythm room whose lead does
-not answer.
+not answer. Named open: the review dates of the four launchd jobs and two
+rhythm rooms have no reader on the day; cloud routines not read.
