@@ -1720,6 +1720,10 @@ def test_team_chats_and_dms_write_like_the_chat_and_move_a_long_answer_into_a_ma
         # Tom, 2026-12-25: several things at once are no longer one dense message to a client;
         # 2026-12-26: only the urgent and important, the rest on the person's desk sheet.
         "are happening at once, mention only what is both urgent and important, and the rest go on the person's desk sheet",
+        # Tom, 2026-12-28 15:47 UTC (thread 1798464597.212289): a notice is marked, little ones wait for the week.
+        'A notice that needs no response starts with "FYI:"',
+        "the little FYIs are held and sent together in the weekly update rather than posted as they happen",
+        "only what is urgent and important goes in a chat on the day",
         "No bullet lists, headers, bold labels or wrap-up summaries in chitchat",
         "the opposite of the casual down to earth that people prefer",
         "longer than the chat's own messages",

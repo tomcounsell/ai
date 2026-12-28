@@ -27,6 +27,9 @@ are other tasks; this one is the repository and item 16.
    - Tom's steer, 2026-12-28 15:04 UTC (1798470288.108969): the same
      bullet gains that a nudge or ask for help is short and simple, says
      what is in it for them and gives the reason with "because".
+   - Tom's steer, 2026-12-28 15:47 UTC (1798472852.574949): beside the
+     urgent-and-important rule in `persona/voice.md`, a notice that needs
+     no response starts with "FYI:", and little FYIs wait for the weekly update.
 2. **Rule 7.** `CLAUDE.md` rule 7's text becomes exactly `Dropped (Tom,
    2026-12-27)`, as he wrote it, with no full stop (`7. Dropped (Tom, 2026-12-27)`).
    Nothing else in the file changes. `persona/governance.md`: take out
