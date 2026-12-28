@@ -716,8 +716,15 @@ def test_the_update_routine_prunes_uv_and_leaves_low_disk_to_the_watch(fresh, tm
     release = tmp_path / "release"
     uv.write_text(f'#!/bin/sh\necho "$@" >> {tmp_path}/argv\nwhile [ ! -e {release} ]; do sleep 0.05; done\n')
     uv.chmod(0o755)
+    from bridges.meet import google
+
     profile = signed(tmp_path / "meet-chrome")
-    monkeypatch.setattr(main, "settings", dataclasses.replace(settings, uv=str(uv), meet_profile=profile))
+    changed = dataclasses.replace(settings, uv=str(uv), meet_profile=profile)
+    # The call profile is read through `google`'s settings, and the accounts from the
+    # Mac's own specs: both stubbed, or the Mac's real sign-in decides the report.
+    monkeypatch.setattr(main, "settings", changed)
+    monkeypatch.setattr(google, "settings", changed)
+    monkeypatch.setattr(google.Account, "here", classmethod(lambda cls, specs=None: [cls.own()]))
     monkeypatch.setattr(shutil, "disk_usage", lambda _: shutil._ntuple_diskusage(228e9, 220e9, 8e9))
 
     async def go():
