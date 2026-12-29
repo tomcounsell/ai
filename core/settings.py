@@ -29,7 +29,9 @@ PRIVATE_PROJECTS = str(VALOR_FOLDER / "projects")
 
 
 def _env(name: str, default: str) -> str:
-    return os.environ.get(name, default)
+    """A setting from the environment; set empty is unset, so a launchd job
+    or shell that exports `VALOR_PGPORT=` gets the default, not a crash."""
+    return os.environ.get(name) or default
 
 
 def _span(name: str, default: str) -> tuple[int, int]:
@@ -391,7 +393,8 @@ class Settings:
             (VALOR_PLUGIN,)
             + tuple(
                 d
-                for d in _env(
+                # Read raw: set empty means no plugins beyond Valor's own.
+                for d in os.environ.get(
                     "VALOR_PLUGIN_DIRS",
                     ":".join(
                         str(Path.home() / ".claude/plugins/marketplaces/yudame/plugins" / p)
