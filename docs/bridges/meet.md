@@ -80,9 +80,14 @@ against a new Meet with a second device of Valor's account
   ai.studio/spend) and leaves with `REFUSED_REASON`, which the ended
   report gives (call 963b41414886 promised a summary that could not come,
   2026-11-30).
-  What Live heard is one `call.heard` row once it begins a reply, or once
-  everyone has been quiet `STRETCH_S` with none, said by whoever spoke most
-  in it; the reply answers them. Live decides itself what to answer: with
+  What Live heard is one `call.heard` row once it begins a reply, at a
+  change of speaker (`CHANGE_S`, once Live's transcript has caught up,
+  `LAG_S`: three people talking back to back were one line under one of
+  them, the live group test, 2026-12-29), or once everyone has been quiet
+  `STRETCH_S` (3 s) with none, said by whoever spoke most in it; the reply
+  answers the last line's speaker. A worker's answer that comes while a
+  reply is under way is said at the next pause: only a reply begun after
+  Live was told it counts as giving it. Live decides itself what to answer: with
   one other person here, all they say, except what they plainly say to
   someone else (told it was all his, the mind argued that aloud for two
   minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him or
