@@ -152,20 +152,24 @@ voices (`VALOR_ZOOM_URL`). Four runs:
   ProseMirror), and Live was told to say the join line aloud instead.
   Fixed in `page.js` `people` and `zoom.CHAT_BOX`, with fake-page tests of
   both shapes.
-- **Runs 2 and 3, after the fix.** First sound at the asker after a named
-  question: 8 of 8 answered, median 3.27 s, p90 3.44 s (run 2); every
+- **Runs 2 to 4, after the fix; run 4 passed whole.** First sound at the
+  asker after a named question: 8 of 8 answered in each, median 3.27 s and
+  p90 3.44 s (run 2), median 3.12 s and p90 3.18 s (run 4); every
   heard line was put under the right guest; the join line, a typed
   question answered in the chat, and the decision's read-back reached the
   guests' chat; the decision was recorded as a project fact; the summary
-  was made. Cut off by the person he answered (run 3). Zoom refused 1 of 3
-  guest joins as a bot, none of Valor's; the retry got in.
+  was made. Cut off by the person he answered (runs 3 and 4). Zoom refused
+  1 of 7 guest joins as a bot, none of Valor's 3; the retry got in.
 - **Two people at once.** Run 2: Logan's question and Sam's aside became
   one line under Logan, "who covers the invoices after this?". Run 3: only
-  Sam's words, under Sam. As on the one mind (above): one mix, one name.
+  Sam's words, under Sam. Run 4: "Valor, could you send me the invoice
+  after this?" under Sam, Logan's "Valor" joined to Sam's aside. As on the
+  one mind (above): one mix, one name.
 - **Someone else talking over him** cut him off as if it were the person he
-  answered (run 3): Zoom still showed that person as speaking.
-- **The goodbye** was heard and he left on it in run 2; in run 3 Live
-  returned no words for it, and he stayed until the people had left.
+  answered in run 3 (Zoom still showed that person as speaking), and did
+  not in run 4.
+- **The goodbye** was heard and he left on it in runs 2 and 4; in run 3
+  Live returned no words for it, and he stayed while anyone was left.
 
 ## The morning of a client call on Zoom
 
@@ -178,10 +182,16 @@ On the Mac the project's spec names (`machine`), in this order:
    `cd ~/src/ai && gws calendar events list --params '{"calendarId":"primary","timeMin":"<day>T00:00:00Z","timeMax":"<day>T23:59:00Z","singleEvents":true}' | .venv/bin/python -c 'import json,sys; from routines.invites.runner import _link; t=sys.stdin.read(); [print(e["start"], e.get("summary"), _link(e)) for e in json.loads(t[t.index("{"):])["items"]]'`.
    A Zoom link there is joined 12 minutes before the start (`WAKE`); a Meet
    link means the invite carries no Zoom link.
-3. **A one-minute test Zoom** with Valor's own devices: host it from
-   Valor's Zoom account on another Mac, send its link to Valor in the
-   project's chat, ask one question by name, check the join line and the
-   answer, say goodbye. Run before the call's wake, never during it.
+3. **A test Zoom on that Mac** (about six minutes, before the call's wake,
+   never during it): the live test, hosted by Valor's Zoom account from the
+   signed-in profile `~/Library/Application Support/valor/zoom-host`, run in
+   the Mac's own session so Chrome can show its windows and `op` can read
+   the Gemini key: a `launchctl bootstrap gui/$(id -u)` job running
+   `cd ~/src/ai && VALOR_LIVE=1 VALOR_ZOOM_LIVE=1 VALOR_PGPORT=5433
+   VALOR_TEST_DB=valor_zoomtest VALOR_ZOOM_HOST_PROFILE="$HOME/Library/Application Support/valor/zoom-host"
+   .venv/bin/python -m pytest -s -p no:cacheprovider tests/test_live_zoom.py`
+   (the Captain's Postgres 18 is on 5433). It passes with its `live zoom:`
+   lines printed; then `dropdb -p 5433 valor_zoomtest`.
 4. **The call profile's Google sign-in** (a Meet link still needs it):
    `cd ~/src/ai && .venv/bin/python -m core meet-sign-in` says signed in.
 5. **If the Zoom link comes late** (by chat or mail after the wake, or the
@@ -199,6 +209,9 @@ On the Mac the project's spec names (`machine`), in this order:
   company's paid account, and a call longer than about fifteen minutes on Zoom.
 - Real people on separate machines: the guests were Kokoro voices on the
   Captain itself, the host silent on the Cowboy.
+- The morning test hosted on the Captain itself (step 3 above): the host
+  profile was signed in there and checked, but every run here was hosted
+  from the Cowboy.
 - Being removed by the host: its modal's wording is assumed.
 - Sound Zoom puts under no one while two or more others are here and
   Valor is silent is dropped; whether Zoom ever shows no speaker while
