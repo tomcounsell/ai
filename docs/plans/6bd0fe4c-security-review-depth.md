@@ -78,11 +78,12 @@ No client name, finding or commit in this repo, its tests or this plan.
    remote, every ref but the detached base, reflogs and unreachable objects
    are removed (`git remote remove`, `update-ref -d`, `reflog expire`, `gc
    --prune=now`); the instruction adds that the repository is as of the base
-   commit's date, that issues and PRs opened after that date, the dev room,
+   commit's date, that issues and PRs opened after that date, and any comment on or edit to an older one dated after it, the dev room,
    chat and record memory are out of bounds. Its Claude memory is the task's
    own, empty. Graded by me against the four findings Tom named (from the
    record of yesterday's search), and from the full transcript, not only the
-   prompt: any read of later commits, issues, PRs, chat or memory voids the
+   prompt: any read of later commits, issues, PRs, comments or edits, chat or
+   memory voids the
    run. On a miss, change the method (never the answer) and rerun; every run
    reported.
 2. Merge; roll out on all four Macs by kickstarting each Mac's update job in
@@ -104,9 +105,20 @@ before 12:00 UTC, the client's spec gets `audit_day = "off"` (a value every
 Mac already parses) and both its reviews start by hand on its Mac with the
 runner's instructions and no `audit` marker, parent this task: they report
 and start no fix, and the security one gives the first pass's counts. The
-spec is restored to the default after 12:00 UTC (its daily KEV match for
-30 Dec, skipped while off, is run by hand). From 6 Jan the review lists the
-issue; the handoff in the dev room shows its fix under way, so no FIX line.
+spec is restored to the default after 00:00 UTC on 31 Dec, not before: the
+hand runs carry no `audit` marker, so `_started_today` does not count them
+and a spec back on `wednesday` during 30 Dec would start the automatic
+reviews. The build confirms no `audit` `task.started` row for that
+repository on 30 Dec. The KEV match skipped while off is run by hand.
+
+What the hand runs leave: I read both notes and start each FIX line other
+than the two held ones the way harvest would (`findings.harvest_note` on
+the note with the held lines removed, one-off on that Mac), so their keys
+are held from 6 Jan. Its `Areas read:` line is not carried (`_last_note`
+reads only marked runs), so on 6 Jan that repository alone re-reads the
+ways in: accepted, as by then the reread checks the fixes if they landed.
+If Tom's handoff is not in the dev room by 6 Jan 12:00 UTC, that review
+starts both fixes itself (his other option, 29 Dec); the delivery says so.
 
 ## Risks
 
