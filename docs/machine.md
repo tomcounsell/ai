@@ -465,7 +465,7 @@ scheduler, supervisor, or watchdog on the machine.
   than Updated differs; it never blanks, moves or reuses a row. A new ask
   takes the first blank row; a gone ask's unanswered row is closed (R); an
   answered row is the record and never rewritten, and a later wait on it
-  is a new row, Key `<key>#2`. Tom answers on the canvas (S to Y) or with
+  is a new row, Key `<key>#2`, then `#3`; an ask's latest row is its highest `#n`, wherever the tab is sorted. Tom answers on the canvas (S to Y) or with
   a tap in Slack, written there as the canvas would, before or after a
   reconcile, never during one (`desk_answer.TAB`); both read the same
   words off the row (`desk.answer_words`). The main Mac saves the answers
