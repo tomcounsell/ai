@@ -365,6 +365,32 @@ def test_undo_reopens_the_card_and_closes_the_one_shown_after_it(fresh, tmp_path
     assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["Approved: ship it"]
 
 
+def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_undo(
+    fresh, tmp_path, monkeypatch, delivered
+):
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0.4)
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        first = asyncio.create_task(cards.tap(w, press(w, A, "approve")))
+        while "undo" not in w.buttons(A):
+            await asyncio.sleep(0.01)
+        await cards.tap(w, press(w, A, "undo"))
+        await asyncio.sleep(0.2)
+        second = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        await first  # the approve's wait ends while the no can still be taken back
+        assert set(w.buttons(A)) == {"undo"} and "You answered: No." in w.said(A)
+        assert "Approved" not in w.said(A) and delivered == []
+        await second
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert w.buttons(A) == {} and "You answered: No." in w.said(A)
+    assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["No."]
+
+
 def test_words_come_through_the_modal_and_an_item_answered_elsewhere_retires_its_card(
     fresh, tmp_path, monkeypatch, now, delivered
 ):

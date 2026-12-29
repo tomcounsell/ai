@@ -262,9 +262,10 @@ class Cards:
         await asyncio.sleep(desk.UNDO_S)
         async with self._lock, self.kernel.conn() as conn:
             await desk.settle(conn)
-            card = await desk.card(conn, where["ts"])
-            if not card["open"]:  # open again: he took it back
-                await self._mark(conn, wire, card, said)
+            card, a = await desk.card(conn, where["ts"]), await desk.standing(conn, where["key"])
+            # Taken back, or answered again since and not yet passed on: that tap's own wait marks it.
+            if not card["open"] and a is not None and (a["passed"] or a["choice"] == "later"):
+                await self._mark(conn, wire, card, f"You answered: {a['text']}")
 
     async def _undo(self, wire: SlackWire, where: dict[str, str]) -> None:
         """The answer taken back: its card open again, in place of the one

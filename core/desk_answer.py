@@ -215,6 +215,11 @@ async def record_desk_answer(
     return Recorded(True, said, next(iter(_open(items, latest)), None))
 
 
+async def standing(conn, key: str) -> dict[str, Any] | None:
+    """The answer to `key` that was not taken back, if any."""
+    return (await _latest(conn)).get(key)
+
+
 async def undo(conn, key: str, *, source: str) -> bool:
     """Take back the answer to `key`; False once it was passed on."""
     async with conn.transaction():
