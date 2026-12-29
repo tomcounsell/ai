@@ -61,31 +61,54 @@ No client name, finding or commit in this repo, its tests or this plan.
   with age, chapter per week) and no quiet-repo early stop; the existing
   cadence-table test updated for S4 and S15.
 - An `issue:<n>` FIX line starts one fix; the same line next week starts none.
+- `instruction()` with a last note holding `Areas read: ways in` carries that
+  line to the reviewer.
+- The security instruction names the local copy's own test database and
+  forbids live, staging and remote targets.
 - Full suite, `tests/test_bloat.py`, under 5 minutes.
 
 ## Live checks (after build, before 30 Dec 12:00 UTC)
 
-1. **Blind test**: on the Mac holding the client project, a one-off start of
-   the security review with the instruction the runner would build for 30
-   Dec, its workspace at the client's pre-fix production commit (`--base`),
-   marked `audit_dry` so harvest starts no fix and the run is not "last
-   week's note", no last note. It is told only that it reviews that commit and
-   reads no chat or record memory. Graded by me against the four findings
-   Tom named, from the record of yesterday's search. On a miss, change the
-   instruction's method (never the answer), rerun; report every run. First
-   turn's prompt checked for any leak of the answer.
+1. **Blind test**, on the Mac holding the client project: `core start
+   --project <it> --base <pre-fix prod commit> --parent <this task>`, the
+   instruction the runner would build for 30 Dec, no last note. No `audit`
+   marker, so harvest and `_last_note` never see it (they read only
+   `payload.audit.routine`); its end report comes to this task, not the dev
+   room. Kept from the answer: before its first turn, the workspace's origin
+   remote, every ref but the detached base, reflogs and unreachable objects
+   are removed (`git remote remove`, `update-ref -d`, `reflog expire`, `gc
+   --prune=now`); the instruction adds that the repository is as of the base
+   commit's date, that issues and PRs opened after that date, the dev room,
+   chat and record memory are out of bounds. Its Claude memory is the task's
+   own, empty. Graded by me against the four findings Tom named (from the
+   record of yesterday's search), and from the full transcript, not only the
+   prompt: any read of later commits, issues, PRs, chat or memory voids the
+   run. On a miss, change the method (never the answer) and rerun; every run
+   reported.
 2. Merge; roll out on all four Macs by kickstarting each Mac's update job in
    its own launchd GUI domain; confirm each head over ssh.
 3. Whether the sign-up patch is in production: the client's production
    branch head and its host's deployed commit (prod head was the pre-fix
    commit at 2026-12-29 04:00 UTC).
 4. After 30 Dec's run: counts per repository by severity, proven vs read,
-   not run, from each review's `Done:` note.
+   not run, from each review's `Done:` note, with the list of repositories
+   that ran. No spec sets `audit_day` today (checked 2026-12-29), so every
+   repository is due 30 Dec; any that did not run is named with why.
+
+## The client's two known holes and its open invitation issue
+
+Tom hands these fixes to the client's dev room himself, after the sign-up
+patch is live; the 30 Dec review would otherwise start fix tasks for them
+there too. Put to Tom first, with this default, no new mechanism: on 30 Dec
+before 12:00 UTC, the client's spec gets `audit_day = "off"` (a value every
+Mac already parses) and both its reviews start by hand on its Mac with the
+runner's instructions and no `audit` marker, parent this task: they report
+and start no fix, and the security one gives the first pass's counts. The
+spec is restored to the default after 12:00 UTC (its daily KEV match for
+30 Dec, skipped while off, is run by hand). From 6 Jan the review lists the
+issue; the handoff in the dev room shows its fix under way, so no FIX line.
 
 ## Risks
 
 - Cost and time: a full area read plus tests per repo is heavier; spend per
   routine shows in routines.report.
-- Decision Tom may change: the 30 Dec run will start a fix for the client's
-  open invitation issue in its dev room (his new rule), possibly before the
-  sign-up patch is live; that fix follows the client's own practice.
