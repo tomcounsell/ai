@@ -16,48 +16,66 @@ plan stage needs one.
 
 ## The fix
 
-1. **Route stored with the desk.** A `desk` fact's claim is the Sheet id on
-   its first line, optionally followed by an `Answer: <text>` line (read
-   with the existing `_labelled`). `desks()` returns the route too: that
-   line, else `REPLY`. `keep` passes it on as
+1. **Route as its own fact.** The route is stored as a live fact of kind
+   `desk-answer` about the person, and its claim is the text. The `desk`
+   fact's claim stays exactly the Sheet id. The watch on every Mac runs
+   the old `desks()` until this lands, and that code uses the whole claim
+   as the id, so a two-line claim would break `keep` for every desk.
+   `desks()` reads both kinds in each spec of the client group and returns
+   `(who, sheet, group, route)`. The route is the latest `since` among the
+   person's `desk-answer` facts in the group, else `REPLY`. Taking the
+   latest means no project's order can revert it. `keep` passes it as
    `asks(..., reply=route)`, which uses it where it used `REPLY`.
-   `open_desk(..., answer=None)` and the CLI `desk open --answer TEXT`
-   write it into the new fact's claim. A desk opened before this change
-   keeps `REPLY` until its fact is superseded by one with an `Answer:` line
-   (`valor-record fact add`, the usual supersede). The `toms-desk` skill
-   gets that recipe, plus the `--answer` flag on "Open it".
-2. **Formatting by the writer.** `write_desk`, whenever it writes, sends
-   one `spreadsheets.batchUpdate` to the tab (sheetId 0, which `open_desk`
-   creates). It sets column widths A 260, B 420, C 300, D–E 95, F 220
-   px; wrap and top-align on A:F; a bold header row on a grey background,
-   frozen; and auto-fit row heights, sent after the values so the heights
-   fit the new text. `open_desk` gets all of this through its own
-   `write_desk` call. Older desks get it on their next rewrite. The values
-   write is `RAW`, so it never clears the format.
+2. **Setting it.** `open_desk(..., answer=None)` and the CLI `desk open
+   --answer TEXT` write the `desk-answer` fact in each of the client's
+   projects the person is in, on a new desk and also on an existing one.
+   Today the early return at core/desk.py:1059-1061 drops it. If a
+   different live `desk-answer` fact exists in a project, it is superseded,
+   not added beside. The `toms-desk` skill's "Open it" names `--answer`.
+3. **Formatting by the writer.** `write_desk`, whenever it writes values,
+   resolves the tab's sheetId by PERSON_TAB's title
+   (`spreadsheets.get`, fields `sheets.properties`). Ben's sheet may not
+   be one `open_desk` made, so sheetId 0 is not assumed. It then sends one
+   `batchUpdate`: widths A 260, B 420, C 300, D–E 95, F 220 px; wrap and
+   top-align on A:F; a bold header on grey, frozen; then
+   `autoResizeDimensions` on the rows, after the values. `open_desk` gets
+   it through its `write_desk` call, and older desks on their next
+   rewrite. The `RAW` values write leaves the format intact.
 
-The route is stored rather than derived from "is this person in a chat",
-because nothing in a dossier reliably says which chats someone reads. The
-person who opens the desk knows the route.
+## The observed case
 
-## Out of scope
-
-Touching the client's sheet or contacting anyone at that client (the
-next rewrite gives it the same format Valor set by hand). Tom's own laptop
-tab. Any check, guard or validator. None is added.
+The build runs the workspace's own code against the live record:
+`python -m core desk open --project <SATSOL's project> --person 'Ben
+Ferris' --folder - --answer 'Reply by email to valor@yuda.me, Tom in Cc'`.
+His desk exists, so this only writes the `desk-answer` facts, which the
+old live code ignores. Then `desk rows` for him confirms that each
+no-link row reads that text. If the workspace can't reach the live record,
+it uses `valor-record fact add --kind desk-answer --about 'Ben Ferris'` in
+each SATSOL project and says so. It never touches his Sheet or contacts
+anyone at the client. After the merge, the first rewrite writes the same
+text and format that Valor set by hand.
 
 ## Tests (`tests/test_desk.py`)
 
-- A desk fact with `Answer: Reply by email…`: `keep` writes that text in
-  Answer here for a post wait with no link and for a held question with no
-  http source. A row with a link still shows the link.
-- A desk fact without the line still shows `REPLY` (the existing assertion
-  at line 1341 stands).
-- `open_desk(..., answer=X)` records the claim `<id>\nAnswer: X`, and
-  `desks()` returns sheet `<id>` (not the two-line claim) with route X.
-- `write_desk`, when it writes, sends the format batchUpdate (widths per
-  column, wrap/top, bold frozen header, autoResize after the values).
-  When nothing changed it sends neither the values nor the format. The
-  existing fake `Sheets` records batchUpdate bodies.
+The fake `Sheets` is extended first. `spreadsheets get` returns a tab
+titled `Desk` with a non-zero sheetId, and `spreadsheets batchUpdate`
+bodies are recorded. The test at lines 1394-1405 unpacks the new tuple.
+
+- Formatting: when `write_desk` writes, it sends the format batchUpdate
+  for the resolved sheetId (each width, wrap/top, bold frozen header,
+  autoResize after the values). With nothing changed, it sends neither.
+- New desk: `open_desk(..., answer=X)` records `desk-answer` X in each of
+  the client's projects. The `desk` claim is still the bare id. `keep`
+  writes X in Answer here on a post wait with no link and on a held
+  question with no http source; a linked row keeps its link.
+- Existing desk across two projects of one client: `desk open --answer Y`
+  on a live desk supersedes X with Y in both projects, and `desks()`
+  returns Y.
+- A desk with no `desk-answer` fact still shows `REPLY` (line 1341
+  stands).
 - The CLI parser accepts `desk open --answer`.
 
+## Out of scope
+
+Tom's own laptop tab. Any check, guard or validator; none is added.
 Suite: `uv run pytest -q -n auto` under 5 minutes, as before.
