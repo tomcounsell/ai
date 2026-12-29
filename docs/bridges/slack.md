@@ -478,6 +478,18 @@ a first card, and logs the seconds from each tap to its record. Every
 bridge passes on the answers to its own Mac's items. The app needs
 Interactivity on (the manifest has it).
 
+A tap made while the socket is down is lost: Slack puts a warning sign by
+the button and does not send the tap again (one outside test, 2026-10-01;
+Slack's docs do not say). The card says it changes once Valor has the
+answer. Each tick with Slack up touches `desk-cards-up` in the key
+directory. After a tick that found it down, or 3 minutes with none, the open
+card is closed with "I may have missed a tap here" and posted again; a
+shorter gap leaves the card as it is. A tap the ledger could not take, or
+on a card it does not know, says so on that card. Cards down for over 30
+minutes are said once in Tom's DM: by the Mac that watches this one, at its
+next watch run (every 30 minutes), or by this one when it is back. Each
+reads the DM first, so only one says it.
+
 ## Stop and recovery
 
 A stopped task's released sends are refused by the broker, as on every

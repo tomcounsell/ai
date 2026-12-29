@@ -224,6 +224,7 @@ class SlackBridge:
         return {t: await w.connected() for t, w in self.wires.items()}
 
     async def tick(self) -> None:
+        await self._logged(self.cards.beat())
         if self._carding is None or self._carding.done():
             self._carding = self._spawn(self._logged(self.cards.tick()))
         for t, w in self.wires.items():

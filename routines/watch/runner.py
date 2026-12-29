@@ -74,7 +74,7 @@ from typing import Any
 
 import sentry_sdk
 
-from core import desk, health, intake, ledger, machine, notices, routines, tasks, workspace
+from core import desk, desk_answer, health, intake, ledger, machine, notices, routines, tasks, workspace
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
 from core.settings import resolve_model, settings
@@ -331,7 +331,10 @@ def runner(
         if mine:
             macs = desk.load(folder)
             live = {r[desk.ASK_KEY] for rows in macs.values() for r in rows}
-            decided, placed = await laptop(macs, placed=desk.read_placed(folder))
+            # An answer tapped meanwhile (`desk_answer.settle`) finds its row before or after this, never during.
+            async with ctx.conn.transaction():
+                await ledger.lock(ctx.conn, desk_answer.TAB)
+                decided, placed = await laptop(macs, placed=desk.read_placed(folder))
             desk.save_placed(placed, folder)
             desk.save_decided(decided, folder, live)
         # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
@@ -354,6 +357,8 @@ def runner(
         for host in watched:
             was = last.get(host) or {}
             state, detail, h = await _watch(ctx, remote, host, was, here)
+            unreachable = was["at"] if h is None and was.get("type") == "watch.unreachable" else None
+            await desk_answer.watched(ctx.conn, host, h, unreachable, ctx.now)
             said.append(f"{host}: {state}")
             if state != was.get("type", "watch.healthy").removeprefix("watch."):
                 await ledger.append(ctx.conn, ctx.objective, f"watch.{state}", {"host": host, **detail})

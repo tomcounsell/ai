@@ -34,6 +34,8 @@ When Tom says "put it on my desk", or something waits on him:
    - `Command: <the exact command>`, when his part is running one.
    - `Priority: 1` (blocks work now, or is due within a day), `2` (soon) or
      `3` (whenever).
+   - `Hold: <why>`, when he has put it on hold. It stays on the Sheet and
+     gets no card in his DM. Every tax item has `Hold: tax`.
    - The note names Tom. A post wait in a team room shows on the desk only
      when its note does.
 3. **Say it is on his desk**, in one line in the thread.

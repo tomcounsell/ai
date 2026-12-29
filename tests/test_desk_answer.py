@@ -3,9 +3,12 @@ ledger and a fake Sheet, and its Slack cards (`bridges/slack/cards.py`)
 over a fake wire. Live spend: none."""
 
 import asyncio
+import copy
 import json
+import os
 import time
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -253,9 +256,18 @@ class Wire:
     def __init__(self):
         self.shown: dict[str, tuple] = {}  # ts -> (text, blocks)
         self.views = []
+        self.up = True
+        self.user_id = "UVALOR"
+        self.dm: list[dict] = []  # Valor's plain posts in Tom's DM
 
     async def connected(self):
-        return True
+        return self.up
+
+    async def history(self, channel, *, oldest):
+        return [m for m in self.dm if float(m["ts"]) >= float(oldest)], None
+
+    async def post(self, channel, text, *, thread_ts, metadata):
+        self.dm.append({"user": self.user_id, "text": text, "ts": str(time.time())})
 
     async def open_im(self, user):
         return f"D-{user}"
@@ -294,7 +306,8 @@ def board(fresh, g, monkeypatch):
 
 
 def press(w, ts, choice, user=TOM):
-    return {"type": "block_actions", "user": {"id": user}, "trigger_id": "x", "container": {"message_ts": ts},
+    return {"type": "block_actions", "user": {"id": user}, "trigger_id": "x",
+            "container": {"message_ts": ts, "channel_id": f"D-{TOM}"},
             "actions": [{"action_id": f"desk:{choice}", "value": w.buttons(ts)[choice],
                          "action_ts": "1797000000.0"}]}  # fmt: skip
 
@@ -364,7 +377,7 @@ def test_words_come_through_the_modal_and_an_item_answered_elsewhere_retires_its
         view = w.views[0]
         await cards.tap(w, {"type": "view_submission", "user": {"id": TOM}, "view": {
             **view, "state": {"values": {"note": {"note": {"value": "only the first half"}}}}}})  # fmt: skip
-        g.tabs[desk.LAPTOP][2] = [""] * 10  # the second is answered in its thread
+        g.tabs[desk.LAPTOP][2] = [""] * 11  # the second is answered in its thread
         cards._looked = float("-inf")
         await cards.tick()
 
@@ -440,7 +453,7 @@ def test_a_tap_over_the_socket_is_acked_and_recorded(fresh, tmp_path, monkeypatc
             posted = next(b for m, b in calls if m == "chat.postMessage")
             button = posted["blocks"][1]["elements"][0]
             await sockets[0].send_json({"type": "interactive", "envelope_id": "e1", "payload": {
-                "type": "block_actions", "user": {"id": TOM}, "container": {"message_ts": A}, "trigger_id": "x",
+                "type": "block_actions", "user": {"id": TOM}, "container": {"message_ts": A, "channel_id": "D9"}, "trigger_id": "x",
                 "actions": [{**button, "action_ts": str(time.time())}]}})  # fmt: skip
             async with asyncio.timeout(5):
                 while not delivered:
@@ -453,3 +466,332 @@ def test_a_tap_over_the_socket_is_acked_and_recorded(fresh, tmp_path, monkeypatc
         run(go())
     assert acks == ["e1"] and next(b for m, b in calls if m == "chat.update")["ts"] == A
     assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["Approved: ship it"]
+
+
+# -- the bridge down ------------------------------------------------------------------------
+
+
+def ago(minutes):
+    return datetime.now(UTC) - timedelta(minutes=minutes)
+
+
+@pytest.fixture
+def beat(tmp_path, monkeypatch):
+    """The file that says when the cards were last up; `beat(minutes)` sets it that long ago."""
+    path = tmp_path / "desk-cards-up"
+    monkeypatch.setattr(desk_answer, "_up", lambda: path)
+
+    def was(minutes):
+        path.touch()
+        os.utime(path, (ago(minutes).timestamp(),) * 2)
+
+    return was
+
+
+async def round_(cards):
+    """One tick of the bridge."""
+    await cards.beat()
+    await cards.tick()
+
+
+def test_a_card_says_what_an_unheard_tap_looks_like_until_it_is_answered(
+    fresh, tmp_path, monkeypatch, delivered
+):
+    """Slack shows its own warning sign beside a button whose tap reached no socket, and keeps no copy of the
+    tap; the card itself says that it has not changed."""
+    cards, w = board(fresh, sheet(row("m-test:q:t1:q1")), monkeypatch)
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0.1)
+
+    def hints(ts):
+        return [b["elements"][0]["text"] for b in w.shown[ts][1] if b["type"] == "context"]
+
+    async def go():
+        await cards.tick()
+        before = hints(A)
+        await cards.tap(w, press(w, A, "approve"))
+        return before
+
+    with bridges.operator(tmp_path):
+        assert run(go()) == [slack_cards.HINT]
+    assert hints(A) == []
+
+
+def test_back_after_a_gap_the_open_card_is_asked_again_once(fresh, tmp_path, monkeypatch, beat):
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await round_(cards)
+        w.up = False
+        await round_(cards)
+        g.tabs[desk.LAPTOP].append(row("m-test:q:t2:q1", "More urgent", rank="1"))
+        assert list(w.shown) == [A]
+        w.up = True
+        await round_(cards)
+        await round_(cards)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert list(w.shown) == [A, B] and w.buttons(A) == {} and slack_cards.AGAIN in w.said(A)
+    assert w.shown[B][0] == "First" and set(w.buttons(B)) == ALL  # the same item, not the next
+    assert w.dm == []  # under 30 minutes: nothing said
+
+
+def test_a_restart_asks_again_only_when_the_bridge_was_away(fresh, tmp_path, monkeypatch, beat):
+    g = sheet(row("m-test:q:t1:q1"))
+
+    async def go(minutes, w=None):
+        cards, new = board(fresh, g, monkeypatch)
+        if w is not None:
+            cards.wires[TEAM] = w
+        beat(minutes)
+        await round_(cards)
+        return w or new
+
+    with bridges.operator(tmp_path):
+        w = run(go(0))
+        assert len(run(go(1, w)).shown) == 1
+        assert len(run(go(10, w)).shown) == 2
+
+
+@pytest.mark.parametrize("minutes, said", [(29, 0), (31, 1)])
+def test_back_after_more_than_thirty_minutes_valor_says_so_once(
+    fresh, tmp_path, monkeypatch, beat, minutes, said
+):
+    cards, w = board(fresh, sheet(), monkeypatch)
+    beat(minutes)
+
+    async def go():
+        await round_(cards)
+        await round_(cards)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert len(w.dm) == said
+    if said:
+        assert w.dm[0]["text"].startswith(slack_cards.OFF) and "are back now" in w.dm[0]["text"]
+
+
+def test_the_mac_that_watches_says_the_cards_are_down_once_and_the_one_back_does_not_repeat_it(
+    fresh, tmp_path, monkeypatch, beat
+):
+    """The watching Mac shows no cards itself. The outage stays one outage when the Mac stops answering."""
+    far, w = board(fresh, sheet(), monkeypatch)
+    far.kernel.desk_chat = None
+    down = ago(45)
+
+    async def look(health, unreachable=None):
+        async with await db.connect(fresh) as conn:
+            await desk_answer.watched(conn, "main", health, unreachable, datetime.now(UTC))
+        await round_(far)
+
+    async def go():
+        await look(None, ago(90))  # not known to show cards
+        await look({"cards": None})
+        await look({"cards": ago(1).isoformat()})
+        await look({"cards": ago(20).isoformat()})
+        assert w.dm == []
+        w.up = False
+        await look({"cards": down.isoformat()})  # this Mac has no Slack either: kept until it has
+        w.up = True
+        await round_(far)
+        await look({"cards": down.isoformat()})
+        await look(None, ago(35))
+        assert len(w.dm) == 1 and "until they are back" in w.dm[0]["text"]
+        main, _ = board(fresh, sheet(), monkeypatch)
+        main.wires[TEAM] = w
+        beat(45)
+        await round_(main)
+        assert len(w.dm) == 1
+        await look({"cards": ago(0).isoformat()})
+        w.dm.clear()
+        await look({"cards": ago(40).isoformat()})  # a new outage
+        assert len(w.dm) == 1
+
+    with bridges.operator(tmp_path):
+        run(go())
+
+
+def test_a_tap_the_ledger_cannot_take_or_does_not_know_says_so_on_its_card(
+    fresh, tmp_path, monkeypatch, beat
+):
+    cards, w = board(fresh, sheet(row("m-test:q:t1:q1")), monkeypatch)
+    real = cards.kernel.conn
+
+    @asynccontextmanager
+    async def none():
+        raise OSError("no database")
+        yield
+
+    def text(ts):
+        return w.shown[ts][1][0]["text"]["text"]
+
+    async def go():
+        await round_(cards)
+        tapped = press(w, A, "approve")
+        cards.kernel.conn = none
+        await cards.tap(w, tapped)
+        assert text(A) == slack_cards.MISSED
+        cards.kernel.conn = real
+        await round_(cards)
+        assert set(w.buttons(B)) == ALL
+        tapped["container"]["message_ts"] = "1.0"  # posted, its record lost
+        await cards.tap(w, tapped)
+        assert text("1.0") == slack_cards.OLD
+
+    with bridges.operator(tmp_path):
+        run(go())
+
+
+# -- the watch rewriting the tab ------------------------------------------------------------
+
+
+def mine(*rows):
+    return {"m-test": [list(r) for r in rows]}
+
+
+def test_an_answer_put_in_the_decision_cell_between_or_during_the_rewrites_is_kept_and_taken(tmp_path):
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key))
+
+    async def typing(service, verb, params, body):
+        got = copy.deepcopy(await g(service, verb, params, body))
+        if verb == "get":  # Tom types while the run is between its read and its write
+            g.tabs[desk.LAPTOP][1][desk.DECISION] = "yes"
+        return got
+
+    async def go():
+        _, placed = await desk.reconcile_laptop(mine(row(key)), g, None)
+        decided, placed = await desk.reconcile_laptop(mine(row(key, "Reworded", Hold="wait")), typing, placed)
+        assert decided == {} and decision(g) == "yes"
+        decided, _ = await desk.reconcile_laptop(mine(row(key, "Reworded again")), g, placed)
+        return decided
+
+    with bridges.operator(tmp_path):
+        assert run(go())[key]["decision"] == "yes"
+    assert decision(g) == "yes"
+    assert g.tabs[desk.LAPTOP][1][desk.NEEDED] == "Reworded again" and g.tabs[desk.LAPTOP][1][desk.HOLD] == ""
+
+
+def test_no_rewrite_brings_back_an_item_answered_or_sent_to_later(fresh, tmp_path, monkeypatch, delivered):
+    """The rows rewritten, blanked and put back, on another row, with the answer still on its way; a nudge
+    on the item put off is no reason to ask it again the same day."""
+    a, b = "m-test:q:t1:q1", "m-test:post:slack:C1:1"
+    g = sheet(row(a, rank="1"), row(b))
+    cards, w = board(fresh, g, monkeypatch)
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0.1)
+
+    async def go():
+        await cards.tick()
+        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, B, "later"))
+        placed = None
+        for rows in ([row(a, "Reworded"), row(b, since="2026-12-29 11:00:00")], [], [row(b), row(a)]):
+            _, placed = await desk.reconcile_laptop(mine(*rows), g, placed)
+            for r in g.tabs[desk.LAPTOP][1:]:
+                r[desk.DECISION] = ""  # even with the Sheet's own record of the answer gone
+            cards._looked = float("-inf")
+            await cards.tick()
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert list(w.shown) == [A, B]
+
+
+def test_an_answer_due_while_the_tab_is_rewritten_waits_for_it_and_lands_on_its_own_row(
+    fresh, tmp_path, monkeypatch, delivered
+):
+    a, b = "m-test:q:t1:q1", "m-test:q:t2:q1"
+    g = sheet(row(a), row(b))
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0)
+    read, go_on = asyncio.Event(), asyncio.Event()
+
+    async def slow(service, verb, params, body):
+        got = copy.deepcopy(await g(service, verb, params, body))
+        if verb == "get":
+            read.set()
+            await go_on.wait()
+        return got
+
+    async def rewrite():  # as the watch does it: the first row's ask gone, a new one in its place
+        async with await db.connect(fresh) as conn, conn.transaction():
+            await ledger.lock(conn, desk_answer.TAB)
+            await desk.reconcile_laptop(mine(row(b), row("m-test:q:t3:q1", "New")), slow, None)
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            running = asyncio.create_task(rewrite())
+            await read.wait()
+            await tap(conn, g, a, "approve")  # recorded at once, rewrite or not
+            await tap(conn, g, b, "no")
+            settling = asyncio.create_task(desk_answer.settle(conn, g))
+            await asyncio.sleep(0.2)
+            assert not settling.done()
+            go_on.set()
+            await asyncio.gather(running, settling)
+            return {p["key"]: p["sheet"] for p in await rows(conn, "desk.passed")}
+
+    with bridges.operator(tmp_path):
+        assert run(go()) == {a: False, b: True}
+    assert {k: d["decision"] for x in delivered for k, d in x.items()} == {a: "Approved: ship it", b: "No."}
+    assert decision(g, 2) == "" and decision(g, 3) == "No."  # never under the new ask's key
+
+
+def test_an_answer_to_an_earlier_wait_is_not_written_under_a_later_one(fresh, tmp_path, now, delivered):
+    key = "m-test:post:slack:C1:1"
+    g = sheet(row(key))
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            await tap(conn, g, key, "approve")
+            g.tabs[desk.LAPTOP][1] = row(key, since="2026-12-29 09:00:00")
+            await desk_answer.settle(conn, g)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert decision(g) == "" and delivered[0][key]["since"] == "2026-12-28 10:00:00"
+
+
+# -- on hold --------------------------------------------------------------------------------
+
+
+def test_a_row_on_hold_has_no_card_and_a_tax_word_without_one_is_logged_once(fresh, tmp_path, caplog):
+    g = sheet(row("m-test:q:t1:q1", "Pay the invoice", Hold="until March"), row("m-test:q:t2:q1", "File VAT", Hold="tax"),
+              row("m-test:q:t3:q1", "Fix the tax field on the form"), row("m-test:q:t4:q1", "Taxi copy"))  # fmt: skip
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            await desk_answer.open_items(conn, g)
+            return await desk_answer.open_items(conn, g), await rows(conn, "desk.hidden")
+
+    with bridges.operator(tmp_path):
+        left, hidden = run(go())
+    assert [i["Needed"] for i in left] == ["Taxi copy"]
+    assert [(h["key"], h["word"]) for h in hidden] == [("m-test:q:t3:q1", "tax")]
+    assert "Fix the tax field on the form" in caplog.text
+
+
+def test_a_notes_hold_line_is_the_rows_hold_and_the_column_arrives_without_moving_a_row(fresh, tmp_path):
+    with bridges.operator(tmp_path, operator_slack_ids=(DM,)):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{DM}"'))
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", DM, tmp_path / "s", channel="slack"))
+                await ledger.append(conn, s, "effect.outcome", {"effect_id": "e", "kind": "done", "result": {
+                    "sent": [{"channel": "slack", "chat_id": DM, "message_id": "1797000000.1",
+                              "thread_ts": "1796900000.1", "conversation": "D9"}]}})  # fmt: skip
+                await _wakes(conn, s, "1797000000.1", "Tom: which form?\nRecommend: the short one\nHold: tax")
+                return await desk.asks(conn)
+
+        asked = run(go())[0]
+        assert asked[desk.HOLD] == "tax" and "Hold" not in asked[desk.NEEDED] + asked[1]
+        old = [
+            r[: desk.HOLD]
+            for r in (desk.LAPTOP_HEADER, [""] * 11, row("Valor the Far:q:t:q", Decision="yes"), asked)
+        ]
+        old[3][desk.NEEDED] = "Before"
+        g = Google(laptop=old)
+        run(desk.reconcile_laptop({desk.settings.machine: [asked]}, g, None))
+    tab = g.tabs[desk.LAPTOP]
+    assert tab[0] == desk.LAPTOP_HEADER and tab[3] == asked and tab[2][desk.ASK_KEY] == "Valor the Far:q:t:q"

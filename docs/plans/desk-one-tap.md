@@ -32,12 +32,19 @@ the Claude widget and its web page, which kept answers in their own store.
 5. **Slack cards** (`bridges/slack/cards.py`): one open card at a time in
    Tom's DM, with Approve, No, Later and Answer in words, then the answer
    with Undo.
-6. **Left off the cards:** tax items (Tom: "Skip every tax item"), and the
-   steps at Valor's Macs, which can't be done from a phone.
+6. **Left off the cards:** a row with a Hold (a note's `Hold: <why>` line;
+   Tom: "Skip every tax item"), a row about tax that has none, which is
+   logged (`desk.hidden`), and the steps at Valor's Macs (a later PR).
+7. **Slack down** (Tom, 2026-12-29): the card says it changes once he is
+   heard, is posted again after a gap, and over 30 minutes down is said once
+   in his DM ([slack.md](../bridges/slack.md)).
+8. **The watch's rewrite** and the Decision cell's write take turns
+   (`desk_answer.TAB`), and an answer goes only on a row of the same wait.
 
 ## Exceptions, on Tom's ask of 2026-12-29
 
-- The cards are the one thing the bridge posts that no session wrote
+- The cards and the notice that they were down are all the bridge posts
+  that no session wrote
   ("No routine or system should be impersonating you", 2026-11-01). Their
   words are the item's own, written by the session that asked.
 - No check, gate or limit is added. A tap counts only from Tom's own Slack
@@ -45,10 +52,9 @@ the Claude widget and its web page, which kept answers in their own store.
 
 ## Before merging
 
-The main Mac's Slack app needs Interactivity switched on (`python -m
-bridges.slack manifest` has it). No new scope. Slack's docs do not say whether
-buttons on a message posted with a user token send their taps to the app, so
-one test card is tapped first.
+Interactivity is on in the main Mac's Slack app (Valor, 2026-12-29). Slack's
+docs do not say whether buttons on a message posted with a user token send
+their taps to the app, so Tom taps one test card first.
 
 Done when Tom has answered a real item from his phone, recorded here with the
 date and the seconds the bridge's log gives.

@@ -96,7 +96,7 @@ from typing import Any
 
 import psycopg
 
-from core import binaries, db, ledger, permissions, restart
+from core import binaries, db, desk_answer, ledger, permissions, restart
 from core.settings import settings
 
 SPACING_S = 600.0
@@ -633,6 +633,8 @@ async def report(
     out["apps"] = await asyncio.to_thread(apps)
     out["claude"] = await asyncio.to_thread(claude)
     out["sudo"] = await asyncio.to_thread(sudo)
+    up = desk_answer.last_up()
+    out["cards"] = up and up.isoformat()
     request = ended = None
     g = None
     if failed is None:

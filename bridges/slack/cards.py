@@ -9,6 +9,12 @@ elsewhere; it reads the Sheet at most every `LOOK_S`. Only the bridge
 whose Mac has Tom's Slack DM as its operator chat shows cards; every
 bridge passes on the answers of its own Mac's items.
 
+Slack does not keep a tap made while this app's socket is down: Tom sees
+its warning sign, and the card, which says it changes once he is heard,
+does not. Back from such a gap the open card is posted again. After more
+than `desk_answer.DOWN` Valor says so in the DM, once: from the Mac that
+watches this one while it lasts, else from this one when it is back.
+
 Slack sends a tap over the app's own authenticated socket, so there is no
 request signature to verify; it counts only from one of Tom's ids."""
 
@@ -18,6 +24,7 @@ import asyncio
 import json
 import logging
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bridges.slack.wire import SlackWire, WireError
@@ -28,6 +35,12 @@ LOOK_S = 300
 CUT = 600  # the most characters of one field on a card
 PASSED = "Your answer was already passed on. Write to me here to change it."
 FAILED = "That did not go through. Tap again."
+MISSED = "That did not go through. I will ask again in a minute."
+OLD = "This card is out of date. Answer on the newest one."
+AGAIN = "I may have missed a tap here, so I am asking again below."
+HINT = "This card changes once I have your answer. If it does not, tap again."
+OFF = "My cards here stopped working at "  # how each notice of an outage starts
+AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not slow
 BUTTONS = (("approve", "Approve"), ("no", "No"), ("later", "Later"), ("note", "Answer in words"))
 
 
@@ -72,7 +85,12 @@ def blocks(
             if choices
             else []
         ),
+        *([_hint()] if choices is BUTTONS else []),
     ]
+
+
+def _hint() -> dict[str, Any]:
+    return {"type": "context", "elements": [{"type": "plain_text", "text": HINT}]}
 
 
 def modal(where: dict[str, str]) -> dict[str, Any]:
@@ -102,21 +120,72 @@ class Cards:
         self.wires, self.kernel = wires, kernel
         self._lock = asyncio.Lock()  # held from reading the Sheet to showing what it says
         self._looked = float("-inf")
+        self._away = False  # the last beat found Slack down
+        self._gap: datetime | None = None  # taps since then may be lost; None once the card was asked again
+
+    async def beat(self) -> None:
+        """Note that the cards are up, and a gap since they last were."""
+        chat, now = self.kernel.desk_chat, datetime.now(UTC)
+        wire = self.wires.get(chat.partition("/")[0]) if chat else None
+        if wire is None:
+            return
+        if not await wire.connected():
+            self._away = True
+            return
+        up = self.kernel.desk.last_up()
+        if up is not None and (self._away or now - up > AWAY):
+            self._gap = self._gap or up
+        self._away = False
+        self.kernel.desk.seen_up()
 
     async def tick(self) -> None:
         """Pass on what is due; look at the Sheet when it is time to."""
         desk, chat = self.kernel.desk, self.kernel.desk_chat
         async with self._lock, self.kernel.conn() as conn:
             await desk.settle(conn)
+            await self._tell_outage(conn)
             wire = self.wires.get(chat.partition("/")[0]) if chat else None
-            if wire is None or time.monotonic() - self._looked < LOOK_S or not await wire.connected():
+            gap = self._gap
+            looked = time.monotonic() - self._looked < LOOK_S
+            if wire is None or (looked and gap is None) or not await wire.connected():
                 return
             self._looked = time.monotonic()
+            if gap is not None and datetime.now(UTC) - gap > desk.DOWN:
+                await self._notice(wire, chat, gap, " and are back now. A tap in between did not reach me.")
             items = await desk.open_items(conn)
             last = await desk.card(conn)
-            if last is not None and last["key"] not in {i["Key"] for i in items}:
-                await self._mark(conn, wire, last, "No longer waiting on you.")
-            await self._show(conn, wire, items[0] if items else None)
+            top = items[0] if items else None
+            if last is not None:
+                same = next((i for i in items if i["Key"] == last["key"]), None)
+                if same is None:
+                    await self._mark(conn, wire, last, "No longer waiting on you.")
+                elif gap is not None:
+                    await self._mark(conn, wire, last, AGAIN)
+                    top = same
+            await self._show(conn, wire, top)
+            if self._gap == gap:
+                self._gap = None
+
+    async def _tell_outage(self, conn) -> None:
+        """Tell Tom that another Mac's cards are down, once."""
+        found = await self.kernel.desk.outage(conn)
+        if found is None:
+            return
+        for chat in self.kernel.operators:
+            wire = self.wires.get(chat.partition("/")[0])
+            if wire is not None and await wire.connected():
+                await self._notice(wire, chat, found[1], ". A tap does not reach me until they are back.")
+                await self.kernel.desk.told(conn, found[0])
+                return
+
+    async def _notice(self, wire: SlackWire, chat: str, since: datetime, rest: str) -> None:
+        """The outage since `since`, said in Tom's DM unless this Mac or
+        another already said it there."""
+        channel = await wire.open_im(chat.partition("/")[2])
+        said, _ = await wire.history(channel, oldest=f"{since.timestamp():.6f}")
+        if any(m.get("user") == wire.user_id and m.get("text", "").startswith(OFF) for m in said):
+            return
+        await wire.post(channel, f"{OFF}{self.kernel.desk.clock(since)}{rest}", thread_ts=None, metadata=None)
 
     async def tap(self, wire: SlackWire, payload: dict[str, Any]) -> None:
         """One `interactive` envelope, already acked."""
@@ -124,20 +193,43 @@ class Cards:
             return
         view = payload.get("view") or {}
         if payload.get("type") == "view_submission" and view.get("callback_id") == "desk:note":
-            said = view["state"]["values"]["note"]["note"]["value"]
-            await self._answer(wire, json.loads(view["private_metadata"]), "note", said, time.time())
+            said, where = (
+                view["state"]["values"]["note"]["note"]["value"],
+                json.loads(view["private_metadata"]),
+            )
+            if await self._known(wire, where):
+                await self._answer(wire, where, "note", said, time.time())
             return
         action = (payload.get("actions") or [{}])[0]
         kind, _, choice = (action.get("action_id") or "").partition(":")
         if payload.get("type") != "block_actions" or kind != "desk":
             return
-        where = json.loads(action["value"]) | {"ts": payload["container"]["message_ts"]}
-        if choice == "note":
+        at = payload["container"]
+        where = json.loads(action["value"]) | {"ts": at["message_ts"], "channel": at["channel_id"]}
+        if choice == "note":  # first: its trigger lasts 3 s
             await wire.open_view(payload["trigger_id"], modal(where))
+        elif not await self._known(wire, where):
+            return
         elif choice == "undo":
             await self._undo(wire, where)
         else:
             await self._answer(wire, where, choice, None, float(action["action_ts"]))
+
+    async def _known(self, wire: SlackWire, where: dict[str, str]) -> bool:
+        """Whether the ledger has the card tapped. If not, the card says so:
+        it was posted and never recorded, or the ledger cannot be read, and
+        then the item is asked again."""
+        try:
+            async with self.kernel.conn() as conn:
+                known = await self.kernel.desk.card(conn, where["ts"]) is not None
+            said = OLD
+        except Exception:
+            log.exception("the ledger did not take a tap on %s", where["key"])
+            known, said, self._gap = False, MISSED, self._gap or datetime.now(UTC)
+        if not known:
+            text = {"type": "section", "text": {"type": "plain_text", "text": said}}
+            await wire.update(where["channel"], where["ts"], said, [text])
+        return known
 
     async def _answer(
         self, wire: SlackWire, where: dict[str, str], choice: str, note: str | None, tapped: float
@@ -145,8 +237,6 @@ class Cards:
         desk = self.kernel.desk
         async with self._lock, self.kernel.conn() as conn:
             card = await desk.card(conn, where["ts"])
-            if card is None:
-                return
             try:
                 got = await desk.record_desk_answer(
                     conn, where["key"], choice, note, source="slack", seen=where["seen"]
@@ -182,8 +272,6 @@ class Cards:
         desk = self.kernel.desk
         async with self._lock, self.kernel.conn() as conn:
             card = await desk.card(conn, where["ts"])
-            if card is None:
-                return
             if not await desk.undo(conn, where["key"], source="slack"):
                 await self._mark(conn, wire, card, PASSED)
                 return

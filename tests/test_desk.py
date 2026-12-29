@@ -339,8 +339,8 @@ def test_a_decision_left_under_another_key_is_cleared_and_never_delivered(tmp_pa
 
 def test_a_decided_row_tom_added_by_hand_is_handed_back_once_and_leaves():
     g = Google()
-    hand = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "hand:ask:bank", "2", "done it"]
-    other = ["Roll the key", "", "", "", "", "2026-12-18 09:00", "", "hand:ask:key", "2", ""]
+    hand = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "hand:ask:bank", "2", "done it", ""]
+    other = ["Roll the key", "", "", "", "", "2026-12-18 09:00", "", "hand:ask:key", "2", "", ""]
     g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER, hand, list(other)]
     # Rows no run placed: their Decision waits a run, until the tab's keys are known.
     assert tab({"Valor the Alpha": []}, g) == {} and laptop(g)[0] == hand
@@ -489,10 +489,7 @@ def test_asks_are_this_macs_waits_on_tom_each_a_line_he_can_act_on_linked_to_whe
                 return t, rows, asked, again
 
         t, rows, asked, again = asyncio.run(go())
-    by = {
-        r[desk.ASK_KEY].partition(":")[2]: dict(zip(desk.LAPTOP_HEADER[: desk.DECISION], r, strict=True))
-        for r in rows
-    }
+    by = {r[desk.ASK_KEY].partition(":")[2]: dict(zip(desk.LAPTOP_HEADER, r, strict=True)) for r in rows}
     # Each once, though two specs reach it; oldest first; the key names this Mac.
     assert len(by) == len(rows) and [r[desk.SINCE] for r in rows] == sorted(r[desk.SINCE] for r in rows)
     assert all(r[desk.ASK_KEY].startswith("m-test:") for r in rows)
@@ -700,7 +697,7 @@ def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_a
 
         rows = asyncio.run(go())
     assert "What was posted to Tom:\nCan you finish the email sign-in client in the console?" in word.asked[0]
-    row = dict(zip(desk.LAPTOP_HEADER[: desk.DECISION], rows[0], strict=True))
+    row = dict(zip(desk.LAPTOP_HEADER, rows[0], strict=True))
     assert (
         row["Context"]
         == "The email sign-in client is half set up in Google's console.\nUntil it is saved, sign-in stays off."

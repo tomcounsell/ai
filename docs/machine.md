@@ -383,6 +383,7 @@ scheduler, supervisor, or watchdog on the machine.
   everyday Chrome, the Chrome with no `--user-data-dir`), `claude` (the
   installed Claude Code against npm's latest), `restart` (when the Mac
   booted, an open request, the last ended turn as `last`), `grants`,
+  `cards` (when this Mac's Tom's Desk cards last had Slack, null where none show),
   `held` (a merge holding new jobs: `sha`, `since`, `stuck` past 6 h) and,
   when it ran past its own 120 s limit, `timed_out`. ssh cannot read the privacy
   databases, so the kernel, which has Full Disk Access through Valor.app,
@@ -451,8 +452,11 @@ scheduler, supervisor, or watchdog on the machine.
   blanks a row once its ask is gone, and a row added there by hand (key
   `hand:`) once a Mac's row links to the same thread. A row also has a
   Priority (a note's `Priority:` line or the wording's; 2 when neither) and
-  a Decision, which Tom writes on the card. The reconcile updates rows in
-  place by Key and never writes Decision, so no live row moves under a card.
+  a Decision, which Tom writes on the card, and a Hold, why it is on hold
+  (a note's `Hold:` line), which keeps it off the Slack cards. The reconcile
+  updates rows in place by Key and never writes Decision, so no live row
+  moves under a card; an answer tapped in Slack is written there before or
+  after a reconcile, never during one (`desk_answer.TAB`).
   A Decision is taken only on a row whose Key is the one the main Mac's last
   run left there (`~/Desktop/Valor/asks/desk/rows.json`); one under another
   Key, on a blank row, or found with no such file is cleared, never sent;

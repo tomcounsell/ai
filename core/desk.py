@@ -34,9 +34,10 @@ cleared. A post's row goes when its wake does: on a reply to the post or in
 its thread, or once a turn spends it; a reply in the chat that does not
 reply to it leaves the row until the wake is due (`session.wakes`).
 
-A laptop row also has a `Priority` (1 now, 2 soon, 3 whenever) and a
-`Decision`, which Tom writes on the card. The reconcile never writes the
-Decision column and never moves a live row (a card open in the canvas
+A laptop row also has a `Hold`, why it is on hold, from the note's `Hold:`
+line (an item on hold gets no card, `core/desk_answer.py`), a `Priority`
+(1 now, 2 soon, 3 whenever) and a `Decision`, which Tom writes on the card.
+The reconcile never writes the Decision column and never moves a live row (a card open in the canvas
 writes onto the row it was made on): a row is updated in place by its key,
 a new one takes the first blank row, a gone one is blanked. A Decision is
 taken only on a row holding the key the last run left there (`PLACED`),
@@ -84,11 +85,12 @@ LAPTOP_HEADER = [
     "Key",
     "Priority",
     "Decision",
+    "Hold",
 ]
-NEEDED, SINCE, LINK, ASK_KEY, DECISION = map(
-    LAPTOP_HEADER.index, ("Needed", "Waiting since", "Answer here", "Key", "Decision")
+NEEDED, SINCE, LINK, ASK_KEY, DECISION, HOLD = map(
+    LAPTOP_HEADER.index, ("Needed", "Waiting since", "Answer here", "Key", "Decision", "Hold")
 )
-WRITTEN = "I"  # the last column the reconcile writes: never Decision
+WRITTEN = "I"  # the last column the reconcile writes on a live row but Hold: never Decision
 DECIDED = "desk/decisions.json"  # in the asks folder; a subfolder, so `load` never reads it as a Mac's
 PLACED = "desk/rows.json"  # the key the main Mac's last run left at each row number
 VIA = "Tom's Desk"
@@ -288,7 +290,8 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
     return first, "\n".join(rest), said["recommend"], said["command"], said["priority"]
 
 
-LABELS = ("desk", "fact")  # a note's `Desk: <person>` and `Fact: <fact name>` lines
+# a note's `Desk: <person>`, `Fact: <fact name>` and `Hold: <why>` lines
+LABELS = ("desk", "fact", "hold")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -324,12 +327,13 @@ def _where(chat: str, room: str | None) -> str:
 
 
 def _row(machine: str, project: str, key: str, since, needed: str, context: str, recommend: str, cmd: str,
-         where: str | None, rank: str = "2") -> list[str]:  # fmt: skip
+         where: str | None, rank: str = "2", hold: str = "") -> list[str]:  # fmt: skip
     from core.record import TZ
 
     return [
         _plain(needed), _plain(context)[:CELL], _plain(recommend) or "None given", cmd, project,
         since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}", priority(rank),
+        "", hold,
     ]  # fmt: skip
 
 
@@ -518,7 +522,17 @@ async def asks(
                     first = _sentence(question or note)
             context = plain or ("\n\n".join(x for x in (rest, context) if x) if note else context)
             found[key] = _row(
-                settings.machine, spec.name, key, w["since"], first, context, recommend, cmd, where, rank
+                settings.machine,
+                spec.name,
+                key,
+                w["since"],
+                first,
+                context,
+                recommend,
+                cmd,
+                where,
+                rank,
+                "; ".join(_labelled(f"{note}\n{question}", "hold")),
             )
     seen: set[str] = set()
     for spec, dossier, names in held:
@@ -541,7 +555,7 @@ async def asks(
             else:
                 where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
             found[key] = _row(settings.machine, spec.name, key, _day(f["since"]), first, rest, recommend, cmd,
-                              where, rank)  # fmt: skip
+                              where, rank, "; ".join(_labelled(f["claim"], "hold")))  # fmt: skip
     return sorted(found.values(), key=lambda r: r[SINCE])
 
 
@@ -690,7 +704,13 @@ async def reconcile_laptop(
     (Tom's own, typed since) waits a run, until it is. The filled Decisions
     taken, by key, with each row's Needed and Waiting since; and this run's
     keys by row number, the next run's `placed`."""
+    macs = {m: [r + [""] * (len(LAPTOP_HEADER) - len(r)) for r in items] for m, items in macs.items()}
     got, current = await _table(LAPTOP, LAPTOP_HEADER, google)
+    data = []
+    if not current and (await _table(LAPTOP, LAPTOP_HEADER[:HOLD], google))[1]:
+        # The layout before Hold: only its header cell is new, so every row stays where it is.
+        current = True
+        data.append({"range": f"'{LAPTOP}'!K1:K1", "values": [["Hold"]]})
     rows = [list(r) for r in got]
     decided = {}
     for n, r in enumerate(rows, start=2):
@@ -701,7 +721,7 @@ async def reconcile_laptop(
             decided[key] = {"needed": r[NEEDED], "since": r[SINCE], "decision": r[DECISION].strip()}
         elif placed is None or str(n) in placed or not key:
             r[DECISION] = ""
-    wanted = {r[ASK_KEY]: r[:DECISION] for items in macs.values() for r in items}
+    wanted = {r[ASK_KEY]: r for items in macs.values() for r in items}
     # A row added by hand goes once a Mac's row answers in the same thread: one ask, one row.
     threads = {_thread(r[LINK]) for r in wanted.values() if r[LINK].startswith("http")}
     if not current:
@@ -712,8 +732,7 @@ async def reconcile_laptop(
             and r[ASK_KEY].partition(":")[0] not in macs
             and not (r[ASK_KEY].startswith(HAND) and _thread(r[LINK]) in threads)
         ]
-        new = sorted(kept + [r + [""] * (len(LAPTOP_HEADER) - len(r)) for r in wanted.values()],
-                     key=lambda r: r[SINCE])  # fmt: skip
+        new = sorted([*kept, *wanted.values()], key=lambda r: r[SINCE])
         await _put(LAPTOP, LAPTOP_HEADER, new, len(got), google)
         return decided, _placed(new)
     new = [list(r) for r in rows]
@@ -724,7 +743,7 @@ async def reconcile_laptop(
             # above with its time), not this one. To the minute, as the column was before seconds.
             if r[DECISION] and now[SINCE][:16] != r[SINCE][:16]:
                 r[DECISION] = ""
-            r[:DECISION] = now
+            r[:DECISION], r[HOLD] = now[:DECISION], now[HOLD]
         elif any(r) and (
             r[ASK_KEY].partition(":")[0] in macs
             or r[ASK_KEY].startswith(HAND)
@@ -738,8 +757,7 @@ async def reconcile_laptop(
         slot = next((x for x in new if not any(x)), None)
         if slot is None:
             new.append(slot := [""] * len(LAPTOP_HEADER))
-        slot[:DECISION] = r
-    data = []
+        slot[:DECISION], slot[HOLD] = r[:DECISION], r[HOLD]
     for n, (r, was) in enumerate(zip(new, [*got, *[None] * (len(new) - len(got))], strict=True), start=2):
         if r == was:
             continue
@@ -752,8 +770,10 @@ async def reconcile_laptop(
             or r[ASK_KEY] != was[ASK_KEY]
             or r[DECISION] != was[DECISION]
         )
-        last = "J" if whole else WRITTEN
+        last = "K" if whole else WRITTEN
         data.append({"range": f"'{LAPTOP}'!A{n}:{last}{n}", "values": [r if whole else r[:DECISION]]})
+        if not whole and r[HOLD] != was[HOLD]:
+            data.append({"range": f"'{LAPTOP}'!K{n}:K{n}", "values": [[r[HOLD]]]})
     if data:
         await google(VALUES, "batchUpdate", {"spreadsheetId": SHEET},
                      {"valueInputOption": "RAW", "data": data})  # fmt: skip

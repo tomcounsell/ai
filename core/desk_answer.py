@@ -12,7 +12,14 @@ typed on the canvas (`desk.reconcile_laptop`); one passed both ways is
 heard once.
 
 `later` is no decision: nothing is written on the Sheet or passed on, and
-the item is offered again the next day (Tom's zone)."""
+the item is offered again the next day (Tom's zone), a nudge that day or not.
+
+A row with a `Hold` (`core/desk.py`) is not offered. Nor is one whose words
+are about tax while Valor has not marked it; each is a `desk.hidden` row.
+
+The Mac that shows cards notes each time its Slack is up (`seen_up`). The
+Mac that watches it reads that in its health, and keeps on its own ledger
+when the cards went down (`desk.reach`), for its bridge to tell Tom."""
 
 import hashlib
 import json
@@ -20,7 +27,10 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
+
+from psycopg.types.json import Jsonb
 
 from core import desk, gws, ledger, remote
 from core.settings import settings
@@ -30,7 +40,9 @@ log = logging.getLogger("valor.desk")
 STREAM = "desk"
 CHOICES = ("approve", "no", "later", "note")
 UNDO_S = 10
-# Tom, 2026-12-29: "Skip every tax item. No reminders about them."
+TAB = "desk:tab"  # the lock of whoever reads the laptop tab to write it
+DOWN = timedelta(minutes=30)  # Tom, 2026-12-29: longer than this, Valor says so once
+# Tom, 2026-12-29: "Skip every tax item. No reminders about them." Only for a row not marked `Hold`.
 TAX = re.compile(r"\b(tax|taxes|VAT|IRS|HMRC)\b", re.IGNORECASE)
 
 Item = dict[str, str]  # a laptop row by `desk.LAPTOP_HEADER`, with its sheet `row`
@@ -104,12 +116,26 @@ async def _latest(conn) -> dict[str, dict[str, Any]]:
 
 def _answers(a: dict[str, Any] | None, item: Item) -> bool:
     """Whether `a` still answers `item`: it was to this wait, not one set
-    since, and a `later` only on the day Tom said it."""
+    since; a `later`, all of the day Tom said it."""
     from core.record import TZ
 
-    if a is None or a["since"] != item["Waiting since"]:
+    if a is None:
         return False
-    return a["choice"] != "later" or a["at"].astimezone(TZ).date() == datetime.now(TZ).date()
+    if a["choice"] == "later":
+        return a["at"].astimezone(TZ).date() == datetime.now(TZ).date()
+    return a["since"] == item["Waiting since"]
+
+
+async def _has(conn, kind: str, payload: dict[str, Any]) -> bool:
+    found = await conn.execute(
+        "SELECT 1 FROM events WHERE task_id = %s AND type = %s AND payload @> %s LIMIT 1",
+        (STREAM, kind, Jsonb(payload)),
+    )
+    return await found.fetchone() is not None
+
+
+def _tax(item: Item) -> re.Match | None:
+    return TAX.search(f"{item['Needed']} {item['Context']} {item['Project']}")
 
 
 def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
@@ -118,14 +144,27 @@ def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
         for i in items
         if not i["Decision"].strip()
         and not _answers(latest.get(i["Key"]), i)
-        and not TAX.search(f"{i['Needed']} {i['Context']} {i['Project']}")
+        and not i["Hold"].strip()
+        and not _tax(i)
     ]
     return sorted(found, key=lambda i: (desk.priority(i["Priority"]), i["Waiting since"]))
 
 
 async def open_items(conn, google: desk.Google = desk.own) -> list[Item]:
     """The items waiting on Tom's answer, most urgent first, then oldest."""
-    return _open(await _items(google), await _latest(conn))
+    items = await _items(google)
+    for i in items:
+        if not i["Hold"].strip() and (word := _tax(i)):
+            await _hidden(conn, i, word[0])
+    return _open(items, await _latest(conn))
+
+
+async def _hidden(conn, item: Item, word: str) -> None:
+    """Record, once per wait, an item no one marked `Hold` that a word hid."""
+    row = {"key": item["Key"], "since": item["Waiting since"], "needed": item["Needed"], "word": word}
+    if not await _has(conn, "desk.hidden", row):
+        await ledger.append(conn, STREAM, "desk.hidden", row)
+        log.warning("no card for %s (%s): it says %r and has no Hold", item["Key"], item["Needed"], word)
 
 
 async def record_desk_answer(
@@ -222,18 +261,18 @@ def _due(a: dict[str, Any]) -> bool:
 
 
 async def _pass_on(conn, a: dict[str, Any], google: desk.Google, ssh) -> dict[str, bool]:
-    """The Decision cell, then what waits on the answer: here, or on the Mac
-    whose item it is. Whether each was reached."""
+    """What waits on the answer, here or on the Mac whose item it is, then
+    the Decision cell. Whether each was reached."""
     key = a["key"]
     mac, _, rest = key.partition(":")
-    written = "handed" in a or await _write(a, google)
     if mac == settings.machine or not rest.startswith(("q:", "post:", "fact:")):
         decided = {"needed": a["needed"], "since": a["since"], "decision": a["text"]}
         await desk.deliver(conn, {key: decided}, set(), True)
-        return {"sheet": written, "reached": True}
+        return {"sheet": "handed" in a or await _write(conn, a, google), "reached": True}
     sent = {k: a[k] for k in ("key", "choice", "text", "by", "source", "needed", "since")}
     sent["handed"] = f"{settings.machine}:{a['id']}"
     status, out = await ssh(remote.host(mac), f"{remote.KERNEL} desk answered", json.dumps(sent).encode())
+    written = await _write(conn, a, google)
     if status != 0:
         log.warning("%s did not take the answer to %s (%s)", mac, key, out.strip()[-200:])
         if not written:
@@ -241,12 +280,15 @@ async def _pass_on(conn, a: dict[str, Any], google: desk.Google, ssh) -> dict[st
     return {"sheet": written, "reached": status == 0}
 
 
-async def _write(a: dict[str, Any], google: desk.Google) -> bool:
+async def _write(conn, a: dict[str, Any], google: desk.Google) -> bool:
     """The answer's words in its row's Decision cell; False when the row has
-    gone, holds a Decision, or the Sheet did not take it."""
+    gone, is of a later wait, holds a Decision, or the Sheet did not take
+    it. The watch's rewrite of the tab never runs between the read and the
+    write (`TAB`), so the cell is still that row's."""
+    await ledger.lock(conn, TAB)
     try:
         row = next((i for i in await _items(google) if i["Key"] == a["key"]), None)
-        if row is None or row["Decision"].strip():
+        if row is None or row["Waiting since"] != a["since"] or row["Decision"].strip():
             return False
         cell = f"'{desk.LAPTOP}'!J{row['row']}:J{row['row']}"
         await google(desk.VALUES, "batchUpdate", {"spreadsheetId": desk.SHEET},
@@ -276,3 +318,73 @@ async def carded(conn, item: Item, channel: str, ts: str, opened: bool) -> None:
     """Record how the card for `item` stands."""
     card = {"key": item["Key"], "channel": channel, "ts": ts, "item": item, "open": opened}
     await ledger.append(conn, STREAM, "desk.card", card)
+
+
+def _up() -> Path:
+    return Path(settings.pg_passfile).expanduser().parent / "desk-cards-up"
+
+
+def seen_up() -> None:
+    """The cards' Slack is connected now. A file, so health reads it with
+    the database down."""
+    _up().touch()
+
+
+def last_up() -> datetime | None:
+    """When this Mac's cards were last connected; None where none are shown."""
+    try:
+        return datetime.fromtimestamp(_up().stat().st_mtime, UTC)
+    except OSError:
+        return None
+
+
+def clock(at: datetime) -> str:
+    """`at` as Tom reads it, in his zone."""
+    from core.record import TZ
+
+    return f"{at.astimezone(TZ):%H:%M on %B %-d}"
+
+
+async def _reach(conn) -> dict[str, dict[str, Any]]:
+    """Each watched Mac's latest `desk.reach`, with its row's `id`."""
+    rows = await (
+        await conn.execute(
+            "SELECT DISTINCT ON (payload->>'host') id, payload FROM events "
+            "WHERE task_id = %s AND type = 'desk.reach' ORDER BY payload->>'host', id DESC",
+            (STREAM,),
+        )
+    ).fetchall()
+    return {p["host"]: {**p, "id": n} for n, p in rows}
+
+
+async def watched(
+    conn, host: str, health: dict[str, Any] | None, unreachable: datetime | None, now: datetime
+) -> None:
+    """Record whether the cards `host` shows are up, when that changed.
+    `health` is its report, None when it did not answer, since
+    `unreachable`. A Mac never seen to show cards is left out."""
+    was = (await _reach(conn)).get(host)
+    if health is None:
+        up = unreachable if was else None
+    else:
+        up = datetime.fromisoformat(health["cards"]) if health.get("cards") else None
+    if up is None:
+        return
+    down = now - up > DOWN
+    if was is None or was["up"] == down:
+        await ledger.append(
+            conn, STREAM, "desk.reach", {"host": host, "up": not down, "since": up.isoformat()}
+        )
+
+
+async def outage(conn) -> tuple[int, datetime] | None:
+    """Cards of another Mac that are down and Tom was not told of: the row's
+    id, and since when."""
+    for r in (await _reach(conn)).values():
+        if not r["up"] and not await _has(conn, "desk.told", {"reach": r["id"]}):
+            return r["id"], datetime.fromisoformat(r["since"])
+    return None
+
+
+async def told(conn, reach: int) -> None:
+    await ledger.append(conn, STREAM, "desk.told", {"reach": reach})
