@@ -288,20 +288,27 @@ against a new Meet with a second device of Valor's account
 - **After the call**, the recording (two channels, Valor and the others)
   goes to Gemini (`settings.summary_model`, through the Files API) with
   the transcript; the call is moved whole into Yudame Tools' meetings
-  (`settings.meetings_store`) in the app's own files, which the app backs
-  up to Drive, and Gemini's summary beside them. The call's title is its
-  topic (Gemini's, from the prep and what was said) and the first names
-  of those in it, Valor's last: the folder, the files' headings, and the
-  summary, `<date> <title>.md`, which names the Meet code under its
-  heading. PR and issue numbers in the summary link to the project's
-  GitHub repository, and its spec's `links` prefixes to theirs. The
-  asking session sends that file unchanged in the thread with at most two
-  lines beside it. The summary's actions (each task given or taken in the
-  call, with the one to do it) are listed in the call's report as tasks
-  for the asking session to take, hand on or decline; with no summary, the
-  report asks the session to say so, and why the call ended, in one line
-  (a summary Google refused the key for says that, with ai.studio/spend),
-  and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out, as is one in a recorded one's words: it copied 9 of a call's 11 word for word, call 5acb588089e0, 2026-12-09; a recorded one a later decision reversed or corrected is named in `superseded` and left out of the notes, its fact kept); the recorded ones and the others are the decisions in `notes.md`, `summary.json` and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
+  (`settings.meetings_store`) in the app's own files, its notes in the
+  app's `MeetingSummary` shape (topic sections, each point with its
+  details, then decisions and next steps), as its users' meetings are,
+  with `share.json` asking for the app's Share. The app backs the call up
+  to Drive, its notes as a Google Doc, and shares each file with anyone at
+  yuda.me who has the link (it passes every 15 minutes). The kernel's
+  call sweep (`call.notes_due`, on the Mac the call was on) then gives the
+  asking session a `notes` report with the Doc's link, posted in the
+  thread with at most one short line and no file (Tom, 2026-12-29); with
+  the Doc not in Drive and shared 30 minutes after the end, a
+  `notes-late` report says so. The call's title is its topic (Gemini's,
+  from the prep and what was said) and the first names of those in it,
+  Valor's last: the folder and the notes' heading. PR and issue numbers in
+  the notes are followed by their URL on the project's GitHub repository,
+  and its spec's `links` prefixes by theirs, which the Doc makes links
+  (the app escapes a Markdown link's brackets). The summary's actions
+  (each task given or taken in the call, with the one to do it) are
+  listed in the call's report as tasks for the asking session to take,
+  hand on or decline; with no summary, the report asks the session to say
+  so, and why the call ended, in one line (a summary Google refused the
+  key for says that, with ai.studio/spend), and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out, as is one in a recorded one's words: it copied 9 of a call's 11 word for word, call 5acb588089e0, 2026-12-09; a recorded one a later decision reversed or corrected is named in `superseded` and left out of the notes, its fact kept); the recorded ones and the others are the decisions in `summary.json`, the notes Doc and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
 
 ## Setup per Mac
 

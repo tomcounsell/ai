@@ -281,7 +281,7 @@ def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkey
     # Answered after a quiet minute, on the session it opened with or one resumed.
     assert gaps["after_quiet"] < 30
     assert reason == call.LEAVES["wrapped up"]
-    assert "Gemini's summary of the call is" in report
+    assert "a `notes` report brings the Doc's link" in report and "Attach no file" in report
 
 
 
@@ -766,49 +766,29 @@ async def meet_space() -> tuple[str, str]:
     return space["meetingUri"], space["meetingCode"]
 
 
-SUMMARY = """# Call on the Northwind import, 2026-10-31
-
-**Who joined:** Valor, Logan Reyes, Tom Counsell.
-
-## Discussed
-- The import shipped Tuesday; the launch stays Monday.
-
-## Settled
-- Logan drafts the launch email by Friday.
-
-## Open
-- Valor checks whether the import's error rate is under one percent.
-"""
+DOC = "https://docs.google.com/document/d/1northwindNotes/edit?usp=drivesdk"
 
 
-def test_the_asking_chat_sends_geminis_summary_unchanged_as_one_file_with_at_most_two_lines(tmp_path):
-    """Given a call's end report naming Gemini's summary, the chat session
-    (Claude Code with the converse skill, on the frontier seat) copies the
-    file into its workspace and sends it unchanged in the asking thread as
-    the send's `files`, with at most two lines of text and no summary of
-    its own (docs/plans/gemini-live.md)."""
+def test_the_asking_chat_posts_the_notes_docs_link_with_at_most_one_short_line_and_no_file(tmp_path):
+    """Given a call's `notes` report (core/call.py `notes_due`), the chat
+    session (Claude Code with the converse skill, on the frontier seat)
+    posts the notes Doc's link in the asking thread with at most one short
+    line beside it, attaches no file and writes no notes of its own (Tom,
+    2026-12-29: notes come as a Google Doc, as Yudame Tools users' do)."""
     import subprocess
 
     from core.bridge import DECLARED
 
     work = tmp_path / "work"
     (work / ".valor").mkdir(parents=True)
-    summary_file = (
-        tmp_path
-        / "store"
-        / "2026-10-31 1000 Launch plan - Logan, Valor"
-        / "2026-10-31 Launch plan - Logan, Valor.md"
-    )
-    summary_file.parent.mkdir(parents=True)
-    summary_file.write_text(SUMMARY)
     offered = "\n".join(f"  - {d.usage}" for d in DECLARED.values() if d.usage)
     skill = (Path(settings.stages_dir) / "converse.md").read_text().replace("{effects}", offered)
     report = (
         "# In the chat since your last turn\n\n- Your task 6daae76a50c5 reports (call):\n"
-        "  The call https://meet.google.com/abc-defg-hij ended: everyone else had left.\n"
-        f"  Gemini's summary of the call is {summary_file}. Copy it into your workspace under its own "
-        "name and send it, unchanged, in the thread it was asked in (reply_to 1790000000.000100) as the send's "
-        "`files`, with at most two lines of text beside it.\n\nYou are in the northwind team chat on Slack "
+        "  The notes of the call https://meet.google.com/abc-defg-hij are a Google Doc, open to anyone at "
+        f"yuda.me with the link: {DOC}. Post that link in the thread it was asked in (reply_to "
+        "1790000000.000100) with at most one short line beside it; attach no file and paste no notes."
+        "\n\nYou are in the northwind team chat on Slack "
         f"(chat id T0ABC/C0NORTH). Your workspace is {work}."
     )
     done = subprocess.run(
@@ -825,9 +805,7 @@ def test_the_asking_chat_sends_geminis_summary_unchanged_as_one_file_with_at_mos
     print(json.dumps(sends, indent=1))
     (send,) = sends
     assert send["target"] == "T0ABC/C0NORTH" and send["payload"]["reply_to"] == "1790000000.000100"
-    (f,) = send["payload"]["files"]
-    sent = Path(f["path"])
-    assert sent.name == "2026-10-31 Launch plan - Logan, Valor.md" and str(sent).startswith(str(work))
-    assert sent.read_text() == SUMMARY
+    assert not send["payload"].get("files")
     text = send["payload"].get("text") or ""
-    assert len([line for line in text.splitlines() if line.strip()]) <= 2 and len(text) < 400
+    assert DOC in text
+    assert len([line for line in text.replace(DOC, "").splitlines() if line.strip()]) <= 1 and len(text) < 300

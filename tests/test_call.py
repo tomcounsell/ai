@@ -187,9 +187,10 @@ class Gemini:
         self.fail = 0
         self.fail_with: Exception = ConnectionError("refused")
         self.connect_gate = None
-        self.notes = notes or {"topic": "Launch plan", "summary": "Shipping is Monday, after PR 12.",
-                               "decisions": [{"decision": "Ship Monday", "by": ["Logan Reyes"]}], "actions": [{"task": "Book QA", "owner": "Logan"}],
-                               "markdown": "# The call\n\nShip PR #12 and ENG-633."}  # fmt: skip
+        self.notes = notes or {"topic": "Launch plan", "sections": [{"heading": "The launch", "points": [
+                                   {"text": "Shipping is Monday, after PR 12.", "details": ["ENG-633 first"]}]}],
+                               "decisions": [{"decision": "Ship Monday", "by": ["Logan Reyes"]}],
+                               "actions": [{"task": "Book QA", "owner": "Logan", "detail": "By Friday"}]}  # fmt: skip
         self.summarised: list[tuple[Path, str, bytes]] = []
         self.kinds: list[str] = []  # the platform each summary was asked for
         self.preps: list[str] = []
@@ -1945,8 +1946,13 @@ def test_the_store_files_are_what_yudame_tools_writes():
         {"speaker": "Valor Engels", "start": 4.3, "end": 5.0, "text": "After QA.", "channel": "mic"},
         {"speaker": "Logan", "start": 3605.0, "end": 3610.5, "text": "Great *thanks*", "channel": "call"},
     ]
-    summary = {"summary": "Shipping is Monday.", "decisions": ["Ship *Monday*"],
-               "actions": [{"task": "Send the [notes]", "owner": "Logan"}, {"task": "Book QA"}]}  # fmt: skip
+    summary = {"title": title, "decisions": ["Ship *Monday*"], "sections": [
+        {"heading": "The *launch*", "points": [
+            {"text": "Shipping is Monday, after PR #12 (https://github.com/acme/app/pull/12).",
+             "details": ["QA on Friday", "the [beta] list first"]},
+            {"text": "Logan asked about the rollback.", "details": []}]},
+        {"heading": "What is still open", "points": [{"text": "The pricing page.", "details": []}]}],
+        "actions": [{"task": "Send the [notes]", "owner": "Logan", "detail": "To the team, by Friday"}, {"task": "Book QA"}]}  # fmt: skip
     start, end = datetime(2026, 11, 5, 10, tzinfo=UTC), datetime(2026, 11, 5, 10, 12, 30, tzinfo=UTC)
     meta = json.loads(call.meta_json(title, start, end, "GMT", segments))
     want = json.loads((FIXTURES / "meta.json").read_text())
@@ -1956,6 +1962,22 @@ def test_the_store_files_are_what_yudame_tools_writes():
     assert call.transcript_md(title, segments) == (FIXTURES / "transcript.md").read_text()
     assert call.notes_md(title, summary) == (FIXTURES / "notes.md").read_text()
     assert summary == json.loads((FIXTURES / "summary.json").read_text())
+    assert json.loads(call.share_json()) == {"wanted": ["notes", "transcript", "recording"], "shared": [], "problems": {}}
+
+
+def meeting_summary(got: dict) -> None:
+    """`got` decodes as Yudame Tools' `MeetingSummary` with sections (Notes.swift): only its keys, each
+    section a `heading` and `points`, each point a `text` and a list of `details`, each action a `task`
+    and an optional `owner` and `detail`, and no old-shape `summary` paragraph."""
+    assert set(got) <= {"title", "sections", "decisions", "actions"} and got["sections"]
+    for section in got["sections"]:
+        assert set(section) == {"heading", "points"} and isinstance(section["heading"], str)
+        for point in section["points"]:
+            assert set(point) == {"text", "details"} and isinstance(point["text"], str)
+            assert isinstance(point["details"], list) and all(isinstance(d, str) for d in point["details"])
+    assert all(isinstance(d, str) for d in got["decisions"])
+    for action in got["actions"]:
+        assert set(action) <= {"task", "owner", "detail"} and isinstance(action["task"], str)
 
 
 def test_after_the_call_gemini_summarises_the_recording_and_the_folder_appears_in_the_store_whole(
@@ -1984,44 +2006,42 @@ def test_after_the_call_gemini_summarises_the_recording_and_the_folder_appears_i
     assert during == []
     (folder,) = store.iterdir()
     title = "Launch plan - Logan, Tom, Valor"
-    day = c.the.started_at.astimezone().strftime("%Y-%m-%d")
     assert folder.name == f"{c.the.started_at.astimezone().strftime('%Y-%m-%d %H%M')} {title}"
-    doc = folder / f"{day} {title}.md"
     assert sorted(p.name for p in folder.iterdir()) == sorted(
-        [
-            "audio.m4a",
-            "meta.json",
-            "transcript.json",
-            "transcript.md",
-            "summary.json",
-            "notes.md",
-            doc.name,
-        ]
+        ["audio.m4a", "meta.json", "transcript.json", "transcript.md", "summary.json", "notes.md", "share.json"]
     )
     assert not [p for p in store.parent.iterdir() if p.name.startswith(".valor-call-")]
     meta = json.loads((folder / "meta.json").read_text())
     assert meta["recording"] is False and meta["soundChecked"] and not meta["summaryPending"]
     assert meta["speakers"] == ["Logan", "Valor Engels"] and meta["title"] == title
     assert (folder / "transcript.md").read_text().startswith(f"# {title} - Transcript")
-    pr = "[PR 12](https://github.com/acme/app/pull/12)"
-    assert json.loads((folder / "summary.json").read_text())["summary"] == f"Shipping is Monday, after {pr}."
+    # The app's notes, which it backs up as the Doc: a reference followed by its URL, which survives the
+    # app's escaping and Drive makes a link.
+    pr, eng = "PR 12 (https://github.com/acme/app/pull/12)", "ENG-633 (https://linear.app/acme/issue/ENG-633)"
+    summary = json.loads((folder / "summary.json").read_text())
+    meeting_summary(summary)
+    assert summary["sections"] == [{"heading": "The launch", "points": [
+        {"text": f"Shipping is Monday, after {pr}.", "details": [f"{eng} first"]}]}]  # fmt: skip
+    assert summary["title"] == title and summary["actions"] == [{"task": "Book QA", "owner": "Logan", "detail": "By Friday"}]
     notes = (folder / "notes.md").read_text()
-    assert notes.startswith(f"# {title} - Notes") and pr in notes
+    assert notes == call.notes_md(title, summary) and notes.startswith(f"# {title} - Notes\n\n## The launch")
+    assert f"- Shipping is Monday, after {pr}.\n  - {eng} first\n" in notes and "  - By Friday" in notes
+    assert json.loads((folder / "share.json").read_text())["wanted"] == ["notes", "transcript", "recording"]
     assert c.gemini.preps == ["The launch: two decisions open."]
     (got,) = c.gemini.summarised
     _, transcript, head = got
     assert head[4:8] == b"ftyp"  # an m4a
     assert "Logan (spoke): Valor, when do we ship?" in transcript and "Valor (spoke): Monday." in transcript
-    assert doc.read_text() == (
-        f"# {day} {title}\n\nGoogle Meet {CODE}\n\nShip [PR #12](https://github.com/acme/app/pull/12) and "
-        "[ENG-633](https://linear.app/acme/issue/ENG-633).\n"
-    )
     (ended,) = [
         r["payload"]
         for r in rows
         if r["type"] == "child.reported" and r["payload"]["about_key"].endswith(":ended")
     ]
-    assert str(doc) in ended["text"] and "unchanged" in ended["text"]
+    # No file to attach: the notes come as the app's Doc, its link in a later `notes` report.
+    assert "a `notes` report brings the Doc's link" in ended["text"] and "Attach no file" in ended["text"]
+    assert "files" not in ended["text"] and "Gemini's summary" not in ended["text"]
+    (kept,) = [r["payload"] for r in call_rows if r["type"] == "call.ended"]
+    assert kept["folder"] == str(folder) and f"Shipping is Monday, after {pr}." in kept["notes"]
     assert any(
         r["type"] == "gateway.charged" and r["payload"].get("model") == "gemini-3.1-pro-preview"
         for r in call_rows
@@ -2036,7 +2056,7 @@ def test_a_call_is_titled_by_its_topic_and_the_first_names_of_those_in_it(dsn, t
                         {"id": "devices/5", "name": "Logan Reyes", "me": False},
                         {"id": "devices/6", "name": "Mara Ode", "me": False}]  # fmt: skip
         c = await in_call(dsn, team, page=page, gemini=Gemini(notes={
-            "topic": "Q4: launch/rollout\nplan", "summary": "s", "decisions": [], "actions": [], "markdown": "m"}))  # fmt: skip
+            "topic": "Q4: launch/rollout\nplan", "sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "decisions": [], "actions": []}))  # fmt: skip
         await until(lambda: "Mara" in c.the.first_names)
         await says(c, LOGAN, "Hello?")
         await settle(c.the)
@@ -2056,7 +2076,7 @@ def test_the_notes_list_each_decision_once_and_none_a_later_one_replaced(dsn, te
     is left out, as is a restatement with its number and a `superseded`
     recorded one."""
     recorded = [f"We will do thing {n}." for n in range(1, 12)]
-    notes = {"topic": "Tests", "summary": "s", "markdown": "m", "actions": [], "superseded": [1],
+    notes = {"topic": "Tests", "sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "actions": [], "superseded": [1],
              "decisions": [*({"decision": d.upper().rstrip("."), "by": [TOM], "restates": 0} for d in recorded[1:10]),
                            {"decision": "Thing three, in other words", "by": [TOM], "restates": 3},
                            {"decision": "Book the room", "by": [TOM], "restates": 0}]}  # fmt: skip
@@ -2078,8 +2098,8 @@ def test_references_become_links_and_nothing_else_does():
     repo, links = "https://github.com/acme/app.git", {"ENG-": "https://linear.app/acme/issue/ENG-"}
     pull, issue = "https://github.com/acme/app/pull/", "https://github.com/acme/app/issues/"
     got = call.linked("PR 12, PR #13, pull request 14, issue 7, issue #8 and ENG-633.", repo, links)
-    assert got == (f"[PR 12]({pull}12), [PR #13]({pull}13), [pull request 14]({pull}14), [issue 7]({issue}7), "
-                   f"[issue #8]({issue}8) and [ENG-633](https://linear.app/acme/issue/ENG-633).")  # fmt: skip
+    assert got == (f"PR 12 ({pull}12), PR #13 ({pull}13), pull request 14 ({pull}14), issue 7 ({issue}7), "
+                   f"issue #8 ({issue}8) and ENG-633 (https://linear.app/acme/issue/ENG-633).")  # fmt: skip
     kept = (
         "#1 priority, [PR 12](https://x.test/12), <https://x.test/PR3>, https://x.test/a#12, `PR 5`, XENG-1"
     )
@@ -2111,21 +2131,127 @@ def test_a_call_whose_spec_does_not_load_links_nothing(dsn, team):
     assert run(go()) == ((None, {}), (None, {}))
 
 
+def drive_state(folder: Path, link: str | None = None, shared: bool = False, problems: dict | None = None):
+    """The folder as Yudame Tools leaves it after a pass: `meta.json`'s flat `links` with the notes Doc's
+    link (as the 29 Dec call's), and `share.json` with what Drive has been told."""
+    meta = json.loads((folder / "meta.json").read_text())
+    meta["links"] = ["recording", "https://drive.google.com/file/d/r1/view?usp=drivesdk"] + (["notes", link] if link else [])
+    (folder / "meta.json").write_text(json.dumps(meta))
+    share = json.loads((folder / "share.json").read_text())
+    (folder / "share.json").write_text(json.dumps({**share, "shared": ["notes"] if shared else [], "problems": problems or {}}))
+
+
+async def ended_call(dsn, team):
+    c = await in_call(dsn, team)
+    c.gemini.minds.append(["Monday."])
+    await says(c, LOGAN, "Valor, when do we ship?")
+    await settle(c.the)
+    await finish(c)
+    (folder,) = c.the.store.iterdir()
+    return c, folder
+
+
+async def notes_reports(dsn, c) -> dict[str, list[str]]:
+    rows = await bridges.rows(dsn, c.brief.id)
+    got: dict[str, list[str]] = {}
+    for r in rows:
+        key = r["payload"].get("about_key") or "" if r["type"] == "child.reported" else ""
+        if key.startswith(f"call:{c.the.id}:notes"):
+            got.setdefault(key.rsplit(":", 1)[1], []).append(r["payload"]["text"])
+    return got
+
+
+DOC = "https://docs.google.com/document/d/1notesDoc/edit?usp=drivesdk"
+
+
+def test_the_notes_docs_link_is_reported_once_yudame_tools_has_put_it_in_drive_and_shared_it(dsn, team, quick):
+    """Tom, 2026-12-29: a call's notes come as Yudame Tools users' do, a Google Doc, its link in the
+    thread with at most one short line; the kernel's sweep brings it once the app has shared it."""
+
+    async def go():
+        c, folder = await ended_call(dsn, team)
+        seen = []
+        async with await db.connect(dsn) as conn:
+            await call.sweep(conn)
+            seen.append(await notes_reports(dsn, c))
+            drive_state(folder, link=DOC)  # in Drive, not yet shared
+            await call.sweep(conn)
+            seen.append(await notes_reports(dsn, c))
+            drive_state(folder, link=DOC, shared=True)
+            sent = await call.notes_due(conn)
+            await call.sweep(conn)  # the next tick reports nothing again
+            seen.append(await notes_reports(dsn, c))
+        return c, sent, seen
+
+    c, sent, (before, unshared, after) = run(go())
+    assert before == {} and unshared == {} and c.the.id in sent
+    (text,) = after["notes"]
+    assert DOC in text and "open to anyone at yuda.me with the link" in text
+    assert "with at most one short line beside it; attach no file and paste no notes" in text
+    assert "reply_to " in text and "notes-late" not in after
+
+
+def test_notes_not_in_drive_and_shared_half_an_hour_on_are_said_late_once_and_a_link_after_still_comes(
+    dsn, team, quick
+):
+    async def go():
+        c, folder = await ended_call(dsn, team)
+        async with await db.connect(dsn) as conn:
+            # In Drive, but its share failed: not done, whatever the link.
+            drive_state(folder, link=DOC, problems={"notes": "Drive refused the permission."})
+            later = datetime.now(UTC) + timedelta(minutes=31)
+            await call.notes_due(conn, later)
+            await call.notes_due(conn, later)
+            late = await notes_reports(dsn, c)
+            drive_state(folder, link=DOC, shared=True)
+            await call.notes_due(conn, later)
+            then = await notes_reports(dsn, c)
+        return late, then
+
+    late, then = run(go())
+    (text,) = late["notes-late"]
+    assert "not in Drive yet" in text and "has not shared them" in text
+    assert "Drive refused the permission." in text and "in one line" in text and "valor-record call" in text
+    assert "notes" not in late and len(then["notes-late"]) == 1 and DOC in then["notes"][0]
+
+
+def test_notes_of_a_call_on_another_mac_or_over_an_hour_ago_are_left_alone(dsn, team, quick, monkeypatch):
+    import dataclasses
+
+    async def go():
+        c, folder = await ended_call(dsn, team)
+        drive_state(folder, link=DOC, shared=True)
+        async with await db.connect(dsn) as conn:
+            with monkeypatch.context() as m:
+                m.setattr(call, "settings", dataclasses.replace(call.settings, machine="Another Mac"))
+                await call.sweep(conn)
+            elsewhere = await notes_reports(dsn, c)
+            await call.notes_due(conn, datetime.now(UTC) + timedelta(minutes=61))
+            old = await notes_reports(dsn, c)
+        return elsewhere, old
+
+    assert run(go()) == ({}, {})
+
+
 def test_a_failed_summary_is_named_in_the_report_and_no_other_is_written(dsn, team, quick):
     async def go():
         c = await in_call(dsn, team, gemini=Gemini(notes=RuntimeError("quota")))
         await says(c, LOGAN, "Hello?")
         await settle(c.the)
+        c.the.decided.append({"decision": "Ship the shed Monday", "by": [TOM], "at": "00:01", "settles": [], "source": "s"})
         await finish(c)
-        return await bridges.rows(dsn, c.brief.id)
+        return await bridges.rows(dsn, c.brief.id), await bridges.rows(dsn, c.the.id)
 
-    rows = run(go())
+    rows, call_rows = run(go())
     (ended,) = [
         r["payload"]
         for r in rows
         if r["type"] == "child.reported" and r["payload"]["about_key"].endswith(":ended")
     ]
     assert "Gemini could not summarise it (RuntimeError: quota; the call's files are kept in" in ended["text"]
+    # No summary, no folder: what the call recorded is still reported, once, and no notes Doc is awaited.
+    assert ended["text"].count("- Ship the shed Monday (") == 1 and "`notes` report" not in ended["text"]
+    assert "folder" not in next(r["payload"] for r in call_rows if r["type"] == "call.ended")
     assert "write no summary of your own" in ended["text"]
     assert "Its transcript, where any task given in the call is: `valor-record call" in ended["text"]
 
@@ -2141,7 +2267,7 @@ def test_what_a_call_decided_becomes_dated_facts_of_its_project_and_the_report_s
     With memory off, the report lists them as not recorded."""
     from core import memory, workspace
 
-    notes = {"topic": "Launch plan", "summary": "Shipping is Monday.", "markdown": "m", "actions": [],
+    notes = {"topic": "Launch plan", "sections": [{"heading": "The call", "points": [{"text": "Shipping is Monday.", "details": []}]}], "actions": [],
              "decisions": [{"decision": "Ship Monday", "by": ["Rowan Vale", "Mara Ode"]},
                            {"decision": "Drop the beta", "by": []}, {"decision": " ", "by": []}]}  # fmt: skip
 
@@ -2202,7 +2328,7 @@ def test_a_decision_settled_in_the_call_is_a_fact_before_it_ends_and_its_record_
     twice (the 2026-11-25 case: one decision under two labels)."""
     from core import memory, workspace
 
-    notes = {"topic": "Shed", "summary": "The shed.", "markdown": "m", "actions": [],
+    notes = {"topic": "Shed", "sections": [{"heading": "The call", "points": [{"text": "The shed.", "details": []}]}], "actions": [],
              "decisions": [{"decision": "The shed goes teal, not green", "by": ["Logan"], "restates": 1},
                            {"decision": "Order the teal paint by Friday", "by": []}]}  # fmt: skip
 
@@ -2269,7 +2395,7 @@ def test_a_decision_whose_fact_failed_in_the_call_is_written_at_its_end(dsn, tea
         return await real(conn, spec, writes, **kw)
 
     monkeypatch.setattr(memory, "fact_write", flaky)
-    notes = {"topic": "Gate", "summary": "s", "markdown": "m", "actions": [], "decisions": []}
+    notes = {"topic": "Gate", "sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "actions": [], "decisions": []}
 
     async def go():
         c = await in_call(dsn, team, gemini=Gemini(notes=notes))
@@ -2544,7 +2670,7 @@ def test_with_memory_off_the_report_lists_what_the_call_decided_as_not_recorded(
 ):
     from core import memory
 
-    notes = {"topic": "Launch plan", "summary": "s", "markdown": "m", "actions": [],
+    notes = {"topic": "Launch plan", "sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "actions": [],
              "decisions": [{"decision": "Ship Monday", "by": []}, {"decision": "Drop the beta"}]}  # fmt: skip
     monkeypatch.setattr(memory, "on", lambda: False)
 
@@ -2581,7 +2707,7 @@ def test_the_summary_uploads_the_recording_and_sends_it_with_the_transcript(tmp_
     class Models:
         async def generate_content(self, model, contents, config):
             self.model, self.contents = model, contents
-            return SimpleNamespace(text=json.dumps({"summary": "s", "decisions": [], "actions": [], "markdown": "m"}),
+            return SimpleNamespace(text=json.dumps({"sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "decisions": [], "actions": []}),
                                    usage_metadata=types.UsageMetadata(prompt_token_count=10))  # fmt: skip
 
     files, models = Files(), Models()
@@ -2596,7 +2722,7 @@ def test_the_summary_uploads_the_recording_and_sends_it_with_the_transcript(tmp_
         "before the call:\nThe launch.\n\nDecided and recorded during the call, numbered:\n(none)\n\n"
         "The transcript:\n[0:01] Logan (spoke): hi"
     )
-    assert notes["markdown"] == "m" and usage == {"prompt_token_count": 10}
+    assert notes["sections"][0]["points"][0]["text"] == "s" and usage == {"prompt_token_count": 10}
 
 
 def test_a_missing_google_key_is_named_and_its_value_never_printed(tmp_path):
@@ -3284,12 +3410,6 @@ def test_the_page_hears_each_person_from_meets_own_audio_frames():
     assert heard["sent"]["devices/1"] > 0 and heard["sent"]["devices/2"] > 0
 
 
-def test_a_summary_sent_with_its_newlines_escaped_is_written_as_markdown():
-    """Gemini Flash sent the document as one line of `\\n`s (the live test, 2026-11-05)."""
-    assert call._unescaped("# Notes\\n\\n- Ship Monday.") == "# Notes\n\n- Ship Monday."
-    assert call._unescaped("# Notes\n\nA path C:\\new") == "# Notes\n\nA path C:\\new"
-
-
 def test_a_failed_conversion_keeps_the_calls_recording(dsn, team, quick, monkeypatch):
     real = asyncio.create_subprocess_exec
 
@@ -3879,7 +3999,7 @@ def test_the_tasks_from_a_call_reach_the_chat_session_in_its_report(dsn, team, q
     """Tom, #valor-product 2026-11-16 14:44: "Valor surprisingly denied my
     request to note down tasks." Each task the summary lists, given by Tom or
     taken by Valor, is a line of the call's report to the chat session."""
-    notes = {"topic": "Dossiers", "summary": "s", "decisions": [], "markdown": "m",
+    notes = {"topic": "Dossiers", "sections": [{"heading": "The call", "points": [{"text": "s", "details": []}]}], "decisions": [],
              "actions": [{"task": "Fill the dossiers for each project", "owner": "Valor"},
                          {"task": "Prepare the build of action results before replies", "owner": "Valor"},
                          {"task": "Mark team lookup as something to improve"}]}  # fmt: skip

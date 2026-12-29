@@ -44,7 +44,8 @@ notes kept for it as its instruction, replaced as they change; it posts,
 asks its worker, records decisions and reads the project's backlog Sheet
 (`backlog`, where its spec names one) through tools, and the call speaks and
 posts through the broker on its own session. After the call Gemini summarises
-its recording, kept in Yudame Tools' meeting store.
+its recording, kept in Yudame Tools' meeting store, whose app backs its notes
+up to Drive as a shared Google Doc; the kernel's sweep brings the link.
 """
 
 import asyncio
@@ -67,6 +68,7 @@ from typing import Any
 
 import numpy as np
 import psycopg
+from psycopg.types.json import Jsonb
 
 from bridges.meet.google import Account
 from core import broker, db, intake, ledger, persona, tasks, workspace
@@ -384,11 +386,13 @@ async def end(
     summary: dict[str, Any] | None = None,
 ) -> bool:
     """Write the call's end once (module docstring). False when it had
-    already ended. `summary` is Gemini's summary document (`path`) and its
-    `actions`, each listed as a task from the call, the call's `title` and
-    `notes` (kept on `call.ended`, which `valor-record call --search`
-    reads) and the lines on what it `decided`; or why it failed (`error`);
-    None when none was made."""
+    already ended. `summary` is the call's `folder` in Yudame Tools'
+    meetings, whose notes the app backs up to Drive as a Google Doc (a
+    `notes` report brings its link, `notes_due`), and its `actions`, each
+    listed as a task from the call, the call's `title` and `notes` (kept on
+    `call.ended` with the folder; `valor-record call --search` reads them)
+    and the lines on what it `decided`; or why it failed (`error`); None
+    when none was made."""
     async with conn.transaction():
         await ledger.lock(conn, f"task:{session_id}")
         rows = await ledger.read(conn, session_id)
@@ -396,7 +400,7 @@ async def end(
             return False
         stopped = await tasks.is_stopped(conn, session_id)
         late, unanswered = list(late or []), list(unanswered or [])
-        kept = {k: summary[k] for k in ("title", "notes") if (summary or {}).get(k)}
+        kept = {k: summary[k] for k in ("title", "notes", "folder") if (summary or {}).get(k)}
         await ledger.append(conn, session_id, "call.ended", {"reason": reason, "stopped": stopped, "late": late,
                             "unanswered": unanswered, **kept})  # fmt: skip
         if not stopped:
@@ -410,14 +414,14 @@ async def end(
         if not any(r["type"] == "call.joined" for r in rows):
             where = f"{platform(call.get('url') or '')} {call.get('url')}"
             lines = [f"Valor could not join the {where}: {reason}. Do not post its link."]
-        elif summary and summary.get("path"):
+        elif summary and summary.get("folder"):
             lines = [
                 f"The call {call.get('url')} ended: {reason}.",
                 (
-                    f"Gemini's summary of the call is {summary['path']}. Copy it into your workspace under "
-                    f"its own name and send it, unchanged, in the thread it was asked in ({thread}) as the "
-                    "send's `files`, with at most two lines of text beside it. The recording, transcript "
-                    "and notes are in Yudame Tools' meetings on this Mac, which back them up to Drive."
+                    "Its notes become a Google Doc in Drive when Yudame Tools on this Mac backs the call up, "
+                    "as every meeting's notes are; a `notes` report brings the Doc's link for the thread it was "
+                    f"asked in ({thread}). Attach no file and post no notes; say nothing about them before "
+                    "that report."
                 ),
             ]
         else:
@@ -538,8 +542,8 @@ async def _leftovers(conn, session_id: str, rows: list[dict[str, Any]], stopped:
 
 async def sweep(conn) -> list[str]:
     """End each open call whose process is gone: its lock free after
-    `call.started`, or no `call.started` `NEVER_STARTED_S` after it opened.
-    Returns the sessions ended."""
+    `call.started`, or no `call.started` `NEVER_STARTED_S` after it opened;
+    then the notes reports due (`notes_due`). Returns the sessions ended."""
     ended = []
     for session_id, at, started in await _open_calls(conn):
         if not started and datetime.now(UTC) - at < timedelta(seconds=NEVER_STARTED_S):
@@ -556,7 +560,86 @@ async def sweep(conn) -> list[str]:
                 ended.append(session_id)
         finally:
             await conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (key,))
+    await notes_due(conn)
     return ended
+
+
+NOTES_S = 60 * 60  # a call's notes looked for in Drive this long after it ends
+NOTES_LATE_S = 30 * 60  # then said not there yet: the app backs up every 15 minutes
+
+
+def drive_notes(folder: Path) -> tuple[str | None, bool, dict[str, str]]:
+    """A kept call's notes Doc as Yudame Tools last wrote of it: its link
+    (`meta.json`'s `links`, a flat list of file and URL), whether the app's
+    Share has shared it (`share.json`'s `shared`), and why a share failed
+    (`problems`)."""
+    try:
+        links = json.loads((folder / "meta.json").read_text()).get("links") or []
+    except (OSError, ValueError):
+        links = []
+    try:
+        share = json.loads((folder / "share.json").read_text())
+    except (OSError, ValueError):
+        share = {}
+    return (dict(zip(links[::2], links[1::2])).get("notes"), "notes" in (share.get("shared") or []),
+            share.get("problems") or {})  # fmt: skip
+
+
+async def notes_due(conn, now: datetime | None = None) -> list[str]:
+    """For each call that ended on this Mac in the last `NOTES_S` with its
+    folder kept: once Yudame Tools has put its notes in Drive as a Google Doc
+    and shared it, a `notes` report with the Doc's link for the asking
+    thread; with either not done `NOTES_LATE_S` after the end, a
+    `notes-late` report saying so. Each once per call (`to_session`'s
+    `about_key`). Returns the `notes` reports' sessions."""
+    now = now or datetime.now(UTC)
+    rows = await (
+        await conn.execute(
+            "SELECT d.id, e.payload, e.at FROM documents d JOIN events e ON e.task_id = d.id "
+            "AND e.type = 'call.ended' WHERE d.kind = 'task' AND d.body->'chat'->>'channel' = %s "
+            "AND d.created_at > %s AND e.at > %s AND e.payload ? 'folder'",
+            (CHANNEL, now - timedelta(days=2), now - timedelta(seconds=NOTES_S)),
+        )
+    ).fetchall()
+    sent = []
+    for session_id, ended, at in rows:
+        reported = {
+            r[0]
+            for r in await (
+                await conn.execute(
+                    "SELECT payload->>'about_key' FROM events WHERE type = 'child.reported' AND payload @> %s",
+                    (Jsonb({"child_id": session_id}),),
+                )
+            ).fetchall()
+        }
+        if f"call:{session_id}:notes" in reported:
+            continue
+        call = await marker(conn, session_id) or {}
+        if call.get("machine") != settings.machine:
+            continue
+        link, shared, problems = drive_notes(Path(ended["folder"]))
+        thread = f"reply_to {(call.get('asked_by') or {}).get('reply_to')}"
+        async with conn.transaction():
+            if link and shared:
+                await report(conn, session_id, "notes", (
+                    f"The notes of the call {call.get('url')} are a Google Doc, open to anyone at yuda.me with "
+                    f"the link: {link}. Post that link in the thread it was asked in ({thread}) with at most one "
+                    "short line beside it; attach no file and paste no notes."
+                ))  # fmt: skip
+                sent.append(session_id)
+            elif now - at > timedelta(seconds=NOTES_LATE_S) and (
+                f"call:{session_id}:notes-late" not in reported
+            ):
+                why = "; ".join(f"{f}: {p}" for f, p in sorted(problems.items()))
+                await report(conn, session_id, "notes-late", (
+                    f"The notes of the call {call.get('url')} are not in Drive yet: Yudame Tools on "
+                    f"{settings.machine} has not {'shared' if link else 'backed up'} them"
+                    + (f" (Drive said: {why})" if why else "") + ". Say so in one line in the thread it was "
+                    f"asked in ({thread}); its decisions and transcript are in `valor-record call "
+                    f"{call.get('code')}`. A `notes` report still brings the Doc's link if it comes within "
+                    "the hour."
+                ))  # fmt: skip
+    return sent
 
 
 # -- hearing: everyone's audio, mixed for the transcriber ---------------------------
@@ -886,32 +969,38 @@ SUMMARY = (
     "before it, and its transcript (heard, said and typed lines, each with its minute). Write the notes on it, "
     "using only what was said:\n"
     "- topic: what the call was about, in two to five words, as its title;\n"
-    "- summary: a short paragraph;\n- decisions: each decision made, and by: who made it, by their names as "
+    "- sections: the call's topics in the order they came up, each a heading and its points, each point one "
+    "thing said with the specifics behind it (names, numbers, dates, references) as its details; the last "
+    "sections what Valor answered and promised, and what is still open, when there was any;\n"
+    "- decisions: each decision made, and by: who made it, by their names as "
     "the transcript gives them, and restates: the number of the decision recorded during the call (below) it "
     "restates, however it is worded or narrowed, else 0;\n"
     "- superseded: the numbers of the recorded decisions that no longer hold because a later one in the call "
     "reversed or corrected them; never one a later decision only adds to, narrows or schedules;\n"
     "- actions: each task from the call: each thing someone said they would do, each task someone gave or "
-    "asked Valor for, and each thing Valor said it would do, with its owner (the one to do it) or null;\n"
-    "- markdown: the full summary as a Markdown document: who joined, what was discussed, what was settled, "
-    "what Valor answered and promised, and what is still open.\n\nValor's notes from before the call:\n{prep}"
+    "asked Valor for, and each thing Valor said it would do, with its owner (the one to do it) or null, and its "
+    "detail (by when, for whom, what done means) or null.\n\nValor's notes from before the call:\n{prep}"
     "\n\nDecided and recorded during the call, numbered:\n{recorded}\n\nThe transcript:\n"
 )
 SUMMARY_SCHEMA = {
     "type": "object",
     "properties": {
         "topic": {"type": "string"},
-        "summary": {"type": "string"},
+        "sections": {"type": "array", "items": {"type": "object", "properties": {
+            "heading": {"type": "string"}, "points": {"type": "array", "items": {"type": "object", "properties": {
+                "text": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}},
+                "required": ["text", "details"]}}},
+            "required": ["heading", "points"]}},
         "decisions": {"type": "array", "items": {"type": "object", "properties": {
             "decision": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}},
             "restates": {"type": "integer"}},
             "required": ["decision", "restates"]}},
         "superseded": {"type": "array", "items": {"type": "integer"}},
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "task": {"type": "string"}, "owner": {"type": "string", "nullable": True}}, "required": ["task"]}},
-        "markdown": {"type": "string"},
+            "task": {"type": "string"}, "owner": {"type": "string", "nullable": True},
+            "detail": {"type": "string", "nullable": True}}, "required": ["task"]}},
     },
-    "required": ["summary", "decisions", "superseded", "actions", "markdown"],
+    "required": ["sections", "decisions", "superseded", "actions"],
 }  # fmt: skip
 
 
@@ -1070,15 +1159,33 @@ def _clock(seconds: float) -> str:
 
 
 def notes_md(title: str, summary: dict[str, Any]) -> str:
-    """notes.md as Yudame Tools' `NoteFormat.markdown` writes it."""
-    lines = [f"# {title} - Notes", "", "## Summary", "", summary["summary"], "", "## Decisions", ""]
-    lines += [f"- {_escape(d)}" for d in summary["decisions"]] or ["None recorded."]
-    lines += ["", "## Action items", ""]
-    lines += [
-        "- [ ] " + _escape(a["task"]) + (f" ({_escape(a['owner'])})" if a.get("owner") else "")
-        for a in summary["actions"]
-    ] or ["None recorded."]
-    return "\n".join([*lines, ""])
+    """notes.md as Yudame Tools' `NoteFormat.markdown` writes it from a
+    `MeetingSummary` with sections, which the app writes again before each
+    upload of the notes Doc."""
+    lines = [f"# {title} - Notes", ""]
+    for section in summary["sections"]:
+        lines += [f"## {_escape(section['heading'])}", ""]
+        for point in section["points"]:
+            lines += [f"- {_escape(point['text'])}", *(f"  - {_escape(d)}" for d in point["details"])]
+        lines.append("")
+    if summary["decisions"]:
+        lines += ["## Decisions", "", *(f"- {_escape(d)}" for d in summary["decisions"]), ""]
+    if summary["actions"]:
+        lines += ["## Next steps", ""]
+        for a in summary["actions"]:
+            lines.append("- [ ] " + _escape(a["task"]) + (f" ({_escape(a['owner'])})" if a.get("owner") else ""))
+            lines += [f"  - {_escape(a['detail'])}"] if a.get("detail") else []
+        lines.append("")
+    return "\n".join(lines)
+
+
+def share_json() -> str:
+    """share.json asking Yudame Tools' Share for everything (`MeetingShare`,
+    `ShareRule.everything`): the app's work after Stop shares each file with
+    anyone at yuda.me who has the link once it is in Drive, and records it in
+    `shared`."""
+    return json.dumps({"wanted": ["notes", "transcript", "recording"], "shared": [], "problems": {}},
+                      indent=2, sort_keys=True)  # fmt: skip
 
 
 def transcript_md(title: str, segments: list[dict[str, Any]]) -> str:
@@ -1129,10 +1236,12 @@ LINKED = r"\[[^\]]*\]\([^)]*\)|<[^>\s]+>|https?://\S+|`[^`]*`"
 
 
 def linked(text: str, repo: str | None, links: dict[str, str]) -> str:
-    """References in `text` as Markdown links: "PR 12", "PR #12" and
+    """References in `text` followed by their URL: "PR 12", "PR #12" and
     "pull request 12" to the GitHub `repo`'s pull, "issue 12" to its issue,
     and each of `links`' prefixes and its digits ("ENG-633") to its URL
-    plus the digits. A bare "#12" stays as it is ("#1 priority")."""
+    plus the digits. A bare "#12" stays as it is ("#1 priority"). A bare
+    URL, not a Markdown link: the app escapes the brackets of a note's
+    points, and Drive makes a bare URL a link in the Doc (2026-12-30)."""
     found = GITHUB.fullmatch(repo or "")
     parts = [f"(?P<keep>{LINKED})"]
     if found:
@@ -1148,11 +1257,11 @@ def linked(text: str, repo: str | None, links: dict[str, str]) -> str:
         if m["keep"]:
             return m[0]
         if found and m["pull"]:
-            return f"[{m[0]}]({base}/pull/{m['pn']})"
+            return f"{m[0]} ({base}/pull/{m['pn']})"
         if found and m["issue"]:
-            return f"[{m[0]}]({base}/issues/{m['in']})"
+            return f"{m[0]} ({base}/issues/{m['in']})"
         i = next(i for i in range(len(order)) if m[f"x{i}"])
-        return f"[{m[0]}]({links[order[i]]}{m[f'x{i}n']})"
+        return f"{m[0]} ({links[order[i]]}{m[f'x{i}n']})"
 
     return re.sub("|".join(parts), one, text)
 
@@ -1175,7 +1284,7 @@ LEAVE = re.compile(
     r"\bvalor\b(?:(?!\b(?:don'?t|do not|not|never)\b).){0,30}?\b(?:leave|drop off|hang up)\b", re.IGNORECASE
 )
 JOIN_LINE = "Valor here, recording for notes."
-LOST_LINE = "I've lost my hearing connection; leaving, the summary will follow in the thread."
+LOST_LINE = "I've lost my hearing connection; leaving, the notes will follow in the thread."
 # A refused key (`key_refused`) is said as one: no summary can come of it (call 963b41414886, 2026-11-30).
 REFUSED_LINE = (
     "Google has refused my Gemini key (it is over its spending cap, quota or billing), so I can't hear or "
@@ -2805,9 +2914,8 @@ class Call:
         title, code = self._title(notes.get("topic")), self.info["code"]
         day = self.started_at.astimezone().strftime("%Y-%m-%d")
         repo, links = self._links()
+        link = lambda t: linked(t, repo, links)
         segments = sorted(self.segments, key=lambda s: s["start"])
-        # Linked in summary.json, which the app rewrites notes.md from; its
-        # decisions and actions it escapes, so they stay as they are.
         # What the call recorded as it went, less what a later decision replaced, then the summary's others:
         # one restating a recorded one, in its words or others, is left out. The summary copied 9 of a call's
         # 11 recorded decisions word for word with no number, and a corrected one stayed (call 5acb588089e0,
@@ -2818,26 +2926,31 @@ class Call:
             *(d for d in notes["decisions"]
               if self._key(d["decision"]) and not d.get("restates") and self._key(d["decision"]) not in same),
         ]  # fmt: skip
-        summary = {"summary": linked(notes["summary"], repo, links), "decisions": [d["decision"] for d in decided],
-                   "actions": [{k: v for k, v in a.items() if k in ("task", "owner") and v} for a in notes["actions"]]}  # fmt: skip
+        # The app's `MeetingSummary`, which it writes the notes Doc from, as its users' notes are.
+        summary = {
+            "title": title,
+            "sections": [{"heading": s["heading"], "points": [{"text": link(p["text"]), "details": [link(x) for x in p.get("details") or []]}
+                          for p in s["points"]]} for s in notes["sections"]],
+            "decisions": [link(d["decision"]) for d in decided],
+            "actions": [{k: (link(v) if k != "owner" else v) for k, v in a.items() if k in ("task", "owner", "detail") and v}
+                        for a in notes["actions"]],
+        }  # fmt: skip
         files = {
             "meta.json": meta_json(title, self.started_at, datetime.now(UTC), _zone(), segments, self.kind),
             "transcript.json": json.dumps(segments, indent=2, sort_keys=True),
             "transcript.md": transcript_md(title, segments),
             "summary.json": json.dumps(summary),
             "notes.md": notes_md(title, summary),
+            "share.json": share_json(),
         }
-        doc = re.sub(r"\A\s*# [^\n]*\n?", "", _unescaped(notes["markdown"]))
-        files[f"{day} {title}.md"] = (
-            f"# {day} {title}\n\n{app(self.kind)} {code}\n\n{linked(doc.strip(), repo, links)}\n"
-        )
         for name, text in files.items():
             (staging / name).write_text(text)
         folder = keep(staging, self.store, folder_name(title, self.started_at))
         async with await self._connect() as conn:
             facts = await self._decisions(conn, decided, f"{self.kind} call {code} {day}, {title}")
-        return {"path": str(folder / f"{day} {title}.md"), "actions": summary["actions"], "title": title,
-                "notes": "\n".join([summary["summary"], *summary["decisions"]]), "decided": facts}  # fmt: skip
+        points = [p["text"] for s in summary["sections"] for p in s["points"]]
+        return {"folder": str(folder), "actions": summary["actions"], "title": title,
+                "notes": "\n".join([*points, *summary["decisions"]]), "decided": facts}  # fmt: skip
 
     async def _decisions(self, conn, decided: list[dict[str, Any]], source: str) -> list[str]:
         """Each decision the call made as a dated fact of its project (kind
@@ -2957,17 +3070,11 @@ class Call:
         summary = await self.summarise()
         async with await self._connect() as conn:
             if self.decided and not (summary or {}).get(
-                "path"
+                "folder"
             ):  # no summary: what the call recorded still reports
                 summary = {**(summary or {}), "decided": await self._decisions(conn, self.decided, "")}
             await end(conn, self.id, self.reason, late=self.late, unanswered=unanswered, summary=summary)
         return self.reason
-
-
-def _unescaped(markdown: str) -> str:
-    """The document as Markdown: Gemini sent one with its newlines escaped
-    inside the JSON string, `\\n` throughout (the live test, 2026-11-05)."""
-    return markdown.replace("\\n", "\n") if "\n" not in markdown else markdown
 
 
 def _zone() -> str:

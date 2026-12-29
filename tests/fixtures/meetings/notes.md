@@ -1,14 +1,22 @@
 # Launch plan - Logan, Valor - Notes
 
-## Summary
+## The \*launch\*
 
-Shipping is Monday.
+- Shipping is Monday, after PR \#12 (https://github.com/acme/app/pull/12).
+  - QA on Friday
+  - the \[beta\] list first
+- Logan asked about the rollback.
+
+## What is still open
+
+- The pricing page.
 
 ## Decisions
 
 - Ship \*Monday\*
 
-## Action items
+## Next steps
 
 - [ ] Send the \[notes\] (Logan)
+  - To the team, by Friday
 - [ ] Book QA

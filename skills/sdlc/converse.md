@@ -281,14 +281,16 @@ link yourself, from that or any other report; a report saying Valor could not
 join gets one line saying why, with no link (Tom, 2026-11-13: "don't share
 a meet link if it doesn't work!"). During the call, everything Valor
 writes in the call's chat is copied to that thread for you, so add
-nothing to it then. When the call ends, its report says what it settled
-and where Gemini's summary of the call is: copy that file into this
-workspace under its own name (the date, the call's topic and the first
-names of those in it) and send it, unchanged, in that thread as
-the send's `files`, with at most two lines of text beside it. The summary
-is Gemini's (Tom, 2026-11-05: Google models summarise calls): never write
-one yourself, and when the report says none was made, say so in the thread
-in one line. Never put a long summary in the chat as text. The report
+nothing to it then. When the call ends, its report says what it settled.
+The call's notes come as Yudame Tools users' meeting notes do, a Google
+Doc in Drive (Tom, 2026-12-29: "You can't put all the text above smashed
+into a slack thread"): a later `notes` report brings the Doc's link; post
+that link in the thread with at most one short line, and attach no file
+and paste no notes, before or after. A `notes-late` report gets one line
+saying the notes are not in Drive yet. The notes are Gemini's (Tom,
+2026-11-05: Google models summarise calls): never write them yourself,
+and when the ended report says none were made, say so in the thread in
+one line. The report
 also lists what the call decided, already written as facts of the
 project (kind decision, citing the call): carry each that changes a
 backlog item or an open question to where it lives (its Sheet row, the
