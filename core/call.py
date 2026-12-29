@@ -934,13 +934,21 @@ def key_refused(exc: BaseException) -> bool:
     return "RESOURCE_EXHAUSTED" in text and bool(LONG_QUOTA.search(text))
 
 
+# The quiet that ends a person's turn for Live. At its default it began answering inside a mid-thought
+# pause of 1.0 s and of 1.4 s, 4 of 4 each, through Meet and on the replayed call (2026-12-29); 1500 ms
+# still did at 1.4 s, 2 of 2; 1800 ms in none of 4, answering about 2.0 s after the last word. The longest
+# pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s.
+END_SILENCE_MS = 1800
+
+
 def live_config(instruction: str, handle: str | None, sheet: bool = False) -> Any:
     """The Live session's settings (`settings.call_model`, task f65b0b74): Valor's voice, its transcripts
     both ways (what is heard hinted English and told Valor's name and Yudame's: untold, Tom's "Hey, Valor"
     came back "Hey, bye.", call 6e20beed4f17, 2026-12-09), the call's tools, `instruction` (`Call._context`,
     replaced as it changes), compression that bounds what each turn bills and lets the session outlast
-    its 15 minutes, and resumption from `handle`. Live's own barge-in is off: the call cuts Valor off only
-    for the person he answers (`Call._speakers`), so side talk in a group does not stop him (2026-11-05)."""
+    its 15 minutes, and resumption from `handle`. A turn ends after `END_SILENCE_MS` of quiet. Live's own
+    barge-in is off: the call cuts Valor off only for the person he answers (`Call._speakers`), so side
+    talk in a group does not stop him (2026-11-05)."""
     from google.genai import types
 
     vocabulary = [persona.identity(settings.persona_dir)["name"].split()[0], "Yudame"]
@@ -957,7 +965,10 @@ def live_config(instruction: str, handle: str | None, sheet: bool = False) -> An
             language_codes=["en-US"], custom_vocabulary=vocabulary
         ),
         output_audio_transcription=types.AudioTranscriptionConfig(),
-        realtime_input_config=types.RealtimeInputConfig(activity_handling=types.ActivityHandling.NO_INTERRUPTION),
+        realtime_input_config=types.RealtimeInputConfig(
+            activity_handling=types.ActivityHandling.NO_INTERRUPTION,
+            automatic_activity_detection=types.AutomaticActivityDetection(silence_duration_ms=END_SILENCE_MS),
+        ),
         context_window_compression=types.ContextWindowCompressionConfig(
             trigger_tokens=CALL_CONTEXT, sliding_window=types.SlidingWindow(target_tokens=CALL_CONTEXT // 2)
         ),
@@ -1726,9 +1737,9 @@ class Call:
         reply, self.reply = self.reply, None
         reply.generated, text = True, " ".join(reply.text.split())
         _log(f"call {self.id}: Live's turn {reply.id} complete: {text[:80]!r}")
-        if reply.typed:  # answered in the chat, never aloud
+        if reply.typed and text:  # answered in the chat, never aloud; a turn that only posted leaves it typed
             self.typed = False
-            if text and not self.typed_posted:
+            if not self.typed_posted:
                 self.posts.put_nowait(Post(reply.id, text, True))
         if text:
             self.prepare()  # an exchange: the state is updated

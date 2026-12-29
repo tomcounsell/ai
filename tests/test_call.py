@@ -879,6 +879,27 @@ def test_a_typed_line_is_answered_in_the_chat_never_aloud(dsn, team, quick):
     assert not c.the.aloud and not c.the.say_next  # asked in the chat, answered in the chat
 
 
+def test_a_typed_line_whose_turn_only_posts_leaves_its_follow_on_unspoken_and_unposted(dsn, team, quick):
+    """The live Meet test (2026-12-29): Live posted the launch date with `post` and said nothing, then,
+    in the turn after, "I've posted that update to the chat for everyone." aloud. A typed line's turn is
+    the chat's until a reply with words ends it; what Live posted itself is not posted again."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds += [[("post", {"text": "Launch: Thursday the 4th."})], []]
+        c.the.chat(LOGAN, "Valor, can you post the launch date here?")
+        await settle(c.the)
+        c.gemini.minds.append(["I've posted that update to the chat for everyone."])
+        c.gemini.play(c.the.session)
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert c.page.streams == [] and not said_texts(done_)
+    assert c.page.posts[1:] == ["Launch: Thursday the 4th."] and not c.the.typed
+
+
 def test_valors_own_post_coming_back_under_another_device_is_not_a_typed_line(dsn, team, quick):
     """A calendar event's embedded Google Chat names a post by its account, under any of its devices:
     Valor's own post came back as another device's typed line, and was answered (the live test,
@@ -1366,8 +1387,8 @@ def test_the_call_speaks_by_the_personas_in_a_call_section_and_in_english(tmp_pa
 
 
 def test_the_live_session_speaks_in_valors_voice_hears_english_told_his_name_and_resumes(monkeypatch):
-    """Live on `settings.call_model` (task f65b0b74), in `settings.call_voice`, its transcripts both
-    ways, what it hears hinted English and told Valor's name (untold, Tom's "Hey, Valor" came back
+    """Live on `settings.call_model` (task f65b0b74), in `settings.call_voice`, a turn ended after 1.8 s
+    of quiet, its transcripts both ways, what it hears hinted English and told Valor's name (untold, Tom's "Hey, Valor" came back
     "Hey, bye." and ended the call, call 6e20beed4f17, 2026-12-09); its own barge-in off (the call cuts
     him off only for the person he answers); compression, so it outlasts 15 minutes; resumption from a
     handle; the call's tools, `backlog` with a Sheet. The config is the SDK's own, so a renamed field
@@ -1390,6 +1411,8 @@ def test_the_live_session_speaks_in_valors_voice_hears_english_told_his_name_and
     assert config.input_audio_transcription.custom_vocabulary == [name, "Yudame"]
     assert config.output_audio_transcription is not None
     assert config.realtime_input_config.activity_handling == types.ActivityHandling.NO_INTERRUPTION
+    # Never inside a mid-thought pause of 1.4 s: at Live's default it answered in one, 4 of 4 (2026-12-29).
+    assert config.realtime_input_config.automatic_activity_detection.silence_duration_ms == 1800
     assert config.context_window_compression.sliding_window.target_tokens == call.CALL_CONTEXT // 2
     names = [f.name for f in config.tools[0].function_declarations]
     assert names == [t["name"] for t in call.TOOLS] + ["backlog"]
