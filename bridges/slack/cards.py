@@ -87,13 +87,10 @@ def blocks(
     if context:
         parts.append({"type": "text", "text": f"\n{_cut_lines(context)}"})
     if item["Proposed"].strip():
-        parts.append({"type": "text", "text": f"
-
-Valor recommends: {_cut(item['Proposed'])}"})
+        parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Proposed'])}"})
     if (url := item.get("Link") or _thread(item["Links"])).startswith("http"):
         parts += [
-            {"type": "text", "text": "
-"},
+            {"type": "text", "text": "\n"},
             {"type": "link", "url": url, "text": "Open the thread"},
         ]
     if said:

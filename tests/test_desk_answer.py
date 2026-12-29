@@ -942,8 +942,8 @@ def test_a_cards_thread_link_is_the_workspaces_own_from_whichever_workspace_know
     A reply's link names its message; Slack's answer adds the thread."""
     reply = "https://slack.com/archives/C7/p1797564900000100?thread_ts=1797564847.985189&cid=C7"
     dm = "https://slack.com/archives/D9/p1797564847985189"  # another person's DM: no workspace gives it
-    g = sheet(row("m-test:q:t1:q1", "First", rank="1", **{"Answer here": reply}),
-              row("m-test:q:t2:q1", "Second", **{"Answer here": dm}))  # fmt: skip
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1", Links=f"Thread: {reply}"),
+              row("m-test:q:t2:q1", "Second", Links=f"Thread: {dm}"))  # fmt: skip
     cards, w = board(fresh, g, monkeypatch)
     other = Wire()
     own = "https://team-b.slack.com/archives/C7/p1797564900000100?thread_ts=1797564847.985189&cid=C7"
@@ -956,7 +956,7 @@ def test_a_cards_thread_link_is_the_workspaces_own_from_whichever_workspace_know
         await cards.tap(w, press(w, A, "approve"))  # A redrawn with the answer and Undo; B posted
         assert w.link(A) == own and w.link(B) == dm  # no workspace gave B's: shown as it is
         assert other.asked == w.asked == [("C7", "1797564900.000100"), ("D9", "1797564847.985189")]
-        assert g.tabs[desk.LAPTOP][1][desk.LAPTOP_HEADER.index("Answer here")] == reply
+        assert g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Links")] == f"Thread: {reply}"  # the Sheet unchanged
 
     with bridges.operator(tmp_path):
         run(go())
@@ -972,7 +972,7 @@ def test_a_link_that_names_no_message_or_has_its_workspace_already_is_shown_as_i
                 "https://t.me/c/123/4", "https://docs.example.com/a.pdf"):  # fmt: skip
         assert run(cards._link(url)) == url
     assert w.asked == []
-    assert slack_cards.blocks({**dict.fromkeys(desk.LAPTOP_HEADER, ""), "Answer here": "its chat"}, "f")
+    assert slack_cards.blocks({**dict.fromkeys(desk.ITEMS_HEADER, ""), "Links": "its chat"}, "f")
 
 
 def test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays():
