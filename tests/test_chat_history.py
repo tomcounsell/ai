@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -42,8 +43,8 @@ def get(port: int, **query) -> tuple[int, dict]:
         return e.code, json.loads(e.read())
 
 
-async def served(read):
-    runner = await bridge.reads(read, 0)
+async def served(reader):
+    runner = await bridge.reads(reader, 0)
     return runner, runner.addresses[0][1]
 
 
@@ -53,7 +54,7 @@ async def served(read):
 async def telegram(emu):
     wire = EmulatorWire(emu.url)
     await wire.connect()
-    runner, port = await served(TelegramBridge(wire, SimpleNamespace(split_text=None)).read)
+    runner, port = await served(TelegramBridge(wire, SimpleNamespace(split_text=None)))
     return wire, runner, port
 
 
@@ -128,6 +129,122 @@ def test_telegram_disconnected_is_503_and_bad_chat_400(emu):
     assert down == (503, {"error": "not connected"})
     assert bad == (400, {"error": "a Telegram chat and message are named by number"})
     assert none[0] == 400
+
+
+# -- Telegram chats and members: metadata to pick a chat -----------------------
+
+
+def getp(port: int, path: str, **query) -> tuple[int, dict]:
+    url = f"http://127.0.0.1:{port}/{path}?" + urllib.parse.urlencode(query)
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+class Untouched:
+    """A kernel that records every use, to show a listing makes none."""
+
+    split_text = None  # read by the bridge's construction
+
+    def __init__(self):
+        self.used = []
+
+    def __getattr__(self, name):
+        self.used.append(name)
+        raise AttributeError(name)
+
+
+def listing(emu, tmp_path, *queries):
+    async def go():
+        wire = EmulatorWire(emu.url)
+        await wire.connect()
+        kernel = Untouched()
+        reader = TelegramBridge(wire, kernel, seen=tmp_path / "seen.json", sends=tmp_path / "sends.json")
+        runner, port = await served(reader)
+        try:
+            out = [await asyncio.to_thread(getp, port, path, **q) for path, q in queries]
+            await wire.disconnect()
+            out.append(await asyncio.to_thread(getp, port, "chats"))
+            return out, kernel.used
+        finally:
+            await runner.cleanup()
+            await wire.close()
+
+    return asyncio.run(go())
+
+
+def test_telegram_chats_lists_every_kind_newest_active_first_and_records_nothing(emu, tmp_path):
+    DM, BASIC, SUPER, CHANNEL = 7, -4_000_000_001, GROUP, -1_000_000_900_002
+    emu.control(
+        chats=[
+            {"id": DM, "kind": "dm", "title": "Tom Counsell"},
+            {"id": BASIC, "kind": "group", "title": "Care Team"},
+            {"id": SUPER, "kind": "supergroup", "title": "The care rota"},
+            {"id": CHANNEL, "kind": "channel", "title": "Announcements"},
+        ]
+    )
+    for chat, at in (
+        (CHANNEL, "2026-12-01"),
+        (DM, "2026-12-10"),
+        (SUPER, "2026-12-20"),
+        (BASIC, "2026-12-29"),
+    ):
+        emu.inject(chat, "hello", date=f"{at}T09:00:00+00:00", live=False)
+    before = {c: emu.messages(c) for c in (DM, BASIC, SUPER, CHANNEL)}
+
+    (everything, care, two, clamped, down), used = listing(
+        emu,
+        tmp_path,
+        ("chats", {}),
+        ("chats", {"q": "CARE"}),
+        ("chats", {"limit": 2}),
+        ("chats", {"limit": 5000}),
+    )
+    assert everything == (200, {"chats": [
+        {"id": BASIC, "title": "Care Team", "kind": "group", "last_active": "2026-12-29T09:00:00+00:00"},
+        {"id": SUPER, "title": "The care rota", "kind": "group", "last_active": "2026-12-20T09:00:00+00:00"},
+        {"id": DM, "title": "Tom Counsell", "kind": "dm", "last_active": "2026-12-10T09:00:00+00:00"},
+        {"id": CHANNEL, "title": "Announcements", "kind": "channel", "last_active": "2026-12-01T09:00:00+00:00"},
+    ]})  # fmt: skip
+    assert [c["id"] for c in care[1]["chats"]] == [BASIC, SUPER]  # the filter runs before the limit
+    assert [c["id"] for c in two[1]["chats"]] == [BASIC, SUPER]
+    assert len(clamped[1]["chats"]) == 4
+    assert down == (503, {"error": "not connected"})
+    # No chat is owned by any project here, and nothing reached the kernel, the seen file or Telegram.
+    assert used == [] and not (tmp_path / "seen.json").exists()
+    assert {c: emu.messages(c) for c in before} == before and emu.call("state")["reads"] == {}
+
+
+def test_telegram_members_names_ids_search_bad_chat_and_refusal(emu, tmp_path):
+    people = [
+        {"id": 7, "name": "Tom Counsell", "username": "tomc"},
+        {"id": 1000, "name": "Valor Engels", "username": "valorengels"},
+        {"id": 55, "name": "Rota Bot", "bot": True},
+    ]
+    emu.control(
+        chats=[
+            {"id": GROUP, "kind": "supergroup", "title": "Team", "members": people},
+            {"id": GROUP - 1, "kind": "channel", "refuse": "ChatAdminRequiredError: admin required"},
+        ]
+    )
+    (everyone, tom, one, bad, none, refused, _), used = listing(
+        emu, tmp_path,
+        ("members", {"chat": GROUP}), ("members", {"chat": GROUP, "q": "tom"}),
+        ("members", {"chat": GROUP, "limit": 1}), ("members", {"chat": "the-team"}),
+        ("members", {}), ("members", {"chat": GROUP - 1}),
+    )  # fmt: skip
+    assert everyone == (200, {"members": [
+        {"id": 7, "name": "Tom Counsell", "username": "tomc", "bot": False},
+        {"id": 1000, "name": "Valor Engels", "username": "valorengels", "bot": False},
+        {"id": 55, "name": "Rota Bot", "username": None, "bot": True},
+    ]})  # fmt: skip
+    assert [m["id"] for m in tom[1]["members"]] == [7] and [m["id"] for m in one[1]["members"]] == [7]
+    assert bad == (400, {"error": "a Telegram chat is named by number"})
+    assert none == (400, {"error": "name the chat: ?chat=<id>"})
+    assert refused == (503, {"error": "ChatAdminRequiredError: admin required"})
+    assert used == []
 
 
 def test_gap_fill_reads_history_without_a_search():
@@ -228,7 +345,7 @@ class SlackFake:
 
 def slack_read(fake, **query):
     async def go():
-        runner, port = await served(SlackBridge(fake, SimpleNamespace(split_text=None)).read)
+        runner, port = await served(SlackBridge(fake, SimpleNamespace(split_text=None)))
         try:
             return await asyncio.to_thread(get, port, **query)
         finally:
@@ -277,12 +394,26 @@ def test_slack_search_without_scope_is_503_and_before_with_search_400():
     assert "search:read" in slack_main.manifest()["oauth_config"]["scopes"]["user"]
 
 
+def test_slack_reads_only_history():
+    async def go():
+        runner, port = await served(SlackBridge(SlackFake(), SimpleNamespace(split_text=None)))
+        try:
+            with pytest.raises(urllib.error.HTTPError) as e:
+                await asyncio.to_thread(urllib.request.urlopen, f"http://127.0.0.1:{port}/chats", timeout=10)
+            return e.value.code, await asyncio.to_thread(get, port, chat="T0ABC/C0TEAM")
+        finally:
+            await runner.cleanup()
+
+    missing, (status, _) = asyncio.run(go())
+    assert (missing, status) == (404, 200)
+
+
 # -- the command --------------------------------------------------------------
 
 
 class Stub:
     """A read endpoint on a free port in a thread of its own, answering
-    one Telegram chat's two messages."""
+    one Telegram chat's two messages, two chats, and two members."""
 
     def __init__(self):
         self.asked = []
@@ -298,8 +429,24 @@ class Stub:
                  "reply_to": None, "text": "can we ship\nthis?", "media": {"kind": "photo", "name": "x.png"}},
             ]  # fmt: skip
 
+        async def chats(q, limit):
+            self.asked.append(("chats", q, limit))
+            return [
+                {"id": -1009503296801, "title": "The Team", "kind": "group", "last_active": "2026-12-29T10:02:00+00:00"},
+                {"id": 77, "title": "", "kind": "dm", "last_active": None},
+            ]  # fmt: skip
+
+        async def members(chat, q, limit):
+            self.asked.append(("members", chat, q, limit))
+            return [
+                {"id": 7, "name": "Tom", "username": "tom", "bot": False},
+                {"id": 9, "name": "Helper", "username": None, "bot": True},
+            ]
+
+        self.read, self.chats, self.members = read, chats, members
+
         async def start():
-            self.runner, self.port = await served(read)
+            self.runner, self.port = await served(self)
             ready.set()
 
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
@@ -342,6 +489,39 @@ def test_cli_names_what_is_missing(monkeypatch, capsys):
     assert f"the telegram bridge is not answering on 127.0.0.1:{port}" in capsys.readouterr().err
 
 
+def test_cli_lists_chats_and_members(stub, monkeypatch, capsys):
+    monkeypatch.setenv("VALOR_TELEGRAM_READ_PORT", str(stub.port))
+    monkeypatch.setenv("VALOR_CHAT", "telegram:-1009503296801")
+    assert valor_read.main(["chats", "-s", "team", "-n", "5"], "valor-telegram") == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "-1009503296801  group  2026-12-29 10:02 UTC  The Team",
+        "77  dm  never  (no title)",
+    ]
+    assert valor_read.main(["members"], "valor-telegram") == 0
+    assert capsys.readouterr().out.splitlines() == ["7  Tom (@tom)", "9  Helper [bot]"]
+    assert valor_read.main(["members", "telegram:-100555", "--json", "-s", "he"], "valor-telegram") == 0
+    assert json.loads(capsys.readouterr().out)[1] == {
+        "id": 9,
+        "name": "Helper",
+        "username": None,
+        "bot": True,
+    }
+    assert stub.asked == [
+        ("chats", "team", 5),
+        ("members", "-1009503296801", None, 100),
+        ("members", "-100555", "he", 100),
+    ]
+
+
+def test_cli_chats_and_members_are_telegrams_only(monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        valor_read.main(["chats"], "valor-slack")
+    assert e.value.code == 2
+    monkeypatch.setenv("VALOR_CHAT", "slack:T0ABC/C0TEAM")
+    assert valor_read.main(["members"], "valor-telegram") == 2
+    assert "name the chat; this turn's own chat is slack:T0ABC/C0TEAM" in capsys.readouterr().err
+
+
 def test_cli_runs_on_the_turns_python3(stub, tmp_path):
     """As installed, under the `python3` a turn's PATH finds (3.9 on macOS)."""
     workspace.install_tools(tmp_path)
@@ -353,6 +533,14 @@ def test_cli_runs_on_the_turns_python3(stub, tmp_path):
         check=True,
     )
     assert [m["id"] for m in json.loads(out.stdout)] == [12, 11]
+    out = subprocess.run(
+        [shutil.which("python3"), str(tmp_path / "valor-telegram"), "chats"],
+        env={"VALOR_TELEGRAM_READ_PORT": str(stub.port), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.splitlines()[0] == "-1009503296801  group  2026-12-29 10:02 UTC  The Team"
 
 
 # -- every turn gets the tools and its chat ----------------------------------

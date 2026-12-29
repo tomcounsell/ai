@@ -92,6 +92,24 @@ class Msg:
     raw: Any = field(default=None, compare=False, repr=False)
 
 
+@dataclass(frozen=True)
+class Chat:
+    """One of the account's dialogs: what picks a chat, never its messages."""
+
+    id: int  # the marked peer id, as the ledger names the chat
+    title: str
+    kind: str  # "dm", "group" (a basic group or a supergroup), or "channel"
+    last_active: datetime | None  # the date of its newest message
+
+
+@dataclass(frozen=True)
+class Member:
+    id: int
+    name: str
+    username: str | None
+    bot: bool
+
+
 Handler = Callable[[Msg], Awaitable[None]]
 
 
@@ -108,6 +126,13 @@ class Wire(Protocol):
     ) -> list[Msg]:
         """Newest first; with `offset_id`, only ids below it; with `search`,
         only messages Telegram's own search matches."""
+
+    async def dialogs(self) -> list[Chat]:
+        """Every chat the account is in, archived ones included, newest
+        active first."""
+
+    async def members(self, chat_id: int, *, limit: int, search: str | None = None) -> list[Member]:
+        """The chat's members, with `search` only those Telegram matches."""
 
     async def own(self, chat_id: int, *, after_id: int) -> list[Msg]:
         """The account's own messages in the chat with ids above
@@ -236,6 +261,16 @@ class TelethonWire:
             self.client.get_messages(chat_id, limit=limit, offset_id=offset_id, search=search)
         )
         return [await self._msg(m) for m in found if m is not None]
+
+    async def dialogs(self) -> list[Chat]:
+        return [_chat(d) for d in await self._call(self.client.get_dialogs())]
+
+    async def members(self, chat_id: int, *, limit: int, search: str | None = None) -> list[Member]:
+        found = await self._call(self.client.get_participants(chat_id, limit=limit, search=search or ""))
+        return [
+            Member(u.id, _name(u), getattr(u, "username", None), bool(getattr(u, "bot", False)))
+            for u in found
+        ]
 
     async def own(self, chat_id: int, *, after_id: int) -> list[Msg]:
         out = []
@@ -419,6 +454,12 @@ class TelethonWire:
             media=media,
             raw=m,
         )
+
+
+def _chat(d) -> Chat:
+    """A Telethon `Dialog` as a `Chat`."""
+    kind = "dm" if d.is_user else "group" if d.is_group else "channel"
+    return Chat(d.id, d.name or "", kind, d.date)
 
 
 def _name(sender) -> str:

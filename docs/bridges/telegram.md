@@ -356,6 +356,28 @@ service messages are left out. A malformed id answers 400, a wire error
 503, each with its sentence. It is a `read`: nothing is sent or marked
 read, and nothing is recorded.
 
+To find a chat's id, the same server answers two listings, and
+`valor-telegram chats` and `valor-telegram members CHAT` ask them (Tom
+added Valor to a group and asked for it in a project, and no turn could
+name it: 2026-12-21 and 2026-12-29). `GET /chats?q=<text>&limit=<n>` gives
+every chat Valor's account is in (`Wire.dialogs`, Telethon's
+`get_dialogs`, archived chats included), newest active first, each with
+`id` (the marked id a project's spec and the ledger use), `title`, `kind`
+(`dm`, `group` for a basic group or supergroup, or `channel`) and
+`last_active` (its newest message's time); `q` keeps titles containing it,
+before the limit. `GET /members?chat=<id>&q=<text>&limit=<n>` gives a
+chat's members (`Wire.members`, Telethon's `get_participants`, `q` passed
+as Telegram's own member search), each with `id`, `name`, `username` and
+`bot`; a channel Valor does not administer answers 503 with Telegram's
+refusal. Each `limit` is 100 unless given, at most 1000; `/history` keeps
+its 50 and 100. These list only metadata, the titles, ids and names that
+pick a chat, for any chat, listed in a project or not. They read no
+message and record nothing, and a chat still has to be listed in a
+project's spec before the bridge receives anything from it (Tom,
+2026-12-03: Telegram chats "still require explicit whitelisting in order
+to even read"). The Slack bridge defines neither, so its server answers
+`/history` alone.
+
 ## How a message becomes work
 
 None of this runs in the bridge. It is described here because it is what the

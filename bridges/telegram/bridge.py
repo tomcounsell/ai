@@ -87,6 +87,28 @@ class TelegramBridge:
         found = await self.wire.history(chat_id, offset_id=offset, limit=limit, search=q)
         return [shown(m) for m in found if not m.service]
 
+    async def chats(self, q: str | None, limit: int) -> list[dict]:
+        """Every chat the account is in, newest active first, for a turn
+        to find a chat's id (`core.bridge.reads`): metadata only, read from
+        Telegram and recorded nowhere. `q` keeps titles containing it."""
+        found = await self.wire.dialogs()
+        if q:
+            found = [c for c in found if q.casefold() in c.title.casefold()]
+        return [
+            {"id": c.id, "title": c.title, "kind": c.kind,
+             "last_active": c.last_active.isoformat() if c.last_active else None}
+            for c in found[:limit]
+        ]  # fmt: skip
+
+    async def members(self, chat: str, q: str | None, limit: int) -> list[dict]:
+        """A chat's members, names and ids only (`core.bridge.reads`)."""
+        try:
+            chat_id = int(chat)
+        except ValueError:
+            raise ValueError("a Telegram chat is named by number") from None
+        found = await self.wire.members(chat_id, limit=limit, search=q)
+        return [{"id": m.id, "name": m.name, "username": m.username, "bot": m.bot} for m in found]
+
     # -- the loop ----------------------------------------------------------
 
     async def run(self, outbox) -> None:

@@ -522,7 +522,10 @@ class Bridge(Protocol):
     # is up while its outbox runs.
     # A bridge may define `async def read(self, chat, q, limit, before)`,
     # a chat's messages newest first (`q` a text search, `before` a message
-    # id to page back from); `serve` then answers it for turns (`reads`).
+    # id to page back from); `serve` then answers it for turns (`reads`),
+    # and with it `async def chats(self, q, limit)` and
+    # `async def members(self, chat, q, limit)` where the bridge has them
+    # (Telegram's: a chat's id and its members, for a turn to pick a chat).
 
     async def tick(self) -> None: ...
 
@@ -799,28 +802,52 @@ def transcribe(attachment: dict[str, Any]) -> dict[str, Any]:
         return {**attachment, "transcript_failed": str(e) or type(e).__name__}
 
 
-async def reads(read: Callable[..., Awaitable[list[dict[str, Any]]]], port: int) -> web.AppRunner:
-    """Answer `GET /history?chat=&q=&limit=&before=` on 127.0.0.1:`port`
-    with `read`'s messages as JSON, newest first, for a turn's
-    `valor-<channel> read`. `limit` is 50 unless given, at most 100. A
-    `ValueError` (a malformed chat or id) answers 400 and any other failure
-    503, each with its sentence."""
+async def reads(bridge: Bridge, port: int) -> web.AppRunner:
+    """Answer a turn's `valor-<channel>` reads on 127.0.0.1:`port`, as JSON,
+    one route for each of the bridge's readers it defines:
+    `GET /history?chat=&q=&limit=&before=` its `read` (messages newest
+    first, `limit` 50 unless given, at most 100); `GET /chats?q=&limit=`
+    its `chats` and `GET /members?chat=&q=&limit=` its `members` (`limit`
+    100 unless given, at most 1000). A `ValueError` (a malformed chat or
+    id) answers 400 and any other failure 503, each with its sentence."""
 
-    async def history(request: web.Request) -> web.Response:
-        q = request.query
-        try:
-            if not q.get("chat"):
-                raise ValueError("name the chat: ?chat=<id>")
-            limit = min(max(int(q.get("limit") or 50), 1), 100)
-            found = await read(q["chat"], q.get("q") or None, limit, q.get("before") or None)
-        except ValueError as e:
-            return web.json_response({"error": str(e)}, status=400)
-        except Exception as e:  # noqa: BLE001  the reader gets the sentence, the bridge runs on
-            return web.json_response({"error": str(e) or type(e).__name__}, status=503)
-        return web.json_response({"messages": found})
+    def limit(q, default: int, most: int) -> int:
+        return min(max(int(q.get("limit") or default), 1), most)
+
+    def chat(q) -> str:
+        if not q.get("chat"):
+            raise ValueError("name the chat: ?chat=<id>")
+        return q["chat"]
+
+    async def history(q):
+        found = await bridge.read(chat(q), q.get("q") or None, limit(q, 50, 100), q.get("before") or None)
+        return {"messages": found}
+
+    async def chats(q):
+        return {"chats": await bridge.chats(q.get("q") or None, limit(q, 100, 1000))}
+
+    async def members(q):
+        return {"members": await bridge.members(chat(q), q.get("q") or None, limit(q, 100, 1000))}
+
+    def route(answer):
+        async def handle(request: web.Request) -> web.Response:
+            try:
+                return web.json_response(await answer(request.query))
+            except ValueError as e:
+                return web.json_response({"error": str(e)}, status=400)
+            except Exception as e:  # noqa: BLE001  the reader gets the sentence, the bridge runs on
+                return web.json_response({"error": str(e) or type(e).__name__}, status=503)
+
+        return handle
 
     app = web.Application()
-    app.router.add_get("/history", history)
+    for path, reader, answer in (
+        ("history", "read", history),
+        ("chats", "chats", chats),
+        ("members", "members", members),
+    ):
+        if hasattr(bridge, reader):
+            app.router.add_get(f"/{path}", route(answer))
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
@@ -845,7 +872,7 @@ async def serve(bridge: Bridge, dsn: str | None = None) -> None:
         )
         await listener.execute("LISTEN valor_events")
         if hasattr(bridge, "read"):
-            runner = await reads(bridge.read, getattr(settings, f"{channel}_read_port"))
+            runner = await reads(bridge, getattr(settings, f"{channel}_read_port"))
         outbox = Outbox(bridge, bound_performers(bridge, conn), conn, perform_conn, listener, dsn)
         if not hasattr(bridge, "reconcile"):
             await outbox.reconcile()

@@ -302,3 +302,65 @@ def test_a_reconnect_clears_a_ping_lost_with_the_dropped_connection(tmp_path, st
         w.client.session.save()
 
     asyncio.run(go())
+
+
+def test_dialogs_and_members_map_telethons_kinds_names_and_refusals(tmp_path):
+    """`chats` and `members` (docs/bridges/telegram.md, Reading history for
+    a turn): each dialog's marked id, title, kind and newest message's date."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from telethon import utils
+    from telethon.tl import types
+    from telethon.tl.custom import Dialog
+
+    from bridges.telegram.wire import Refused
+
+    when = datetime(2026, 12, 29, 9, 0, tzinfo=UTC)
+    user = types.User(id=7, first_name="Tom", last_name="Counsell", username="tomc", access_hash=3)
+    basic = types.Chat(
+        id=4_000_000_001, title="Care Team", photo=None, participants_count=3, date=when, version=1
+    )
+    mega = types.Channel(id=900_001, title="Rota", photo=None, date=when, megagroup=True, access_hash=1)
+    broadcast = types.Channel(id=900_002, title="News", photo=None, date=when, broadcast=True, access_hash=2)
+
+    async def go():
+        w = _real(tmp_path)
+        w.client.is_connected = lambda: True
+        entities = {utils.get_peer_id(e): e for e in (user, basic, mega, broadcast)}
+
+        def dialog(entity, message):
+            raw = types.Dialog(utils.get_peer(entity), 0, 0, 0, 0, 0, 0, 0, types.PeerNotifySettings())
+            return Dialog(w.client, raw, entities, message)
+
+        async def get_dialogs():
+            at = SimpleNamespace(date=when)
+            return [dialog(user, at), dialog(basic, at), dialog(mega, None), dialog(broadcast, at)]
+
+        asked = []
+
+        async def get_participants(chat, *, limit, search):
+            asked.append((chat, limit, search))
+            if chat == 1:
+                raise ValueError("Could not find the input entity for PeerUser(user_id=1)")
+            return [user, types.User(id=55, first_name="Rota Bot", bot=True)]
+
+        w.client.get_dialogs, w.client.get_participants = get_dialogs, get_participants
+        chats = await w.dialogs()
+        found = await w.members(-1_000_000_900_001, limit=10)
+        with pytest.raises(Refused):
+            await w.members(1, limit=10, search="x")
+        return chats, found, asked
+
+    chats, found, asked = asyncio.run(go())
+    assert [(c.id, c.title, c.kind, c.last_active) for c in chats] == [
+        (7, "Tom Counsell", "dm", when),
+        (-4_000_000_001, "Care Team", "group", when),
+        (-1_000_000_900_001, "Rota", "group", None),
+        (-1_000_000_900_002, "News", "channel", when),
+    ]
+    assert [(m.id, m.name, m.username, m.bot) for m in found] == [
+        (7, "Tom Counsell", "tomc", False),
+        (55, "Rota Bot", None, True),
+    ]
+    assert asked == [(-1_000_000_900_001, 10, ""), (1, 10, "x")]

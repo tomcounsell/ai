@@ -591,7 +591,8 @@ it collects the turn. [browser.md](browser.md) specifies it.
 The workspace also has `valor-telegram read` and `valor-slack read`
 (`tools/valor_read.py`), which read or search a chat through its running
 bridge ([bridges/telegram.md](bridges/telegram.md), Reading history for a
-turn). The kernel installs every workspace tool into the shared `bin/`
+turn), and `valor-telegram chats` and `valor-telegram members CHAT`, which
+list Valor's Telegram chats and a chat's members to find a chat's id. The kernel installs every workspace tool into the shared `bin/`
 before each turn (`workspace.install_tools`), so a session provisioned
 before a tool changed has the current one, and sets the turn's
 `VALOR_CHAT` (the session's chat, else the chat whose session started the task, else the project's first), the read

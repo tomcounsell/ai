@@ -4,7 +4,8 @@ that talks to it.
 The server holds chats and their messages, the account's own messages
 (sender `ME`), message ids from one sequence per supergroup and one shared
 by private chats and basic groups (so a chat's ids have gaps), `random_id`
-duplicate detection, and Telegram's trim of leading and trailing
+duplicate detection, each chat's title and members for the dialog and
+member lists, and Telegram's trim of leading and trailing
 whitespace. A test injects messages from others (with or without a live
 update), a lost connection, a send accepted and its answer dropped, and a
 pause after a send is accepted.
@@ -33,7 +34,17 @@ from datetime import UTC, datetime
 import aiohttp
 from aiohttp import web
 
-from bridges.telegram.wire import DuplicateRandomId, FloodWait, InDoubt, Media, Msg, NotConnected, Refused
+from bridges.telegram.wire import (
+    Chat,
+    DuplicateRandomId,
+    FloodWait,
+    InDoubt,
+    Media,
+    Member,
+    Msg,
+    NotConnected,
+    Refused,
+)
 from tests.ports import listen
 
 ME = 1000
@@ -57,7 +68,14 @@ class State:
 
     def chat(self, chat_id: int, kind: str = "group", forum: bool = False) -> dict:
         if chat_id not in self.chats:
-            self.chats[chat_id] = {"kind": kind, "forum": forum, "seq": 0, "msgs": {}}
+            self.chats[chat_id] = {
+                "kind": kind,
+                "forum": forum,
+                "seq": 0,
+                "msgs": {},
+                "title": "",
+                "members": [],
+            }
         return self.chats[chat_id]
 
     def new_id(self, chat_id: int) -> int:
@@ -108,7 +126,8 @@ def make_app() -> web.Application:
             if k in b:
                 setattr(s, k, b[k])
         for chat in b.get("chats", []):
-            s.chat(chat["id"], chat.get("kind", "group"), chat.get("forum", False))
+            c = s.chat(chat["id"], chat.get("kind", "group"), chat.get("forum", False))
+            c.update({k: chat[k] for k in ("title", "members", "refuse") if k in chat})
         if b.get("disconnect"):
             s.epoch += 1
             s.changed.set()
@@ -148,6 +167,25 @@ def make_app() -> web.Application:
         if b.get("search"):
             msgs = [m for m in msgs if b["search"].lower() in (m.get("text") or "").lower()]
         return ok([_public(m) for m in msgs[: b.get("limit", 100)]])
+
+    async def dialogs(request):
+        # Every chat, as Telegram's dialog list gives it: newest active first.
+        def last(c):
+            return max((m["date"] for m in c["msgs"].values()), default=None)
+
+        out = [
+            {"id": i, "title": c["title"], "kind": c["kind"], "last_active": last(c)}
+            for i, c in s.chats.items()
+        ]
+        return ok(sorted(out, key=lambda d: d["last_active"] or "", reverse=True))
+
+    async def members(request):
+        b = await body(request)
+        c = s.chat(b["chat"])
+        if c.get("refuse"):
+            return err(c["refuse"])
+        found = [m for m in c["members"] if (b.get("search") or "").lower() in m["name"].lower()]
+        return ok(found[: b["limit"]])
 
     async def own(request):
         b = await body(request)
@@ -213,7 +251,7 @@ def make_app() -> web.Application:
         }
         return ok({"chats": out, "reads": {str(k): v for k, v in s.reads.items()}})
 
-    for fn in (ping, control, inject, history, own, get, send, download, read, state):
+    for fn in (ping, control, inject, history, dialogs, members, own, get, send, download, read, state):
         app.router.add_post(f"/{fn.__name__}", fn)
     app.router.add_get("/updates", updates)
     return app
@@ -333,6 +371,22 @@ class EmulatorWire:
         body = {"chat": chat_id, "offset_id": offset_id, "limit": limit}
         out = await self._post("history", body if search is None else {**body, "search": search})
         return [to_msg(m) for m in out]
+
+    async def dialogs(self) -> list[Chat]:
+        kinds = {"dm": "dm", "group": "group", "supergroup": "group", "channel": "channel"}
+        return [
+            Chat(
+                d["id"],
+                d["title"],
+                kinds[d["kind"]],
+                d["last_active"] and datetime.fromisoformat(d["last_active"]),
+            )
+            for d in await self._post("dialogs", {})
+        ]
+
+    async def members(self, chat_id: int, *, limit: int, search=None) -> list[Member]:
+        found = await self._post("members", {"chat": chat_id, "limit": limit, "search": search})
+        return [Member(m["id"], m["name"], m.get("username"), bool(m.get("bot"))) for m in found]
 
     async def own(self, chat_id: int, *, after_id: int) -> list[Msg]:
         return [to_msg(m) for m in await self._post("own", {"chat": chat_id, "after_id": after_id})]
