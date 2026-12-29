@@ -1,12 +1,12 @@
 """Tom's Desk (`core/desk.py`): on its Macs tab, rows the watch adds and
 closes, rows a session adds, and the open list in the restart event; on its
-laptop tab, every Mac's waits on Tom, the Decisions Tom writes on their
-cards, and their delivery to what waits on them. Google is a stand-in
+Items tab, every Mac's waits on Tom as rated cards, the answers Tom gives on
+them, and their delivery to what waits on them. Google is a stand-in
 holding each tab's cells and the event's description. Live spend: none."""
 
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -16,17 +16,17 @@ TODAY, LATER = date(2026, 12, 14), date(2026, 12, 18)
 CHROME = "Google Chrome is not open: at the Mac, open Google Chrome"
 LOGIN = "nobody is logged in: at the Mac, log in"
 SETUP = "Restarts one Mac at a time with Tom in the room.\n\nONE-TIME SETUP: ..."
+NEEDED, LINK, HOLD = map(desk.LAPTOP_HEADER.index, ("Needed", "Answer here", "Hold"))
 
 
 class Google:
     """The Sheet (header and rows) and the event's description; each write."""
 
-    def __init__(self, rows=(), description=SETUP, laptop=None):
-        self.tabs = {desk.MACS: [desk.HEADER, *map(list, rows)], desk.LAPTOP: laptop or []}
+    def __init__(self, rows=(), description=SETUP):
+        self.tabs = {desk.MACS: [desk.HEADER, *map(list, rows)], desk.ITEMS: [list(desk.ITEMS_HEADER)]}
         self.description = description
         self.writes: list[str] = []
         self.cells: list[str] = []  # each cell a batch update wrote
-        self.placed: dict[str, str] | None = {}  # the keys the last reconcile left, by row
 
     @property
     def values(self):
@@ -44,19 +44,20 @@ class Google:
                 first, last = cells.split(":")
                 n = int(first[1:]) - 1
                 at, end = ord(first[0]) - ord("A"), ord(last[0]) - ord("A") + 1
+                assert first[1:].isdigit() and last[1:].isdigit()  # one letter: A to Z
                 assert int(last[1:]) == n + 1 and len(d["values"][0]) == end - at
                 grid = self.tabs[tab.strip("'")]
                 grid += [[] for _ in range(n + 1 - len(grid))]
-                row = grid[n] + [""] * (len(desk.LAPTOP_HEADER) - len(grid[n]))
+                row = grid[n] + [""] * (len(desk.ITEMS_HEADER) - len(grid[n]))
                 row[at:end] = d["values"][0]
                 grid[n] = row
-                self.cells.extend(f"{c}{n + 1}" for c in "ABCDEFGHIJ"[at:end])
+                self.cells.extend(f"{chr(65 + c)}{n + 1}" for c in range(at, end))
         elif resource == desk.VALUES:
             assert params["spreadsheetId"] == desk.SHEET
             tab, _, cells = params["range"].partition("!")
             tab = tab.strip("'")
             if method == "get":
-                assert cells == "A1:Z"
+                assert cells == ("A1:AC" if tab == desk.ITEMS else "A1:Z")
                 # Google leaves trailing blank rows out.
                 got = list(self.tabs[tab])
                 while got and not any(got[-1]):
@@ -184,7 +185,7 @@ def test_tom_editing_the_sheet_reaches_the_event_at_the_next_reconcile():
     assert g.description.endswith("Nothing open.")
 
 
-# -- At Tom's laptop ---------------------------------------------------------------------------
+# -- Tom's Desk's Items tab ----------------------------------------------------------------------
 
 ROW = ["Decide: x", "ctx", "yes", "", "a", "2026-12-18 10:00", "https://t.me/c/1/5"]
 
@@ -195,14 +196,22 @@ def ask(
     return [needed, *ROW[1:5], since, ROW[6], f"{mac}:q:t{n}:q{n}", rank]
 
 
-def tab(macs, g):
-    """One reconcile of the laptop tab, the keys it leaves kept for the next, as the watch does."""
-    decided, g.placed = run(desk.reconcile_laptop(macs, g, g.placed))
-    return decided
+def tab(macs, g, today=TODAY):
+    """One reconcile of the Items tab, as the watch does."""
+    return run(desk.reconcile_items(macs, g, today))
 
 
-def laptop(g) -> list[list[str]]:
-    return [r + [""] * (len(desk.LAPTOP_HEADER) - len(r)) for r in g.tabs[desk.LAPTOP][1:]]
+def items(g) -> list[dict[str, str]]:
+    return [dict(zip(desk.ITEMS_HEADER, r + [""] * (len(desk.ITEMS_HEADER) - len(r)))) for r in g.tabs[desk.ITEMS][1:]]  # fmt: skip
+
+
+def answer(g, n, s="", note="", to="", at="2026-12-14T10:00:00Z"):
+    """The canvas's write on the `n`th row: S, T, V and Answered by, at, where."""
+    row = g.tabs[desk.ITEMS][n]
+    row += [""] * (len(desk.ITEMS_HEADER) - len(row))
+    for h, v in (("Answer", s), ("Note", note), ("Hand to", to), ("Answered by", "Tom"), ("Answered at", at),
+                 ("Answered where", "Desk")):  # fmt: skip
+        row[desk.ITEMS_HEADER.index(h)] = v
 
 
 def test_links_open_the_post_in_its_thread_or_the_chat_and_a_dm_without_a_conversation_has_none():
@@ -220,144 +229,170 @@ def test_links_open_the_post_in_its_thread_or_the_chat_and_a_dm_without_a_conver
     assert link("telegram:42", "5") is None and link("imessage:+15550100", "5") is None
 
 
-def test_the_laptop_tab_holds_every_macs_asks_and_a_gone_ask_is_blanked_where_it_was():
+def test_items_take_every_macs_asks_as_cards_and_rewrite_one_in_place_by_key_only_when_it_changed():
     g = Google()
-    # An old tab (no Priority or Decision) is rewritten whole, oldest first.
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER[:8], ask("Valor the Alpha", 9)[:8]]
     tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")],
-                               "Valor the Bravo": [ask("Valor the Bravo", 2, "2026-12-17 09:00")]}, g)  # fmt: skip
-    assert g.tabs[desk.LAPTOP][0] == desk.LAPTOP_HEADER
-    assert [r[desk.ASK_KEY] for r in laptop(g) if any(r)] == [
+         "Valor the Bravo": [ask("Valor the Bravo", 2, "2026-12-17 09:00")]}, g)  # fmt: skip
+    assert g.tabs[desk.ITEMS][0] == desk.ITEMS_HEADER
+    first = items(g)[0]
+    assert [r["Key"] for r in items(g)] == [
         "Valor the Bravo:q:t2:q2",
         "Valor the Alpha:q:t1:q1",
-    ]
+    ]  # oldest first
+    assert {h: first[h] for h in ("Updated", "Urgent", "Important", "Type", "Title", "Question", "Context",
+                                 "Options", "Proposed", "Links", "Project", "Asked since", "Closed")} == {
+        "Updated": "2026-12-14", "Urgent": "No", "Important": "Yes", "Type": "Approve", "Title": "Decide: x",
+        "Question": "Decide: x", "Context": "ctx", "Options": "yes | Not yet", "Proposed": "yes",
+        "Links": "Thread: https://t.me/c/1/5", "Project": "a", "Asked since": "2026-12-17 09:00", "Closed": "",
+    }  # fmt: skip
     writes = len(g.writes)
-    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g)
-    assert len(g.writes) == writes  # unchanged: nothing written
-    # Changed in place; Bravo, not passed (no file), keeps its row.
-    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00", "Reply: y")]}, g)
-    assert [r[0] for r in laptop(g)] == ["Decide: x", "Reply: y"]
-    # Answered: its row is blanked where it was, and the row below does not move.
-    tab({"Valor the Bravo": []}, g)
-    assert [r[0] for r in laptop(g)] == ["", "Reply: y"]
-    # A new ask takes the first blank row.
-    tab({"Valor the Bravo": [ask("Valor the Bravo", 4, "2026-12-18 12:00", "Pay: z")]}, g)
-    assert [r[0] for r in laptop(g)] == ["Pay: z", "Reply: y"]
-    tab({"Valor the Alpha": [], "Valor the Bravo": []}, g)
-    assert not any(any(r) for r in laptop(g))
-    # A row Tom added himself (no Mac in its key) stays.
-    g.tabs[desk.LAPTOP][1] = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "", "", ""]
-    tab({"Valor the Alpha": [ask("Valor the Alpha", 3)]}, g)
-    assert [r[0] for r in laptop(g) if any(r)] == ["call the bank", "Decide: x"]
-
-
-def test_a_decision_on_a_card_is_never_written_over_and_is_handed_back_by_key():
-    """Tom writes a Decision on a card (column J) while the watch rewrites
-    the tab: a live row is written in A to I only, so the canvas's edit
-    stays on its row; the reconcile returns every filled Decision."""
-    g = Google()
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    alpha, bravo = (
-        ask("Valor the Alpha", 1, "2026-12-18 09:00"),
-        ask("Valor the Alpha", 2, "2026-12-18 10:00", "Reply: y"),
-    )
-    tab({"Valor the Alpha": [alpha, bravo]}, g)
-    g.tabs[desk.LAPTOP][2][desk.DECISION] = "yes, ship it"
+    # The next day, nothing changed: nothing written, Updated included.
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00")]}, g, LATER)
+    assert len(g.writes) == writes
+    # Tom sorts the tab under the canvas and a row from a Mac not passed sits above; one ask changes.
+    g.tabs[desk.ITEMS][1:] = [["Valor the Charlie:q:t9:q9", *[""] * 15, "2026-12-01 09:00"],
+                              g.tabs[desk.ITEMS][2], g.tabs[desk.ITEMS][1]]  # fmt: skip
     g.cells.clear()
-    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 09:00", "Decide: w"), bravo]}, g)
-    assert got == {
-        "Valor the Alpha:q:t2:q2": {
-            "needed": "Reply: y",
-            "since": "2026-12-18 10:00",
-            "decision": "yes, ship it",
-        }
-    }
-    assert g.cells == [f"{c}2" for c in "ABCDEFGHI"]  # the changed row, never its Decision
-    assert laptop(g)[1][desk.DECISION] == "yes, ship it"
-    # The row above it goes: the decided row stays where Tom's card wrote it.
-    tab({"Valor the Alpha": [bravo]}, g)
-    assert laptop(g)[1][0] == "Reply: y" and laptop(g)[1][desk.DECISION] == "yes, ship it"
-    # Its ask answered: the row is blanked, Decision too.
-    tab({"Valor the Alpha": []}, g)
-    assert not any(any(r) for r in laptop(g))
-
-
-def test_a_new_ask_in_a_decided_rows_slot_never_takes_its_decision():
-    """Review of c44c6ece8: the decided ask goes and a new one fills its row in one run; its
-    Decision stayed in J under the new key and was delivered as the new question's answer."""
-    g = Google()
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    tab({"Valor the Alpha": [ask("Valor the Alpha", 1)]}, g)
-    g.tabs[desk.LAPTOP][1][desk.DECISION] = "Yes, go with the recommendation"
-    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g)
-    assert list(got) == ["Valor the Alpha:q:t1:q1"]
-    assert laptop(g)[0][0] == "Pay: z" and laptop(g)[0][desk.DECISION] == ""
-    assert tab({"Valor the Alpha": [ask("Valor the Alpha", 2, needed="Pay: z")]}, g) == {}
-
-
-def test_a_decision_left_under_another_key_is_cleared_and_never_delivered(tmp_path):
-    """Tom's DM session, 2026-12-18 ~19:10 UTC: the code before the Decision column rewrote A to H
-    only, re-sorted, so his Decisions in J stayed put while rows moved beneath them; the first
-    reconcile after the merge sent each, already routed, as a decision on the row now beside it
-    (a blank row, the reader card, the stage-key card). A Decision is bound to the key the last
-    run left on its row, never to the row's position."""
-    stage = ask("Valor the Alpha", 1, "2026-12-18 09:00", "Roll the stage key")
-    reader = ask("Valor the Alpha", 2, "2026-12-18 10:00", "Say yes or no to the reader")
-    history = ["Decide the history purge", "", "", "", "", "2026-12-16 20:56", "", "hand:ask:history", "", ""]
-    g = Google()
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    tab({"Valor the Alpha": [stage, reader]}, g)
-    g.tabs[desk.LAPTOP].append(history)
-    tab({"Valor the Alpha": [stage, reader]}, g)
-    assert g.placed == {"2": stage[desk.ASK_KEY], "3": reader[desk.ASK_KEY], "4": "hand:ask:history"}
-    # Tom decides on the history card; then rows shift by one beneath column J, as the old code did.
-    g.tabs[desk.LAPTOP][3][desk.DECISION] = "client names are ok"
-    g.tabs[desk.LAPTOP][1:] = [
-        [""] * 9 + ["yes, it can name me"],
-        [*stage, "yes yudame/legacy should be the repo"],
-        [*reader, "client names are ok"],
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:00", "Reply: y")]}, g, LATER)
+    assert g.cells == [f"{chr(65 + c)}3" for c in range(18)]  # its own row, A to R, never S to Y
+    assert [(r["Key"], r["Question"], r["Updated"]) for r in items(g)] == [
+        ("Valor the Charlie:q:t9:q9", "", ""),
+        ("Valor the Alpha:q:t1:q1", "Reply: y", "2026-12-18"),
+        ("Valor the Bravo:q:t2:q2", "Decide: x", "2026-12-14"),
     ]
-    assert tab({"Valor the Alpha": [stage, reader]}, g) == {}
-    assert [r[desk.DECISION] for r in laptop(g)] == ["", "", ""]  # cleared on the Sheet: the cards are open
-    desk.save_decided({}, tmp_path, {stage[desk.ASK_KEY], reader[desk.ASK_KEY]})
-    assert desk.read_decided(tmp_path) == {}
-    # With no run's keys known (the first run of this code), no Decision is taken: each is cleared.
-    g.tabs[desk.LAPTOP][2][desk.DECISION] = "yes yudame/legacy should be the repo"
-    g.placed = None
-    assert tab({"Valor the Alpha": [stage, reader]}, g) == {}
-    assert laptop(g)[1][desk.DECISION] == ""
-    # A Decision written on a placed card is taken, by its key.
-    g.tabs[desk.LAPTOP][3][desk.DECISION] = "web reader only"
-    assert tab({"Valor the Alpha": [stage, reader]}, g) == {
-        reader[desk.ASK_KEY]: {
-            "needed": reader[0],
-            "since": reader[desk.SINCE],
-            "decision": "web reader only",
-        }
-    }
 
 
-def test_a_decided_row_tom_added_by_hand_is_handed_back_once_and_leaves():
+def test_a_gone_ask_is_closed_an_answered_one_kept_and_a_new_one_takes_the_first_blank_row():
     g = Google()
-    hand = ["call the bank", "", "", "", "", "2026-12-18 08:00", "", "hand:ask:bank", "2", "done it", ""]
-    other = ["Roll the key", "", "", "", "", "2026-12-18 09:00", "", "hand:ask:key", "2", "", ""]
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER, hand, list(other)]
-    # Rows no run placed: their Decision waits a run, until the tab's keys are known.
-    assert tab({"Valor the Alpha": []}, g) == {} and laptop(g)[0] == hand
-    got = tab({"Valor the Alpha": []}, g)
-    assert got == {
-        "hand:ask:bank": {"needed": "call the bank", "since": "2026-12-18 08:00", "decision": "done it"}
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1), ask("Valor the Alpha", 2, "2026-12-18 11:00")]}, g)
+    answer(g, 1, "yes")
+    held = ask("Valor the Alpha", 3, "2026-12-18 12:00") + [""] + ["tax"]
+    g.tabs[desk.ITEMS].append([""] * 29)  # a blank row inside the grid
+    tab({"Valor the Alpha": [held]}, g, LATER)
+    got = items(g)
+    assert (got[0]["Closed"], got[0]["Answer"]) == ("", "yes")  # answered: the record, as it is
+    assert got[1]["Closed"] == "2026-12-18: settled elsewhere" and got[1]["Updated"] == "2026-12-18"
+    assert got[2]["Key"] == "Valor the Alpha:q:t3:q3"  # the blank row, not below it
+    # On hold: an FYI line, no rating and nothing to tap.
+    assert {h: got[2][h] for h in ("Type", "Title", "Urgent", "Important", "Options", "Proposed")} == {
+        "Type": "FYI", "Title": "On hold: Decide: x (tax)", "Urgent": "", "Important": "", "Options": "",
+        "Proposed": ""}  # fmt: skip
+    # Gone, the FYI line leaves the FYI list: closed, its Type cleared (Status reads Closed).
+    tab({"Valor the Alpha": []}, g, LATER)
+    assert (items(g)[2]["Type"], items(g)[2]["Closed"]) == ("", "2026-12-18: settled elsewhere")
+    # A Mac not passed keeps its rows open.
+    tab({"Valor the Bravo": [ask("Valor the Bravo", 4)]}, g, LATER)
+    tab({}, g, LATER)
+    assert items(g)[3]["Key"] == "Valor the Bravo:q:t4:q4" and items(g)[3]["Closed"] == ""
+
+
+def test_an_answered_row_is_never_rewritten_and_a_later_wait_is_a_new_row_answered_by_its_asks_key():
+    """Critique of this plan: a reconcile before `deliver` took the wait rewrote the answered row
+    (another digest: delivered twice) or appended a duplicate card."""
+    g, key = Google(), "Valor the Alpha:q:t1:q1"
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g)
+    answer(g, 1, "yes")
+    g.cells.clear()
+    first = {"needed": "Decide: x", "since": "2026-12-18 10:00", "decision": "Approved: yes"}
+    # Its ask still live, reworded, its time rewritten to the second: no rewrite, no new row.
+    assert tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07", "Decide: w")]}, g) == {
+        key: first
     }
-    assert laptop(g)[0] == [""] * len(desk.LAPTOP_HEADER) and laptop(g)[1] == other
-    assert tab({"Valor the Alpha": []}, g) == {}
+    assert g.cells == [] and len(items(g)) == 1
+    # A later wait on it (a nudge): a new row, `#2`; the first answer still stands for its wait.
+    assert tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g) == {key: first}
+    assert [r["Key"] for r in items(g)] == [key, f"{key}#2"] and items(g)[1]["Answer"] == ""
+    # Answered too: the latest wait's answer, under its ask's key.
+    answer(g, 2, "Not yet")
+    assert tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g) == {
+        key: {"needed": "Decide: x", "since": "2026-12-18 11:30:00", "decision": "Not yet."}
+    }
+    assert len(items(g)) == 2
+    # The ask gone: delivered while the answer is within its days, for a Mac that missed a run.
+    assert list(tab({"Valor the Alpha": []}, g, date(2026, 12, 17))) == [key]
+    assert tab({"Valor the Alpha": []}, g, date(2026, 12, 18)) == {}
 
 
-def test_priority_is_a_note_line_or_the_wording_and_two_when_neither_says():
-    assert desk._lines("Decide x\nRecommend: yes\nPriority: 1")[4] == "1"
-    assert desk.priority("") == "2" and desk.priority("3 (whenever)") == "3" and desk.priority("high") == "2"
-    said = desk.parse('{"ask": true, "needed": "Decide", "recommendation": "", "command": "", "priority": 1}')
-    assert said["priority"] == "1"
-    assert desk.parse('{"ask": true, "needed": "Decide"}')["priority"] == "2"
+def test_each_answer_on_the_canvas_reads_as_its_words_and_a_closed_or_taken_back_one_is_not_delivered():
+    g = Google()
+    asks = [ask("Valor the Alpha", n, f"2026-12-18 1{n}:00") for n in range(6)]
+    tab({"Valor the Alpha": asks}, g)
+    answer(g, 1, "Dismiss")
+    answer(g, 2, "Other", "only the first page")
+    answer(g, 3, to="Sam")
+    answer(g, 4, "yes", "and tell the room")
+    answer(g, 5, "")  # Undo on the canvas: S to Y cleared, by and at left as blank
+    g.tabs[desk.ITEMS][6][desk.ITEMS_HEADER.index("Closed")] = "2026-12-14: settled elsewhere"
+    answer(g, 6, "yes")
+    got = tab({"Valor the Alpha": asks}, g)
+    assert {k.split(":")[2]: d["decision"] for k, d in got.items()} == {
+        "t0": "Dismissed.",
+        "t1": "only the first page",
+        "t2": "Not mine: ask Sam.",
+        "t3": "Approved: yes\nNote: and tell the room",
+    }
+
+
+def test_each_quadrant_sets_the_label_and_what_the_card_proposes_and_an_old_priority_maps_onto_them():
+    def rated(urgent, important, rank="2", **more):
+        r = dict.fromkeys(desk.LAPTOP_HEADER, "") | {
+            "Needed": "Decide",
+            "Recommendation": "Grant both",
+            "Priority": rank,
+            "Urgent": urgent,
+            "Important": important,
+        }
+        c = dict(zip(desk.ITEMS_HEADER, desk.card(list((r | more).values()), TODAY)))  # fmt: skip
+        return desk.label(c["Urgent"], c["Important"]), c["Proposed"], c["Options"]
+
+    assert rated("Yes", "Yes") == ("Do now", "Grant both", "Grant both | Not yet")
+    assert rated("Yes", "No") == ("Delegate", "Grant both", "Grant both | Not yet")  # Valor's default
+    assert rated("No", "Yes") == ("Schedule", "Grant both", "Grant both | Not yet")
+    assert rated("No", "No") == ("Drop", "Dismiss", "Grant both | Not yet")  # off the bench in one tap
+    # A row from a Mac before the ratings: Priority 1 is Do now, 2 Schedule, 3 Drop.
+    assert [rated("", "", rank)[0] for rank in "123"] == ["Do now", "Schedule", "Drop"]
+    # Choose keeps its options and proposes the recommendation among them; with none, Do.
+    choose = rated("No", "Yes", Type="Choose", Options="Grant one | Grant both")
+    assert choose == ("Schedule", "Grant both", "Grant one | Grant both")
+    assert rated("No", "Yes", Recommendation="")[1:] == ("Done", "Done | Not yet")
+    # A blank rating counts as the Label formula does: Urgent No, Important Yes.
+    assert desk.label("", "") == "Schedule" and desk.label("Yes", "") == "Do now"
+
+
+def test_a_rating_is_a_notes_line_else_the_wording_and_a_due_date_makes_it_urgent_each_run():
+    said = desk.parse(
+        '{"ask": true, "needed": "Decide", "blocking": false, "important": false, "due": "2026-12-14"}'
+    )
+    assert (said["blocking"], said["important"], said["due"]) == (False, False, "2026-12-14")
+    assert desk.parse('{"ask": true, "needed": "Decide"}')["important"] is True
+    thu, fri = date(2026, 12, 10), date(2026, 12, 11)
+    # Due Monday: not urgent on Thursday; on Friday it is, Monday being the next working day.
+    assert desk._rated("", said, "", thu) == ("No", "No") and desk._rated("", said, "", fri) == ("Yes", "No")
+    assert desk._rated("1", None, "", thu) == ("Yes", "Yes") and desk._rated("", None, "", thu) == (
+        "No",
+        "Yes",
+    )
+    # A note's lines over the wording and its Priority.
+    assert desk._rated("3", said, "x\nUrgent: yes\nImportant: yes", thu) == ("Yes", "Yes")
+    assert desk._lines("Decide x\nUrgent: yes\nImportant: no")[1] == ""  # not context
+    # The saved wording kept, the date comes due: the reconcile rewrites the rating, and Updated.
+    before = desk._row("m", "a", "q:t1:q1", datetime(2026, 12, 9, tzinfo=UTC),
+                       "Decide", "ctx", "Grant both", "", "https://t.me/c/1/5", said=said, today=thu)  # fmt: skip
+    after = desk._row("m", "a", "q:t1:q1", datetime(2026, 12, 9, tzinfo=UTC),
+                      "Decide", "ctx", "Grant both", "", "https://t.me/c/1/5", said=said, today=fri)  # fmt: skip
+    g = Google()
+    tab({"m": [before]}, g, thu)
+    g.cells.clear()
+    tab({"m": [after]}, g, fri)
+    assert desk.label(items(g)[0]["Urgent"], items(g)[0]["Important"]) == "Delegate"
+    was = dict(zip(desk.ITEMS_HEADER, desk.card(before, thu)))
+    # Drop to Delegate: the card now proposes Valor's default, not Dismiss.
+    assert {h for h in desk.ITEMS_HEADER[:18] if items(g)[0][h] != was[h]} == {
+        "Updated",
+        "Urgent",
+        "Proposed",
+    }
+    assert (was["Proposed"], items(g)[0]["Proposed"]) == ("Dismiss", "Grant both")
 
 
 def test_the_decisions_file_is_never_read_as_a_mac(tmp_path):
@@ -583,9 +618,15 @@ def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_
         "ask": True,
         "needed": "Approve it",
         "context": "It is the invoice.\nUnpaid, it is late.",
-        "recommendation": "Yes.",
+        "recommendation": "Pay it",
         "command": "",
-        "priority": "2",
+        "type": "Approve",
+        "title": "The invoice",
+        "options": "",
+        "then": "Valor pays it today.",
+        "due": "",
+        "blocking": False,
+        "important": True,
     }
     assert desk.parse("```json\n" + json.dumps(row) + "\n```") == row
     assert desk.parse(json.dumps([row])) == row
@@ -705,28 +746,6 @@ def test_a_row_is_worded_from_what_was_posted_to_tom_with_two_lines_of_context_a
     assert row["Recommendation"] == "No recommendation was given in the ask."
     # A changed prompt words each ask again.
     assert desk.digest("x") != __import__("hashlib").sha256(b"x").hexdigest()[:24]
-
-
-def test_a_row_added_by_hand_goes_once_a_macs_row_asks_in_the_same_thread():
-    """Tom's tab, 2026-12-18 10:05 UTC: one ask twice, a hand row and the DM session's."""
-    link = "https://slack.com/archives/D9/p17975?thread_ts=1797.1&cid=D9"
-    hand = ["Roll the key", "", "Roll it", "", "acme", "2026-12-17 10:53", link, "hand:ask:roll-key"]
-    other = [
-        "Purge history?",
-        "",
-        "No",
-        "",
-        "valor",
-        "2026-12-16 20:56",
-        "https://slack.com/archives/C1/p1",
-        "hand:ask:h",
-    ]
-    g = Google(laptop=[desk.LAPTOP_HEADER, hand, other])
-    mac = ask("Valor the Alpha", 1)
-    mac[desk.LINK] = link.replace("p17975", "p17976")
-    tab({"Valor the Alpha": [mac]}, g)
-    # The Mac's row takes the hand row's place; the other stays where it was.
-    assert [r[desk.ASK_KEY] for r in laptop(g)] == ["Valor the Alpha:q:t1:q1", "hand:ask:h"]
 
 
 def test_tom_saying_more_since_reaches_the_wording_and_later_nudges_carry_the_default(fresh, tmp_path):
@@ -954,8 +973,10 @@ def test_a_decision_on_a_thread_card_reaches_each_waiting_session_once_and_the_c
                 nudged = await desk.asks(conn)
                 # The same words on the new card are a new decision, for the new wait only
                 # (Valor's review, 2026-12-18: a second "yes" in a thread was never delivered).
-                await desk.deliver(conn, {key: {"needed": nudged[0][0], "decision": "yes, go"}}, set(), True)
-                await desk.deliver(conn, {key: {"needed": nudged[0][0], "decision": "yes, go"}}, set(), True)
+                # The nudge's answer comes off its own row, `#2`, from Slack: it reaches its session.
+                nudge = {f"{key}#2": {"needed": nudged[0][0], "decision": "yes, go"}}
+                await desk.deliver(conn, nudge, set(), True)
+                await desk.deliver(conn, nudge, set(), True)
                 again = [await _reports(conn, s) for s in (one, two)]
                 return rows, key, heard, after, replayed, nudged, again, await desk.asks(conn)
 
@@ -1060,29 +1081,13 @@ def test_a_thread_decision_read_again_with_its_time_rewritten_or_after_a_follow_
     assert follow[0] == "Tom: and the docs?" and left == []
 
 
-def test_a_later_wait_on_a_decided_card_takes_its_decision_off_and_the_saved_one_stays(tmp_path):
-    """A follow-up in the thread moves the card's time: the Decision Tom wrote was for the wait
-    before, so it is handed back with that time and cleared, and the decisions file keeps it while
-    the row is an ask, for a Mac that has not read it yet. A time only rewritten to the second keeps it."""
-    g = Google()
-    g.tabs[desk.LAPTOP] = [desk.LAPTOP_HEADER]
-    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g)
-    g.tabs[desk.LAPTOP][1][desk.DECISION] = "yes"
-    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07")]}, g)
-    assert (
-        got["Valor the Alpha:q:t1:q1"]["since"] == "2026-12-18 10:00" and laptop(g)[0][desk.DECISION] == "yes"
-    )
-    got = tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g)
-    assert got["Valor the Alpha:q:t1:q1"] == {
-        "needed": "Decide: x",
-        "since": "2026-12-18 10:00:07",
-        "decision": "yes",
-    }
-    assert laptop(g)[0][desk.SINCE] == "2026-12-18 11:30:00" and laptop(g)[0][desk.DECISION] == ""
+def test_the_decisions_file_keeps_an_answer_while_its_row_is_an_ask(tmp_path):
+    """For a Mac that has not read it yet."""
+    got = {"Valor the Alpha:q:t1:q1": {"needed": "Decide: x", "since": "2026-12-18 10:00", "decision": "yes"}}
     desk.save_decided(got, tmp_path)
     desk.save_decided({}, tmp_path, {"Valor the Alpha:q:t1:q1"})
     assert desk.read_decided(tmp_path) == got
-    desk.save_decided({}, tmp_path, set())  # the row's ask is gone: so is its Decision
+    desk.save_decided({}, tmp_path, set())  # the row's ask is gone: so is its answer
     assert desk.read_decided(tmp_path) == {}
 
 
@@ -1144,7 +1149,8 @@ def test_a_decision_on_a_question_card_is_its_answer_and_one_with_its_ask_gone_i
                 rows = {r[0]: r[desk.ASK_KEY] for r in await desk.asks(conn)}
                 me = settings.machine
                 decided = {
-                    f"{me}:q:{ask_}:{ask_}-q1": {"needed": "Pick the colour", "decision": "blue"},
+                    # A later wait's row (`#2`) answers its ask's question, as the first row would.
+                    f"{me}:q:{ask_}:{ask_}-q1#2": {"needed": "Pick the colour", "decision": "blue"},
                     f"{me}:q:{gone}:{gone}-q1": {"needed": "Pick the font", "decision": "serif"},
                     f"{me}:post:telegram:{team}:1797000000.1": {
                         "needed": "Approve the copy",
@@ -1335,7 +1341,7 @@ def test_a_persons_desk_holds_only_what_was_written_for_them_and_an_answered_ite
                 return desk_rows, toms, after
 
         jo_rows, toms, after = asyncio.run(go())
-    by = {r[desk.NEEDED]: dict(zip(desk.LAPTOP_HEADER, r)) for r in jo_rows}
+    by = {r[NEEDED]: dict(zip(desk.LAPTOP_HEADER, r)) for r in jo_rows}
     assert set(by) == {
         "Approve the logo so print can start",
         "Choose the hosting plan",
@@ -1351,15 +1357,15 @@ def test_a_persons_desk_holds_only_what_was_written_for_them_and_an_answered_ite
     )
     assert not any("budget" in c or "invoice" in c for r in jo_rows for c in r)
     # Tom's tab: his held question once, the cited one as its wait; none of Jo's.
-    tom_by = {r[desk.NEEDED]: r for r in toms}
+    tom_by = {r[NEEDED]: r for r in toms}
     assert (
         "Decide the launch price" in tom_by
-        and tom_by["Decide the launch price"][desk.LINK] == "https://example.com/t/1"
+        and tom_by["Decide the launch price"][LINK] == "https://example.com/t/1"
     )
     assert tom_by["Decide the launch price"][desk.ASK_KEY].endswith(":fact:a:T/1")
     assert not any(r[desk.ASK_KEY].endswith("fact:a:T/2") for r in toms)
     assert not any(k in tom_by for k in by)
-    assert [r[desk.NEEDED] for r in after] == [
+    assert [r[NEEDED] for r in after] == [
         "Approve the logo so print can start",
         "Choose the hosting plan",
     ]
@@ -1423,7 +1429,7 @@ def test_one_desk_per_person_per_client_as_its_google_account_and_none_of_anothe
     assert envs and all(
         e.get("GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "").endswith("gws-ops@acme.example") for e in envs
     )
-    assert [r[desk.NEEDED] for r in other] == ["Approve the c copy"]
+    assert [r[NEEDED] for r in other] == ["Approve the c copy"]
 
 
 def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres(
@@ -1611,7 +1617,7 @@ def test_with_memory_unreachable_waits_still_make_rows_and_no_desk_is_kept(fresh
                 return await desk.asks(conn), await desk.desks(conn, [])
 
         toms, found = asyncio.run(go())
-    assert [r[desk.NEEDED] for r in toms] == ["Tom: approve the copy"] and found == []
+    assert [r[NEEDED] for r in toms] == ["Tom: approve the copy"] and found == []
 
 
 def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room_once(
@@ -1637,10 +1643,10 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
                 s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
                 rows = await desk.asks(conn)
                 g = Google()
-                _, placed = await desk.reconcile_laptop({settings.machine: rows}, g)
-                g.tabs[desk.LAPTOP][1][desk.DECISION] = "40 a month"
-                decided, _ = await desk.reconcile_laptop({settings.machine: rows}, g, placed=placed)
-                kept = g.tabs[desk.LAPTOP][1][desk.DECISION]
+                await desk.reconcile_items({settings.machine: rows}, g)
+                answer(g, 1, "Other", "40 a month")
+                decided = await desk.reconcile_items({settings.machine: rows}, g)
+                kept = items(g)[0]["Note"]
                 await desk.deliver(conn, decided, set(), True)
                 await desk.deliver(conn, decided, set(), True)
                 return rows, decided, kept, await _reports(conn, s), await desk.asks(conn)
@@ -1698,7 +1704,7 @@ def test_a_session_note_is_worded_its_command_kept_and_its_row_kept_whatever_the
                 return await desk.asks(conn, word)
 
         rows = asyncio.run(go())
-    by = {r[desk.NEEDED]: dict(zip(desk.LAPTOP_HEADER, r, strict=True)) for r in rows}
+    by = {r[NEEDED]: dict(zip(desk.LAPTOP_HEADER, r, strict=True)) for r in rows}
     assert "Raised on " in word.asked[0] and "in Tom's DM" in word.asked[0]
     worded = by["Pick which sign-up fix ships first"]
     assert worded["Context"] == "Two fixes are ready.\nUntil one ships, sign-ups stay broken."
@@ -1764,7 +1770,7 @@ def test_a_persons_desk_is_never_worded(fresh, tmp_path, monkeypatch):
                 return await desk.asks(conn, word, person="Kim Lee")
 
         rows = asyncio.run(go())
-    assert [r[desk.NEEDED] for r in rows] == ["Approve the copy"] and word.asked == []
+    assert [r[NEEDED] for r in rows] == ["Approve the copy"] and word.asked == []
 
 
 def test_where_tom_answers_is_a_link_or_a_short_name_never_a_rooms_whole_description():

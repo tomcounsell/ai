@@ -44,9 +44,9 @@ work. A need gone is marked done there; a Mac not read keeps its rows. A
 `watch.needs` row records each Mac's list when it changes. Then every Mac
 saves what waits on Tom in its own projects (`desk.asks`) to its file in
 the synced Valor folder, and the main Mac puts every Mac's on Tom's Desk's
-"At Tom's laptop" tab (`desk.reconcile_laptop`), last, so a failure there
-holds up nothing before it, and saves the Decisions Tom wrote on its cards
-for every Mac; each Mac delivers its own (`desk.deliver`) first in its next
+Items tab (`desk.reconcile_items`), last, so a failure there holds up
+nothing before it, and saves the answers Tom gave on its cards for every
+Mac; each Mac delivers its own (`desk.deliver`) first in its next
 run, so the ask it answers is gone from that run's list. Then each Mac
 rewrites the desk Sheet of each person among its projects (`desk.keep`).
 An ask not yet worded as Tom's row is worded by
@@ -304,7 +304,7 @@ def runner(
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
     sheet: Callable[..., Awaitable[None]] = desk.reconcile,
-    laptop: Callable[..., Awaitable[tuple[dict, dict]]] = desk.reconcile_laptop,
+    laptop: Callable[..., Awaitable[dict]] = desk.reconcile_items,
     asks: Path | None = None,
     word: Callable[[Any], desk.Word] | None = None,
 ):
@@ -334,8 +334,7 @@ def runner(
             # An answer tapped meanwhile (`desk_answer.settle`) finds its row before or after this, never during.
             async with ctx.conn.transaction():
                 await ledger.lock(ctx.conn, desk_answer.TAB)
-                decided, placed = await laptop(macs, placed=desk.read_placed(folder))
-            desk.save_placed(placed, folder)
+                decided = await laptop(macs)
             desk.save_decided(decided, folder, live)
         # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
         await desk.keep(ctx.conn)

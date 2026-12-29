@@ -79,8 +79,8 @@ async def _nowhere(*args):
     pass
 
 
-async def _no_tab(macs, placed=None):
-    return {}, {}
+async def _no_tab(macs):
+    return {}
 
 
 async def _no_needs():

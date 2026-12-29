@@ -62,7 +62,7 @@ people work from cards, boards and filters rather than raw rows (Tom,
     column that never changes.
 - **Never move rows under a canvas.** Whatever writes the data tabs
   updates rows in place, so a card's edit lands on its own row.
-- **An example:** Tom's Desk (`toms-desk` skill and its `canvas-prompt.txt`).
+- **An example:** Tom's Desk (`toms-desk` skill; the canvas from `docs/desk-standard-prompt.txt`).
 
 ## The business model, beside it
 

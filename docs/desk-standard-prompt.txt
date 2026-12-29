@@ -15,7 +15,7 @@ GROUPS
 
 Label colours, used wherever a label shows: Do now bg rose-50, text rose-700, border rose-200; Delegate bg amber-50, text amber-800, border amber-200; Schedule bg indigo-50, text indigo-700, border indigo-200; Drop bg slate-100, text slate-600, border slate-200.
 
-LAYOUT, top to bottom. Content max width 960px, centred. Page background slate-50, system sans-serif font, body text slate-800. Accent indigo-600. No dark mode.
+LAYOUT, top to bottom. Content max width 960px, centred. Page background slate-50, system sans-serif font, body text slate-800. Accent indigo-600. No dark mode. An empty field is left out with its label and box: no empty box, line or chip.
 
 1. Header bar: white, border-bottom slate-200, sticky at the top. Left: a 36px rounded-xl indigo-600 square with the first letter of {{NAME}} in bold white; beside it a small uppercase indigo-700 label "DESK" above the title "{{NAME}}'s desk" (24px, bold, slate-900). Right: three chips, rounded-lg, 12px semibold: slate (bg slate-100, text slate-700, border slate-200) "Needs {{NAME}}: N" (N = cards in the card stack); rose (bg rose-50, text rose-700, border rose-200) "Do now: N" (N = cards in the stack with Label Do now); emerald (bg emerald-50, text emerald-800, border emerald-200) "Decided: N". Nothing else in the header: no Add button, no menu.
 

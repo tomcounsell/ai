@@ -77,22 +77,24 @@ def blocks(
     heading: str = "",
 ) -> list[dict[str, Any]]:
     """The card: its project's `heading` when it opens that project's run,
-    the item, its thread (its `Link`, else its Answer here), then its
+    the item, its thread (its `Link`, else the first link of its Links), then its
     buttons, or what came of it (`said`). An empty field
     is left out (Tom, 2026-12-29: "better to just leave the whole line out")."""
     parts: list[dict[str, Any]] = [
-        {"type": "text", "text": _cut(item["Needed"]), "style": {"bold": True}},
+        {"type": "text", "text": _cut(item["Question"]), "style": {"bold": True}},
     ]
     context = "\n".join(_cut(line) for line in item["Context"].splitlines() if line.strip())
     if context:
         parts.append({"type": "text", "text": f"\n{_cut_lines(context)}"})
-    if item["Recommendation"].strip():
-        parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Recommendation'])}"})
-    link = item.get("Link") or item["Answer here"]
-    if link.startswith("http"):
+    if item["Proposed"].strip():
+        parts.append({"type": "text", "text": f"
+
+Valor recommends: {_cut(item['Proposed'])}"})
+    if (url := item.get("Link") or _thread(item["Links"])).startswith("http"):
         parts += [
-            {"type": "text", "text": "\n"},
-            {"type": "link", "url": link, "text": "Open the thread"},
+            {"type": "text", "text": "
+"},
+            {"type": "link", "url": url, "text": "Open the thread"},
         ]
     if said:
         parts.append({"type": "text", "text": f"\n\n{_cut(said)}", "style": {"italic": True}})
@@ -112,6 +114,11 @@ def blocks(
         ),
         *([_hint()] if choices is BUTTONS else []),
     ]
+
+
+def _thread(links: str) -> str:
+    """The first link of a card's Links (`Name: URL` lines, the thread first)."""
+    return next((w for w in links.split() if w.startswith("http")), "")
 
 
 def _hint() -> dict[str, Any]:
@@ -359,7 +366,7 @@ class Cards:
         await self.kernel.desk.carded(conn, item, card["channel"], card["ts"], opened, heading)
         shown = blocks(item, self.kernel.desk.face(item), said, undo=undo, buttons=opened, heading=heading)
         try:
-            await wire.update(card["channel"], card["ts"], _cut(item["Needed"]), shown)
+            await wire.update(card["channel"], card["ts"], _cut(item["Question"]), shown)
         except WireError as e:
             log.warning("the card for %s was not updated: %s", item["Key"], e)
 
@@ -371,12 +378,13 @@ class Cards:
         # The project named once, on the first card of its run (Tom, 2026-12-29).
         last = None if fresh else await desk.posted(conn)
         heading = item["Project"] if last is None or last["item"]["Project"] != item["Project"] else ""
-        link = await self._link(item["Answer here"])
-        if link != item["Answer here"]:
+        thread = _thread(item["Links"])
+        link = await self._link(thread)
+        if link != thread:
             item = item | {"Link": link}  # kept with the card, so a redraw shows it too
         channel = await wire.open_im(self.kernel.desk_chat.partition("/")[2])
         ts = await wire.post_blocks(
-            channel, _cut(item["Needed"]), blocks(item, desk.face(item), heading=heading)
+            channel, _cut(item["Question"]), blocks(item, desk.face(item), heading=heading)
         )
         await desk.carded(conn, item, channel, ts, True, heading)
 

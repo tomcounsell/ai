@@ -526,14 +526,15 @@ settled. Several wakes go in one
 `wake.md` as sections split by a line `---`. On a wait, the note says who it waits on and what
 it holds up (and a relayed task question's task id), which `valor-record
 waits` shows with the time waited and Tom's working hours in it. On a wait
-on Tom, the note is his row on the "At Tom's laptop" tab of Tom's Desk:
+on Tom, the note is his card on the Items tab of Tom's Desk:
 its first line says in plain words what he must decide or do and what it
 holds up; then two or three short lines that bring him up to speed from
 cold (what is decided, why now, what doing nothing costs, and where it
 cannot all fit, the link or the event that raised it: who, when, where);
 then a line `Recommend: <your recommendation>`, `Command: <the
-command>` when his part is one to run, and `Priority: 1` (now), `2`
-(soon) or `3` (whenever). No bare id, number or letter he cannot open
+command>` when his part is one to run, and `Urgent: yes` (work stopped on
+him now, or due within a working day) or `Important: no` (routine, easy to
+undo, your default would do) when the watch's own rating would miss it. No bare id, number or letter he cannot open
 ("P-097", "Q1", "item 4"): name it in words, an id only beside them;
 no empty line ("None given"): leave it out; for
 anyone else, go by the clock unless the room's notes give their zone. A reply to that post, or a message in its thread,

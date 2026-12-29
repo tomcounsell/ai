@@ -265,10 +265,9 @@ The routines the kernel holds:
   row, a need gone is marked done, a Mac not read keeps its rows; nothing
   goes to chat. Then each Mac saves what waits on Tom in its projects to
   `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
-  the "At Tom's laptop" tab, a row blanked in place once its ask is gone,
-  and saves the Decisions Tom wrote on its cards (each only on the row
-  that holds the Key the last run left there, `asks/desk/rows.json`) to
-  `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
+  the Items tab as rated cards, by Key in columns A to R only, a row closed
+  once its ask is gone and never blanked or moved, and saves the answers
+  Tom gave on its cards to `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
   what waits on them first in its next run (a question's answer, or a
   "From Tom's Desk" report to the sessions waiting in that thread). Then
   each Mac rewrites the desk Sheet of each person among its projects, one

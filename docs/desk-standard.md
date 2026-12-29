@@ -6,6 +6,10 @@ person or each lead of a team (one Sheet each, each holding only their own
 rows). Started from a client executive's decision board, with Tom's Desk's
 one-card-at-a-time view, filters and delivery of answers (Tom, #valor-product,
 2026-12-28). The canvas is rebuilt with `desk-standard-prompt.txt`.
+Feedback from anyone using a desk is a row on Valor's backlog Sheet; the
+standard and its prompt change together in one commit, and each desk's
+canvas takes the change by the fix-up prompt (Tom, 2026-12-29: "plan to
+improve as feedback comes in from anyone using this").
 
 ## Tabs
 
@@ -51,9 +55,10 @@ one-card-at-a-time view, filters and delivery of answers (Tom, #valor-product,
 | AC | Open tasks | formula | a card's tasks not Done and not dismissed |
 
 **Neither side overwrites the other.** The canvas writes only S–Y; Valor
-writes only A–R. One exception: a **Record** (a decision made elsewhere, such
-as in a Slack DM, which the canvas never answers) has S, T, W, X and Y written
-by Valor, so who, when and where hold for every answer. **Answered by is the
+writes only A–R. Two exceptions, so who, when and where hold for every
+answer: a **Record** (a decision made elsewhere, which the canvas never
+answers), and a card the person answered in their Slack DM (Y `Slack`), have
+S, T, W, X and Y written by Valor. **Answered by is the
 desk owner's name by design**: one Sheet per person, so the name the canvas
 writes is the `{{NAME}}` the prompt was given.
 

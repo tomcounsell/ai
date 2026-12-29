@@ -6,17 +6,20 @@ description: Put an item on Tom's Desk, Tom's decision and action board (a Googl
 # Tom's Desk
 
 Tom's Desk is one Google Sheet, owned by valor@yuda.me and shared with Tom
-as an editor (`SHEET` in `core/desk.py`). Tom opens it at his laptop. It has
-three tabs:
+as an editor (`SHEET` in `core/desk.py`). Tom opens it at his laptop. It
+follows the desk standard (`docs/desk-standard.md`, Tom 2026-12-29), with
+these tabs:
 
-- **Desk**, the canvas: one card at a time, one project at a time. Tom
-  filters it by project and by where he is (laptop, or at Valor's Macs),
-  and writes his decision on the card.
-- **At Tom's laptop**: everything waiting on his decision, approval or
-  reply, from every project on every Mac. The watch routine rebuilds it
-  every 30 minutes from each session's waits. Nobody types rows here.
+- **Desk**, the canvas: one card at a time, one project at a time, each
+  card labelled Do now, Delegate, Schedule or Drop. Tom answers with one
+  tap, Other with a note, Dismiss, or "Not me, ask…".
+- **Items**: everything waiting on his decision, approval or reply, from
+  every project on every Mac, and the record of what he answered. The
+  watch routine writes it every 30 minutes from each session's waits, by
+  Key, in columns A to R only; Tom's answer is in S to Y. No row is ever
+  deleted or moved.
 - **At Valor's Macs**: steps that need Tom at one of the Macs (a sudo line,
-  a privacy grant, a login).
+  a privacy grant, a login). Not on the canvas.
 
 ## Putting an item on the desk
 
@@ -42,10 +45,14 @@ When Tom says "put it on my desk", or something waits on him:
      raised it, who, when and where ("raised by the product room on 17
      Dec"), so it jogs his memory.
    - `Command: <the exact command>`, when his part is running one.
-   - `Priority: 1` (blocks work now, or is due within a day), `2` (soon) or
-     `3` (whenever).
-   - `Hold: <why>`, when he has put it on hold. It stays on the Sheet and
-     gets no card in his DM. Every tax item has `Hold: tax`.
+   - The ratings, which set the card's label (Do now, Delegate, Schedule,
+     Drop). The watch rates every card itself; a line overrides it:
+     `Urgent: yes` when work or a person is stopped on his answer now, or
+     it is due within a working day; `Important: no` when it is routine,
+     easy to undo, and your default would do. (An old `Priority: 1`, `2`
+     or `3` still reads as Do now, Schedule, Drop.)
+   - `Hold: <why>`, when he has put it on hold. It stays on the Sheet as
+     an FYI line and gets no card. Every tax item has `Hold: tax`.
    - The note names Tom. A post wait in a team room shows on the desk only
      when its note does.
 3. **Say it is on his desk**, in one line in the thread.
@@ -63,8 +70,9 @@ good card has:
 - The decision or action, in one line.
 - The case for it in two or three short sentences: what is being decided,
   why now, what doing nothing costs.
-- Your recommendation, so "go with the recommendation" is a complete
-  answer.
+- Your recommendation, worded as the button he taps ("Grant both read
+  grants"), so one tap is a complete answer. A Drop card proposes
+  Dismiss.
 - The command, ready to copy, when there is one.
 - The link to the thread (or a short PDF), for anything more, or the event
   that raised it.
@@ -81,11 +89,13 @@ is what the wording reads.
 
 The cards in his Slack DM and the canvas take one project at a time: all
 of one project's items, its name once as a heading, before the next; the
-project of the most urgent item first, and within each, most urgent then
-oldest. A walk-through in any session (going through his items one by
-one, in a chat or a call) does the same:
+project whose own first card ranks highest first, and within each by
+label (Do now, Delegate, Schedule, Drop), then Order, then oldest. A
+walk-through in any session (going through his items one by one, in a
+chat or a call) does the same:
 
-- Read the "At Tom's laptop" tab, skipping rows with a Decision or a Hold.
+- Read the Items tab's card rows (Approve, Choose, Do, Input) with no
+  Answer, Hand to or Closed.
 - Name each project once, when its first item comes up.
 - Give each item as its card: what is decided and why, then your
   recommendation. Leave out any line that is empty.
@@ -99,8 +109,10 @@ Keep the wake set while the item is open, and drop it once it is settled.
 
 ## Reading his answer
 
-- **A decision on a card** reaches you as a report "From Tom's Desk: On
-  "<the card>", Tom decided: <text>". Treat it as his reply in the thread:
+- **An answer on a card** reaches you as a report "From Tom's Desk: On
+  "<the card>", Tom decided: <text>": "Approved: <the action>", the
+  option he picked, "Not yet.", "Dismissed.", his words for Other, "Not
+  mine: ask <name>.", and any note as "Note: ...". Treat it as his reply in the thread:
   act on it, say in the thread what you did, and set that wake no more.
   - If the report says the ask was already gone, the item was settled or
     dropped before his decision arrived. Act on it if it still applies,
@@ -108,12 +120,13 @@ Keep the wake set while the item is open, and drop it once it is settled.
 - **A task's question** answered on a card is recorded as Tom's answer
   "via Tom's Desk". The task carries on like any other answer.
 - **From his phone.** Tom also answers with one tap on a card in his Slack
-  DM. That reaches you in the same words about 10 seconds later, whichever
-  Mac you are on. "Approved: ..." repeats your recommendation, so write one he
-  can say yes to.
-- **Timing on the canvas.** On the main Mac, a card's decision is delivered on the next
+  DM (Approve takes the proposal, No is "Not yet", words are Other with
+  his note, Later hides it for the day). That reaches you in the same words
+  about 10 seconds later, whichever Mac you are on, and is written on the
+  Items row as the canvas would write it.
+- **Timing on the canvas.** On the main Mac, a card's answer is delivered on the next
   watch run, about 30 minutes. On another Mac it takes up to about an hour,
-  while the decisions file syncs. The canvas hides a decided card at once.
+  while the decisions file syncs. The canvas hides an answered card at once.
 
 ## The canvas
 
@@ -126,16 +139,10 @@ and writes the data tabs: a card's edit writes its row's cell.
 - There is no API: make it or change it in Valor's own browser
   (valor@yuda.me), in the Gemini side panel.
 
-**To regenerate it:**
-1. Open the Sheet.
-2. Open Ask Gemini, with both data tabs as sources.
-3. Send `canvas-prompt.txt` (beside this file) as it is.
-
-The prompt binds the Decision field to the row by its Key, and the
-reconcile never moves a live row or writes the Decision column. A
-Decision counts only on a row that still holds the Key the last refresh
-left there; one found under another Key is cleared, and its card shows
-open again.
+**To regenerate it**, follow "Making a desk" in `docs/desk-standard.md`
+with `docs/desk-standard-prompt.txt`, `{{NAME}}` Tom, and check it against
+the standard's checklist. Every write the canvas makes finds its row by
+Key, and the watch never writes S to Y, so an answer stays on its row.
 
 ## Someone else's desk
 
@@ -143,7 +150,7 @@ Anyone Valor works with can have a desk too (Tom, 2026-12-26): one Google
 Sheet per person per client, of what waits on them, so a chat message to
 them mentions only what is both urgent and important and the rest waits
 there ("I have 8 things to run by you at some point; they're on your desk
-sheet", with the link). It is the same mechanism as Tom's laptop tab, built
+sheet", with the link). It is the same mechanism as Tom's Items tab, built
 from the same waits and held questions; the watch rewrites it every 30
 minutes. It has one tab, read-only for them: Needed, Context,
 Recommendation, Priority, Waiting since, and Answer here (where they
@@ -154,12 +161,13 @@ reply). It never holds another client's rows.
   line of the wake note; on a held question, a line of the `question`
   fact's claim. Write the rest of that note or claim for them: first line
   what they must decide or do, then the context, `Recommend:` and
-  `Priority:` as for Tom's card, with no internal names or private notes.
+  `Urgent:`/`Important:` as for Tom's card (its Priority column is 1 for
+  Do now and Delegate, 2 for Schedule, 3 for Drop), with no internal names or private notes.
   A held question with no `Desk:` line stays private.
 - **One item, one row.** When you ask a held question in the chat and set
   a wake on that post, add `Fact: <the fact's name>` to the wake note, so
   the post's row stands for the fact. The same works for Tom's held
-  questions, which are on his laptop tab without a `Desk:` line.
+  questions, which are on his Items tab without a `Desk:` line.
 - **Answered drops off.** A post's row goes with its wake; a question's
   once its fact is superseded by the `decision` fact.
 - **Send it only once its canvas matches.** No desk Sheet, and no link

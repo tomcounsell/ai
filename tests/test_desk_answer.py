@@ -17,6 +17,7 @@ from aiohttp import web
 from bridges.slack import cards as slack_cards
 from bridges.slack.wire import Refused, SlackWire
 from core import db, desk, desk_answer, gws, ledger, remote, tasks
+from core.settings import settings
 from tests import bridges
 from tests.ports import listen
 from tests.test_desk import Google
@@ -25,26 +26,36 @@ from tests.test_record import SPEC, _wakes, session_brief
 TEAM, TOM = "T1", "U42"
 DM = f"{TEAM}/{TOM}"
 FAR = "Valor the Bravo"
+NEEDED, LINK, HOLD = map(desk.LAPTOP_HEADER.index, ("Needed", "Answer here", "Hold"))
 
 
 def run(coro):
     return asyncio.run(coro)
 
 
-def row(key, needed="Approve the copy", rank="2", since="2026-12-28 10:00:00", **more):
-    r = dict.fromkeys(desk.LAPTOP_HEADER, "") | {
-        "Needed": needed, "Recommendation": "ship it", "Project": "a", "Waiting since": since,
-        "Answer here": "https://slack.com/archives/C1/p1", "Key": key, "Priority": rank,
+def row(key, needed="Approve the copy", rank="2", since="2026-12-28 10:00:00", hold="", **more):
+    """An Items card row, rated as Priority `rank` was; on `hold`, an FYI line."""
+    urgent, important = desk.RATED[rank]
+    r = dict.fromkeys(desk.ITEMS_HEADER, "") | {
+        "Key": key, "Urgent": urgent, "Important": important, "Type": "FYI" if hold else "Approve",
+        "Title": needed, "Question": needed, "Options": "ship it | Not yet", "Proposed": "ship it",
+        "Links": "Thread: https://slack.com/archives/C1/p1", "Project": "a", "Asked since": since,
     }  # fmt: skip
+    assert set(more) <= set(r)
     return list((r | more).values())
 
 
 def sheet(*rows):
-    return Google(laptop=[desk.LAPTOP_HEADER, *rows])
+    g = Google()
+    g.tabs[desk.ITEMS] = [list(desk.ITEMS_HEADER), *map(list, rows)]
+    return g
 
 
 def decision(g, n=2):
-    return (g.tabs[desk.LAPTOP][n - 1] + [""] * 10)[desk.DECISION]
+    """The words of the answer on the sheet's `n`th line, as the reconcile reads them."""
+    r = g.tabs[desk.ITEMS][n - 1]
+    item = dict(zip(desk.ITEMS_HEADER, r + [""] * (len(desk.ITEMS_HEADER) - len(r))))
+    return desk.answer_words(item) if desk.answered(item) else ""
 
 
 async def rows(conn, kind):
@@ -98,6 +109,13 @@ def test_an_answer_is_logged_written_on_its_row_passed_on_once_and_the_next_item
     assert len(logged) == 1
     assert (logged[0]["by"], logged[0]["source"], logged[0]["choice"]) == ("tom", "slack", "approve")
     assert decision(g) == "Approved: ship it" and decision(g, 3) == ""
+    first_row = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
+    assert (first_row["Answer"], first_row["Answered by"], first_row["Answered where"]) == (
+        "ship it",
+        "Tom",
+        "Slack",
+    )
+    assert first_row["Answered at"].endswith("Z") and first_row["Question"] == "Approve the copy"
     assert [list(d) for d in delivered] == [["m-test:q:t1:q1"]]
     assert left == ["m-test:q:t3:q1", "m-test:q:t2:q1"]  # by priority then age; the tax item is left out
 
@@ -116,18 +134,19 @@ def test_a_waiting_session_hears_the_answer_and_the_watch_reading_it_off_the_she
                               "thread_ts": "1796900000.1", "conversation": "D9"}]}})  # fmt: skip
                 await _wakes(conn, s, "1797000000.1", "Tom: long pages?\nRecommend: yes")
                 asked = await desk.asks(conn)
-                g = sheet(asked[0] + [""])
+                g = sheet()
+                await desk.reconcile_items({settings.machine: asked}, g)
                 await tap(conn, g, asked[0][desk.ASK_KEY], "note", "yes, but shorter")
                 await desk_answer.settle(conn, g)
-                placed = desk._placed(g.tabs[desk.LAPTOP][1:])
-                decided, _ = await desk.reconcile_laptop({}, g, placed)
+                # The watch reads the answer Slack wrote, its ask still live: the same record.
+                decided = await desk.reconcile_items({settings.machine: asked}, g)
                 await desk.deliver(conn, decided, set(), True)
                 heard = [r["payload"] for r in await ledger.read(conn, s) if r["type"] == "child.reported"]
                 return decided, heard, await desk.asks(conn)
 
         decided, heard, left = run(go())
     assert [d["decision"] for d in decided.values()] == ["yes, but shorter"]
-    assert [h["text"] for h in heard] == ['On "Tom: long pages?", Tom decided: yes, but shorter']
+    assert [h["text"] for h in heard] == ['On "Tom: long pages?", Tom decided: yes, but shorter']  # once
     assert left == []
 
 
@@ -139,6 +158,7 @@ def test_an_undo_in_time_leaves_nothing_and_one_too_late_says_so(fresh, tmp_path
             await tap(conn, g, key, "approve")
             await desk_answer.settle(conn, g)  # not due yet
             early = list(delivered)
+            assert decision(g) == ""  # nothing on the row while it can be taken back
             undone = await desk_answer.undo(conn, key, source="slack")
             open_again = await desk_answer.open_items(conn, g)
             await tap(conn, g, key, "approve")  # the same answer, after an undo, is a new one
@@ -150,8 +170,8 @@ def test_an_undo_in_time_leaves_nothing_and_one_too_late_says_so(fresh, tmp_path
     with bridges.operator(tmp_path):
         early, undone, open_again, changed, late = run(go())
     assert early == [] and undone and len(open_again) == 1
-    assert changed.new and [d[key]["decision"] for d in delivered] == ["No."]
-    assert decision(g) == "No." and late is False
+    assert changed.new and [d[key]["decision"] for d in delivered] == ["Not yet."]
+    assert decision(g) == "Not yet." and late is False
 
 
 def test_later_passes_nothing_on_and_comes_back_the_next_day(fresh, tmp_path, now, delivered, monkeypatch):
@@ -181,7 +201,7 @@ def test_an_unknown_a_decided_and_a_reworded_item_record_nothing_and_a_new_wait_
     fresh, tmp_path, now, delivered
 ):
     key = "m-test:post:slack:C1:1"
-    g = sheet(row(key), row("m-test:q:t2:q1", Decision="typed on the canvas"))
+    g = sheet(row(key), row("m-test:q:t2:q1", Answer="typed on the canvas"))
 
     async def go():
         async with await db.connect(fresh) as conn:
@@ -195,12 +215,16 @@ def test_an_unknown_a_decided_and_a_reworded_item_record_nothing_and_a_new_wait_
             none = await rows(conn, "desk.answered")
             await tap(conn, g, key, "approve", seen=desk_answer.face(e.value.item))
             await desk_answer.settle(conn, g)
-            g.tabs[desk.LAPTOP][1] = row(key, since="2026-12-29 09:00:00")  # a nudge set since
-            return none, await desk_answer.open_items(conn, g), (await tap(conn, g, key, "approve")).new
+            g.tabs[desk.ITEMS].append(row(f"{key}#2", since="2026-12-29 09:00:00"))  # a nudge set since
+            return (
+                none,
+                await desk_answer.open_items(conn, g),
+                (await tap(conn, g, f"{key}#2", "approve")).new,
+            )
 
     with bridges.operator(tmp_path):
         none, reopened, new = run(go())
-    assert none == [] and [i["Key"] for i in reopened] == [key] and new
+    assert none == [] and [i["Key"] for i in reopened] == [f"{key}#2"] and new
 
 
 def test_another_macs_item_goes_to_that_mac_and_waits_for_the_sheet_when_it_cannot_be_reached(
@@ -397,14 +421,14 @@ def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_und
         await asyncio.sleep(0.2)
         second = asyncio.create_task(cards.tap(w, press(w, A, "no")))
         await first  # the approve's wait ends while the no can still be taken back
-        assert set(w.buttons(A)) == {"undo"} and "You answered: No." in w.said(A)
+        assert set(w.buttons(A)) == {"undo"} and "You answered: Not yet." in w.said(A)
         assert "Approved" not in w.said(A) and delivered == []
         await second
 
     with bridges.operator(tmp_path):
         run(go())
-    assert w.buttons(A) == {} and "You answered: No." in w.said(A)
-    assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["No."]
+    assert w.buttons(A) == {} and "You answered: Not yet." in w.said(A)
+    assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["Not yet."]
 
 
 def test_words_come_through_the_modal_and_an_item_answered_elsewhere_retires_its_card(
@@ -419,7 +443,7 @@ def test_words_come_through_the_modal_and_an_item_answered_elsewhere_retires_its
         view = w.views[0]
         await cards.tap(w, {"type": "view_submission", "user": {"id": TOM}, "view": {
             **view, "state": {"values": {"note": {"note": {"value": "only the first half"}}}}}})  # fmt: skip
-        g.tabs[desk.LAPTOP][2] = [""] * 11  # the second is answered in its thread
+        g.tabs[desk.ITEMS][2] = [""] * 11  # the second is answered in its thread
         cards._looked = float("-inf")
         await cards.tick()
 
@@ -566,7 +590,7 @@ def test_back_after_a_gap_the_open_card_is_asked_again_once(fresh, tmp_path, mon
         await round_(cards)
         w.up = False
         await round_(cards)
-        g.tabs[desk.LAPTOP].append(row("m-test:q:t2:q1", "More urgent", rank="1"))
+        g.tabs[desk.ITEMS].append(row("m-test:q:t2:q1", "More urgent", rank="1"))
         assert list(w.shown) == [A]
         w.up = True
         await round_(cards)
@@ -692,27 +716,38 @@ def mine(*rows):
     return {"m-test": [list(r) for r in rows]}
 
 
-def test_an_answer_put_in_the_decision_cell_between_or_during_the_rewrites_is_kept_and_taken(tmp_path):
+def asked(key, needed="Approve the copy", since="2026-12-28 10:00:00", hold=""):
+    """An ask row, as a Mac saves it, for the reconcile to put on Items."""
+    r = dict.fromkeys(desk.LAPTOP_HEADER, "") | {
+        "Needed": needed, "Recommendation": "ship it", "Project": "a", "Waiting since": since,
+        "Answer here": "https://slack.com/archives/C1/p1", "Key": key, "Priority": "2", "Hold": hold,
+    }  # fmt: skip
+    return list(r.values())
+
+
+def test_an_answer_tapped_on_the_canvas_while_the_watch_rewrites_its_row_is_kept_and_taken(tmp_path):
     key = "m-test:q:t1:q1"
     g = sheet(row(key))
+    answer = desk.ITEMS_HEADER.index("Answer")
 
     async def typing(service, verb, params, body):
         got = copy.deepcopy(await g(service, verb, params, body))
-        if verb == "get":  # Tom types while the run is between its read and its write
-            g.tabs[desk.LAPTOP][1][desk.DECISION] = "yes"
+        if verb == "get":  # Tom taps while the run is between its read and its write
+            g.tabs[desk.ITEMS][1][answer] = "ship it"
         return got
 
     async def go():
-        _, placed = await desk.reconcile_laptop(mine(row(key)), g, None)
-        decided, placed = await desk.reconcile_laptop(mine(row(key, "Reworded", Hold="wait")), typing, placed)
-        assert decided == {} and decision(g) == "yes"
-        decided, _ = await desk.reconcile_laptop(mine(row(key, "Reworded again")), g, placed)
-        return decided
+        decided = await desk.reconcile_items(mine(asked(key, "Reworded")), typing)
+        assert decided == {} and decision(g) == "Approved: ship it"  # A to R written, S kept
+        return await desk.reconcile_items(mine(asked(key, "Reworded again")), g)
 
     with bridges.operator(tmp_path):
-        assert run(go())[key]["decision"] == "yes"
-    assert decision(g) == "yes"
-    assert g.tabs[desk.LAPTOP][1][desk.NEEDED] == "Reworded again" and g.tabs[desk.LAPTOP][1][desk.HOLD] == ""
+        assert run(go())[key] == {
+            "needed": "Reworded",
+            "since": "2026-12-28 10:00:00",
+            "decision": "Approved: ship it",
+        }
+    assert g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Question")] == "Reworded"  # answered: the record
 
 
 def test_no_rewrite_brings_back_an_item_answered_or_sent_to_later(fresh, tmp_path, monkeypatch, delivered):
@@ -727,11 +762,12 @@ def test_no_rewrite_brings_back_an_item_answered_or_sent_to_later(fresh, tmp_pat
         await cards.tick()
         await cards.tap(w, press(w, A, "approve"))
         await cards.tap(w, press(w, B, "later"))
-        placed = None
-        for rows in ([row(a, "Reworded"), row(b, since="2026-12-29 11:00:00")], [], [row(b), row(a)]):
-            _, placed = await desk.reconcile_laptop(mine(*rows), g, placed)
-            for r in g.tabs[desk.LAPTOP][1:]:
-                r[desk.DECISION] = ""  # even with the Sheet's own record of the answer gone
+        for rows in ([asked(a, "Reworded"), asked(b, since="2026-12-29 11:00:00")], [], [asked(b), asked(a)]):
+            await desk.reconcile_items(mine(*rows), g)
+            for r in g.tabs[desk.ITEMS][1:]:
+                r[desk.WRITES :] = [""] * (
+                    len(r) - desk.WRITES
+                )  # even with the Sheet's own record of the answer gone
             cards._looked = float("-inf")
             await cards.tick()
 
@@ -758,7 +794,7 @@ def test_an_answer_due_while_the_tab_is_rewritten_waits_for_it_and_lands_on_its_
     async def rewrite():  # as the watch does it: the first row's ask gone, a new one in its place
         async with await db.connect(fresh) as conn, conn.transaction():
             await ledger.lock(conn, desk_answer.TAB)
-            await desk.reconcile_laptop(mine(row(b), row("m-test:q:t3:q1", "New")), slow, None)
+            await desk.reconcile_items(mine(asked(b), asked("m-test:q:t3:q1", "New")), slow)
 
     async def go():
         async with await db.connect(fresh) as conn:
@@ -775,8 +811,12 @@ def test_an_answer_due_while_the_tab_is_rewritten_waits_for_it_and_lands_on_its_
 
     with bridges.operator(tmp_path):
         assert run(go()) == {a: False, b: True}
-    assert {k: d["decision"] for x in delivered for k, d in x.items()} == {a: "Approved: ship it", b: "No."}
-    assert decision(g, 2) == "" and decision(g, 3) == "No."  # never under the new ask's key
+    assert {k: d["decision"] for x in delivered for k, d in x.items()} == {
+        a: "Approved: ship it",
+        b: "Not yet.",
+    }
+    assert decision(g, 2) == "" and decision(g, 3) == "Not yet."  # a's row closed under it, never answered
+    assert g.tabs[desk.ITEMS][3][0] == "m-test:q:t3:q1"
 
 
 def test_an_answer_to_an_earlier_wait_is_not_written_under_a_later_one(fresh, tmp_path, now, delivered):
@@ -786,7 +826,7 @@ def test_an_answer_to_an_earlier_wait_is_not_written_under_a_later_one(fresh, tm
     async def go():
         async with await db.connect(fresh) as conn:
             await tap(conn, g, key, "approve")
-            g.tabs[desk.LAPTOP][1] = row(key, since="2026-12-29 09:00:00")
+            g.tabs[desk.ITEMS][1] = row(key, since="2026-12-29 09:00:00")
             await desk_answer.settle(conn, g)
 
     with bridges.operator(tmp_path):
@@ -798,7 +838,7 @@ def test_an_answer_to_an_earlier_wait_is_not_written_under_a_later_one(fresh, tm
 
 
 def test_a_row_on_hold_has_no_card_and_a_tax_word_without_one_is_logged_once(fresh, tmp_path, caplog):
-    g = sheet(row("m-test:q:t1:q1", "Pay the invoice", Hold="until March"), row("m-test:q:t2:q1", "File VAT", Hold="tax"),
+    g = sheet(row("m-test:q:t1:q1", "Pay the invoice", hold="until March"), row("m-test:q:t2:q1", "File VAT", hold="tax"),
               row("m-test:q:t3:q1", "Fix the tax field on the form"), row("m-test:q:t4:q1", "Taxi copy"))  # fmt: skip
 
     async def go():
@@ -808,12 +848,12 @@ def test_a_row_on_hold_has_no_card_and_a_tax_word_without_one_is_logged_once(fre
 
     with bridges.operator(tmp_path):
         left, hidden = run(go())
-    assert [i["Needed"] for i in left] == ["Taxi copy"]
+    assert [i["Question"] for i in left] == ["Taxi copy"]
     assert [(h["key"], h["word"]) for h in hidden] == [("m-test:q:t3:q1", "tax")]
     assert "Fix the tax field on the form" in caplog.text
 
 
-def test_a_notes_hold_line_is_the_rows_hold_and_the_column_arrives_without_moving_a_row(fresh, tmp_path):
+def test_a_notes_hold_line_makes_its_row_an_fyi_line_with_no_card(fresh, tmp_path):
     with bridges.operator(tmp_path, operator_slack_ids=(DM,)):
         (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"slack:{DM}"'))
 
@@ -827,16 +867,12 @@ def test_a_notes_hold_line_is_the_rows_hold_and_the_column_arrives_without_movin
                 return await desk.asks(conn)
 
         asked = run(go())[0]
-        assert asked[desk.HOLD] == "tax" and "Hold" not in asked[desk.NEEDED] + asked[1]
-        old = [
-            r[: desk.HOLD]
-            for r in (desk.LAPTOP_HEADER, [""] * 11, row("Valor the Far:q:t:q", Decision="yes"), asked)
-        ]
-        old[3][desk.NEEDED] = "Before"
-        g = Google(laptop=old)
-        run(desk.reconcile_laptop({desk.settings.machine: [asked]}, g, None))
-    tab = g.tabs[desk.LAPTOP]
-    assert tab[0] == desk.LAPTOP_HEADER and tab[3] == asked and tab[2][desk.ASK_KEY] == "Valor the Far:q:t:q"
+        assert asked[HOLD] == "tax" and "Hold" not in asked[NEEDED] + asked[1]
+        g = sheet()
+        run(desk.reconcile_items({desk.settings.machine: [asked]}, g))
+    item = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
+    assert (item["Type"], item["Options"], item["Proposed"]) == ("FYI", "", "")
+    assert item["Title"].startswith("On hold: ") and item["Title"].endswith(" (tax)")
 
 
 # -- one project at a time, nothing empty (Tom, #valor-product, 2026-12-29 05:56 UTC voice note) --
@@ -849,8 +885,17 @@ def test_open_items_come_one_project_at_a_time_the_most_urgent_projects_first(fr
         row("m-test:q:b1:q1", "b now", rank="1", since="2026-12-28 10:00:00", Project="b"),
         row("m-test:q:a3:q1", "a whenever", rank="3", since="2026-12-01 10:00:00", Project="a"),
         row("m-test:q:c2:q1", "c soon", rank="2", since="2026-12-10 10:00:00", Project="c"),
+        row("m-test:q:c4:q1", "c soon first", rank="2", since="2026-12-11 10:00:00", Project="c", Order="1"),
         row("m-test:q:b3:q1", "b whenever", rank="3", since="2026-12-02 10:00:00", Project="b"),
-        row("m-test:q:c1:q1", "c held", rank="1", Project="c", Hold="until March"),
+        row(
+            "m-test:q:a1:q1",
+            "a delegate",
+            since="2026-12-27 10:00:00",
+            Project="a",
+            Urgent="Yes",
+            Important="No",
+        ),
+        row("m-test:q:c1:q1", "c held", rank="1", Project="c", hold="until March"),
     )
 
     async def go():
@@ -859,7 +904,10 @@ def test_open_items_come_one_project_at_a_time_the_most_urgent_projects_first(fr
 
     with bridges.operator(tmp_path):
         got = run(go())
-    assert [i["Needed"] for i in got] == ["b now", "b whenever", "c soon", "a soon", "a whenever"]
+    # Within a project: Do now, Delegate, Schedule, Drop, then Order, then oldest; the project whose
+    # own first card ranks highest first; the held row is no card.
+    assert [i["Question"] for i in got] == [
+        "b now", "b whenever", "a delegate", "a soon", "a whenever", "c soon first", "c soon"]  # fmt: skip
 
 
 def test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when_redrawn(
@@ -877,7 +925,9 @@ def test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when
         assert "You answered" in w.said(A) and w.heading(A) == "a" and w.heading(B) == ""
         await cards.tap(w, press(w, B, "no"))
         assert w.heading(C) == "b"
-        g.tabs[desk.LAPTOP][3][desk.NEEDED] = "Third, reworded"  # the watch rewords it under the open card
+        g.tabs[desk.ITEMS][3][desk.ITEMS_HEADER.index("Question")] = (
+            "Third, reworded"  # the watch rewords it under the open card
+        )
         await cards.tap(w, press(w, C, "approve"))  # refused as changed: redrawn with the new words
         assert w.said(C).startswith("Third, reworded") and w.heading(C) == "b" and set(w.buttons(C)) == ALL
 
@@ -928,13 +978,13 @@ def test_a_link_that_names_no_message_or_has_its_workspace_already_is_shown_as_i
 def test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays():
     """Tom: "If the recommendation is none given, it shouldn't say None given ... zero or none could
     be an actual recommendation"."""
-    item = dict(zip(desk.LAPTOP_HEADER, row("k", "Pick the colour", Recommendation="", Context="",
-                                             **{"Answer here": "its chat"}), strict=True))  # fmt: skip
+    item = dict(zip(desk.ITEMS_HEADER, row("k", "Pick the colour", Proposed="", Options="", Context="",
+                                            Links="its chat"), strict=True))  # fmt: skip
     shown = slack_cards.blocks(item, "f")
     text = "".join(e["text"] for e in shown[0]["elements"][0]["elements"])
     assert text == "Pick the colour" and shown[0]["type"] == "rich_text"
     assert desk_answer.words("approve", item, None) == "Approved."
-    item |= {"Recommendation": "None", "Context": "What it is and why now.\nIf left, the launch slips."}
+    item |= {"Proposed": "None", "Context": "What it is and why now.\nIf left, the launch slips."}
     text = "".join(e["text"] for e in slack_cards.blocks(item, "f")[0]["elements"][0]["elements"])
     assert "What it is and why now.\nIf left, the launch slips." in text and "Valor recommends: None" in text
     assert desk_answer.words("approve", item, None) == "Approved: None"
@@ -944,11 +994,11 @@ def test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays()
 def test_the_canvas_takes_one_project_at_a_time_and_hides_an_empty_recommendation():
     from pathlib import Path
 
-    prompt = (Path(__file__).parents[1] / "skills/valor/skills/toms-desk/canvas-prompt.txt").read_text()
-    assert "grouped by Project, one project's cards all together before the next" in prompt
-    assert '"Valor recommends", and only when Recommendation is filled' in prompt
-    assert '"Yes, go with the recommendation"; shown only when Recommendation is filled' in prompt
-    assert "Leave out any field that is empty" in prompt
+    prompt = (Path(__file__).parents[1] / "docs/desk-standard-prompt.txt").read_text()
+    assert "Cards of one Project (O) always come together" in prompt
+    assert "Projects come in the order of their own first card by that same ranking" in prompt
+    assert "Label rank: Do now 1, Delegate 2, Schedule 3, Drop 4." in prompt
+    assert "An empty field is left out with its label and box" in prompt
 
 
 # -- starting over --------------------------------------------------------------------------

@@ -3,19 +3,20 @@
 `record_desk_answer` is what every front end calls. An answer is a
 `desk.answered` row on the `desk` stream: the item's key, the choice, its
 words, who, the source, and the row's `at`. For `UNDO_S` it can be taken
-back (`undo`, a `desk.undone` row); then `settle` writes its words in the
-row's Decision cell, passes it to what waits on it (`desk.deliver`), and
-marks it `desk.passed`. An item another Mac owns goes to that Mac's ledger
-over ssh (`core desk answered`), and that Mac's bridge settles it there. A
-Mac that cannot be reached takes it from the Sheet, as it takes a Decision
-typed on the canvas (`desk.reconcile_laptop`); one passed both ways is
-heard once.
+back (`undo`, a `desk.undone` row); then `settle` passes it to what waits
+on it (`desk.deliver`), writes it on its Items row as the canvas would
+(Answer, Note, Answered by Tom, at, where `Slack`), and marks it
+`desk.passed`. An item another Mac owns goes to that Mac's ledger over ssh
+(`core desk answered`), and that Mac's bridge settles it there. A Mac that
+cannot be reached takes it from the Sheet, as it takes an answer tapped on
+the canvas (`desk.reconcile_items`); both build its words the same way
+(`desk.answer_words`), so one passed both ways is heard once.
 
 `later` is no decision: nothing is written on the Sheet or passed on, and
 the item is offered again the next day (Tom's zone), a nudge that day or not.
 
-A row with a `Hold` (`core/desk.py`) is not offered. Nor is one whose words
-are about tax while Valor has not marked it; each is a `desk.hidden` row.
+A row on hold is an FYI line (`desk.card`), so it is not offered. Nor is a
+card whose words are about tax; each is a `desk.hidden` row.
 
 The Mac that shows cards notes each time its Slack is up (`seen_up`). The
 Mac that watches it reads that in its health, and keeps on its own ledger
@@ -45,7 +46,7 @@ DOWN = timedelta(minutes=30)  # Tom, 2026-12-29: longer than this, Valor says so
 # Tom, 2026-12-29: "Skip every tax item. No reminders about them." Only for a row not marked `Hold`.
 TAX = re.compile(r"\b(tax|taxes|VAT|IRS|HMRC)\b", re.IGNORECASE)
 
-Item = dict[str, str]  # a laptop row by `desk.LAPTOP_HEADER`, with its sheet `row`
+Item = dict[str, str]  # an Items row by `desk.ITEMS_HEADER`, with its sheet `row`
 
 
 class Gone(LookupError):
@@ -73,26 +74,32 @@ class Recorded:
 
 def face(item: Item) -> str:
     """What Tom reads on the item, as a digest: his answer is to this."""
-    return hashlib.sha256(f"{item['Needed']}\n{item['Recommendation']}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"{item['Question']}\n{item['Proposed']}".encode()).hexdigest()[:16]
+
+
+def cells(choice: str, item: Item, note: str | None) -> tuple[str, str]:
+    """A tap as the row's Answer and Note, as the canvas would write them:
+    approve is the proposal, no is "Not yet", words are "Other" and the
+    note. `later` writes nothing."""
+    if choice == "note":
+        return "Other", (note or "").strip()
+    if choice == "approve":
+        first = next((o.strip() for o in item["Options"].split("|") if o.strip()), "")
+        return item["Proposed"].strip() or first or "Approve", ""
+    return ("Not yet", "") if choice == "no" else ("", "")
 
 
 def words(choice: str, item: Item, note: str | None) -> str:
-    """The answer as the waiting task reads it."""
-    if choice == "note":
-        return (note or "").strip()
-    if choice == "approve":
-        advice = item["Recommendation"]
-        return f"Approved: {advice}" if advice.strip() else "Approved."
-    return "No." if choice == "no" else "Later."
+    """The answer as the waiting task reads it: the same words the
+    reconcile reads off the row (`desk.answer_words`)."""
+    if choice == "later":
+        return "Later."
+    s, t = cells(choice, item, note)
+    return desk.answer_words(item | {"Answer": s, "Note": t, "Hand to": ""})
 
 
 async def _items(google: desk.Google) -> list[Item]:
-    rows, _ = await desk._table(desk.LAPTOP, desk.LAPTOP_HEADER, google)
-    return [
-        dict(zip(desk.LAPTOP_HEADER, r, strict=True)) | {"row": str(n)}
-        for n, r in enumerate(rows, start=2)
-        if r[desk.ASK_KEY]
-    ]
+    return [i for i in await desk.read_items(google) if i["Key"]]
 
 
 async def _latest(conn) -> dict[str, dict[str, Any]]:
@@ -123,7 +130,7 @@ def _answers(a: dict[str, Any] | None, item: Item) -> bool:
         return False
     if a["choice"] == "later":
         return a["at"].astimezone(TZ).date() == datetime.now(TZ).date()
-    return a["since"] == item["Waiting since"]
+    return a["since"] == item["Asked since"]
 
 
 async def _has(conn, kind: str, payload: dict[str, Any]) -> bool:
@@ -135,21 +142,22 @@ async def _has(conn, kind: str, payload: dict[str, Any]) -> bool:
 
 
 def _tax(item: Item) -> re.Match | None:
-    return TAX.search(f"{item['Needed']} {item['Context']} {item['Project']}")
+    return TAX.search(f"{item['Question']} {item['Context']} {item['Project']}")
 
 
 def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
     found = [
         i
         for i in items
-        if not i["Decision"].strip()
+        if i["Type"] in desk.CARDS
+        and not desk.answered(i)
+        and not i["Closed"].strip()
         and not _answers(latest.get(i["Key"]), i)
-        and not i["Hold"].strip()
         and not _tax(i)
     ]
-    found.sort(key=lambda i: (desk.priority(i["Priority"]), i["Waiting since"]))
+    found.sort(key=desk.rank)
     # One project's items together (Tom, 2026-12-29: each switch is a full context switch), the
-    # project of the most urgent item first.
+    # project of the top card first.
     first: dict[str, int] = {}
     for n, i in enumerate(found):
         first.setdefault(i["Project"], n)
@@ -157,22 +165,22 @@ def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
 
 
 async def open_items(conn, google: desk.Google = desk.own) -> list[Item]:
-    """The items waiting on Tom's answer, one project at a time: the
-    project of the most urgent item first, and within each, most urgent
-    first, then oldest."""
+    """The cards waiting on Tom's answer, one project at a time: the
+    project of the top card first, and within each by label (Do now,
+    Delegate, Schedule, Drop), then Order, then oldest."""
     items = await _items(google)
     for i in items:
-        if not i["Hold"].strip() and (word := _tax(i)):
+        if i["Type"] in desk.CARDS and (word := _tax(i)):
             await _hidden(conn, i, word[0])
     return _open(items, await _latest(conn))
 
 
 async def _hidden(conn, item: Item, word: str) -> None:
     """Record, once per wait, an item no one marked `Hold` that a word hid."""
-    row = {"key": item["Key"], "since": item["Waiting since"], "needed": item["Needed"], "word": word}
+    row = {"key": item["Key"], "since": item["Asked since"], "needed": item["Question"], "word": word}
     if not await _has(conn, "desk.hidden", row):
         await ledger.append(conn, STREAM, "desk.hidden", row)
-        log.warning("no card for %s (%s): it says %r and has no Hold", item["Key"], item["Needed"], word)
+        log.warning("no card for %s (%s): it says %r and has no Hold", item["Key"], item["Question"], word)
 
 
 async def record_desk_answer(
@@ -204,19 +212,22 @@ async def record_desk_answer(
             return Recorded(False, standing["text"], next(iter(_open(items, latest)), None))
         if standing and standing["passed"]:
             raise Passed(key)
-        if item is None or item["Decision"].strip():
+        if item is None or desk.answered(item) or item["Closed"].strip():
             raise Gone(key)
         if seen is not None and seen != face(item):
             raise Changed(item)
         said = words(choice, item, note)
+        cell, noted = cells(choice, item, note)
         answer = {
             "key": key,
             "choice": choice,
             "text": said,
             "by": "tom",
             "source": source,
-            "needed": item["Needed"],
-            "since": item["Waiting since"],
+            "needed": item["Question"],
+            "since": item["Asked since"],
+            "answer": cell,
+            "note": noted,
         }
         await ledger.append(conn, STREAM, "desk.answered", answer)
         latest = await _latest(conn)
@@ -275,14 +286,14 @@ def _due(a: dict[str, Any]) -> bool:
 
 async def _pass_on(conn, a: dict[str, Any], google: desk.Google, ssh) -> dict[str, bool]:
     """What waits on the answer, here or on the Mac whose item it is, then
-    the Decision cell. Whether each was reached."""
+    its Items row. Whether each was reached."""
     key = a["key"]
     mac, _, rest = key.partition(":")
     if mac == settings.machine or not rest.startswith(("q:", "post:", "fact:")):
         decided = {"needed": a["needed"], "since": a["since"], "decision": a["text"]}
         await desk.deliver(conn, {key: decided}, set(), True)
         return {"sheet": "handed" in a or await _write(conn, a, google), "reached": True}
-    sent = {k: a[k] for k in ("key", "choice", "text", "by", "source", "needed", "since")}
+    sent = {k: a[k] for k in ("key", "choice", "text", "by", "source", "needed", "since", "answer", "note")}
     sent["handed"] = f"{settings.machine}:{a['id']}"
     status, out = await ssh(remote.host(mac), f"{remote.KERNEL} desk answered", json.dumps(sent).encode())
     written = await _write(conn, a, google)
@@ -294,18 +305,23 @@ async def _pass_on(conn, a: dict[str, Any], google: desk.Google, ssh) -> dict[st
 
 
 async def _write(conn, a: dict[str, Any], google: desk.Google) -> bool:
-    """The answer's words in its row's Decision cell; False when the row has
-    gone, is of a later wait, holds a Decision, or the Sheet did not take
-    it. The watch's rewrite of the tab never runs between the read and the
-    write (`TAB`), so the cell is still that row's."""
+    """The answer on its Items row, found by Key: Answer and Note, then
+    Answered by, at and where (`Slack`); False when the row has gone, is of
+    a later wait, is answered or closed, or the Sheet did not take it. The
+    watch's write of the tab never runs between the read and the write
+    (`TAB`)."""
     await ledger.lock(conn, TAB)
     try:
         row = next((i for i in await _items(google) if i["Key"] == a["key"]), None)
-        if row is None or row["Waiting since"] != a["since"] or row["Decision"].strip():
+        if row is None or row["Asked since"] != a["since"] or desk.answered(row) or row["Closed"].strip():
             return False
-        cell = f"'{desk.LAPTOP}'!J{row['row']}:J{row['row']}"
+        n, at = row["row"], a["at"].astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        data = [
+            {"range": f"'{desk.ITEMS}'!S{n}:T{n}", "values": [[a["answer"], a["note"]]]},
+            {"range": f"'{desk.ITEMS}'!W{n}:Y{n}", "values": [["Tom", at, "Slack"]]},
+        ]
         await google(desk.VALUES, "batchUpdate", {"spreadsheetId": desk.SHEET},
-                     {"valueInputOption": "RAW", "data": [{"range": cell, "values": [[a["text"]]]}]})  # fmt: skip
+                     {"valueInputOption": "RAW", "data": data})  # fmt: skip
     except gws.Failed as e:
         log.warning("the Sheet did not take the answer to %s: %s", a["key"], e)
         return False

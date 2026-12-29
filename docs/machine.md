@@ -415,10 +415,10 @@ scheduler, supervisor, or watchdog on the machine.
 - **Tom's Desk** (`core/desk.py`, Tom, 2026-12-14 and 2026-12-18): Tom's
   decision and action board, a Sheet owned by Valor's Google account and
   shared with Tom. Its first tab, "Desk", is a Sheets canvas made with
-  Gemini (`skills/valor/skills/toms-desk`, which keeps its prompt): one
-  card at a time, one project at a time (the project of the most urgent
-  card first; within it, top priority first), filtered by project and by laptop or
-  Valor's Macs, with his decision written on the card. Its
+  Gemini from `docs/desk-standard-prompt.txt` (`skills/valor/skills/toms-desk`):
+  one card at a time, one project at a time (the project whose own first
+  card ranks highest first; within it Do now, Delegate, Schedule, Drop),
+  filtered by project and label, answered with one tap on the card. Its
   "At Valor's Macs" tab is what needs someone at one of the Macs.
   Columns: Mac, Step, Command (to copy), Why, Status (`to do`, `done`),
   Added, Done, Context (a thread's permalink), Key. The watch's rows (key
@@ -427,7 +427,8 @@ scheduler, supervisor, or watchdog on the machine.
   core desk add` (key `hand:<n>`) and closes it with `desk done`. Done
   rows stay, with their day. Each change rewrites the open list, grouped by
   Mac, under its heading in the weekly restart event's description, the text
-  above it kept, with no notification. Its "At Tom's laptop" tab is every
+  above it kept, with no notification. Its Items tab, in the desk
+  standard's layout ([desk-standard.md](desk-standard.md)), is every
   wait on Tom that `valor-record waits` shows in any project on any Mac (a
   task's question; a post awaiting his reply in his DM, or whose wake note
   names him, while its wake is pending (the nightly review,
@@ -453,38 +454,38 @@ scheduler, supervisor, or watchdog on the machine.
   note's own recommendation too (Approve passes it on), its `Command:`
   kept as written; a held question is worded and stays whatever the
   wording says. Each Mac's watch saves its own to
-  `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
-  blanks a row once its ask is gone, and a row added there by hand (key
-  `hand:`) once a Mac's row links to the same thread. A row also has a
-  Priority (a note's `Priority:` line or the wording's; 2 when neither) and
-  a Decision, which Tom writes on the card, and a Hold, why it is on hold
-  (a note's `Hold:` line), which keeps it off the Slack cards. The reconcile
-  updates rows in place by Key and never writes Decision, so no live row
-  moves under a card; an answer tapped in Slack is written there before or
-  after a reconcile, never during one (`desk_answer.TAB`).
-  A Decision is taken only on a row whose Key is the one the main Mac's last
-  run left there (`~/Desktop/Valor/asks/desk/rows.json`); one under another
-  Key, on a blank row, or found with no such file is cleared, never sent;
-  one on a row the last run did not place waits for the next run.
-  The main Mac saves the filled Decisions to
+  `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab
+  as cards (`desk.card`): rated Urgent and Important (a note's `Urgent:` and
+  `Important:` lines, else its old `Priority:` line, else the wording's,
+  urgent too once the wording's due date is within a working day, worked
+  out each run), which set the label and what the card proposes (an
+  Approve card's recommended action is its own button; a Drop card
+  proposes Dismiss); a note's `Hold:` line makes it an FYI line, no card.
+  The reconcile writes only A to R, by Key, and only where a cell other
+  than Updated differs; it never blanks, moves or reuses a row. A new ask
+  takes the first blank row; a gone ask's unanswered row is closed (R); an
+  answered row is the record and never rewritten, and a later wait on it
+  is a new row, Key `<key>#2`. Tom answers on the canvas (S to Y) or with
+  a tap in Slack, written there as the canvas would, before or after a
+  reconcile, never during one (`desk_answer.TAB`); both read the same
+  words off the row (`desk.answer_words`). The main Mac saves the answers
+  (each answered card row not closed whose ask is live or was answered in
+  the last three days, by its ask's key) to
   `~/Desktop/Valor/asks/desk/decisions.json`, and each Mac's watch delivers
   its own first in its next run: a question's is its answer (by Tom, via
   Tom's Desk); a post's is a "From Tom's Desk" report to every session
-  waiting in that thread whose wait was set by the card's Waiting since
+  waiting in that thread whose wait was set by the card's Asked since
   and no decision took yet, once per wait (keyed by the card's line, that
   time and the words: the same words for a later wait are a new decision;
   the same file read again is not, and one already delivered on the row
   since that time is never reported as gone), and the thread's waits set
-  before it are no longer asks. A later wait on a decided card (a
-  follow-up) clears its Decision, which was for the wait before; the
-  decisions file keeps it while the row is an ask, so a Mac that has not
-  read it yet still delivers it. One whose ask is gone, or on a row added by hand, goes as
-  that report to its chat's session, else the operator chat's; a decided
-  hand row leaves the tab once its Decision is saved. A new ask taking a
-  blank row is written whole, its Decision empty. Tom's held questions
+  before it are no longer asks. The decisions file keeps an answer while
+  its row is an ask, so a Mac that has not read it yet still delivers it.
+  One whose ask is gone goes as that report to its chat's session, else
+  the operator chat's. Tom's held questions
   (live `question` facts about him in each project) are rows too, keyed
   `fact:<project>:<fact>`, until superseded; a wait whose note has
-  `Fact: <fact name>` stands for one. A Decision on one goes to the
+  `Fact: <fact name>` stands for one. An answer on one goes to the
   project's product room session, else the operator chat's. With memory off
   or unreachable there are none, and the waits' rows stand.
 - **A person's desk** (`core/desk.py`, Tom, 2026-12-26): the same rows for

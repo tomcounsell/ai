@@ -1,5 +1,6 @@
 """Tom's Desk (docs/plans/94981094-at-the-office.md,
-docs/plans/2cbe0709-laptop-board.md, docs/plans/6aaf3f4b-toms-desk.md):
+docs/plans/2cbe0709-laptop-board.md, docs/plans/6aaf3f4b-toms-desk.md,
+docs/plans/6d424f45-desks-to-the-standard.md):
 Tom's decision and action board, a Sheet in two tabs and a canvas tab over
 them (made with Gemini in Sheets: one card at a time, his decision written
 on the card; `skills/valor/skills/toms-desk`), owned by Valor's own Google
@@ -20,33 +21,28 @@ Each change also rewrites the open list under `MARK` in the weekly restart
 event's description (`restart.EVENT`, the slot Tom is at the Macs), the
 text above `MARK` kept as it is.
 
-`LAPTOP`, what Tom can settle from his laptop (Tom, 2026-12-18: "I can't
-find all the threads to act on unless the list is in one place"): each wait
-on him that `record.waits` finds, one row each (`LAPTOP_HEADER`), in plain
-words with no bare ids (Tom: "see all the context without listing naked id
-numbers"): what is needed, the context, Valor's recommendation, a command
-to copy, the project, since when, and a link to where he answers. Every
-Mac's watch writes its own (`asks`) to `<settings.asks_dir>/<Mac>.json`
-(the synced Valor folder: specs cannot be read over ssh), and the main
-Mac's `reconcile_laptop` puts them all on the tab: a row whose ask is gone
-(answered anywhere: the question answered, the wake dropped or spent) is
-cleared. A post's row goes when its wake does: on a reply to the post or in
-its thread, or once a turn spends it; a reply in the chat that does not
-reply to it leaves the row until the wake is due (`session.wakes`).
+`ITEMS`, what Tom can settle from his laptop (Tom, 2026-12-18: "I can't
+find all the threads to act on unless the list is in one place"), in the
+desk standard's layout (`docs/desk-standard.md`, Tom 2026-12-29): each wait
+on him that `record.waits` finds, one row each, in plain words with no bare
+ids (Tom: "see all the context without listing naked id numbers"). Every
+Mac's watch writes its own (`asks`, rows of `LAPTOP_HEADER`) to
+`<settings.asks_dir>/<Mac>.json` (the synced Valor folder: specs cannot be
+read over ssh), and the main Mac's `reconcile_items` puts them all on the
+tab as cards (`card`): rated urgent and important (`_rated`), which sets
+the label and what the card proposes. A post's ask goes when its wake does:
+on a reply to the post or in its thread, or once a turn spends it; a reply
+in the chat that does not reply to it leaves it until the wake is due
+(`session.wakes`). A note's `Hold:` line makes the row an FYI line, no card.
 
-A laptop row also has a `Hold`, why it is on hold, from the note's `Hold:`
-line (an item on hold gets no card, `core/desk_answer.py`), a `Priority`
-(1 now, 2 soon, 3 whenever) and a `Decision`, which Tom writes on the card.
-The reconcile never writes the Decision column and never moves a live row (a card open in the canvas
-writes onto the row it was made on): a row is updated in place by its key,
-a new one takes the first blank row, a gone one is blanked. A Decision is
-taken only on a row holding the key the last run left there (`PLACED`),
-else cleared. It returns the filled Decisions, which the main Mac saves to `DECIDED` in the asks folder;
-each Mac then `deliver`s its own: a question's is its answer, a post's goes
-to every session waiting in that thread as a `desk` report, and its row's
-post waits set before it are no longer asks. One it cannot place (the ask
-gone first, or a row Tom added himself) goes to the chat it came from, else
-the operator chat's session, so none is lost.
+Tom answers on the canvas (Answer to Answered where, S to Y) or in his
+Slack DM (`core/desk_answer.py`); the reconcile writes only A to R, by Key,
+and never blanks, moves or reuses a row. It returns the answers, which the
+main Mac saves to `DECIDED` in the asks folder; each Mac then `deliver`s
+its own: a question's is its answer, a post's goes to every session waiting
+in that thread as a `desk` report, and its row's post waits set before it
+are no longer asks. One it cannot place (the ask gone first) goes to the
+chat it came from, else the operator chat's session, so none is lost.
 
 A person's desk (Tom, 2026-12-26: "keep a sheet of items on someone's
 'desk' like you do for me"): the same `asks` for anyone else, one Sheet per
@@ -69,12 +65,12 @@ from core.settings import settings
 
 SHEET = "1tBSX_WRBUatqHqEhC7UvxoxqQAoztHzjPNRKk1y_F04"
 URL = f"https://docs.google.com/spreadsheets/d/{SHEET}/edit"
-MACS, LAPTOP = "At Valor's Macs", "At Tom's laptop"
+MACS = "At Valor's Macs"
 HEADER = ["Mac", "Step", "Command", "Why", "Status", "Added", "Done", "Context", "Key"]
 MAC, STEP, COMMAND, WHY, STATUS, DONE, KEY = map(
     HEADER.index, ("Mac", "Step", "Command", "Why", "Status", "Done", "Key")
 )
-LAPTOP_HEADER = [
+LAPTOP_HEADER = [  # an ask's row, as each Mac saves it; the layout of the old laptop tab, then the card's
     "Needed",
     "Context",
     "Recommendation",
@@ -86,13 +82,27 @@ LAPTOP_HEADER = [
     "Priority",
     "Decision",
     "Hold",
+    "Type",
+    "Title",
+    "Options",
+    "Then",
+    "Urgent",
+    "Important",
 ]
-NEEDED, SINCE, LINK, ASK_KEY, DECISION, HOLD = map(
-    LAPTOP_HEADER.index, ("Needed", "Waiting since", "Answer here", "Key", "Decision", "Hold")
-)
-WRITTEN = "I"  # the last column the reconcile writes on a live row but Hold: never Decision
+SINCE, ASK_KEY = map(LAPTOP_HEADER.index, ("Waiting since", "Key"))
+ITEMS = "Items"  # docs/desk-standard.md: Valor writes A to R, the person S to Y, Z to AC are formulas
+ITEMS_HEADER = [
+    "Key", "Card", "Updated", "Urgent", "Important", "Order", "Type", "Title", "Question", "Context",
+    "Options", "Proposed", "Then", "Links", "Project", "Copy", "Asked since", "Closed", "Answer", "Note",
+    "Done", "Hand to", "Answered by", "Answered at", "Answered where", "Label", "Section", "Status",
+    "Open tasks",
+]  # fmt: skip
+WRITES = ITEMS_HEADER.index("Answer")  # Valor's columns, A to R
+UPDATED, KIND, ASKED = map(ITEMS_HEADER.index, ("Updated", "Type", "Asked since"))
+CARDS = ("Approve", "Choose", "Do", "Input")
+RATED = {"1": ("Yes", "Yes"), "2": ("No", "Yes"), "3": ("No", "No")}  # Priority as Urgent, Important
+KEPT = 3  # days an answer on a row whose ask is gone is still delivered (to a Mac that missed a run)
 DECIDED = "desk/decisions.json"  # in the asks folder; a subfolder, so `load` never reads it as a Mac's
-PLACED = "desk/rows.json"  # the key the main Mac's last run left at each row number
 VIA = "Tom's Desk"
 TODO, CLOSED = "to do", "done"
 HAND = "hand:"
@@ -137,11 +147,11 @@ def command(step: str) -> str:
 
 
 async def _table(
-    tab: str, header: list[str], google: Google, sheet: str = SHEET
+    tab: str, header: list[str], google: Google, sheet: str = SHEET, last: str = "Z"
 ) -> tuple[list[list[str]], bool]:
     """The tab's rows, each in `header`'s order by the tab's own header row,
     and whether that row is `header` already."""
-    got = (await google(VALUES, "get", {"spreadsheetId": sheet, "range": f"'{tab}'!A1:Z"}, None)).get(
+    got = (await google(VALUES, "get", {"spreadsheetId": sheet, "range": f"'{tab}'!A1:{last}"}, None)).get(
         "values"
     )
     if not got:
@@ -290,8 +300,8 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
     return first, "\n".join(rest), said["recommend"], said["command"], said["priority"]
 
 
-# a note's `Desk: <person>`, `Fact: <fact name>` and `Hold: <why>` lines
-LABELS = ("desk", "fact", "hold")
+# a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:` and `Important:` lines
+LABELS = ("desk", "fact", "hold", "urgent", "important")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -332,14 +342,51 @@ def _where(chat: str, room: str | None) -> str:
     return record.link(chat) or re.split(r"[:;.(\n]", room or "", maxsplit=1)[0].strip() or "its chat"
 
 
+def _soon(due: str, today: date) -> bool:
+    """Whether `due` (YYYY-MM-DD) is within one working day of `today`, or past."""
+    try:
+        day = date.fromisoformat(due.strip())
+    except ValueError:
+        return False
+    nxt = today + timedelta(days=1)
+    while nxt.weekday() >= 5:
+        nxt += timedelta(days=1)
+    return day <= nxt
+
+
+def _rated(rank: str, said: dict[str, Any] | None, note: str, today: date) -> tuple[str, str]:
+    """Urgent and Important: a note's `Priority:` line, else the wording's
+    blocking and important, else No and Yes; urgent too once the wording's
+    due date is within a working day (worked out each run, outside the saved
+    wording); a note's `Urgent:` and `Important:` lines over all of it."""
+    if rank:
+        urgent, important = (v == "Yes" for v in RATED[priority(rank)])
+    elif said is not None:
+        urgent, important = bool(said.get("blocking")), said.get("important") is not False
+    else:
+        urgent, important = False, True
+    urgent = urgent or (said is not None and _soon(str(said.get("due") or ""), today))
+    for name in ("urgent", "important"):
+        if got := _labelled(note, name):
+            yes = got[0].lower().startswith("y")
+            urgent, important = (yes, important) if name == "urgent" else (urgent, yes)
+    return "Yes" if urgent else "No", "Yes" if important else "No"
+
+
 def _row(machine: str, project: str, key: str, since, needed: str, context: str, recommend: str, cmd: str,
-         where: str | None, rank: str = "2", hold: str = "") -> list[str]:  # fmt: skip
+         where: str | None, rank: str = "", hold: str = "", said: dict[str, Any] | None = None,
+         note: str = "", today: date | None = None) -> list[str]:  # fmt: skip
+    """An ask's row (`LAPTOP_HEADER`); its Priority from its ratings, for a person's desk."""
     from core.record import TZ
 
+    urgent, important = _rated(rank, said, note, today or datetime.now(TZ).date())
+    s = said or {}
     return [
         _plain(needed), _plain(context)[:CELL], _plain(recommend), cmd, project,
-        since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}", priority(rank),
-        "", hold,
+        since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}",
+        "1" if urgent == "Yes" else "2" if important == "Yes" else "3", "", hold,
+        s.get("type") or "", _plain(s.get("title")), _plain(s.get("options")), _plain(s.get("then")),
+        urgent, important,
     ]  # fmt: skip
 
 
@@ -357,9 +404,10 @@ def _sentence(text: str | None) -> str:
 # text a task or session wrote is rarely a line he can act on.
 WORDING = (
     "You turn one item waiting on Tom (the CEO) into a card on his desk. He meets it cold, between items "
-    "from other projects, and decides from the card alone. "
-    'Reply with JSON only: {"ask": true or false, "needed": "...", "context": "...", "recommendation": "...", '
-    '"command": "...", "priority": 1, 2 or 3}. '
+    "from other projects, and decides from the card alone, with one tap. "
+    'Reply with JSON only: {"ask": true or false, "type": "Approve", "Choose", "Do" or "Input", "title": '
+    '"...", "needed": "...", "context": "...", "recommendation": "...", "options": "...", "then": "...", '
+    '"command": "...", "blocking": true or false, "due": "YYYY-MM-DD" or "", "important": true or false}. '
     "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
     "someone else or on an event, says there is no question, is a note the writer keeps for itself, or what "
     "Tom has said since already answers it. "
@@ -368,6 +416,10 @@ WORDING = (
     "name); name the thing in words instead, and keep an id only beside its words, e.g. 'the weekly goal "
     "count (P-062)', never alone, not even after it was named once. Nothing the card already shows (the "
     "project, the link, where to answer, how long it has waited, a 'Valor recommends' label). "
+    "type: Approve when Tom says yes or not yet to one recommended action; Choose when he picks one of two "
+    "to four named options; Do when his part is an action he does himself (run a command, sign in, pay); "
+    "Input when he must write something only he knows. "
+    "title: two to five words naming the item. "
     "needed: one line under 120 characters, starting with a verb, saying what Tom must decide or do and what "
     "it unblocks. "
     "context: two or three short sentences, one per line, that bring Tom up to speed without opening "
@@ -377,10 +429,17 @@ WORDING = (
     "No markdown. "
     "recommendation: Valor's recommendation or stated default as the text gives it anywhere (a "
     "'Recommend:' line, the question, a later nudge, a 'Default:' or 'default if you leave it open' line, "
-    "a 'thumbs-up for X'), in one or two plain sentences, its meaning unchanged; \"\" when the text gives "
-    "none. Never write that there is none. command: the exact command Tom is to run, when his part is to "
-    'run one; else "". priority: 1 when it blocks work now or has a date within a day, 3 when nothing '
-    "waits on it, else 2."
+    "a 'thumbs-up for X'), its meaning unchanged, worded as the button Tom taps to take it: a short "
+    "imperative, e.g. 'Grant both read grants', never a bare date or number ('Launch on March 3', not "
+    "'March 3'); \"\" when the text gives none. Never write that there is none. "
+    "options: for Choose, the buttons, two to four, separated by ' | ', the recommendation word for word "
+    'one of them, each worded the same way; else "". '
+    "then: one short sentence on what happens once Tom answers. "
+    'command: the exact command Tom is to run, when his part is to run one; else "". '
+    "blocking: true when work or a person is stopped on Tom's answer now. "
+    'due: the date it must be settled by, when the text gives one; else "". '
+    "important: false only when it is routine, easy to undo and Valor's default would do; true when it "
+    "moves a goal or dated commitment, touches a client, money, people, security or data, or is hard to undo."
 )
 
 Word = Callable[[str], Awaitable[dict[str, Any]]]
@@ -415,8 +474,14 @@ def parse(said: str) -> dict[str, Any]:
     got = got[0] if isinstance(got, list) and got else got
     if not isinstance(got, dict) or "ask" not in got:
         raise ValueError(f"not a row: {said[:200]!r}")
-    said = {k: got.get(k) or "" for k in ("needed", "context", "recommendation", "command")}
-    return said | {"ask": bool(got["ask"]), "priority": priority(got.get("priority"))}
+    keys = ("needed", "context", "recommendation", "command", "type", "title", "options", "then", "due")
+    said = {k: str(got.get(k) or "") for k in keys}
+    important = got.get("important")
+    return said | {
+        "ask": bool(got["ask"]),
+        "blocking": got.get("blocking") is True,
+        "important": important is not False,
+    }
 
 
 def digest(text: str) -> str:
@@ -439,6 +504,7 @@ async def asks(
     person: str | None = None,
     specs: list | None = None,
     reply: str = REPLY,
+    today: date | None = None,
 ) -> list[list[str]]:
     """This Mac's waits on Tom (`record.waits` of each project placed here),
     one `LAPTOP_HEADER` row each, oldest first, each once: a task's open
@@ -501,7 +567,7 @@ async def asks(
                 first, rest, recommend, cmd, rank = _lines(w["note"])
                 key = post_key(w)
                 found[key] = _row(settings.machine, spec.name, key, w["since"], first, rest, recommend, cmd,
-                                  w.get("link") or reply, rank)  # fmt: skip
+                                  w.get("link") or reply, rank, note=w["note"] or "", today=today)  # fmt: skip
                 continue
             if w["kind"] == "question":
                 r = w["relayed"]
@@ -561,7 +627,6 @@ async def asks(
                 first = said["needed"] or _sentence(question or note)
                 recommend, cmd = said["recommendation"] or recommend, cmd or said["command"]
                 context = said["context"] or context
-                rank = rank or said.get("priority") or ""
             elif not (recommend and rest):
                 first = _sentence(question or note)
             found[key] = _row(
@@ -576,6 +641,9 @@ async def asks(
                 where,
                 rank,
                 "; ".join(_labelled(f"{note}\n{question}", "hold")),
+                said,
+                note,
+                today,
             )
     seen: set[str] = set()
     for spec, dossier, names in held:
@@ -590,7 +658,7 @@ async def asks(
                 continue
             seen.add(name)
             first, rest, recommend, cmd, rank = _lines(f["claim"])
-            when = _day(f["since"])
+            when, said = _day(f["since"]), None
             if person is None:
                 # Held for Tom: his until it is superseded, whatever the call says of it.
                 room = spec.rooms.get(spec.product_room or "")
@@ -600,7 +668,6 @@ async def asks(
                 if said is not None:
                     first, rest = said["needed"] or first, said["context"] or rest
                     recommend, cmd = said["recommendation"] or recommend, cmd or said["command"]
-                    rank = rank or said.get("priority") or ""
             source = str(f.get("source") or "")
             if source.startswith("http"):
                 where = source
@@ -609,7 +676,7 @@ async def asks(
             else:
                 where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
             found[key] = _row(settings.machine, spec.name, key, when, first, rest, recommend, cmd,
-                              where, rank, "; ".join(_labelled(f["claim"], "hold")))  # fmt: skip
+                              where, rank, "; ".join(_labelled(f["claim"], "hold")), said, f["claim"], today)  # fmt: skip
     return sorted(found.values(), key=lambda r: r[SINCE])
 
 
@@ -728,131 +795,187 @@ def load(folder: Path) -> dict[str, list[list[str]]]:
     return found
 
 
-def _thread(link: str) -> str:
-    """The thread a link opens: its `thread_ts`, else the link itself."""
-    m = re.search(r"thread_ts=([\d.]+)", link)
-    return m[1] if m else link
+def base(key: str) -> str:
+    """An Items Key without its `#n`: the ask a later wait's row stands for."""
+    return re.sub(r"#\d+$", "", key)
 
 
-async def reconcile_laptop(
-    macs: dict[str, list[list[str]]], google: Google = own, placed: dict[str, str] | None = None
-) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
-    """The laptop tab to `macs`, each Mac's asks: a passed Mac's rows are
-    its asks now (a gone ask's row blanked, a changed one rewritten in
-    place, a new one in the first blank row); a Mac not passed, and a row
-    with no Mac in its key (Tom's own), keep theirs, but a row added by
-    hand goes once a Mac's row links its thread. No live row moves and
-    the Decision column is written only to blank a row, so a card's edit
-    lands on its row (the canvas orders the cards). A tab in an older
-    layout is rewritten whole, oldest first. Written only where it differs.
+def label(urgent: str, important: str) -> str:
+    """The Eisenhower quadrant's label (`docs/desk-standard.md`): blank
+    Urgent counts as No, blank Important as Yes, as the Label formula does."""
+    if urgent == "Yes":
+        return "Delegate" if important == "No" else "Do now"
+    return "Drop" if important == "No" else "Schedule"
 
-    A Decision is bound to its row's key (else Needed) by `placed`, the key
-    the last run left at each row number: it is taken only where that key
-    is still the row's. One under another key (the row moved or was
-    refilled beneath it, as the code before the Decision column did on
-    2026-12-18), on a row with neither, or on any row when no run's is known
-    (`placed` None) is cleared, never taken; one on a row no run placed
-    (Tom's own, typed since) waits a run, until it is. The filled Decisions
-    taken, by key, with each row's Needed and Waiting since; and this run's
-    keys by row number, the next run's `placed`."""
-    macs = {m: [r + [""] * (len(LAPTOP_HEADER) - len(r)) for r in items] for m, items in macs.items()}
-    got, current = await _table(LAPTOP, LAPTOP_HEADER, google)
-    data = []
-    if not current and (await _table(LAPTOP, LAPTOP_HEADER[:HOLD], google))[1]:
-        # The layout before Hold: only its header cell is new, so every row stays where it is.
-        current = True
-        data.append({"range": f"'{LAPTOP}'!K1:K1", "values": [["Hold"]]})
-    rows = [list(r) for r in got]
-    decided = {}
-    for n, r in enumerate(rows, start=2):
-        key = r[ASK_KEY] or r[NEEDED]
-        if not r[DECISION].strip():
+
+RANKS = {"Do now": 0, "Delegate": 1, "Schedule": 2, "Drop": 3}
+
+
+def rank(item: dict[str, str]) -> tuple:
+    """An Items card's place within its project: label, then Order (a
+    number; blank after numbers), then Asked since, oldest first."""
+    try:
+        order = (0, float(item["Order"]))
+    except ValueError:
+        order = (1, 0.0)
+    return RANKS[label(item["Urgent"], item["Important"])], order, item["Asked since"]
+
+
+def _buttons(a: dict[str, str], quadrant: str) -> tuple[str, str, str]:
+    """An ask's Type, Options and Proposed: an Approve card's recommended
+    action is its own button, so the answer says what was approved; a Drop
+    card proposes Dismiss."""
+    kind = a["Type"] if a["Type"] in CARDS else "Approve" if a["Recommendation"].strip() else "Do"
+    advice = a["Recommendation"].replace("|", "/").strip()
+    said = [o.strip() for o in a["Options"].split("|") if o.strip()] if kind != "Input" else []
+    if kind == "Choose" and len(said) < 2:
+        kind, said = "Approve", []
+    if kind == "Approve" and not said:
+        said = [advice or "Approve", "Not yet"]
+    elif kind == "Do" and not said:
+        said = ["Done", "Not yet"]
+    if quadrant == "Drop":
+        proposed = "Dismiss"
+    elif advice in said:
+        proposed = advice
+    else:
+        proposed = said[0] if kind in ("Approve", "Do") else ""
+    return kind, " | ".join(said), proposed
+
+
+def card(r: list[str], today: date) -> list[str]:
+    """An ask row (`LAPTOP_HEADER`) as its Items row, A to R. A row from a
+    Mac before the ratings is rated from its Priority. A row on hold is an
+    FYI line, so it is no card anywhere."""
+    a = dict(zip(LAPTOP_HEADER, [*r, *[""] * (len(LAPTOP_HEADER) - len(r))], strict=True))
+    urgent, important = (a["Urgent"], a["Important"]) if a["Urgent"] else RATED[priority(a["Priority"])]
+    kind, options, proposed = _buttons(a, label(urgent, important))
+    title = a["Title"] or _sentence(a["Needed"])[:60]
+    if a["Hold"].strip():
+        kind, title, urgent, important = "FYI", f"On hold: {title} ({a['Hold'].strip()})", "", ""
+        options = proposed = ""
+    where = a["Answer here"]
+    links = f"Thread: {where}" if where.startswith("http") else where
+    return [a["Key"], "", today.isoformat(), urgent, important, "", kind, title, a["Needed"], a["Context"],
+            options, proposed, a["Then"], links, a["Project"], a["Command"], a["Waiting since"], ""]  # fmt: skip
+
+
+def answered(item: dict[str, str]) -> bool:
+    """Whether the person answered the Items row, or handed it on."""
+    return bool(item["Answer"].strip() or item["Hand to"].strip())
+
+
+def answer_words(item: dict[str, str]) -> str:
+    """An answered Items row's words, as what waits on it reads them."""
+    s, note, to = item["Answer"].strip(), item["Note"].strip(), item["Hand to"].strip()
+    if s == "Other":
+        text, note = note, ""
+    elif s == "Dismiss":
+        text = "Dismissed."
+    elif s == "Not yet":
+        text = "Not yet."
+    elif s == "Approve":
+        text = "Approved."
+    elif s and item["Type"] == "Approve":
+        text = f"Approved: {s}"
+    else:
+        text = s
+    if to:
+        text = "\n".join(x for x in (text, f"Not mine: ask {to}.") if x)
+    return "\n".join(x for x in (text, note and f"Note: {note}") if x)
+
+
+def answer(item: dict[str, str]) -> tuple[str, dict[str, str]]:
+    """The one record of an answered row, by every path (the reconcile,
+    Slack, another Mac): its ask's key and what `deliver` takes."""
+    return base(item["Key"]), {
+        "needed": item["Question"],
+        "since": item["Asked since"],
+        "decision": answer_words(item),
+    }
+
+
+def _bare(cells: list[str]) -> list[str]:
+    """A row's A to R but Key and Updated: what a rewrite compares."""
+    return cells[1:UPDATED] + cells[UPDATED + 1 :]
+
+
+def _recent(at: str, today: date) -> bool:
+    try:
+        return (today - datetime.fromisoformat(at.strip()).date()).days <= KEPT
+    except ValueError:
+        return False
+
+
+async def read_items(google: Google = own) -> list[dict[str, str]]:
+    """The Items tab's rows by `ITEMS_HEADER`, each with its sheet `row`."""
+    got, _ = await _table(ITEMS, ITEMS_HEADER, google, last="AC")
+    return [dict(zip(ITEMS_HEADER, r, strict=True)) | {"row": str(n)} for n, r in enumerate(got, start=2)]
+
+
+async def reconcile_items(
+    macs: dict[str, list[list[str]]], google: Google = own, today: date | None = None
+) -> dict[str, dict[str, str]]:
+    """The Items tab to `macs`, each Mac's asks, in A to R only: the person's
+    S to Y and the formulas are never written, and no row is blanked, moved
+    or reused, so every write finds its row by Key. A live ask's row (the
+    latest of `<key>`, `<key>#2`, ...) is rewritten in place while it is
+    unanswered and only when a cell other than Updated differs; once
+    answered it is the record, and a later wait (Asked since another
+    minute) is a new `#n` row. A new ask takes the first blank row. A
+    passed Mac's gone ask, unanswered, is closed (R); a Mac not passed
+    keeps its rows. Returns the answers to deliver, by their ask's key:
+    each answered card row not closed whose ask is live or was answered
+    within `KEPT` days, the latest wait's where two are."""
+    today = today or datetime.now(UTC).date()
+    rows = await read_items(google)
+    wanted = {r[ASK_KEY]: card(r, today) for asked in macs.values() for r in asked}
+    latest: dict[str, dict[str, str]] = {}
+    count: dict[str, int] = {}
+    for r in rows:
+        if r["Key"]:
+            latest[base(r["Key"])] = r
+            count[base(r["Key"])] = count.get(base(r["Key"]), 0) + 1
+    data, new = [], []
+    for key, c in wanted.items():
+        r = latest.get(key)
+        if r is None:
+            new.append(c)
+        elif answered(r):
+            if r["Asked since"][:16] != c[ASKED][:16]:
+                new.append([f"{key}#{count[key] + 1}", *c[1:]])
+        elif _bare([r[h] for h in ITEMS_HEADER[:WRITES]]) != _bare(c):
+            data.append({"range": f"'{ITEMS}'!A{r['row']}:R{r['row']}", "values": [[r["Key"], *c[1:]]]})
+    for key, r in latest.items():
+        if key in wanted or key.partition(":")[0] not in macs or answered(r) or r["Closed"].strip():
             continue
-        if key and placed is not None and placed.get(str(n)) == key:
-            decided[key] = {"needed": r[NEEDED], "since": r[SINCE], "decision": r[DECISION].strip()}
-        elif placed is None or str(n) in placed or not key:
-            r[DECISION] = ""
-    wanted = {r[ASK_KEY]: r for items in macs.values() for r in items}
-    # A row added by hand goes once a Mac's row answers in the same thread: one ask, one row.
-    threads = {_thread(r[LINK]) for r in wanted.values() if r[LINK].startswith("http")}
-    if not current:
-        kept = [
-            r
-            for r in rows
-            if any(r)
-            and r[ASK_KEY].partition(":")[0] not in macs
-            and not (r[ASK_KEY].startswith(HAND) and _thread(r[LINK]) in threads)
-        ]
-        new = sorted([*kept, *wanted.values()], key=lambda r: r[SINCE])
-        await _put(LAPTOP, LAPTOP_HEADER, new, len(got), google)
-        return decided, _placed(new)
-    new = [list(r) for r in rows]
-    for r in new:
-        if r[ASK_KEY] in wanted:
-            now = wanted.pop(r[ASK_KEY])
-            # A later wait on the card (a nudge): the Decision was for the one before (returned
-            # above with its time), not this one. To the minute, as the column was before seconds.
-            if r[DECISION] and now[SINCE][:16] != r[SINCE][:16]:
-                r[DECISION] = ""
-            r[:DECISION], r[HOLD] = now[:DECISION], now[HOLD]
-        elif any(r) and (
-            r[ASK_KEY].partition(":")[0] in macs
-            or r[ASK_KEY].startswith(HAND)
-            and _thread(r[LINK]) in threads
-            # A row Tom added by hand, decided: returned once, then gone (`deliver` reports it).
-            or not r[ASK_KEY].partition(":")[2].startswith(("q:", "post:", "fact:"))
-            and (r[ASK_KEY] or r[NEEDED]) in decided
-        ):
-            r[:] = [""] * len(LAPTOP_HEADER)
-    for r in sorted(wanted.values(), key=lambda r: r[SINCE]):
-        slot = next((x for x in new if not any(x)), None)
-        if slot is None:
-            new.append(slot := [""] * len(LAPTOP_HEADER))
-        slot[:DECISION], slot[HOLD] = r[:DECISION], r[HOLD]
-    for n, (r, was) in enumerate(zip(new, [*got, *[None] * (len(new) - len(got))], strict=True), start=2):
-        if r == was:
-            continue
-        # A row blanked, or filled by another ask, writes its Decision cell too (blank:
-        # a gone ask's Decision never stands under the next one's key); a live row never.
-        whole = (
-            was is None
-            or not any(r)
-            or not any(was)
-            or r[ASK_KEY] != was[ASK_KEY]
-            or r[DECISION] != was[DECISION]
-        )
-        last = "K" if whole else WRITTEN
-        data.append({"range": f"'{LAPTOP}'!A{n}:{last}{n}", "values": [r if whole else r[:DECISION]]})
-        if not whole and r[HOLD] != was[HOLD]:
-            data.append({"range": f"'{LAPTOP}'!K{n}:K{n}", "values": [[r[HOLD]]]})
+        was = [r[h] for h in ITEMS_HEADER[:WRITES]]
+        # A gone FYI line leaves the FYI list for Decided: the Status formula puts FYI before Closed.
+        was[UPDATED], was[-1] = today.isoformat(), f"{today}: settled elsewhere"
+        was[KIND] = "" if was[KIND] == "FYI" else was[KIND]
+        data.append({"range": f"'{ITEMS}'!A{r['row']}:R{r['row']}", "values": [was]})
+    free = (int(r["row"]) for r in rows if not any(r[h] for h in ITEMS_HEADER[:WRITES]))
+    end = len(rows) + 2
+    for c in sorted(new, key=lambda c: c[ASKED]):
+        n = next(free, None)
+        if n is None:
+            n, end = end, end + 1
+        data.append({"range": f"'{ITEMS}'!A{n}:R{n}", "values": [c]})
     if data:
         await google(VALUES, "batchUpdate", {"spreadsheetId": SHEET},
                      {"valueInputOption": "RAW", "data": data})  # fmt: skip
-    return decided, _placed(new)
-
-
-def _placed(rows: list[list[str]]) -> dict[str, str]:
-    """Each row's key (else Needed) by its row number on the tab."""
-    return {str(n): r[ASK_KEY] or r[NEEDED] for n, r in enumerate(rows, start=2) if r[ASK_KEY] or r[NEEDED]}
-
-
-def save_placed(placed: dict[str, str], folder: Path) -> None:
-    path = folder / PLACED
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(placed, indent=1))
-
-
-def read_placed(folder: Path) -> dict[str, str] | None:
-    """The keys the last run left on the tab, by row number; None when no run's is known."""
-    try:
-        got = json.loads((folder / PLACED).read_text())
-    except OSError, ValueError:
-        return None
-    return got if isinstance(got, dict) else None
+    decided: dict[str, dict[str, str]] = {}
+    for r in rows:
+        if r["Type"] not in CARDS or r["Closed"].strip() or not answered(r):
+            continue
+        key, d = answer(r)
+        if (key in wanted or _recent(r["Answered at"], today)) and d["since"] >= decided.get(key, d)["since"]:
+            decided[key] = d
+    return decided
 
 
 def save_decided(decided: dict[str, dict[str, str]], folder: Path, live: set[str] | None = None) -> None:
-    """The filled Decisions, for every Mac to `deliver` its own; one saved
+    """The answers taken off the tab, for every Mac to `deliver` its own; one saved
     before whose row is still an ask (`live`) stays until another replaces
     it, so a Decision taken off a card by a later wait still reaches a Mac
     that has not read it yet."""
@@ -877,7 +1000,8 @@ UNPLACED = (
 
 
 async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine: bool) -> None:
-    """This Mac's Decisions to what waits on them, each once: a question
+    """This Mac's answers (by their ask's key: a `#n` row's is its ask's) to
+    what waits on them, each once: a question
     row's is its task's answer (by Tom, via Tom's Desk); a post row's is a
     `desk` report to each session with a post wait in that thread (`asks`
     then drops them); a held question's (`fact:`) is a `desk` report to its
@@ -889,7 +1013,7 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
 
     waits: dict[str, list[tuple[str, datetime]]] | None = None
     for full, d in decided.items():
-        text = str(d.get("decision") or "").strip()
+        full, text = base(full), str(d.get("decision") or "").strip()
         mac, _, key = full.partition(":")
         if not text or (mac != settings.machine and (mac in macs or not mine)):
             continue
