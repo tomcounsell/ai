@@ -27,6 +27,10 @@ read the laptop tab, which `core/desk.py` `asks` writes.
    recommendation to the same meaning in Tom's terms (an id only beside its
    words), since it is what Approve passes on (`desk_answer.words`); the
    command is kept exactly. The text adds when and where it was raised.
+   The `if not (recommend and rest)` test (desk.py:486) goes: every Tom
+   wait is worded. Held-question facts get a wording text (project, claim,
+   since, where) and a digest, cached in `words` like waits. Person desks
+   (`person` set) stay on the unworded `_lines` path: out of scope.
    - **A held question stays.** A fact row is kept whatever the call's
      `ask` says, as a task question in Tom's own chat is now: Tom owes it
      until its fact is superseded.
@@ -42,7 +46,9 @@ read the laptop tab, which `core/desk.py` `asks` writes.
    every digest, so every live row is worded again on its next watch run.
 3. **No filler**: `_row` writes `""`, not "None given"; `cards.blocks`
    leaves out the "Valor recommends" line, the context and the link when
-   empty; `desk_answer.words` drops the "None given" case. "None" or "0"
+   empty; `desk_answer.words` drops the "None given" case. `blocks` shows
+   the whole Context (every line, up to 600 characters), not its first
+   line cut to 300, so the why and what-if-nothing reach the DM card. "None" or "0"
    written as a recommendation stays.
 4. **`_where`** for a room: the chat's link (`record.link`), else the room
    description's first phrase, never the whole description.
@@ -52,7 +58,10 @@ read the laptop tab, which `core/desk.py` `asks` writes.
    project's name as a heading line when it differs from the project of
    the latest `desk.card` event, open or closed (a new `desk_answer.last`
    query; `card(conn)` returns only an open one, and the previous card is
-   closed by the time `_show` runs). No earlier card: a heading.
+   closed by the time `_show` runs). No earlier card: a heading. The
+   heading is stored in the `desk.card` event (`carded`, a `heading`
+   field) and passed to `blocks`, so every redraw through `_mark` (an
+   answer, Undo, `Changed`) keeps it.
 6. **Guidance**: the toms-desk skill's card and held-question sections,
    `skills/sdlc/converse.md`'s wake-note paragraph and the canvas prompt
    say 1-5 in their words. The canvas prompt groups cards by project under
@@ -90,6 +99,9 @@ confirm heads.
   holds the only 1), priority then age within; a held item still drops out.
 - The heading shows on the first card of a project's run only, including
   when the previous card (same or other project) is already closed.
+- A card whose Context has two lines shows both.
+- A redrawn card (after an answer, and on `Changed`) keeps its heading.
+- A person's desk row is not worded.
 - A canvas prompt hides the recommendation box and its button when empty.
 - The prompt states the stand-alone, no-bare-id and empty-recommendation
   rules (documented wording).
