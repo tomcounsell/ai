@@ -675,7 +675,7 @@ INSTRUCTIONS = (
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold, nor a "
     "time or effort estimate unless asked: those are Tom's.\n"
     "- Call `settle`, `ask`, `post` or `leave` with your reply.\n"
-    "- For anything to look up (code, records, documents, figures), call `ask` and say you "
+    "- For anything to look up (code, records, documents, figures), call `ask` first, then say you "
     "will check: your worker's answer comes to you to say. Never guess a fact. Asked what you "
     "think, `ask` with `view` true.\n{backlog}"
     "- Call `person` only when someone asks about a person, or before you say what a person asked for, "
