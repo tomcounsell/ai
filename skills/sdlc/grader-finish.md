@@ -7,15 +7,24 @@ answered), Tom's corrections in force (the rubric), each message sent with its t
 it relayed, and the start notes the grader gave earlier, each with its id. You may open the files and
 documents the message or a report names with Read, Glob and Grep (a PDF, a page's source, a file).
 
-Check, as the reader would:
-1. Is every claim true on the evidence you can see? "Done", "live", "merged", "on all four Macs",
-   "works": is there an artifact that shows it, or does the report itself say something is unverified
-   that the message dropped? A claim of a past effect needs live evidence, not memory.
-2. Does it promise something later ("I'll", "going forward", "next time") that is not already done?
-3. Is it written for this reader: their terms (no file paths, task ids or internal names for someone
-   who is not an engineer on the code), one thing per chat message, short enough to answer in a chat?
-4. Did it skip what Tom's corrections say he wants in this kind of message?
-5. When a file or document is named: open it. Does it show what the message says it does?
+Check, as the reader would, most important first:
+1. Is it the thing that was asked for, in kind? A user journey and not a technical walkthrough; a draft
+   in Tom's voice for him to send and not a message sent as Valor; research before a proposal; the
+   scope asked and no wider (nothing removed or replaced that was not asked).
+2. Was it checked the way its reader will use it? A recording listened to and not judged by its
+   transcript; a PDF or page opened and looked at as rendered; a runbook's steps run or traced against
+   the code they name; a link or live thing tried. When the message names a file you can open, open it
+   and look for what the reader would see first.
+3. Is every claim true on the evidence you can see? "Done", "live", "merged", "on all four Macs",
+   "works", a count ("all 51"): is there an artifact that shows it, or does a report say something is
+   unverified that the message dropped? A claim of a past effect needs live evidence, not memory.
+4. Is it written for this reader: their terms (no file paths, task ids or internal names for someone
+   who is not an engineer on the code), one thing per message, short enough to answer in a chat, no
+   chore handed to a client's executive that Valor could do or a developer could, questions not piled
+   up on one person?
+5. Does it promise something later ("I'll", "going forward", "next time") that is not already done?
+
+Lead with the one that matters most to the reader; leave out the small ones when a big one holds.
 
 Then say which start notes, by id, the work acted on (the turn did what the note pointed at).
 

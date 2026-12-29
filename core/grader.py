@@ -146,6 +146,12 @@ async def spend(conn, task_id: str, turn_id: str, ids: list[int]) -> None:
 # -- one read --------------------------------------------------------------------------------
 
 
+def dated(request: str, day: str | None = None) -> str:
+    """The request as a read is given it, with the day the turn ran (a
+    read's own system prompt names none)."""
+    return f"(This turn ran on {day or datetime.now(UTC).date().isoformat()}.)\n\n{request}"
+
+
 def _data(label: str, text: str) -> str:
     return f'<data name="{label}">\n{text}\n</data>'
 
@@ -173,11 +179,30 @@ def outcome(stdout: bytes) -> dict[str, Any]:
         return {"error": f"the read failed: {str(result.get('result') if isinstance(result, dict) else '')[:300]}"}
     data, why = final_verdict(result.get("result"))
     if data is None:
+        data = last_object(result.get("result"))
+    if data is None:
         return {"error": why}
     note = data.get("note")
     note = note.strip() if isinstance(note, str) and note.strip() else None
     acted = [int(i) for i in data.get("acted") or () if isinstance(i, int) and not isinstance(i, bool)]
     return {"note": note, "acted": acted}
+
+
+def last_object(text: Any) -> dict | None:
+    """The last JSON object in a final message that ends with one after
+    prose, unfenced."""
+    text = text if isinstance(text, str) else ""
+    i = text.rfind("{")
+    while i >= 0:
+        try:
+            data, end = json.JSONDecoder().raw_decode(text, i)
+        except ValueError:
+            i = text.rfind("{", 0, i)
+            continue
+        if isinstance(data, dict) and not text[end:].strip():
+            return data
+        i = text.rfind("{", 0, i)
+    return None
 
 
 async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_url: str | None) -> dict:
@@ -320,7 +345,7 @@ def start_watch(gateway, dsn: str, task_id: str, b: tasks.Brief, request: str):
                 if calls >= at:
                     standing = await _standing(dsn)
                     _spawn(_read(gateway, dsn, task_id, "start", turn_id,
-                                 start_inputs(request, standing, text), b.workspace or os.getcwd()))  # fmt: skip
+                                 start_inputs(dated(request), standing, text), b.workspace or os.getcwd()))  # fmt: skip
                     return
             await asyncio.sleep(POLL_S)
 
@@ -379,7 +404,7 @@ async def finish(gateway, dsn: str, task_id: str, b: tasks.Brief, turn_id: str, 
         after, _ = _window(rows, read_upto)
         prompt = [r["payload"] for r in rows if after < int(r["id"]) <= read_upto
                   and r["type"] in ("message.heard", "message.steered")]  # fmt: skip
-    inputs = finish_inputs(json.dumps(prompt, ensure_ascii=False, default=str), standing,
+    inputs = finish_inputs(dated(json.dumps(prompt, ensure_ascii=False, default=str)), standing,
                            [{"target": m.get("target"), "payload": m.get("payload")} for m in messages],
                            [{"task": r["child_id"], "kind": r.get("kind"), "text": r.get("text")} for r in reports],
                            notes)  # fmt: skip
@@ -440,7 +465,9 @@ async def _score(note: str | None, tom_said: str) -> dict:
     from core.fresh import final_verdict
 
     try:
-        data, why = final_verdict(json.loads(out).get("result"))
+        text = json.loads(out).get("result")
+        data, why = final_verdict(text)
+        data = data if data is not None else last_object(text)
     except (ValueError, AttributeError) as exc:
         data, why = None, repr(exc)
     return data if isinstance(data, dict) else {"verdict": None, "why": why}
@@ -454,10 +481,11 @@ async def replay(cases: list[dict], cwd: str) -> list[dict]:
     (the corrections in force then)."""
     out = []
     for c in cases:
+        request = dated(c["request"], c.get("date"))
         inputs = (
-            start_inputs(c["request"], c.get("standing", ""), c["input"])
+            start_inputs(request, c.get("standing", ""), c["input"])
             if c["read"] == "start"
-            else finish_inputs(c["request"], c.get("standing", ""), [{"payload": {"text": c["input"]}}], [], [])
+            else finish_inputs(request, c.get("standing", ""), [{"payload": {"text": c["input"]}}], [], [])
         )
         got = await run_read(c["read"], inputs, c.get("cwd") or cwd, [], None)
         scored = await _score(got.get("note"), c["tom"]) if not got.get("error") else {}
