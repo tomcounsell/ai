@@ -1603,7 +1603,7 @@ def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_e
     assert [reply for *_, reply in after] == [later]
     by = {r[0]: r[5] for r in sheets.tabs["S1"][1:] if any(r)}
     assert by == {"Pick the domain": later, "Approve the logo": "https://t.me/c/1/90"}
-    assert {r[desk.NEEDED]: r[desk.LINK] for r in shown} == by
+    assert {r[NEEDED]: r[LINK] for r in shown} == by
 
 
 def test_with_memory_unreachable_waits_still_make_rows_and_no_desk_is_kept(fresh, tmp_path, monkeypatch):

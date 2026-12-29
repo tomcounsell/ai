@@ -1110,7 +1110,9 @@ def test_starting_over_with_nothing_waiting_retires_and_posts_nothing(fresh, tmp
 
     async def go():
         await cards.tick()
-        g.tabs[desk.LAPTOP][1] = [""] * 11  # answered in its thread
+        g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Closed")] = (
+            "2026-12-29: settled elsewhere"  # answered in its thread
+        )
         async with await db.connect(fresh) as conn:
             await desk_answer.restart(conn)
         await cards.tick()
