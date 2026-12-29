@@ -99,7 +99,7 @@ No client name, finding or commit in this repo, its tests or this plan.
 
 Tom hands these fixes to the client's dev room himself, after the sign-up
 patch is live; the 30 Dec review would otherwise start fix tasks for them
-there too. Put to Tom first, with this default, no new mechanism: on 30 Dec
+there too. Tom, 2026-12-29: hold, as follows, no new mechanism: on 30 Dec
 before 12:00 UTC, the client's spec gets `audit_day = "off"` (a value every
 Mac already parses) and both its reviews start by hand on its Mac with the
 runner's instructions and no `audit` marker, parent this task: they report
