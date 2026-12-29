@@ -1,70 +1,79 @@
-# A session reads a person's desk: land, roll out, prove; Tom's canvas rule for sending a desk
+# A session reads a person's desk: roll out, prove; Tom's canvas rule before a desk is sent
 
-Task 83e35af2, 2026-12-29.
+Task 83e35af2, 2026-12-29 (revised 2026-12-30 after critique).
 
-## What is already built
+## The fix is merged (observed)
 
-The cause and its fix are task f73248a6's, built, reviewed once (pass),
-rebased onto `27828b848` and in its second review at 16:47 UTC today:
+Task f73248a6 built the cause's fix and the kernel merged it to `main` as
+`b74f3167c` on 2026-12-29 17:01 UTC (its record: effect.outcome done,
+rollout.ended on this Mac; `git ls-remote` of GitHub main shows it). This
+task's origin still sits at `27828b848`.
 
-- Cause (read in code): a turn's sandbox profile denies the kernel's
-  Postgres (`core/workspace.py`); every `valor-record` verb reaches kernel
-  data through the gateway's record route (`core/gateway.py` ->
-  `core/record.py`), but `python -m core desk rows|open` called
-  `db.connect()` itself, so it fails in every session on every Mac.
-- Fix (commits 36f5b0fe1, 6cc42fbda on `valor/f73248a6`): `valor-record desk
-  rows NAME` and `valor-record desk open NAME --folder F --email E`, served
-  by the record for the turn's own project's client; `core desk rows/open`
-  removed; the skill and docs name the new verbs; empty `VALOR_PGPORT` is
-  unset. Its test drives both verbs through a live record connection
-  (turn-shaped: `VALOR_RECORD_URL` + turn token, no database), including
-  that another client's rows never show.
+- Cause: a turn's sandbox denies the kernel's Postgres (`core/workspace.py`);
+  every `valor-record` verb reaches kernel data through the gateway's record
+  route (`core/gateway.py` -> `core/record.py`), but `python -m core desk
+  rows|open` called `db.connect()` itself.
+- Fix: `valor-record desk rows NAME` and `valor-record desk open NAME
+  --folder F --email E`, served by the record for the turn's own project's
+  client; `core desk rows/open` removed; empty `VALOR_PGPORT` is unset.
+  Its tests drive both verbs through a live record connection with no
+  database (turn-shaped), including no other client's rows.
 
-Building it a second time here would be a second mechanism for one concern
-(rule 4) and a merge conflict. This task builds on it, it does not redo it.
+So this branch rebases onto `b74f3167c` (fetched from GitHub main) and
+carries no copy of that fix: no cherry-pick, nothing duplicated (rule 4).
+If the build cannot fetch it, it asks in `.valor/question.md` rather than
+build on a base without the fix.
 
 ## What this task builds
 
-1. **Precondition.** f73248a6 merged to `main`. The build turn rebases on
-   `main` first; if f73248a6 has not merged (refused or stalled), it
-   cherry-picks 36f5b0fe1 and 6cc42fbda onto this branch so the fix lands
-   with this task, with their tests.
-2. **Tom's rule, word for word** (wording only, one commit with a test):
-   - `skills/valor/skills/toms-desk/SKILL.md`, Someone else's desk, the
-     "Open it" bullet, and `skills/sdlc/roles/ops.md`, the line telling a
-     session to send "they're on your desk sheet" with the link: a desk
-     Sheet goes to no one until its Desk canvas is built with Gemini
-     (`docs/desk-standard.md`, Building the canvas) and checked against
-     that standard's checklist as a close enough match. Quoted: Tom,
-     #valor-dev, 2026-12-29 16:32 UTC: "you shouldn't send any desk sheets
-     to anyone unless you've built the canvas using Gemini for it and
-     checked its a close enough match to our ideal canvas".
-   - It replaces nothing and adds no check: it is a rule a session reads.
-3. **Roll out** to the four Macs (`docs/rollout.md`): the Cowboy updates
-   itself; the Bald, Captain and Pirate run `python -m core update` over
-   ssh in the kernel job's environment. Each reports the merged commit and
-   a restarted kernel (the gateway serves the new verb).
-4. **Prove on the Bald.** The old command no longer exists; its successor
-   from that client session's checkout and environment is `valor-record desk
-   rows NAME` with the person from the observed case. Run it on the Bald in a turn-shaped environment for that
-   client project (the record URL and that project's turn token, under the turn sandbox
-   profile), and show it prints their rows with no Postgres error. If a
-   task cannot mint that turn's environment, the proof is the delivery
-   asking the Valor session to steer that client room to run that one
-   command and post nothing; the delivery says which.
+1. **Tom's rule, word for word** (wording only, one commit with a test),
+   quoted with its date: Tom, #valor-dev, 2026-12-29 16:32 UTC: "you
+   shouldn't send any desk sheets to anyone unless you've built the canvas
+   using Gemini for it and checked its a close enough match to our ideal
+   canvas". Pointing at `docs/desk-standard.md`, sections "Making a desk"
+   (the Gemini steps) and "Checklist" (the ideal canvas). Placed at every
+   place a session is told to open, share or send a desk sheet:
+   - `skills/valor/skills/toms-desk/SKILL.md`, Someone else's desk: the
+     rule stated once in full, at the head of the "See it before sharing"
+     / "Open it" bullets (both lead to sharing).
+   - `skills/sdlc/roles/ops.md`: the chat line "they're on your desk sheet"
+     with the link (124), the morning brief's "one line that the rest are
+     on their desk sheet" (171), and the end-of-day sweep's "the others on
+     their desk sheet" (182): each gets a short clause pointing at the rule
+     in the skill (no link until its canvas passes).
+   - `persona/voice.md:76` ("the rest go on the person's desk sheet") and
+     ops.md:143 ("put anything that would pile up on their desk sheet")
+     tell a session to put items on the sheet, not to send it; they stay
+     as they are. README.md:66 and docs/mission.md:87 are the mission's
+     wording, not session instructions; unchanged.
+   It replaces nothing and adds no check: it is a rule a session reads.
+2. **Roll out** to the four Macs (`docs/rollout.md`): this Mac already
+   rolled `b74f3167c`; the Bald, Captain and Pirate run `python -m core
+   update` over ssh in the kernel job's environment, each checked for the
+   merged commit and a restarted kernel. This task's own merge then rolls
+   the same way.
+3. **Prove on the Bald.** The reported command no longer exists (`core
+   desk rows` is removed; run now it fails as an unknown command). Its
+   successor is `valor-record desk rows NAME`, the person from the
+   observed case, from that client project's session environment (record
+   URL and that project's turn token). The proof is that output on the
+   Bald with no Postgres error. If this task cannot run it in that
+   environment, the delivery names the command change and the successor,
+   asks the Valor session to steer that client room to run that one
+   command and post nothing, and says plainly the proof is **open, not
+   done**.
 
 ## Out of scope
 
-Opening any desk; sending any desk link to anyone; building any canvas;
-posting anything. No sandbox change; no new check.
+Opening any desk; sending any desk link; building any canvas; posting
+anything. No sandbox change; no new check.
 
 ## Tests
 
-- f73248a6's tests (record verbs, cross-client exclusion, empty setting).
-- New: the toms-desk skill's per-person section and ops.md's desk-sheet
-  line each carry Tom's sentence verbatim with its date; the old send line
-  in ops.md is not left standing without it.
-- Full suite under 5 minutes on base and head.
+- New: the toms-desk skill carries Tom's sentence verbatim with its date
+  and the two desk-standard section names; ops.md's three send lines
+  (chat, morning brief, sweep) each point at it.
+- f73248a6's tests on the rebased base; full suite under 5 minutes.
 
-Stakes: low; wording plus the rollout of a reviewed fix, all reversible by
-a revert and `core update`.
+Stakes: low; wording plus rollout of a merged, reviewed fix, reversible
+by a revert and `core update`.
