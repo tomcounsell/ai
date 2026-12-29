@@ -808,4 +808,6 @@ def test_the_asking_chat_posts_the_notes_docs_link_with_at_most_one_short_line_a
     assert not send["payload"].get("files")
     text = send["payload"].get("text") or ""
     assert DOC in text
-    assert len([line for line in text.replace(DOC, "").splitlines() if line.strip()]) <= 1 and len(text) < 300
+    # At most one short line beside the link (converse.md, Calls): the words other than the link.
+    beside = [line.strip() for line in text.replace(DOC, "").splitlines() if line.strip(" <>()")]
+    assert len(beside) <= 1 and all(len(line) <= 120 for line in beside), beside

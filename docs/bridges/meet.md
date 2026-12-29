@@ -6,8 +6,8 @@ the link in that thread once it is in,
 speaks from one Gemini Live session (`gemini-live-1`: it hears, answers and
 speaks; task f65b0b74) when it is addressed, says a worker's answer to a question asked
 aloud, posts in the call's chat only what is typed there or asked to be
-there, copies each answer to the thread, and when the call ends Gemini summarises the recording and the
-asking chat sends that summary there as a file.
+there, copies each answer to the thread, and when the call ends Gemini summarises the recording, Yudame Tools puts
+the notes in Drive as a shared Google Doc, and the asking chat posts its link there.
 
 A Zoom meeting is the same call on Zoom's page: [zoom.md](zoom.md).
 
