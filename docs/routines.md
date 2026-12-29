@@ -40,8 +40,10 @@ that must match the kernel's so a routine's turns share Tom's turn slots and
 resolve the same paths (`VALOR_MACHINE`, `VALOR_WORK`, `VALOR_PROJECTS`), and
 Tom's addresses (`VALOR_OPERATOR_EMAIL`), which match no project's invites,
 the Macs `watch` reads (`VALOR_WATCH`), where `update` snapshots the Valor
-folder (`VALOR_SNAPSHOT_DIR`), and the operator chat its reports go
-to (`VALOR_OPERATOR_CHANNEL`, `VALOR_OPERATOR_CHAT`, `VALOR_OPERATOR_SLACK_IDS`). It
+folder (`VALOR_SNAPSHOT_DIR`), the operator chat its reports go
+to (`VALOR_OPERATOR_CHANNEL`, `VALOR_OPERATOR_CHAT`), and Tom's own chats, so the
+watch's desk rows say where he answers (`VALOR_OPERATOR_SLACK_IDS`,
+`VALOR_OPERATOR_TELEGRAM_ID`, `VALOR_OPERATOR_IMESSAGE`, `VALOR_OPERATOR_WHATSAPP`). It
 names no script and carries no secret. launchd starts a job missed during sleep once
 on wake and coalesces several missed intervals into one run, so a laptop
 that sleeps through a schedule gets one late run, never a burst.
