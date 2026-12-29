@@ -1,5 +1,5 @@
 """Calls from calendar invites (docs/plans/invite-calls.md): the `invites`
-routine matches each invite with a Meet link to one project by its specs'
+routine matches each invite with a Meet or Zoom link to one project by its specs'
 `invites`, accepts it once on the series, and wakes the project's call
 chat once per event and start, from 12 minutes before it to its end. Google
 Calendar is a stub `gws` keeping events in a JSON file. Live spend: none."""
@@ -443,3 +443,24 @@ def test_a_meet_valor_made_with_no_one_else_in_it_is_no_invitation(setup, fresh)
     fire(fresh, cal, START + timedelta(minutes=52))
     assert [w["chat"] for w in wakes(fresh)] == ["slack:T0A/C0ACMECALL"]
     assert all("Call probe" not in w["text"] for w in wakes(fresh))
+
+
+ZOOM = "https://us05web.zoom.us/j/81234567890?pwd=AbCdEf123.1"
+
+
+def test_a_zoom_link_written_into_an_invite_is_the_call_over_googles_own_meet(setup, fresh):
+    # Google adds a Meet to every event made in its calendar; a Zoom link written into one
+    # is where the people are, and the woken chat must get it (an invite with both, 2026-12-29).
+    cal = setup
+    cal.put("acme1", organizer="jo@acme.com", description=f"Join Zoom Meeting\n{ZOOM}\nMeeting ID: 812 3456 7890")
+    fire(fresh, cal, START - timedelta(minutes=8))
+    (w,) = wakes(fresh)
+    assert ZOOM in w["text"] and LINK not in w["text"]
+
+
+def test_the_link_is_zoom_from_the_location_and_meet_when_no_zoom_is_written():
+    meet = {"hangoutLink": LINK, "description": "Agenda: the launch"}
+    assert invites._link(meet) == LINK
+    assert invites._link({**meet, "location": ZOOM}) == ZOOM
+    assert invites._link({"description": f"see {ZOOM} or dial in"}) == ZOOM
+    assert invites._link({"description": "no call"}) is None

@@ -124,16 +124,16 @@ async def _recorded(conn, objective: str, kind: str, key: str) -> bool:
 
 
 def _link(event: dict[str, Any]) -> str | None:
-    """The event's call link: its Meet (`hangoutLink`), else the first Zoom
-    meeting link in its conference data, location or description, passcode kept."""
-    if event.get("hangoutLink"):
-        return event["hangoutLink"]
+    """The event's call link: the first Zoom meeting link in its conference
+    data, location or description, passcode kept, else its Meet (`hangoutLink`).
+    Google adds a Meet to events made in its calendar, so a Zoom link written
+    into one is the call (an invite with both, 2026-12-29)."""
     places = [p.get("uri") or "" for p in (event.get("conferenceData") or {}).get("entryPoints") or []]
     places += [str(event.get("location") or ""), str(event.get("description") or "")]
     for place in places:
         for m in zoom.ZOOM_URL.finditer(place):
             return m[0]
-    return None
+    return event.get("hangoutLink")
 
 
 def _counts(event: dict[str, Any]) -> bool:
