@@ -473,7 +473,13 @@ Items come one project at a time (the project of the most urgent item
 first, priority then age within), and a card that opens a project's run, or
 follows no earlier card, carries the project's name as its heading. A card
 leaves out an empty recommendation, context or link rather than print a
-filler line. `python -m core desk restart` starts the cards over: on its next
+filler line. Its "Open the thread" link is the row's Answer here, except
+that a bare `https://slack.com/archives/<C>/p<ts>` link (which opens a
+browser) is swapped for the workspace's own link from `chat.getPermalink`,
+which the Slack app opens in place ([plan](../plans/desk-card-links.md)):
+each workspace's wire is asked in turn, the answer is kept with the card
+for its redraws, and a link no workspace gives is shown as it is. The Sheet
+keeps its Answer here. `python -m core desk restart` starts the cards over: on its next
 tick the bridge turns every card whose item still waits on Tom into "Replaced
 by a new card below.", with nothing answered, and posts the top item with
 its project heading. A
