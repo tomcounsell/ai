@@ -6,81 +6,104 @@ recording." Observed 29 Dec (call qoz-gbrp-mvq): the chat session attached
 Gemini's `<date> <title>.md` to the thread, as the ended report and
 `skills/sdlc/converse.md` (**Calls**) tell it to.
 
-## What Yudame Tools already does (read in yudame/yudame-tools, origin/main)
+## What Yudame Tools does (yudame/yudame-tools origin/main 92dfc35)
 
-- After a meeting, the app's worker uploads `notes.md` to the account's
-  Meetings folder in Drive **converted to a Google Doc**
-  (`MeetingWorker.upload`, `GoogleDrive.upload(convert: true)`), rewriting it
-  first from `summary.json` with links to the transcript and recording Docs.
-  It writes the Doc's link to `meta.json` `links` (a flat array:
-  `["notes", url, ...]`).
-- It already does this for Valor's calls: the 29 Dec folder's `meta.json` has
-  `links.notes` = docs.google.com/document/d/1dt3xZ3i…/edit. That Doc is owned
-  by valor@yuda.me and **shared with no one** (Drive permissions read with gws).
-- **Share** is the app's one sharing path: it writes `share.json` in the
-  meeting's folder (`{"wanted": [...], "shared": [], "problems": {}}`, files
-  `notes`, `transcript`, `recording`); the worker's pass then shares each file
-  with anyone at yuda.me who has the link (`ShareRule`, `settleShares`) and
-  marks it in `shared`. The installed app (0.4.0, the Cowboy) has it.
-- The worker passes on launch, network changes and every 15 minutes; nothing
-  else wakes it (the `meetings` CLI only reads). The 29 Dec notes went up ~3
-  minutes after the call; it can be up to ~15.
+- The worker uploads a meeting's `notes.md` to the Meetings folder in Drive
+  **as a Google Doc** (`MeetingWorker.upload`, `GoogleDrive.upload(convert:
+  true)`), first rewriting it from `summary.json` by `NoteFormat.markdown`
+  with links to the transcript and recording. It puts the Doc's link in
+  `meta.json` `links` (flat: `["notes", url, ...]`); it re-sends the notes
+  when `meta.notesChanged` is true (`Rules.needsUpload`).
+- Users' notes are `MeetingSummary` in its current shape: `sections:
+  [{heading, points: [{text, details}]}]`, `decisions`, `actions: [{task,
+  owner, detail}]`, rendered as a `##` per section, `## Decisions`, `## Next
+  steps` (Notes.swift). Valor's calls write the legacy shape (one `summary`
+  paragraph), which renders as "Notes from before the sections": thinner.
+- **Share** is the app's one sharing path: `share.json` in the folder
+  (`MeetingShare {wanted, shared, problems}`); each worker pass (launch,
+  network change, every 15 minutes) shares each wanted file with anyone at
+  yuda.me who has the link and adds it to `shared` (`ShareRule`,
+  `settleShares`). The 29 Dec Doc exists and is shared with no one (gws).
 
-So nothing new is written to make or share the Doc: Valor's call asks for the
-app's Share and waits for the app.
+Nothing new makes or shares the Doc: Valor writes the app's files in the
+app's current shape, asks for the app's Share, and reads back its link.
 
-## What changes (core/call.py, converse.md, docs)
+## What changes
 
-1. `summarise` writes `share.json` (all three wanted, none shared) with the
-   other files in staging, so the app's first pass on the folder uploads and
-   shares it. It stops writing Gemini's separate `<date> <title>.md` and drops
-   `markdown` from the summary schema and prompt: nothing else reads them, and
-   the Doc is the app's notes, as every Yudame Tools user gets them.
-   `summarise` returns the kept `folder` instead of `path`.
-2. The **ended report** goes at once, as now, with the tasks, decisions and
-   read-backs, and one notes line: the notes go to Drive as a Google Doc when
-   Yudame Tools backs the call up; a `notes` report brings its link; post
-   nothing about the notes before it. No text says to attach a file.
-3. After `end`, the call process waits for the app: it reads the folder's
-   `meta.json` and `share.json` every 10 s until `links.notes` is there and
-   `notes` is in `shared`, up to 20 minutes (one app pass plus the upload).
-   Then a `notes` report: "The call's notes are a Google Doc, shared with
-   anyone at yuda.me who has the link: <link>. Post that link in the thread it
-   was asked in (reply_to …) with at most one short line; attach no file and
-   paste no notes." Past 20 minutes: the report says the notes are not in
-   Drive yet (Yudame Tools on <machine> has not backed them up), to say so in
-   one line; `valor-record call <code>` has the summary.
-4. `skills/sdlc/converse.md` **Calls**: the one rule, rewritten to match (no
-   file, the Doc link with at most one short line, from the `notes` report).
-   `docs/bridges/meet.md`'s after-the-call paragraph says the same.
-5. The 29 Dec call: write its folder's `share.json` the same way; once the
-   app's pass shares it, confirm with gws that the Doc reads "anyone at
-   yuda.me with the link", and hand its link to the session.
+1. **The summary in the app's shape** (`core/call.py`). `SUMMARY` and
+   `SUMMARY_SCHEMA` ask for `sections` (topic headings, points with the
+   specifics, what Valor answered and promised, what is still open as
+   sections) and action `detail`, replacing `summary` (the paragraph) and
+   `markdown`. `summary.json` is written as `MeetingSummary` (title,
+   sections, decisions, actions), links applied to the points (`linked`);
+   `notes_md` renders it as `NoteFormat.markdown` does. The separate
+   `<date> <title>.md` is no longer written; `_unescaped` and its test go.
+   `call.ended`'s `notes` (read by `valor-record call --search`) becomes the
+   section points and decisions. The Meet code stays findable in `meta.json`
+   and the record.
+2. **Share asked for**: `summarise` writes `share.json` (all three wanted,
+   none shared) with the other files in staging, before `keep`.
+3. **`path` becomes `folder`** in `summarise`'s return. Its readers move with
+   it: `end`'s branch (call.py:413) and docstring, and `run`'s fallback
+   (call.py:2958-2961), which now tests `folder`, so a call with no summary
+   still reports its recorded decisions once, and one with a summary does
+   not write them twice. `call.ended` carries `folder` and `machine`.
+4. **The ended report** goes at once, as now, with tasks, decisions and
+   read-backs, and one line: the notes go to Drive as a Google Doc when Yudame
+   Tools backs the call up, a `notes` report brings the link, attach no file.
+   No text says to attach or send a summary file.
+5. **The notes report, by the kernel's call sweep** (`core/call.py` `sweep`,
+   already run each `serve` tick on every Mac), not by a call process left
+   waiting, so a restart or an update mid-wait loses nothing. For each call
+   ended on this Mac in the last 60 minutes with a `folder` and no notes
+   report yet: once `meta.json` has the notes link and `share.json` has
+   `notes` in `shared`, a `notes` report (once per call: its `about_key`):
+   "The call's notes are a Google Doc, open to anyone at yuda.me with the
+   link: <link>. Post that link in the thread it was asked in (reply_to …)
+   with at most one short line; attach no file and paste no notes." Past 30
+   minutes with neither: the report says Yudame Tools on <machine> has not
+   backed the notes up yet, to say so in one line, and that `valor-record
+   call <code>` has the decisions and transcript.
+6. **Guidance**: `skills/sdlc/converse.md` **Calls** (the one session rule)
+   and `docs/bridges/meet.md`'s after-the-call paragraph say the same. The
+   persona has no call-summary text (persona/README.md).
+7. **The 29 Dec call** (on the Cowboy): re-summarise it with the new prompt
+   from its kept transcript and its recording fetched back from Drive (the
+   local audio was deleted), write `summary.json` and `notes.md` in the
+   sections shape, set `notesChanged` in `meta.json`, write `share.json`.
+   Once the app's pass has re-sent and shared it, confirm with gws that the
+   Doc's text has the sections and its permission is the yuda.me link one,
+   then hand its link to the session.
 
-Out of scope: changing Yudame Tools (a folder watcher would make the wait
-seconds; a product note for Tom, not built); Zoom/Meet bridges; the summary's
-content beyond dropping the unused document; old calls other than 29 Dec.
+Out of scope: changing Yudame Tools (it wakes only every 15 minutes; a
+folder watcher would make it seconds: a product note, not built); the
+bridges; old calls other than 29 Dec.
 
-## Tests (documented behaviour)
+## Tests (documented behaviour), and the tests that move
 
-- `summarise` (fake Gemini, temp store): the kept folder has `share.json`
-  decoding as the app's `MeetingShare` (wanted = notes, transcript, recording;
-  shared and problems empty), and no `<date> <title>.md`.
-- `end` with a summary: the report has no "files"/"attach" instruction and
-  says the notes Doc comes in its own report.
-- The wait: given a folder whose `meta.json` (shaped as the real one, flat
-  `links` array) has a notes link and `share.json` shares notes, the `notes`
-  report carries that link and the one-short-line rule; with the link but not
-  yet shared it keeps waiting; with nothing by the bound (fake clock) it gives
-  the one-line "not in Drive yet" report; once per call.
-- The live session test in `tests/test_live_meet.py`: given a `notes` report,
-  the session posts one message with the Doc link, no `files`, at most one
-  line besides the link; the old attach test is replaced.
+- `summarise` (fake Gemini, temp store): `summary.json` has the
+  `MeetingSummary` keys with non-empty `sections` and no `summary`/`markdown`;
+  `notes_md` gives `NoteFormat.markdown`'s text for it (headings, points and
+  details, Decisions, Next steps with detail); `share.json` is
+  `{wanted: [notes, transcript, recording], shared: [], problems: {}}`; no
+  `<date> <title>.md`; a PR number in a point becomes a link (moves
+  test_call.py:192 off `markdown`).
+- `end`: the report has no "files"/attach instruction and names the notes
+  report; `run` with no summary but recorded decisions reports them once.
+- `sweep`: shaped like the real `meta.json`; link and shared → one `notes`
+  report with the link and the one-short-line rule, not repeated next tick;
+  link but not shared → nothing yet; neither after 30 minutes → the "not
+  backed up yet" report; another Mac's call → untouched.
+- Fake Gemini notes carrying `markdown`/`summary` move to the new shape:
+  test_call.py 2032, 2052, 2137, 2198, 2265, 2540, 2577/2592; the
+  `_unescaped` test (3280) goes. tests/test_live_meet.py:284 asserts the
+  notes line instead of "Gemini's summary of the call is"; the attach test
+  (:785) becomes: given a `notes` report, the session posts one message with
+  the Doc link, no `files`, at most one short line beside it.
 
-## Rollout and what to check
+## Rollout
 
-Merge; `core update --wait` on the four Macs through each Mac's update job.
-At build, check on each Mac that Yudame Tools is running and signed in to
-Google as Valor (a recent call folder's `meta.json` has `links.notes`), and
-that a call process living 20 minutes past its end holds nothing a new call
-needs. No new check, gate or guard.
+Merge; `core update --wait` on the four Macs through each Mac's update job,
+when no call is live there (`call.in_progress`). Before it, on each Mac:
+Yudame Tools running and signed in as Valor (a recent call folder's
+`meta.json` has `links.notes`). No new check, gate or guard.
