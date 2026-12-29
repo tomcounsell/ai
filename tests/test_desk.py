@@ -1227,7 +1227,11 @@ class Memory:
             self.written.append((spec.name, w))
             for d in self.by.get(spec.name, []):
                 if d["name"] in w["about"]:
-                    d["facts"].append(_fact(f"L/{len(self.written)}", w["claim"], w["kind"], w["source"]))
+                    if w["op"] == "supersede":
+                        d["facts"] = [f for f in d["facts"] if f["fact"] != w["old"]]
+                    d["facts"].append(
+                        _fact(f"L/{len(self.written)}", w["claim"], w["kind"], w["source"], w["since"])
+                    )
         return {}
 
 
@@ -1240,6 +1244,7 @@ class Sheets:
         self.shared: list[dict] = []
         self.made: list[dict] = []
         self.calls: list[tuple[str, str]] = []
+        self.formats: dict[str, list[dict]] = {}  # each Sheet's batchUpdate bodies, in order
 
     def __call__(self, project):
         async def call(resource, method, params, body=None):
@@ -1251,7 +1256,11 @@ class Sheets:
             if resource == ("drive", "permissions"):
                 self.shared.append({**body, "fileId": params["fileId"]})
                 return {}
+            if resource == ("sheets", "spreadsheets") and method == "get":
+                return {"sheets": [{"properties": {"sheetId": 0, "title": "Sheet2"}},
+                                   {"properties": {"sheetId": 7, "title": desk.PERSON_TAB}}]}  # fmt: skip
             if resource == ("sheets", "spreadsheets"):
+                self.formats.setdefault(params["spreadsheetId"], []).append(body)
                 return {}
             assert params["range"].startswith(f"'{desk.PERSON_TAB}'!A1")
             if method == "get":
@@ -1404,8 +1413,8 @@ def test_one_desk_per_person_per_client_as_its_google_account_and_none_of_anothe
         {"role": "commenter", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1"}
     ]
     assert sorted(s for s, _ in mem.written) == ["a", "b"]  # recorded in each of the client's projects
-    assert [(who, sheet, sorted(s.name for s in group)) for who, sheet, group in found] == [
-        (JO, "S1", ["a", "b"])
+    assert [(who, sheet, sorted(s.name for s in group), reply) for who, sheet, group, reply in found] == [
+        (JO, "S1", ["a", "b"], desk.REPLY)
     ]
     tab = sheets.tabs["S1"]
     assert tab[0] == desk.PERSON_HEADER
@@ -1429,6 +1438,96 @@ def test_a_desk_is_written_sorted_most_urgent_first_and_only_when_it_changed():
     assert not run(desk.write_desk("S", rows, sheets("a")))
     assert run(desk.write_desk("S", rows[1:], sheets("a")))
     assert [r[0] for r in sheets.tabs["S"] if any(r)][1:] == ["now", "soon"]
+    assert len(sheets.formats["S"]) == 2  # formatted on each write, not on the pass that changed nothing
+
+
+def test_a_desk_is_formatted_to_read_on_its_own_tab_after_its_values():
+    """Tom, 2026-12-29, of a desk's text clipped in narrow columns: does it render properly? Each write
+    sets the widths, wrap and top-align, a bold grey frozen header, and fits each row to its text,
+    on the tab named `Desk` whatever its id."""
+    sheets = Sheets()
+    sheets.tabs["S"] = []
+    run(desk.write_desk("S", [["Pick a domain", "", "", "", "a", "2026-12-01 00:00:00", "", "m:1", "2"]],
+                        sheets("a")))  # fmt: skip
+    assert sheets.calls[-3:] == [
+        ("a", "values update"),
+        ("a", "spreadsheets get"),
+        ("a", "spreadsheets batchUpdate"),
+    ]
+    reqs = sheets.formats["S"][0]["requests"]
+    widths = [r["updateDimensionProperties"] for r in reqs if "updateDimensionProperties" in r]
+    assert [(w["range"]["startIndex"], w["properties"]["pixelSize"]) for w in widths] == [
+        (0, 260), (1, 420), (2, 300), (3, 95), (4, 95), (5, 220)]  # fmt: skip
+    cells = [r["repeatCell"] for r in reqs if "repeatCell" in r]
+    assert cells[0]["cell"]["userEnteredFormat"] == {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}
+    assert cells[1]["range"]["endRowIndex"] == 1 and cells[1]["cell"]["userEnteredFormat"]["textFormat"] == {
+        "bold": True
+    }
+    frozen = next(r["updateSheetProperties"] for r in reqs if "updateSheetProperties" in r)
+    assert frozen["properties"]["gridProperties"] == {"frozenRowCount": 1}
+    assert (
+        "autoResizeDimensions" in reqs[-1]
+        and reqs[-1]["autoResizeDimensions"]["dimensions"]["dimension"] == "ROWS"
+    )
+    assert {r[k]["range" if k != "autoResizeDimensions" else "dimensions"]["sheetId"]
+            for r in reqs for k in r if k != "updateSheetProperties"} == {7}  # fmt: skip
+    assert frozen["properties"]["sheetId"] == 7
+
+
+def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_each_project(
+    fresh, tmp_path, monkeypatch
+):
+    """Observed 2026-12-29: a client's person answers their desk by email with Tom in Cc, not in a chat
+    with Valor, yet each rewrite put "Reply to Valor in our chat" back. How they answer is set with the
+    desk, in each of the client's projects, on a live desk too, and is every link-less row's Answer here."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    email, later = "Reply by email to valor@yuda.me, Tom in Cc", "Reply by email to valor@yuda.me"
+    with bridges.operator(tmp_path):
+        for name in ("a", "b"):
+            (tmp_path / "projects" / f"{name}.toml").write_text(
+                SPEC.format(name=name, chats='"telegram:-1001"') + 'client = "acme"\n')  # fmt: skip
+        jo = lambda: {"name": JO, "aliases": ["Jo"], "facts": [_fact("Q/1", "Pick the domain\nDesk: Jo")]}
+        mem = Memory({"a": [jo()], "b": [jo()]}).install(monkeypatch)
+        sheets = Sheets()
+
+        async def go():
+            from core import workspace
+
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", "-1001", tmp_path / "s"))
+                await _sent_wait(conn, s, "-1001", "90", "Approve the logo\nDesk: Jo")
+                sheet = await desk.open_desk(conn, "a", "Jo", "F", None, TODAY, google=sheets, answer=email)
+                first = await desk.desks(conn, workspace.Spec.all())
+                again = await desk.open_desk(conn, "b", "Jo", "F", None, TODAY, google=sheets, answer=later)
+                await desk.keep(conn, workspace.Spec.all(), google=sheets)
+                return (
+                    sheet,
+                    first,
+                    again,
+                    await desk.desks(conn, workspace.Spec.all()),
+                    await desk.rows(conn, "a", "Jo"),
+                )
+
+        sheet, first, again, after, shown = asyncio.run(go())
+    assert sheet == again == "S1" and len(sheets.made) == 1
+    assert [(sheet_, reply) for _, sheet_, _, reply in first] == [("S1", email)]
+    assert all(f["claim"] == "S1" for p in "ab" for d in mem.by[p] for f in d["facts"] if f["kind"] == "desk")
+    # The live desk's route superseded in both projects, not added beside: one route each.
+    for p in "ab":
+        assert [f["claim"] for d in mem.by[p] for f in d["facts"] if f["kind"] == desk.ANSWER] == [later]
+    assert [w["op"] for p, w in mem.written if w["kind"] == desk.ANSWER] == [
+        "fact",
+        "fact",
+        "supersede",
+        "supersede",
+    ]
+    assert [reply for *_, reply in after] == [later]
+    by = {r[0]: r[5] for r in sheets.tabs["S1"][1:] if any(r)}
+    assert by == {"Pick the domain": later, "Approve the logo": "https://t.me/c/1/90"}
+    assert {r[desk.NEEDED]: r[desk.LINK] for r in shown} == by
 
 
 def test_with_memory_unreachable_waits_still_make_rows_and_no_desk_is_kept(fresh, tmp_path, monkeypatch):

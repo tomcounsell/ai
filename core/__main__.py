@@ -58,10 +58,12 @@ desk restart                   retire the cards in Tom's DM, nothing answered, a
 desk rows --project P --person NAME
                                what that person's desk shows now, across the
                                project's client, as JSON; writes nothing
-desk open --project P --person NAME --folder FOLDER [--email E]
+desk open --project P --person NAME --folder FOLDER [--email E] [--answer A]
                                that person's desk Sheet (the live one, else a new
                                one in FOLDER as the project's Google account,
-                               shared with E as a commenter); prints its id
+                               shared with E as a commenter); prints its id. A is
+                               how they answer Valor (its Answer here), set on a
+                               live desk too
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
@@ -1479,7 +1481,7 @@ def _sync(args) -> bool:
                         return json.dumps([dict(zip(desk.LAPTOP_HEADER, r)) for r in got], indent=1)
                     today = datetime.now(UTC).date()
                     return await desk.open_desk(
-                        conn, args.project, args.person, args.folder, args.email, today
+                        conn, args.project, args.person, args.folder, args.email, today, answer=args.answer
                     )
 
             print(asyncio.run(_person()))
@@ -1708,6 +1710,7 @@ def main() -> None:
         if name == "open":
             person.add_argument("--folder", required=True)
             person.add_argument("--email")
+            person.add_argument("--answer")
     sub.add_parser("permissions").add_argument("--probe", action="store_true")
     update = sub.add_parser("update")
     update.add_argument("--wait", action="store_true", help="wait for it to end or fail")

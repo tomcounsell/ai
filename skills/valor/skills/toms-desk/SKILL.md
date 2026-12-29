@@ -166,8 +166,14 @@ reply). It never holds another client's rows.
   rows --project P --person NAME` prints what it shows now, writing
   nothing.
 - **Open it:** `... -m core desk open --project P --person NAME --folder
-  FOLDER --email EMAIL` makes "<Name>'s desk" in FOLDER (the client's
+  FOLDER --email EMAIL [--answer TEXT]` makes "<Name>'s desk" in FOLDER (the client's
   product folder, next to its backlog Sheet: the `product-sheet` skill) as
   the project's Google account, shares it with them as a commenter, and
   records it; run again, it returns the same Sheet. Open the first desk for
   a client's person only once Tom has seen what one looks like.
+- **How they answer:** Answer here is a row's link, else "Reply to Valor
+  in our chat". For someone with no chat with Valor, give `--answer` the
+  way they do reply (e.g. "Reply by email to valor@yuda.me, Tom in Cc").
+  It is a `desk-answer` fact about them in each of the client's projects,
+  and the watch keeps it on every rewrite. Run `desk open --answer` again
+  on a live desk to change it; the folder is then unused.

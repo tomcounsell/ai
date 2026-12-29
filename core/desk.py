@@ -426,6 +426,11 @@ def digest(text: str) -> str:
     return hashlib.sha256((WORDING + text).encode()).hexdigest()[:24]
 
 
+# Where someone answers a row with no link, unless their desk's `ANSWER` fact (its claim the text) says.
+REPLY = "Reply to Valor in our chat"
+ANSWER = "desk-answer"
+
+
 async def asks(
     conn,
     word: Word | None = None,
@@ -433,6 +438,7 @@ async def asks(
     used: dict[str, Any] | None = None,
     person: str | None = None,
     specs: list | None = None,
+    reply: str = REPLY,
 ) -> list[list[str]]:
     """This Mac's waits on Tom (`record.waits` of each project placed here),
     one `LAPTOP_HEADER` row each, oldest first, each once: a task's open
@@ -464,7 +470,8 @@ async def asks(
     (default this Mac's): a post wait whose note has a `Desk: <name>`
     line naming them (their name or an alias), and a `question` fact about
     them whose claim has one, each its own lines unworded (`_lines`), its
-    Answer here the post's link or the fact's http source, else `REPLY`:
+    Answer here the post's link or the fact's http source, else `reply`
+    (how they answer Valor: `desks`):
     opted in, since they read it, so no note or private fact written
     before reaches them."""
     from core import board, record, workspace
@@ -494,7 +501,7 @@ async def asks(
                 first, rest, recommend, cmd, rank = _lines(w["note"])
                 key = post_key(w)
                 found[key] = _row(settings.machine, spec.name, key, w["since"], first, rest, recommend, cmd,
-                                  w.get("link") or REPLY, rank)  # fmt: skip
+                                  w.get("link") or reply, rank)  # fmt: skip
                 continue
             if w["kind"] == "question":
                 r = w["relayed"]
@@ -598,15 +605,12 @@ async def asks(
             if source.startswith("http"):
                 where = source
             elif person is not None:
-                where = REPLY
+                where = reply
             else:
                 where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
             found[key] = _row(settings.machine, spec.name, key, when, first, rest, recommend, cmd,
                               where, rank, "; ".join(_labelled(f["claim"], "hold")))  # fmt: skip
     return sorted(found.values(), key=lambda r: r[SINCE])
-
-
-REPLY = "Reply to Valor in our chat"  # where someone answers a row with no link
 
 
 async def _dossier(conn, spec, person: str | None) -> dict[str, Any] | None:
@@ -986,31 +990,43 @@ def clients(specs: list) -> list[list]:
     return list(found.values())
 
 
-async def desks(conn, specs: list) -> list[tuple[str, str, list]]:
+async def desks(conn, specs: list) -> list[tuple[str, str, list, str]]:
     """Each person's desk among `specs`: their name, its Sheet (a live
-    `desk` fact about them, its claim the Sheet's id) and the client's specs
-    it covers; none with memory off or unreachable."""
+    `desk` fact about them, its claim the Sheet's id), the client's specs
+    it covers, and how they answer (the latest live `ANSWER` fact about
+    them in those specs, else `REPLY`); none with memory off or
+    unreachable."""
     from core import memory
 
     if not memory.on():
         return []
     found: dict[tuple[int, str], tuple[str, str, list]] = {}
+    said: dict[tuple[int, str], tuple[str, str]] = {}  # each desk's latest route: its day, its text
     for n, group in enumerate(clients(specs)):
         for spec in group:
             got = await _recall(memory.facts_read(conn, spec, {"kind": "desk"}))
-            if got is None:
+            routes = await _recall(memory.facts_read(conn, spec, {"kind": ANSWER}))
+            if got is None or routes is None:
                 return []
             for f in got["facts"]:
                 for who in f["about"]:
                     found.setdefault((n, _fold(who)), (who, f["claim"].strip(), group))
-    return list(found.values())
+            for f in routes["facts"]:
+                for who in f["about"]:
+                    if str(f["since"]) >= said.get((n, _fold(who)), ("", ""))[0]:
+                        said[(n, _fold(who))] = (str(f["since"]), f["claim"].strip())
+    return [(*d, said.get(k, ("", REPLY))[1]) for k, d in found.items()]
+
+
+WIDTHS = (260, 420, 300, 95, 95, 220)  # px, `PERSON_HEADER`'s columns: wide enough to read, wrapped
 
 
 async def write_desk(sheet: str, rows: list[list[str]], google: Google) -> bool:
     """A desk's tab to `rows` (`asks`' rows), shown as `PERSON_HEADER`,
     most urgent first then oldest, each waiting since its day (the time is
-    Tom's zone, not theirs); written only when it differs. Whether it
-    wrote."""
+    Tom's zone, not theirs); written only when it differs, then formatted
+    to read: `WIDTHS`, wrapped and top-aligned, a bold grey frozen header,
+    each row as tall as its text. Whether it wrote."""
     shown = [
         [*r[:4], r[4][:10], r[5]]
         for r in sorted(([r[i] for i in SHOWN] for r in rows), key=lambda r: (r[3], r[4]))
@@ -1019,6 +1035,25 @@ async def write_desk(sheet: str, rows: list[list[str]], google: Google) -> bool:
     if current and [r for r in got if any(r)] == shown:
         return False
     await _put(PERSON_TAB, PERSON_HEADER, shown, len(got), google, sheet)
+    tabs = await google(
+        ("sheets", "spreadsheets"), "get", {"spreadsheetId": sheet, "fields": "sheets.properties"}, None
+    )
+    tab = next(t["properties"]["sheetId"] for t in tabs["sheets"] if t["properties"]["title"] == PERSON_TAB)
+    cols = {"sheetId": tab, "startColumnIndex": 0, "endColumnIndex": len(PERSON_HEADER)}
+    await google(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": [
+        *({"updateDimensionProperties": {
+            "range": {"sheetId": tab, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
+            "properties": {"pixelSize": w}, "fields": "pixelSize"}} for i, w in enumerate(WIDTHS)),
+        {"repeatCell": {"range": cols, "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
+                        "fields": "userEnteredFormat(wrapStrategy,verticalAlignment)"}},
+        {"repeatCell": {"range": {**cols, "startRowIndex": 0, "endRowIndex": 1}, "cell": {"userEnteredFormat": {
+            "textFormat": {"bold": True}, "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}}},
+            "fields": "userEnteredFormat(textFormat.bold,backgroundColor)"}},
+        {"updateSheetProperties": {"properties": {"sheetId": tab, "gridProperties": {"frozenRowCount": 1}},
+                                   "fields": "gridProperties.frozenRowCount"}},
+        {"autoResizeDimensions": {"dimensions": {"sheetId": tab, "dimension": "ROWS", "startIndex": 0,
+                                                 "endIndex": 1 + max(len(got), len(shown))}}},
+    ]})  # fmt: skip
     return True
 
 
@@ -1027,8 +1062,8 @@ async def keep(conn, specs: list | None = None, google: Callable[[str], Google] 
     person now, as its client's project's Google account (`google`)."""
     from core import workspace
 
-    for who, sheet, group in await desks(conn, workspace.Spec.here() if specs is None else specs):
-        await write_desk(sheet, await asks(conn, person=who, specs=group), google(group[0].name))
+    for who, sheet, group, reply in await desks(conn, workspace.Spec.here() if specs is None else specs):
+        await write_desk(sheet, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name))
 
 
 def _group(project: str) -> list:
@@ -1040,29 +1075,58 @@ def _group(project: str) -> list:
     )
 
 
+async def _live(conn, group: list, person: str) -> tuple[str, str] | None:
+    """`person`'s desk in `group`, by their name or an alias in a dossier
+    there: its Sheet and how they answer; None when they have none."""
+    names = {_fold(person)}
+    for spec in group:
+        if (d := await _dossier(conn, spec, person)) is not None:
+            names |= {_fold(n) for n in (d["name"], *d["aliases"])}
+    return next(((sheet, reply) for who, sheet, _, reply in await desks(conn, group) if _fold(who) in names), None)  # fmt: skip
+
+
 async def rows(conn, project: str, person: str) -> list[list[str]]:
     """What `person`'s desk shows now, across `project`'s client; writes nothing."""
-    return await asks(conn, person=person, specs=_group(project))
+    group = _group(project)
+    live = await _live(conn, group, person)
+    return await asks(conn, person=person, specs=group, reply=live[1] if live else REPLY)
 
 
 async def open_desk(
     conn, project: str, person: str, folder: str, email: str | None, today: date,
-    google: Callable[[str], Google] = account,
+    google: Callable[[str], Google] = account, answer: str | None = None,
 ) -> str:  # fmt: skip
     """`person`'s desk Sheet across `project`'s client: the live one, else
     a new "<Name>'s desk" in `folder` as the project's Google account,
     shared with `email` as a commenter, recorded as a `desk` fact about
-    them in each of the client's projects they are in, and filled. Its id."""
+    them in each of the client's projects they are in, and filled. Its id.
+    `answer` is how they answer Valor (the Answer here of a row with no
+    link, `REPLY` unless given): an `ANSWER` fact about them in each of
+    those projects, superseding the one there, on a live desk too, which
+    the watch's next pass (`keep`) rewrites."""
     from core import memory
 
     group = _group(project)
-    for who, sheet, _ in await desks(conn, group):
-        if _fold(who) == _fold(person):
-            return sheet
+    live = await _live(conn, group, person)
+    if live is not None and not answer:
+        return live[0]
     held = [(s, d) for s in group if (d := await _dossier(conn, s, person)) is not None]
     if not held:
         raise LookupError(f"no dossier for {person!r} in {project}'s client (or memory is off)")
     name, g = held[0][1]["name"], google(project)
+    if answer:
+        for s, d in held:
+            got = await memory.facts_read(conn, s, {"kind": ANSWER})
+            old = next((f for f in got["facts"] if d["name"] in f["about"]), None)
+            if old is not None and old["claim"].strip() == answer:
+                continue
+            write = {"op": "fact", "kind": ANSWER, "claim": answer, "about": [d["name"]], "since": today.isoformat(),
+                     "source": f"python -m core desk open --answer, {today.isoformat()}"}  # fmt: skip
+            if old is not None:
+                write.update(op="supersede", old=old["fact"], reason="how they answer their desk changed")
+            await memory.fact_write(conn, s, [write], via="python -m core desk open")
+    if live is not None:
+        return live[0]
     made = await g(("drive", "files"), "create", {"supportsAllDrives": True}, {
         "name": f"{name}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet", "parents": [folder]})  # fmt: skip
     sheet = made["id"]
@@ -1076,5 +1140,5 @@ async def open_desk(
         await memory.fact_write(conn, s, [{
             "op": "fact", "kind": "desk", "claim": sheet, "about": [d["name"]], "since": today.isoformat(),
             "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="python -m core desk open")  # fmt: skip
-    await write_desk(sheet, await asks(conn, person=name, specs=group), g)
+    await write_desk(sheet, await asks(conn, person=name, specs=group, reply=answer or REPLY), g)
     return sheet

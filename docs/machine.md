@@ -493,9 +493,13 @@ scheduler, supervisor, or watchdog on the machine.
   the project's Google account and shared with them as a commenter. Only a
   post wait whose note has a `Desk: <name>` line, or a held question whose
   claim does, is on it. One tab, Needed, Context, Recommendation, Priority,
-  Waiting since, Answer here, most urgent first; each Mac's watch rewrites
-  its own clients' desks when they differ. `python -m core desk rows`
-  prints one, `desk open` makes or finds it (the `toms-desk` skill).
+  Waiting since, Answer here, most urgent first; Answer here is a row's
+  link, else how they answer Valor (a `desk-answer` fact about them, set
+  by `desk open --answer`; "Reply to Valor in our chat" without one).
+  Each Mac's watch rewrites its own clients' desks when they differ,
+  formatted to read (column widths, wrap, a bold frozen header).
+  `python -m core desk rows` prints one, `desk open` makes or finds it
+  (the `toms-desk` skill).
 - **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
   2026-12-18: a Chrome restarted to its profile picker leaves browser
   control down until someone is at the Mac). The routine is the only thing
