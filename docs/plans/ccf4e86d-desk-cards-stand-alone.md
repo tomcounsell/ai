@@ -22,8 +22,16 @@ read the laptop tab, which `core/desk.py` `asks` writes.
    with `Recommend:` and context lines, and every held-question fact, skip
    the wording call and are shown raw: that is where the bare labels come
    from. Every Tom row now goes through `WORDING` (cached by digest, as
-   now); a note's own `Recommend:` and `Command:` still win over the call's.
-   The text it gets adds when and where the item was raised.
+   now). The note's `Recommend:` and `Command:` lines go to the call as
+   the stated recommendation and command: the call rewords the
+   recommendation to the same meaning in Tom's terms (an id only beside its
+   words), since it is what Approve passes on (`desk_answer.words`); the
+   command is kept exactly. The text adds when and where it was raised.
+   - **A held question stays.** A fact row is kept whatever the call's
+     `ask` says, as a task question in Tom's own chat is now: Tom owes it
+     until its fact is superseded.
+   - **When the call fails**, the row is today's `_lines` row (first line,
+     the rest as context, the note's own Recommend), not one sentence.
 2. **`WORDING` rewritten**: needed is one line; context two or three short
    sentences in Tom's terms saying what is being decided and why, no bare
    id, number or letter for something he cannot see (name it in words; an
@@ -40,18 +48,25 @@ read the laptop tab, which `core/desk.py` `asks` writes.
    description's first phrase, never the whole description.
 5. **Grouped by project**: `desk_answer._open` orders projects by their
    most urgent item (priority, then oldest), all of one project's items
-   together, priority then age within. A Slack card whose project differs
-   from the last card posted opens with the project's name as a heading
-   line; the next cards of that project carry none.
+   together, priority then age within. A Slack card opens with the
+   project's name as a heading line when it differs from the project of
+   the latest `desk.card` event, open or closed (a new `desk_answer.last`
+   query; `card(conn)` returns only an open one, and the previous card is
+   closed by the time `_show` runs). No earlier card: a heading.
 6. **Guidance**: the toms-desk skill's card and held-question sections,
    `skills/sdlc/converse.md`'s wake-note paragraph and the canvas prompt
-   (group by project under one heading, hide empty fields) say 1-5 in
-   their words. The canvas is regenerated in Valor's browser with the new
-   prompt.
+   say 1-5 in their words. The canvas prompt groups cards by project under
+   one heading, and with Recommendation empty shows no "Valor recommends"
+   box and no "Go with the recommendation" button (other empty fields
+   hidden too). The canvas is regenerated in Valor's browser.
 7. **Live cards**: after rollout, read the 8 rows once the watch has
    re-worded them; any still failing gets its source note or fact claim
    rewritten from the item's record (thread, backlog row, ledger), then
    counted. Items Tom answered today leave on their own.
+   - Rewording changes `face()` of the open Slack card. A tap on it then
+     raises `Changed`, and `_answer` redraws that card with the new words
+     and its buttons (cards.py:244). Confirm in the DM after rollout that
+     the open card shows the new wording, not a stuck card.
 
 Merge; `core update --wait` in each kernel job's launchctl environment on
 the four Macs (the Cowboy via ssh localhost with PATH=/opt/homebrew/bin);
@@ -59,9 +74,13 @@ confirm heads.
 
 ## Tests (tests/test_desk.py, tests/test_desk_answer.py, slack cards)
 
-- A session note with `Recommend:` and context is worded; its own
-  recommendation and command are kept.
-- A held-question fact row is worded.
+- A session note with `Recommend:` and context is worded; its command is
+  kept exactly, and its recommendation goes to the call (a `Recommend:`
+  line with a bare id reaches the call and the row holds the call's words).
+- A held-question fact row is worded, and kept when the call says `ask`
+  false.
+- The wording call fails: a note with `Recommend:` and context lines is
+  today's `_lines` row, context included.
 - No recommendation: the row's cell is empty, the card has no
   "Valor recommends" line, Approve's words are "Approved."; a
   recommendation of "None" is shown as "None".
@@ -69,7 +88,9 @@ confirm heads.
 - `_where` gives a link or a short name, never a long room description.
 - Open items come project by project (A's 2 and 3 before B's 1 when A
   holds the only 1), priority then age within; a held item still drops out.
-- The heading shows on the first card of a project's run only.
+- The heading shows on the first card of a project's run only, including
+  when the previous card (same or other project) is already closed.
+- A canvas prompt hides the recommendation box and its button when empty.
 - The prompt states the stand-alone, no-bare-id and empty-recommendation
   rules (documented wording).
 - Existing tests expecting "None given" or "No recommendation was given"
