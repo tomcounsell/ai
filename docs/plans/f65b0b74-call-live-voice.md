@@ -73,3 +73,18 @@ with no audio lost; `leave`; usage metered; group call speaks only when addresse
 
 Non-Google vendors; changes to P-041's state and recording; a flag keeping two voices; any new check or
 gate. Client calls cited by code and date; no call content in the repo. Done is Tom using it on a real call.
+
+## Measured (2026-12-29, the 2026-11-25 call replayed; times and counts only)
+
+Reply = end of speech to the reply's first sound of 0.9 s or more; per run, median (p90). Re-asks graded
+by `gemini-3.1-pro-preview` against the original call and the replay. Over = his sound of 0.9 s+ over Tom.
+
+| Voice | Runs | Reply, s | Re-asks | Over |
+|---|---|---|---|---|
+| One mind (main) | 3 | 4.15 (5.91), 4.28 (6.75), 4.43 (5.88) | 6, 1, 3 | 3, 1, 2 |
+| Duplex 1 (prototype) | 3 | 1.17 (2.67), 1.25 (3.22), 1.10 (1.88) | 0, 1, 0 | 4, 3, 5 |
+| Live 1 (prototype) | 3 | 1.06 (1.31), 1.08 (1.38), 1.06 (1.26) | 0, 1, 2 | 0, 2, 2 |
+| Live 1 built, 1.8 s turn end | 2 | 2.03 (2.26), 2.05 (2.33) | 3, 1 | 0, 0 |
+
+Duplex also made 7-10 short sounds over Tom a run. Live 1 chosen on talk-over; Duplex not built.
+Through Meet (`tests/test_live_meet.py`), Live 1 built: 2.26-2.37 s median over 7 runs.

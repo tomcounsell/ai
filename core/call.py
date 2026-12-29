@@ -1414,6 +1414,8 @@ class Call:
         self.context_sent = ""  # what it was last told as its instruction (`_show`)
         self.reply: Reply | None = None  # the reply Live is sending
         self.unsent = np.zeros(0, np.float32)  # heard while no session is open, for the next
+        self.lately = np.zeros(0, np.float32)  # the last of what Live was sent, for `kept`
+        self.kept: np.ndarray | None = None  # said over a reply Live is still sending, which it does not hear
         self.typed = False  # the next reply answers a typed line (`_typed`)
         self.typed_posted = False  # and Live posted its answer itself
         self.typed_at = 0.0  # when the last typed line came
@@ -1516,8 +1518,17 @@ class Call:
         mine, self.mine = self.mine[:due], self.mine[due:]
         if self.recording is not None:
             self.recording.write(np.pad(mine, (0, due - len(mine))), whole)
-        # What is heard while the session reconnects goes to the next, so nothing said is lost.
-        sending, self.unsent = np.concatenate([self.unsent, frame]), np.zeros(0, np.float32)
+        # What is heard while the session reconnects goes to the next, so nothing said is lost. Live hears
+        # nothing sent while its own turn runs (`NO_INTERRUPTION`): "we decided the launch is Thursday",
+        # said 2 s into its reply, was in no transcript, during the turn or after it (2026-12-29; gaps of up
+        # to 13 s with nothing heard, 2026-11-19), so what cut Valor off is sent again once the turn is over.
+        sending = frame
+        if self.kept is not None and self.reply is None:
+            sending, self.kept = np.concatenate([self.kept, frame]), None
+        elif self.kept is not None:
+            self.kept = np.concatenate([self.kept, frame])
+        self.lately = np.concatenate([self.lately, frame])[-int((BARGE_S + 2 * MIX_S) * RATE) :]
+        sending, self.unsent = np.concatenate([self.unsent, sending]), np.zeros(0, np.float32)
         if self.session is None:
             self.unsent = sending
         else:
@@ -2007,8 +2018,11 @@ class Call:
     async def _cut_off(self, reply: Reply) -> None:
         """The person Valor answers spoke over him: he stops, the rest of the
         reply Live is still sending is dropped, and Live is told what was
-        heard of it."""
+        heard of it; what they say until that turn is over, from the
+        `BARGE_S` that cut him, is sent again once it is (`kept`)."""
         reply.dropped, reply.held = True, []
+        if self.reply is not None and self.kept is None:  # Live's turn still runs, deaf to what cut him off
+            self.kept = self.lately.copy()
         await self._finish(reply, cut=True)
         name = self.names.get(reply.to, "someone") if reply.to else "someone"
         said = reply.over.result().get("spoken_text") if reply.over and reply.over.done() else ""

@@ -734,6 +734,37 @@ def test_a_decision_is_in_lives_instruction_before_it_is_answered_and_a_context_
     assert c.session.results() == [("settle", "recorded")] and before <= 1
 
 
+def test_what_cuts_valor_off_while_lives_turn_still_runs_is_sent_again_once_it_is_over(dsn, team, quick):
+    """Live hears nothing sent while its own turn runs: "we decided the launch is Thursday", said over a
+    reply it was still sending, was in no transcript (2026-12-29; add2fe625, 2026-11-19: gaps of up to
+    13 s, the words that settled an item lost). From the `BARGE_S` that cut him, what the person says
+    until that turn is over is sent again once it is; after it, nothing is sent twice."""
+
+    async def go():
+        page = Page()
+        page.ahead, page.played = 30.0, 1.0
+        c = await in_call(dsn, team, page)
+        await talk(c.the, LOGAN, 0.4)
+        await push(c.session, heard("Valor, tell me a story."), said("Once upon"), audio(1.0))  # no end yet
+        assert await until(lambda: c.the.out is not None)
+        await talk(c.the, LOGAN, 1.2)  # cuts in, and goes on, while Live's turn still runs
+        assert c.page.stops == 1 and c.the.kept is not None
+        sent_before = c.session.audio_bytes()
+        await push(c.session, said(" a time."), audio(0.5), done())
+        assert await until(lambda: c.the.kept is None)
+        await asyncio.sleep(0.2)
+        resent = c.session.audio_bytes() - sent_before
+        await talk(c.the, LOGAN, 0.4)
+        await asyncio.sleep(0.2)
+        await finish(c)
+        return c, resent
+
+    c, resent = run(go())
+    chunks = [len(kw["audio"].data) for k, kw in c.session.sent if k == "realtime"]
+    assert resent >= 2 * int(1.2 * call.RATE)  # all he said over it, again, from the cut
+    assert max(chunks) >= 2 * int(1.2 * call.RATE) and sorted(chunks)[-2] < 2 * int(0.5 * call.RATE)
+
+
 def test_what_is_heard_while_the_session_reconnects_is_sent_to_the_next(dsn, team, quick):
     """Nothing said is lost across a reconnect: the mix kept while no session is open goes to the next."""
 

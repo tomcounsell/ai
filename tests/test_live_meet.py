@@ -224,6 +224,10 @@ def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkey
     for step in ("barge_at", "over_at"):
         w = seen[step]
         w["cut"] = any(x["cut"] for x in says if w["over"] <= x["at"] <= w["over"] + 6)
+    # What cut him off reached Live: said over a reply Live was still sending, it hears none of it unless
+    # it is sent again once that turn is over (2026-11-19; 2026-12-29).
+    lines = [r["payload"]["text"] for r in rows if r["type"] == "call.heard"]
+    heard_over = any(re.search(r"wait a moment", t, re.IGNORECASE) for t in lines)
     said = lambda after: next(
         (
             x["spoken_text"]
@@ -270,6 +274,7 @@ def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkey
     # Silence in side talk; cut off by the person asking, not by side talk; heard over crosstalk.
     assert seen["side_talk_frames"] == 0
     assert seen["barge_at"]["cut"] and not seen["over_at"]["cut"]
+    assert heard_over, lines
     # Two people at once is reported, not asserted: one mixed stream loses the question (6 of 8 runs,
     # 2026-11-25); a transcriber per speaker is the ops room's to weigh (the dev thread, 2026-11-25).
     print(f"live: two people at once, answered after {seen['both']['gap']:.1f} s")
