@@ -82,7 +82,7 @@ def words(choice: str, item: Item, note: str | None) -> str:
         return (note or "").strip()
     if choice == "approve":
         advice = item["Recommendation"]
-        return "Approved." if advice in ("", "None given") else f"Approved: {advice}"
+        return f"Approved: {advice}" if advice.strip() else "Approved."
     return "No." if choice == "no" else "Later."
 
 
@@ -147,11 +147,19 @@ def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
         and not i["Hold"].strip()
         and not _tax(i)
     ]
-    return sorted(found, key=lambda i: (desk.priority(i["Priority"]), i["Waiting since"]))
+    found.sort(key=lambda i: (desk.priority(i["Priority"]), i["Waiting since"]))
+    # One project's items together (Tom, 2026-12-29: each switch is a full context switch), the
+    # project of the most urgent item first.
+    first: dict[str, int] = {}
+    for n, i in enumerate(found):
+        first.setdefault(i["Project"], n)
+    return sorted(found, key=lambda i: first[i["Project"]])
 
 
 async def open_items(conn, google: desk.Google = desk.own) -> list[Item]:
-    """The items waiting on Tom's answer, most urgent first, then oldest."""
+    """The items waiting on Tom's answer, one project at a time: the
+    project of the most urgent item first, and within each, most urgent
+    first, then oldest."""
     items = await _items(google)
     for i in items:
         if not i["Hold"].strip() and (word := _tax(i)):
@@ -319,10 +327,31 @@ async def card(conn, ts: str | None = None) -> dict[str, Any] | None:
     return row and row[0]
 
 
-async def carded(conn, item: Item, channel: str, ts: str, opened: bool) -> None:
-    """Record how the card for `item` stands."""
-    card = {"key": item["Key"], "channel": channel, "ts": ts, "item": item, "open": opened}
+async def carded(conn, item: Item, channel: str, ts: str, opened: bool, heading: str = "") -> None:
+    """Record how the card for `item` stands, with the project `heading` it
+    was posted under."""
+    card = {
+        "key": item["Key"],
+        "channel": channel,
+        "ts": ts,
+        "item": item,
+        "open": opened,
+        "heading": heading,
+    }
     await ledger.append(conn, STREAM, "desk.card", card)
+
+
+async def posted(conn) -> dict[str, Any] | None:
+    """The card posted last, as it was posted, open or closed since."""
+    row = await (
+        await conn.execute(
+            "SELECT payload FROM events e WHERE task_id = %s AND type = 'desk.card' AND NOT EXISTS "
+            "(SELECT 1 FROM events p WHERE p.task_id = e.task_id AND p.type = 'desk.card' "
+            "AND p.payload->>'ts' = e.payload->>'ts' AND p.id < e.id) ORDER BY id DESC LIMIT 1",
+            (STREAM,),
+        )
+    ).fetchone()
+    return row and row[0]
 
 
 def _up() -> Path:

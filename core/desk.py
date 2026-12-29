@@ -321,9 +321,15 @@ def priority(said: Any) -> str:
 
 
 def _where(chat: str, room: str | None) -> str:
-    """Where Tom answers when there is no link: the chat as he knows it."""
+    """Where Tom answers when there is no post's link: the chat's own link,
+    else the chat as he knows it, a room by the first phrase of its
+    description (a whole description is not a place, Tom's Desk 2026-12-29)."""
+    from core import record
+
     channel = chat.partition(":")[0].capitalize() or "chat"
-    return f"Tom's DM on {channel}" if toms(chat) else (room or "its chat")
+    if toms(chat):
+        return f"Tom's DM on {channel}"
+    return record.link(chat) or re.split(r"[:;.(\n]", room or "", maxsplit=1)[0].strip() or "its chat"
 
 
 def _row(machine: str, project: str, key: str, since, needed: str, context: str, recommend: str, cmd: str,
@@ -331,7 +337,7 @@ def _row(machine: str, project: str, key: str, since, needed: str, context: str,
     from core.record import TZ
 
     return [
-        _plain(needed), _plain(context)[:CELL], _plain(recommend) or "None given", cmd, project,
+        _plain(needed), _plain(context)[:CELL], _plain(recommend), cmd, project,
         since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}", priority(rank),
         "", hold,
     ]  # fmt: skip
@@ -350,24 +356,55 @@ def _sentence(text: str | None) -> str:
 # The one call that words an ask as Tom's row (light seat, no tools): the
 # text a task or session wrote is rarely a line he can act on.
 WORDING = (
-    "You turn one item waiting on Tom (the CEO) into a row of his to-do list, read at his laptop. "
+    "You turn one item waiting on Tom (the CEO) into a card on his desk. He meets it cold, between items "
+    "from other projects, and decides from the card alone. "
     'Reply with JSON only: {"ask": true or false, "needed": "...", "context": "...", "recommendation": "...", '
     '"command": "...", "priority": 1, 2 or 3}. '
     "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
     "someone else or on an event, says there is no question, is a note the writer keeps for itself, or what "
     "Tom has said since already answers it. "
+    "Every field in Tom's terms: never a bare id, number or letter that points at something he cannot see "
+    "(a backlog row like P-097, Q1, item 4, option b, a task, turn or ticket number, a timestamp, a file "
+    "name); name the thing in words instead, and keep an id only beside its words, e.g. 'the weekly goal "
+    "count (P-062)'. "
     "needed: one line under 120 characters, starting with a verb, saying what Tom must decide or do and what "
-    "it unblocks, in plain words; no ids, task or turn numbers, timestamps or file names. "
-    "context: two plain lines (a newline between) Tom needs to decide without opening anything: what it is "
-    "and why it matters now, then what happens if he does nothing; no ids, no markdown. "
-    "recommendation: Valor's recommendation or stated default as the text gives it anywhere (the question, a "
-    "later nudge, a 'default if you leave it open' line, a 'thumbs-up for X'), in one or two plain "
-    'sentences; when it gives none, "No recommendation was given in the ask." command: the exact command Tom is to run, when his part is to run '
-    'one; else "". priority: 1 when it blocks work now or has a date within a day, 3 when nothing '
+    "it unblocks. "
+    "context: two or three short sentences, one per line, that bring Tom up to speed without opening "
+    "anything: what is being decided and why it matters now, then what happens if he does nothing. When the "
+    "item rests on something these sentences cannot carry, name the event that raised it, who, when and "
+    "where (e.g. 'raised in the product room on 17 Dec'), so the link on the card brings back the rest. "
+    "No markdown. "
+    "recommendation: Valor's recommendation or stated default as the text gives it anywhere (a "
+    "'Recommend:' line, the question, a later nudge, a 'Default:' or 'default if you leave it open' line, "
+    "a 'thumbs-up for X'), in one or two plain sentences, its meaning unchanged; \"\" when the text gives "
+    "none. Never write that there is none. command: the exact command Tom is to run, when his part is to "
+    'run one; else "". priority: 1 when it blocks work now or has a date within a day, 3 when nothing '
     "waits on it, else 2."
 )
 
 Word = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+def _raised(since: datetime, chat: str, room: str | None) -> str:
+    """When and where an item was raised, for the wording call to name."""
+    from core.record import TZ
+
+    place = "Tom's DM" if toms(chat) else (room or f"a {chat.partition(':')[0] or 'chat'} chat")
+    return f"Raised on {since.astimezone(TZ):%d %b %Y} in {place}."
+
+
+async def _worded(text: str, word: Word | None, words: dict[str, Any], used: dict[str, Any]) -> dict | None:
+    """`text` worded as Tom's row, once per digest (`words`, `used`); None
+    when it is not and `word` fails or is not given."""
+    said = used.get(digest(text)) or words.get(digest(text))
+    if said is None and word is not None:
+        try:
+            said = parse(await word(text))
+        except Exception:  # noqa: BLE001 - unworded, the row still shows
+            said = None
+    if said is not None:
+        used[digest(text)] = said
+    return said
 
 
 def parse(said: str) -> dict[str, Any]:
@@ -403,17 +440,21 @@ async def asks(
     A post wait shows while its wake is pending: the nightly review
     (`routines/review`) closes a settled one and hands on an ended
     session's; posts in one thread are one row,
-    the latest. A note a session wrote as his row (a `Recommend:` line) is the row; any
-    other is worded by `word` (`WORDING`), kept in `words` by its text's
-    digest so it is worded once (each one used this time also in `used`), and left out when that says it asks Tom
-    nothing; when `word` fails, the row is its first sentence. A question
+    the latest. Each is worded by `word` (`WORDING`: a card that stands
+    alone, Tom's Desk 2026-12-29), with when and where it was raised, kept
+    in `words` by its text's digest so it is worded once (each one used
+    this time also in `used`), and left out when that says it asks Tom
+    nothing; a note's own `Command:` is kept as written. When `word` fails,
+    a note a session wrote as his row (a `Recommend:` line and context) is
+    the row; any other is its first sentence. A question
     links to its board post, else the post relaying it, else the first post
     its session sent after it was asked, else its chat; a post to itself.
     A post wait set before a decision on its row was delivered (`deliver`)
     is no longer an ask.
 
     Held questions are rows too: each live `question` fact about Tom in
-    the project (`_dossier`), keyed `fact:<project>:<fact>`, until it is
+    the project (`_dossier`), keyed `fact:<project>:<fact>`, worded the
+    same way and kept whatever the wording says, until it is
     superseded or a decision on it is delivered; a wait whose note has a
     `Fact: <fact name>` line stands for it instead. With memory off or
     unreachable there are none, and the waits' rows stand.
@@ -483,44 +524,38 @@ async def asks(
             if key in found and not key.startswith("post:"):
                 continue
             first, rest, recommend, cmd, rank = _lines(note)
-            plain = ""
-            if not (recommend and rest):
-                said_text = (r or {}).get("text") if w["kind"] == "question" else w.get("text")
-                posted = f"What was posted to Tom:\n{said_text}" if said_text else ""
-                since = ((r or {}) if w["kind"] == "question" else w).get("tom_since") or []
-                if since:
-                    posted += "\n\nWhat Tom has said there since:\n" + "\n---\n".join(since)
-                # A task's question in his own chat is his to answer: worded as one (review, 2026-12-18).
-                stopped = (
-                    "This task is stopped until Tom answers this question; it is an ask."
-                    if w["kind"] == "question" and toms(w["asked_in"])
-                    else ""
-                )
-                text = "\n\n".join(x for x in (f"Project: {spec.name}", stopped, note, posted, context) if x)
-                said = used.get(digest(text)) or words.get(digest(text))
-                if said is None and word is not None:
-                    try:
-                        said = parse(await word(text))
-                    except Exception:  # noqa: BLE001 - unworded, the row still shows
-                        said = None
-                if said is not None:
-                    used[digest(text)] = said
-                # A task's question in Tom's own chat waits on him until it is answered.
-                if (
-                    said is not None
-                    and not said["ask"]
-                    and not (w["kind"] == "question" and toms(w["asked_in"]))
-                ):
-                    continue
-                if said is not None:
-                    # Each field the call wrote; the raw text only where it wrote none.
-                    first = said["needed"] or _sentence(question or note)
-                    recommend, cmd = recommend or said["recommendation"], said["command"] or cmd
-                    plain = said["context"]
-                    rank = rank or said.get("priority") or ""
-                else:
-                    first = _sentence(question or note)
-            context = plain or ("\n\n".join(x for x in (rest, context) if x) if note else context)
+            said_text = (r or {}).get("text") if w["kind"] == "question" else w.get("text")
+            posted = f"What was posted to Tom:\n{said_text}" if said_text else ""
+            since = ((r or {}) if w["kind"] == "question" else w).get("tom_since") or []
+            if since:
+                posted += "\n\nWhat Tom has said there since:\n" + "\n---\n".join(since)
+            # A task's question in his own chat is his to answer: worded as one (review, 2026-12-18).
+            stopped = (
+                "This task is stopped until Tom answers this question; it is an ask."
+                if w["kind"] == "question" and toms(w["asked_in"])
+                else ""
+            )
+            chat = (r["chat"] if r else w["asked_in"]) if w["kind"] == "question" else w["chat"]
+            raised = _raised(w["since"], chat, ((r or w) if w["kind"] == "question" else w).get("room"))
+            text = "\n\n".join(
+                x for x in (f"Project: {spec.name}", raised, stopped, note, posted, context) if x
+            )
+            said = await _worded(text, word, words, used)
+            # A task's question in Tom's own chat waits on him until it is answered; a note a session
+            # wrote as his row (a `Recommend:` line and context) is his by its writer's word.
+            mine = (w["kind"] == "question" and toms(w["asked_in"])) or bool(recommend and rest)
+            if said is not None and not said["ask"] and not mine:
+                continue
+            context = "\n\n".join(x for x in (rest, context) if x) if note else context
+            if said is not None:
+                # Each field the call wrote; the raw text only where it wrote none. A note's own
+                # command is kept as written; its recommendation the call words, as Approve passes it on.
+                first = said["needed"] or _sentence(question or note)
+                recommend, cmd = said["recommendation"] or recommend, cmd or said["command"]
+                context = said["context"] or context
+                rank = rank or said.get("priority") or ""
+            elif not (recommend and rest):
+                first = _sentence(question or note)
             found[key] = _row(
                 settings.machine,
                 spec.name,
@@ -547,6 +582,17 @@ async def asks(
                 continue
             seen.add(name)
             first, rest, recommend, cmd, rank = _lines(f["claim"])
+            when = _day(f["since"])
+            if person is None:
+                # Held for Tom: his until it is superseded, whatever the call says of it.
+                room = spec.rooms.get(spec.product_room or "")
+                text = "\n\n".join((f"Project: {spec.name}", _raised(when, spec.product_room or "", room),
+                                     "A question held for Tom; it waits on his answer.", f["claim"]))  # fmt: skip
+                said = await _worded(text, word, words, used)
+                if said is not None:
+                    first, rest = said["needed"] or first, said["context"] or rest
+                    recommend, cmd = said["recommendation"] or recommend, cmd or said["command"]
+                    rank = rank or said.get("priority") or ""
             source = str(f.get("source") or "")
             if source.startswith("http"):
                 where = source
@@ -554,7 +600,7 @@ async def asks(
                 where = REPLY
             else:
                 where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
-            found[key] = _row(settings.machine, spec.name, key, _day(f["since"]), first, rest, recommend, cmd,
+            found[key] = _row(settings.machine, spec.name, key, when, first, rest, recommend, cmd,
                               where, rank, "; ".join(_labelled(f["claim"], "hold")))  # fmt: skip
     return sorted(found.values(), key=lambda r: r[SINCE])
 

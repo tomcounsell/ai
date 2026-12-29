@@ -416,7 +416,8 @@ scheduler, supervisor, or watchdog on the machine.
   decision and action board, a Sheet owned by Valor's Google account and
   shared with Tom. Its first tab, "Desk", is a Sheets canvas made with
   Gemini (`skills/valor/skills/toms-desk`, which keeps its prompt): one
-  card at a time, top priority first, filtered by project and by laptop or
+  card at a time, one project at a time (the project of the most urgent
+  card first; within it, top priority first), filtered by project and by laptop or
   Valor's Macs, with his decision written on the card. Its
   "At Valor's Macs" tab is what needs someone at one of the Macs.
   Columns: Mac, Step, Command (to copy), Why, Status (`to do`, `done`),
@@ -439,15 +440,19 @@ scheduler, supervisor, or watchdog on the machine.
   session posted to Tom there (its first post and latest five) and in that
   thread since, and what Tom has said since in that chat, in the thread
   or, for a top-level post, at the top level; a changed prompt or new
-  words word the ask again): what is needed, a two-line context, and a
-  recommendation, or a line saying the ask gave none; it is left out when
+  words word the ask again; with when and where it was raised): what is
+  needed, a context of two or three short sentences that stands alone, with
+  no bare id he cannot open, and a recommendation, empty when the ask gave
+  none (the card then has no such line); it is left out when
   that says it asks Tom nothing or he has already answered it, except a
   task's question in Tom's own chat, which is worded as his ask (the task
   is stopped until he answers) and stays until it is answered, its own
-  first sentence the line where the wording gives none. A
-  wake note a session wrote as his row (a `Recommend:` line and lines of
-  context) is used as it is; one with only a `Recommend:` line keeps that
-  recommendation and is worded for the rest. Each Mac's watch saves its own to
+  first sentence the line where the wording gives none, and a wake note a
+  session wrote as his row (a `Recommend:` line and lines of context),
+  which is used as it is when the wording fails. Every row is worded, a
+  note's own recommendation too (Approve passes it on), its `Command:`
+  kept as written; a held question is worded and stays whatever the
+  wording says. Each Mac's watch saves its own to
   `~/Desktop/Valor/asks/<Mac>.json`; the main Mac's puts them on the tab and
   blanks a row once its ask is gone, and a row added there by hand (key
   `hand:`) once a Mac's row links to the same thread. A row also has a

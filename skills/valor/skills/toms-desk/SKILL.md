@@ -9,9 +9,9 @@ Tom's Desk is one Google Sheet, owned by valor@yuda.me and shared with Tom
 as an editor (`SHEET` in `core/desk.py`). Tom opens it at his laptop. It has
 three tabs:
 
-- **Desk**, the canvas: one card at a time, top priority first. Tom filters
-  it by project and by where he is (laptop, or at Valor's Macs), and writes
-  his decision on the card.
+- **Desk**, the canvas: one card at a time, one project at a time. Tom
+  filters it by project and by where he is (laptop, or at Valor's Macs),
+  and writes his decision on the card.
 - **At Tom's laptop**: everything waiting on his decision, approval or
   reply, from every project on every Mac. The watch routine rebuilds it
   every 30 minutes from each session's waits. Nobody types rows here.
@@ -27,10 +27,20 @@ When Tom says "put it on my desk", or something waits on him:
    recommendation. If the thread already holds that post, use it.
 2. **Set a wake on that post in `wake.md`.** Its note is his card:
    - First line: what Tom must decide or do and what it holds up, starting
-     with a verb, in plain words, with no ids.
-   - Then the context Tom needs to decide without opening the thread, in
-     one to three lines.
-   - `Recommend: <your recommendation>`. Always give one.
+     with a verb, in plain words.
+   - Then the context Tom needs to decide without opening the thread: two
+     or three short sentences, one per line, on what is being decided and
+     why now, then what doing nothing costs.
+   - `Recommend: <your recommendation>`. Always give one, in words he can
+     say yes to.
+   - Every line in Tom's terms. No bare id, number or letter for something
+     he cannot see (a backlog row like "P-097", "Q1", "item 4", "option b",
+     a task id): name the thing in words, and keep an id only beside its
+     words ("the weekly goal count (P-062)"), or leave it out.
+   - Where two or three sentences cannot carry it, link what does: a short
+     PDF, or the thread or message that explains it. Or name the event that
+     raised it, who, when and where ("raised by the product room on 17
+     Dec"), so it jogs his memory.
    - `Command: <the exact command>`, when his part is running one.
    - `Priority: 1` (blocks work now, or is due within a day), `2` (soon) or
      `3` (whenever).
@@ -46,16 +56,40 @@ A step that needs Tom physically at a Mac goes on the Macs tab instead:
 
 ## What a good card holds
 
-Tom decides from the card alone. A good card has:
+Tom decides from the card alone, often between cards from other projects
+(Tom, 2026-12-29: "You're almost asking me to hallucinate details"). A
+good card has:
 
 - The decision or action, in one line.
-- The case for it: what it is, why now, what doing nothing costs.
+- The case for it in two or three short sentences: what is being decided,
+  why now, what doing nothing costs.
 - Your recommendation, so "go with the recommendation" is a complete
   answer.
 - The command, ready to copy, when there is one.
-- The link to the thread, for anything more.
+- The link to the thread (or a short PDF), for anything more, or the event
+  that raised it.
 
-Never put a bare task id, turn id or timestamp on the card.
+No bare id, number or letter that points at something Tom cannot open.
+No filler: a field with nothing in it is left out, never "None given" or
+"none". "None" or "0" stays only when it is the actual recommendation.
+
+The watch words every item on his tab this way, whatever the note says,
+keeping your `Command:` as written; write the note well anyway, since it
+is what the wording reads.
+
+## Walking Tom through his desk
+
+The cards in his Slack DM and the canvas take one project at a time: all
+of one project's items, its name once as a heading, before the next; the
+project of the most urgent item first, and within each, most urgent then
+oldest. A walk-through in any session (going through his items one by
+one, in a chat or a call) does the same:
+
+- Read the "At Tom's laptop" tab, skipping rows with a Decision or a Hold.
+- Name each project once, when its first item comes up.
+- Give each item as its card: what is decided and why, then your
+  recommendation. Leave out any line that is empty.
+- Never cite a label he cannot open; say what it is.
 
 ## Keeping it there until it is answered
 

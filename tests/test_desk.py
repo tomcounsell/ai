@@ -513,11 +513,11 @@ def test_asks_are_this_macs_waits_on_tom_each_a_line_he_can_act_on_linked_to_whe
     )
     # Unworded (the call failed): its first sentence, never the task's request.
     u = by[f"q:{t['unworded']}:{t['unworded']}-q1"]
-    assert u["Needed"] == "I stopped before rolling the key." and u["Recommendation"] == "None given"
+    assert u["Needed"] == "I stopped before rolling the key." and u["Recommendation"] == ""
     assert by[f"post:telegram:{dm}:79"]["Needed"] == "Approve the March invoice so it can be sent"
-    # A note written as his row is not worded; a worded one is worded once.
-    assert not any("Pick the relayed" in a for a in word.asked)
-    assert asked == 5 and len(word.asked) == asked + 2  # only the two it failed on are tried again
+    # A note written as his row is worded too (Tom's Desk, 2026-12-29); failed, it stands as written.
+    assert any("Pick the relayed" in a for a in word.asked)
+    assert asked == 6 and len(word.asked) == asked + 3  # only the three it failed on are tried again
     assert again == rows
     # No bare id in a cell Tom reads: ids live in links, commands and the hidden key.
     for row in by.values():
@@ -1490,3 +1490,125 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
     assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
     assert [r["text"] for r in heard] == ['On "Decide the launch price", Tom decided: 40 a month']
     assert after == []
+
+
+# -- cards that stand alone (Tom, #valor-product, 2026-12-29 05:56 UTC voice note) --------------
+
+
+def test_the_wording_asks_for_a_card_that_stands_alone_and_an_empty_recommendation_when_none():
+    """Tom: "numbered or labeled or lettered references to other things are not accessible";
+    "if the recommendation is none given ... better to just leave the whole line out"."""
+    w = " ".join(desk.WORDING.split())
+    assert "never a bare id, number or letter that points at something he cannot see" in w
+    assert "P-097" in w and "keep an id only beside its words" in w
+    assert "two or three short sentences" in w and "name the event that raised it, who, when and where" in w
+    assert '"" when the text gives none' in w and "No recommendation was given" not in w
+
+
+def test_a_session_note_is_worded_its_command_kept_and_its_row_kept_whatever_the_wording_says(
+    fresh, tmp_path, monkeypatch
+):
+    """A note a session wrote as Tom's row used to reach the card as written, bare labels and all:
+    now it is worded, with when and where it was raised; its recommendation reworded (Approve
+    passes it on), its command as written, and it stays though the call says ask false. A failed
+    call leaves it as written, context and all."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    dm = bridges.OPERATOR_CHAT
+    word = Wording({
+        "go with P-097": {"ask": False, "needed": "Pick which sign-up fix ships first",
+                          "context": "Two fixes are ready.\nUntil one ships, sign-ups stay broken.",
+                          "recommendation": "Ship the email-link fix first.", "command": "make other"},
+    })  # fmt: skip
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{dm}"'))
+        Memory({}).install(monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", dm, tmp_path / "s1"))
+                await _sent_wait(conn, s, dm, "90", "Tom: P-097 or P-098?\nBoth are ready.\n"
+                                 "Recommend: go with P-097\nCommand: `make ship`")  # fmt: skip
+                await _sent_wait(
+                    conn, s, dm, "91", "Tom: approve the copy\nThe page waits on it.\nRecommend: yes"
+                )
+                return await desk.asks(conn, word)
+
+        rows = asyncio.run(go())
+    by = {r[desk.NEEDED]: dict(zip(desk.LAPTOP_HEADER, r, strict=True)) for r in rows}
+    assert "Raised on " in word.asked[0] and "in Tom's DM" in word.asked[0]
+    worded = by["Pick which sign-up fix ships first"]
+    assert worded["Context"] == "Two fixes are ready.\nUntil one ships, sign-ups stay broken."
+    assert worded["Recommendation"] == "Ship the email-link fix first." and worded["Command"] == "make ship"
+    unworded = by["Tom: approve the copy"]  # the call failed on it
+    assert unworded["Context"] == "The page waits on it." and unworded["Recommendation"] == "yes"
+
+
+def test_a_held_question_is_worded_and_stays_on_the_desk_whatever_the_wording_says(
+    fresh, tmp_path, monkeypatch
+):
+    from core import db, persona, tasks
+    from core.settings import settings
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "-1001234567890"
+    word = Wording({"Q1 of the pricing pass": {
+        "ask": False, "needed": "Decide the launch price so the page can go up",
+        "context": "The launch page needs a price.\nRaised in the product room on 20 Dec.",
+        "recommendation": "", "command": ""}})  # fmt: skip
+    with bridges.operator(tmp_path):
+        tom = persona.identity(settings.persona_dir)["operator"]
+        (tmp_path / "projects" / "a.toml").write_text(
+            SPEC.format(name="a", chats=f'"telegram:{room}"') + f'product_room = "telegram:{room}"\n')  # fmt: skip
+        facts = [_fact("T/1", "Q1 of the pricing pass: the launch price"), _fact("T/2", "Pick the logo")]
+        Memory({"a": [{"name": tom, "aliases": [], "facts": facts}]}).install(monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                return await desk.asks(conn, word)
+
+        rows = asyncio.run(go())
+    by = {r[desk.ASK_KEY].rpartition(":")[2]: dict(zip(desk.LAPTOP_HEADER, r, strict=True)) for r in rows}
+    assert set(by) == {"T/1", "T/2"}  # kept, though the call said ask false; the failed one as written
+    assert by["T/1"]["Needed"] == "Decide the launch price so the page can go up"
+    assert by["T/1"]["Context"] == "The launch page needs a price.\nRaised in the product room on 20 Dec."
+    assert by["T/1"]["Recommendation"] == "" and by["T/2"]["Needed"] == "Pick the logo"
+    assert any("A question held for Tom" in a for a in word.asked)
+
+
+def test_a_persons_desk_is_never_worded(fresh, tmp_path, monkeypatch):
+    """Someone else's desk shows what was written for them, as written (out of this change's scope)."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "-1001234567890"
+    word = Wording(
+        {"copy": {"ask": True, "needed": "Reworded", "context": "", "recommendation": "", "command": ""}}
+    )
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{room}"'))
+        Memory({"a": [{"name": "Kim Lee", "aliases": [], "facts": []}]}).install(monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                await _sent_wait(
+                    conn, s, room, "90", "Approve the copy\nThe page waits on it.\nDesk: Kim Lee"
+                )
+                return await desk.asks(conn, word, person="Kim Lee")
+
+        rows = asyncio.run(go())
+    assert [r[desk.NEEDED] for r in rows] == ["Approve the copy"] and word.asked == []
+
+
+def test_where_tom_answers_is_a_link_or_a_short_name_never_a_rooms_whole_description():
+    """Tom's Desk, 2026-12-29: an Answer here cell held a room's whole description."""
+    long = "#product-strategy in the client's own Slack: product ideation; items worked in #admin (x). More."
+    assert desk._where("slack:T1/C1", long) == "https://slack.com/archives/C1"
+    assert desk._where("telegram:-55", long) == "#product-strategy in the client's own Slack"
+    assert desk._where("telegram:-55", None) == "its chat"

@@ -288,7 +288,11 @@ class Wire:
                 if block["type"] == "actions" for b in block["elements"]}  # fmt: skip
 
     def said(self, ts):
-        return "".join(e["text"] for e in self.shown[ts][1][0]["elements"][0]["elements"])
+        text = next(b for b in self.shown[ts][1] if b["type"] == "rich_text")
+        return "".join(e["text"] for e in text["elements"][0]["elements"])
+
+    def heading(self, ts):
+        return next((b["text"]["text"] for b in self.shown[ts][1] if b["type"] == "header"), "")
 
 
 def board(fresh, g, monkeypatch):
@@ -477,7 +481,7 @@ def test_a_tap_over_the_socket_is_acked_and_recorded(fresh, tmp_path, monkeypatc
         try:
             await cards.tick()
             posted = next(b for m, b in calls if m == "chat.postMessage")
-            button = posted["blocks"][1]["elements"][0]
+            button = next(b for b in posted["blocks"] if b["type"] == "actions")["elements"][0]
             await sockets[0].send_json({"type": "interactive", "envelope_id": "e1", "payload": {
                 "type": "block_actions", "user": {"id": TOM}, "container": {"message_ts": A, "channel_id": "D9"}, "trigger_id": "x",
                 "actions": [{**button, "action_ts": str(time.time())}]}})  # fmt: skip
@@ -821,3 +825,75 @@ def test_a_notes_hold_line_is_the_rows_hold_and_the_column_arrives_without_movin
         run(desk.reconcile_laptop({desk.settings.machine: [asked]}, g, None))
     tab = g.tabs[desk.LAPTOP]
     assert tab[0] == desk.LAPTOP_HEADER and tab[3] == asked and tab[2][desk.ASK_KEY] == "Valor the Far:q:t:q"
+
+
+# -- one project at a time, nothing empty (Tom, #valor-product, 2026-12-29 05:56 UTC voice note) --
+
+
+def test_open_items_come_one_project_at_a_time_the_most_urgent_projects_first(fresh, tmp_path):
+    """Tom: "it kinda jumps around between ... you need to do a full context switch"."""
+    g = sheet(
+        row("m-test:q:a2:q1", "a soon", rank="2", since="2026-12-20 10:00:00", Project="a"),
+        row("m-test:q:b1:q1", "b now", rank="1", since="2026-12-28 10:00:00", Project="b"),
+        row("m-test:q:a3:q1", "a whenever", rank="3", since="2026-12-01 10:00:00", Project="a"),
+        row("m-test:q:c2:q1", "c soon", rank="2", since="2026-12-10 10:00:00", Project="c"),
+        row("m-test:q:b3:q1", "b whenever", rank="3", since="2026-12-02 10:00:00", Project="b"),
+        row("m-test:q:c1:q1", "c held", rank="1", Project="c", Hold="until March"),
+    )
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            return await desk_answer.open_items(conn, g)
+
+    with bridges.operator(tmp_path):
+        got = run(go())
+    assert [i["Needed"] for i in got] == ["b now", "b whenever", "c soon", "a soon", "a whenever"]
+
+
+def test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when_redrawn(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1"), row("m-test:q:t2:q1", "Second"),
+              row("m-test:q:t3:q1", "Third", Project="b"))  # fmt: skip
+    cards, w = board(fresh, g, monkeypatch)
+    C = "1797000002.0"
+
+    async def go():
+        await cards.tick()
+        assert w.heading(A) == "a"
+        await cards.tap(w, press(w, A, "approve"))  # A closed, redrawn with the answer; B posted
+        assert "You answered" in w.said(A) and w.heading(A) == "a" and w.heading(B) == ""
+        await cards.tap(w, press(w, B, "no"))
+        assert w.heading(C) == "b"
+        g.tabs[desk.LAPTOP][3][desk.NEEDED] = "Third, reworded"  # the watch rewords it under the open card
+        await cards.tap(w, press(w, C, "approve"))  # refused as changed: redrawn with the new words
+        assert w.said(C).startswith("Third, reworded") and w.heading(C) == "b" and set(w.buttons(C)) == ALL
+
+    with bridges.operator(tmp_path):
+        run(go())
+
+
+def test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays():
+    """Tom: "If the recommendation is none given, it shouldn't say None given ... zero or none could
+    be an actual recommendation"."""
+    item = dict(zip(desk.LAPTOP_HEADER, row("k", "Pick the colour", Recommendation="", Context="",
+                                             **{"Answer here": "its chat"}), strict=True))  # fmt: skip
+    shown = slack_cards.blocks(item, "f")
+    text = "".join(e["text"] for e in shown[0]["elements"][0]["elements"])
+    assert text == "Pick the colour" and shown[0]["type"] == "rich_text"
+    assert desk_answer.words("approve", item, None) == "Approved."
+    item |= {"Recommendation": "None", "Context": "What it is and why now.\nIf left, the launch slips."}
+    text = "".join(e["text"] for e in slack_cards.blocks(item, "f")[0]["elements"][0]["elements"])
+    assert "What it is and why now.\nIf left, the launch slips." in text and "Valor recommends: None" in text
+    assert desk_answer.words("approve", item, None) == "Approved: None"
+    assert desk._row("m", "a", "k", datetime.now(UTC), "x", "", "", "", None)[2] == ""
+
+
+def test_the_canvas_takes_one_project_at_a_time_and_hides_an_empty_recommendation():
+    from pathlib import Path
+
+    prompt = (Path(__file__).parents[1] / "skills/valor/skills/toms-desk/canvas-prompt.txt").read_text()
+    assert "grouped by Project, one project's cards all together before the next" in prompt
+    assert '"Valor recommends", and only when Recommendation is filled' in prompt
+    assert '"Yes, go with the recommendation"; shown only when Recommendation is filled' in prompt
+    assert "Leave out any field that is empty" in prompt

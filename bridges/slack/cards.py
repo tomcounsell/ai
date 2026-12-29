@@ -49,6 +49,11 @@ def _cut(text: str, limit: int = CUT) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _cut_lines(text: str, limit: int = CUT) -> str:
+    """`text` with its line breaks, at most `limit` characters."""
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _button(action: str, label: str, value: dict[str, str]) -> dict[str, Any]:
     return {
         "type": "button",
@@ -59,16 +64,25 @@ def _button(action: str, label: str, value: dict[str, str]) -> dict[str, Any]:
 
 
 def blocks(
-    item: dict[str, str], face: str, said: str = "", *, undo: bool = False, buttons: bool = True
+    item: dict[str, str],
+    face: str,
+    said: str = "",
+    *,
+    undo: bool = False,
+    buttons: bool = True,
+    heading: str = "",
 ) -> list[dict[str, Any]]:
-    """The card: the item, then its buttons, or what came of it (`said`)."""
+    """The card: its project's `heading` when it opens that project's run,
+    the item, then its buttons, or what came of it (`said`). An empty field
+    is left out (Tom, 2026-12-29: "better to just leave the whole line out")."""
     parts: list[dict[str, Any]] = [
         {"type": "text", "text": _cut(item["Needed"]), "style": {"bold": True}},
     ]
-    context = next((line for line in item["Context"].splitlines() if line.strip()), "")
+    context = "\n".join(_cut(line) for line in item["Context"].splitlines() if line.strip())
     if context:
-        parts.append({"type": "text", "text": f"\n{_cut(context, 300)}"})
-    parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Recommendation'])}"})
+        parts.append({"type": "text", "text": f"\n{_cut_lines(context)}"})
+    if item["Recommendation"].strip():
+        parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Recommendation'])}"})
     if item["Answer here"].startswith("http"):
         parts += [
             {"type": "text", "text": "\n"},
@@ -79,6 +93,11 @@ def blocks(
     value = {"key": item["Key"], "seen": face}
     choices = (("undo", "Undo"),) if undo else BUTTONS if buttons else ()
     return [
+        *(
+            [{"type": "header", "text": {"type": "plain_text", "text": _cut(heading, 150)}}]
+            if heading
+            else []
+        ),
         {"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": parts}]},
         *(
             [{"type": "actions", "elements": [_button(a, label, value) for a, label in choices]}]
@@ -295,8 +314,9 @@ class Cards:
         with `said` it is closed, unless `still` open."""
         item = card["item"]
         opened = still or not said
-        await self.kernel.desk.carded(conn, item, card["channel"], card["ts"], opened)
-        shown = blocks(item, self.kernel.desk.face(item), said, undo=undo, buttons=opened)
+        heading = card.get("heading", "")
+        await self.kernel.desk.carded(conn, item, card["channel"], card["ts"], opened, heading)
+        shown = blocks(item, self.kernel.desk.face(item), said, undo=undo, buttons=opened, heading=heading)
         try:
             await wire.update(card["channel"], card["ts"], _cut(item["Needed"]), shown)
         except WireError as e:
@@ -307,6 +327,11 @@ class Cards:
         desk = self.kernel.desk
         if item is None or await desk.card(conn) is not None:
             return
+        # The project named once, on the first card of its run (Tom, 2026-12-29).
+        last = await desk.posted(conn)
+        heading = item["Project"] if last is None or last["item"]["Project"] != item["Project"] else ""
         channel = await wire.open_im(self.kernel.desk_chat.partition("/")[2])
-        ts = await wire.post_blocks(channel, _cut(item["Needed"]), blocks(item, desk.face(item)))
-        await desk.carded(conn, item, channel, ts, True)
+        ts = await wire.post_blocks(
+            channel, _cut(item["Needed"]), blocks(item, desk.face(item), heading=heading)
+        )
+        await desk.carded(conn, item, channel, ts, True, heading)
