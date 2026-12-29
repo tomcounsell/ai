@@ -85,6 +85,7 @@ from core import (
     broker,
     db,
     git,
+    grader,
     ledger,
     limit,
     machine,
@@ -167,6 +168,15 @@ async def run(
                 # A chat spends the wakes owed now; a task's turn spends every
                 # pending one, so a task has at most the wake its latest turn set.
                 woke = [spent_as(w) for w in (owed(got, now_at) if b.chat else wakes(got))]
+                graded = await grader.reads(conn, b)
+                notes, noted = grader.shown(got, read_upto)
+                watch = (
+                    grader.start_watch(gateway, dsn, task_id, b, prompt if b.chat else b.instruction)
+                    if "start" in graded and grader.new_ask(got, b, read_upto)
+                    else None
+                )
+                if notes:
+                    prompt = f"{prompt}\n\n{notes}"
             rows = await ledger.read(conn, task_id) if state is State.PATCH and asked is None else []
         if asked is not None:
             advised = await advise(gateway, task_id, dsn, alive, asked)
@@ -188,6 +198,8 @@ async def run(
                 offered=performers.offered(b.max_effect_class),
                 read_upto=read_upto,
                 steering=lambda rows, upto=read_upto, chat=bool(b.chat): mid_turn(rows, upto, chat),
+                advising=lambda rows, upto=read_upto: grader.owed(rows, upto),
+                beside=watch,
             )
         except tasks.TaskStopped:
             return {"status": "stopped"}
@@ -212,8 +224,12 @@ async def run(
                 performers=performers,
                 woke=woke,
             )
+            if ok:
+                await grader.spend(conn, task_id, ended["turn_id"], noted)
             now = await tasks.status(conn, task_id)
             asking = advise is not None and pending_advice(await ledger.read(conn, task_id)) is not None
+        if ok and b.chat and graded & {"finish", "deliveries"}:
+            await grader.finish(gateway, dsn, task_id, b, ended["turn_id"], read_upto, graded)
         if now["state"] == State.STOPPED.value:
             return {"status": "stopped", "state": now, "turn": ended}
         if now["state"] != state.value:

@@ -6,7 +6,9 @@ The four granted with the pipeline on 2026-10-01, and the web guard granted on
 2026-10-20 (docs/plans/update.md), the session-only send granted on
 2026-11-01 (docs/plans/one-voice.md), and the read-only mail sign-in
 granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
-mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), are seeded by `db.migrate` on the
+mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), and the
+grader's start and finish reads granted on 2026-12-29
+(docs/plans/c1e44ed9-grader-first-slice.md), are seeded by `db.migrate` on the
 `guards` stream, once each. A granted change to one (the web agent's model,
 2026-12-28) is its own `guard.amended` row, once per guard and date. This module records; the expiry routine (`core/routines.py`) reads the
 rows and proposes the deletion of what is due.
@@ -24,6 +26,17 @@ NOTE = (
     "Every stage is a checkpoint. The plan sets the loops (0, 1, or 2 critique rounds and 0 or 1 "
     "review round, from the stakes). Test, review, and docs run in parallel on every candidate. "
     "(Tom's pipeline decision of 2026-10-01, docs/sdlc-state-machine.md, The pipeline Tom set.)"
+)
+
+# The grader's two reads, one grant each (Tom's Desk, 2026-12-29).
+INCIDENT_GRADER = (
+    "the 28 stories, task 48937c932e05: kinds 1 (called done, and it wasn't), 2 (one reading, no check) "
+    "and 5 (a rule missed under load); Tom found each by looking at the result"
+)
+NOTE_GRADER = (
+    "Tom, Tom's Desk, 2026-12-29, card on the first client slice's two read grants: \"Approved: Grant both "
+    "read grants for the [client] slice; grade client messages after they go; cover [client] plus Valor's "
+    "deliveries to Tom.\" Notes only; it never posts, blocks, holds or routes. A firing is a grader.noted row."
 )
 
 SEEDED: tuple[dict[str, Any], ...] = (
@@ -248,6 +261,34 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "via": "docs/plans/201adcb7-email-listed-senders.md, Grant",
         # An unlisted sender's mail is never fetched, so there is nothing to record.
         "firing_record": False,
+    },
+    {
+        "guard_id": "grader.start",
+        "name": (
+            "the grader's start read: once a graded turn has shown its reading, a read-only read of it "
+            "against the request and Tom's corrections, a note through steering only (core/grader.py)"
+        ),
+        "incident": INCIDENT_GRADER,
+        "mission_items": [1, 6],
+        "source": "docs/plans/c1e44ed9-grader-first-slice.md, Grants",
+        "granted_at": "2026-12-29",
+        "expires": "2027-03-29",
+        "note": NOTE_GRADER,
+        "via": "docs/plans/c1e44ed9-grader-first-slice.md, Grants",
+    },
+    {
+        "guard_id": "grader.finish",
+        "name": (
+            "the grader's finish read: after a graded chat sends, a read-only read of what it sent as its "
+            "reader sees it, a note through steering only (core/grader.py)"
+        ),
+        "incident": INCIDENT_GRADER,
+        "mission_items": [1, 6],
+        "source": "docs/plans/c1e44ed9-grader-first-slice.md, Grants",
+        "granted_at": "2026-12-29",
+        "expires": "2027-03-29",
+        "note": NOTE_GRADER,
+        "via": "docs/plans/c1e44ed9-grader-first-slice.md, Grants",
     },
 )
 

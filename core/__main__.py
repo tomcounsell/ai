@@ -120,6 +120,13 @@ google-key [--ref OP_REF]      read the Gemini key a Meet call speaks and is
 github-key                     copy GITHUB_PUSH_TOKEN from the vault .env into
                                the kernel's github-keys file (mode 600), the
                                same way
+grader report [--since YYYY-MM-DD]
+                               per graded task, the grader's reads, notes,
+                               notes taken, notes acted on, errors and cost,
+                               as JSON (core/grader.py)
+grader replay CASES.json      both reads on recorded turns, each note scored
+                               against what Tom said by a fresh session; the
+                               results as JSON
 judgement-agreement [--since YYYY-MM-DD]
                                per judgement site, how often Jev and Gemini
                                agree on the same judgements, as JSON, from
@@ -1060,6 +1067,16 @@ async def _run(args) -> None:
     if args.command == "judgement-agreement":
         print(json.dumps(await judgement_sites.agreement(settings.dsn(), args.since), indent=1))
         return
+    if args.command == "grader":
+        from core import grader
+
+        if args.grader_command == "report":
+            async with await db.connect() as conn:
+                print(json.dumps(await grader.report(conn, args.since), indent=1))
+        else:
+            cases = json.loads(Path(args.cases).read_text())
+            print(json.dumps(await grader.replay(cases, str(Path(args.cases).parent)), indent=1))
+        return
     if args.command == "calibrate":
         try:
             judgement_sites.check_calibration(args.cases)
@@ -1653,6 +1670,9 @@ def main() -> None:
     sub.add_parser("google-key").add_argument("--ref", default=settings.google_key_ref)
     sub.add_parser("github-key")
     sub.add_parser("judgement-agreement").add_argument("--since", help="a day, read in UTC")
+    grader_cmd = sub.add_parser("grader").add_subparsers(dest="grader_command", required=True)
+    grader_cmd.add_parser("report").add_argument("--since", help="a day, read in UTC")
+    grader_cmd.add_parser("replay").add_argument("cases")
     calibrate = sub.add_parser("calibrate")
     calibrate.add_argument("cases")
     routine = sub.add_parser("routine")

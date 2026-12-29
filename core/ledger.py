@@ -68,6 +68,11 @@ QUIET = (
     # answered (`core/judgement.py`): it may land after the step that asked
     # has failed, and is a record for comparison, never a step.
     "judgement.shadowed",
+    # The grader's reads, notes and their receipts (`core/grader.py`): advice
+    # beside the work, which wakes no session and steps no task.
+    "grader.read",
+    "grader.noted",
+    "grader.taken",
 )
 
 # Judgement sites whose rows sit beside a task's work without moving it:
