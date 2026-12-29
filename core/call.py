@@ -1320,6 +1320,16 @@ class _Performer:
         return None
 
 
+# Live's transcript of its own speech can carry its thinking, between `<ctrl94>thought` and `<ctrl95>`
+# (the live Meet test, 2026-12-29: a typed answer was posted with its reasoning inside), and other markup.
+THOUGHT = re.compile(r"<ctrl94>.*?(?:<ctrl95>|$)|<[^>]*>", re.DOTALL)
+
+
+def words_of(text: str) -> str:
+    """What Live said, from its transcript: its thinking and markup left out."""
+    return " ".join(THOUGHT.sub(" ", text).split())
+
+
 def _cut(text: str, played: float) -> str:
     """The words of `text` said in the `played` share of it."""
     words = text.split()
@@ -1735,7 +1745,7 @@ class Call:
             await self._close_stretch()
             return
         reply, self.reply = self.reply, None
-        reply.generated, text = True, " ".join(reply.text.split())
+        reply.generated, text = True, words_of(reply.text)
         _log(f"call {self.id}: Live's turn {reply.id} complete: {text[:80]!r}")
         if reply.typed and text:  # answered in the chat, never aloud; a turn that only posted leaves it typed
             self.typed = False
@@ -1948,9 +1958,9 @@ class Call:
         elif cut:
             played = float(await self.page.stop() or 0.0)
             self.mine = np.zeros(0, np.float32)
-            spoken = _cut(reply.text, played / reply.seconds if reply.seconds else 0.0)
+            spoken = _cut(words_of(reply.text), played / reply.seconds if reply.seconds else 0.0)
         else:
-            played, spoken = reply.seconds, " ".join(reply.text.split())
+            played, spoken = reply.seconds, words_of(reply.text)
         result = {"spoken_text": spoken, "cut": cut, "played_s": round(played, 2)}
         reply.over.set_result(result)
         self.said_at = self.now()

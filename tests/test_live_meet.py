@@ -184,11 +184,7 @@ def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkey
                 gaps["lookup"] = await ask(
                     "lookup", "Valor, please have your worker look up the import's error rate in the code."
                 )
-                for _ in range(60):
-                    if any(LOOKED_UP in t for t in seen["chat"]):
-                        break
-                    await asyncio.sleep(1)
-                seen["looked_up"] = any(LOOKED_UP in t for t in seen["chat"])
+                await asyncio.sleep(20)  # the worker's answer, said aloud at the next pause (never posted)
                 seen["barge_at"] = await a.cut_in(kokoro, "Valor, tell me a story of five or six sentences about a "
                                                   "launch party.", "Valor, stop. Wait a moment.")  # fmt: skip
                 await asyncio.sleep(6)
@@ -264,8 +260,13 @@ def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkey
     assert re.search(r"thursday", asked, re.IGNORECASE) and re.search(
         r"pricing|copy", asked, re.IGNORECASE
     ), asked
-    # The typed question answered in the chat, not aloud; the lookup posted.
-    assert seen["notice"] and seen["typed"]["chat"] and not seen["typed"]["frames"] and seen["looked_up"]
+    # The typed question answered in the chat, not aloud, with none of Live's thinking in it; the lookup
+    # said aloud, never posted in the call's chat (Tom, 2026-12-11).
+    assert seen["notice"] and seen["typed"]["chat"] and not seen["typed"]["frames"]
+    assert not any("ctrl" in t or "thought" in t for t in seen["chat"]), seen["chat"]
+    assert any(re.search(r"0\.4|point four", x["spoken_text"]) for x in says) and not any(
+        LOOKED_UP in t for t in seen["chat"]
+    )
     # Silence in side talk; cut off by the person asking, not by side talk; heard over crosstalk.
     assert seen["side_talk_frames"] == 0
     assert seen["barge_at"]["cut"] and not seen["over_at"]["cut"]

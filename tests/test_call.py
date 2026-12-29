@@ -735,7 +735,7 @@ def test_what_is_heard_while_the_session_reconnects_is_sent_to_the_next(dsn, tea
         await finish(c)
         return c.gemini.sessions[1]
 
-    first = [kw["audio"].data for k, kw in run(go()).sent if k == "realtime"][0]
+    first = next(kw["audio"].data for k, kw in run(go()).sent if k == "realtime")
     assert len(first) >= 2 * int(0.4 * call.RATE) and any(first)  # Tom's half second, in one send
 
 
@@ -898,6 +898,27 @@ def test_a_typed_line_whose_turn_only_posts_leaves_its_follow_on_unspoken_and_un
     c, done_ = run(go())
     assert c.page.streams == [] and not said_texts(done_)
     assert c.page.posts[1:] == ["Launch: Thursday the 4th."] and not c.the.typed
+
+
+def test_lives_thinking_in_its_transcript_is_never_posted_or_recorded_as_said(dsn, team, quick):
+    """The live Meet test (2026-12-29): a typed answer was posted as "The launch date<ctrl94>thought ...
+    <ctrl95> fourth.": Live's transcript of its speech carried its reasoning."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.gemini.minds.append(["The launch date<ctrl94>thought\nConstraint Check: answer in the chat.<ctrl95> is Thursday."])
+        c.the.chat(LOGAN, "Valor, what's the launch date?")
+        await settle(c.the)
+        c.gemini.minds.append(["We ship<ctrl94>thought\nkeep it short<ctrl95> Monday."])
+        await says(c, LOGAN, "Valor, and the ship date?")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert c.page.posts[1] == "The launch date is Thursday."
+    assert said_texts(done_) == ["We ship Monday."]
+    assert not any("ctrl" in x or "Constraint" in x for x in [*c.the.lines, *c.page.posts])
 
 
 def test_valors_own_post_coming_back_under_another_device_is_not_a_typed_line(dsn, team, quick):
