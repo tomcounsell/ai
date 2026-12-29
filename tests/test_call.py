@@ -377,6 +377,8 @@ async def in_call(dsn, team, page=None, gemini=None, **kw):
     assert await until(lambda: gemini.sessions and the.session is not None)
     assert await until(lambda: call.JOIN_LINE in page.posts)
     assert await until(lambda: len(the.present) == len([p for p in page.people if not p["me"]]))
+    # Live told who is here, which follows knowing it (the kernel's suite at afe6e4225, under load).
+    assert await until(lambda: all(the.names.get(w, w) in the.context_sent for w in the.present))
     return SimpleNamespace(brief=brief, the=the, page=page, gemini=gemini, running=running,
                            session=gemini.sessions[-1])  # fmt: skip
 
@@ -1964,6 +1966,8 @@ def test_after_the_call_gemini_summarises_the_recording_and_the_folder_appears_i
         c.gemini.minds.append(["Monday."])
         await says(c, LOGAN, "Valor, when do we ship?")
         await settle(c.the)
+        # Valor's reply is a line once it is said, after the call settles (the kernel's suite at afe6e4225).
+        assert await until(lambda: any("Valor (spoke): Monday." in x for x in c.the.lines))
         store = c.the.store
         during = list(store.iterdir()) if store.exists() else []
         # Read at the save: the spec's repository and links, edited during the call.
