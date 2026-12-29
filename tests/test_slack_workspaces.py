@@ -35,7 +35,7 @@ class Wire:
         self.history_fails = None
         self.on_message = self.on_hello = None
 
-    async def connect(self, on_message, on_hello):
+    async def connect(self, on_message, on_hello, on_tap):
         self.calls.append("connect")
         if self.fails:
             raise self.fails
@@ -307,9 +307,9 @@ def test_the_outbox_first_sees_every_workspace_after_its_first_try(tmp_path):
     not hold it."""
 
     class Slow(Wire):
-        async def connect(self, on_message, on_hello):
+        async def connect(self, on_message, on_hello, on_tap):
             await asyncio.sleep(0.05)
-            await super().connect(on_message, on_hello)
+            await super().connect(on_message, on_hello, on_tap)
 
     seen = []
     a, slow, refused = Wire("T0AAA"), Slow("T0BBB"), Wire("T0CCC", fails=slack_wire.Refused("invalid_auth"))

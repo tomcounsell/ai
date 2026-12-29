@@ -693,11 +693,15 @@ class Outbox:
         self.named = name
 
     async def wait(self) -> bool:
-        """Until a release or reaction row is written (true), or the
-        tick (false)."""
+        """Until a release or reaction row, or an answer to Tom's Desk
+        (`core/desk_answer.py`), is written (true), or the tick (false)."""
         try:
             async for note in self.listener.notifies(timeout=settings.serve_tick_s):
-                if json.loads(note.payload).get("type") in ("release.requested", "reaction.requested"):
+                if json.loads(note.payload).get("type") in (
+                    "release.requested",
+                    "reaction.requested",
+                    "desk.answered",
+                ):
                     return True
         except psycopg.OperationalError:
             # The listening connection died: wait the tick, then listen on a

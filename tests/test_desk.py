@@ -43,14 +43,14 @@ class Google:
                 tab, _, cells = d["range"].partition("!")
                 first, last = cells.split(":")
                 n = int(first[1:]) - 1
-                width = ord(last[0]) - ord("A") + 1
-                assert first[0] == "A" and int(last[1:]) == n + 1 and len(d["values"][0]) == width
+                at, end = ord(first[0]) - ord("A"), ord(last[0]) - ord("A") + 1
+                assert int(last[1:]) == n + 1 and len(d["values"][0]) == end - at
                 grid = self.tabs[tab.strip("'")]
                 grid += [[] for _ in range(n + 1 - len(grid))]
                 row = grid[n] + [""] * (len(desk.LAPTOP_HEADER) - len(grid[n]))
-                row[:width] = d["values"][0]
+                row[at:end] = d["values"][0]
                 grid[n] = row
-                self.cells.extend(f"{c}{n + 1}" for c in "ABCDEFGHIJ"[:width])
+                self.cells.extend(f"{c}{n + 1}" for c in "ABCDEFGHIJ"[at:end])
         elif resource == desk.VALUES:
             assert params["spreadsheetId"] == desk.SHEET
             tab, _, cells = params["range"].partition("!")

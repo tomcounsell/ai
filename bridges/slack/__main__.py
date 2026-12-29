@@ -59,6 +59,7 @@ def manifest() -> dict:
         "oauth_config": {"scopes": {"user": SCOPES}},
         "settings": {
             "event_subscriptions": {"user_events": EVENTS},
+            "interactivity": {"is_enabled": True},
             "socket_mode_enabled": True,
             "org_deploy_enabled": False,
             "token_rotation_enabled": False,

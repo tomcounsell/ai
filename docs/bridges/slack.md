@@ -466,6 +466,18 @@ reaction for the next wake. A reaction below a later one of
 its message (a 👀 once that is placed, any other once it is requested) is
 closed `superseded` by the outbox and never added.
 
+**Tom's Desk cards** (Tom, 2026-12-29; [plan](../plans/desk-one-tap.md)).
+On the main Mac the bridge shows the top open item of Tom's Desk in his DM:
+a Block Kit card with Approve, No, Later and Answer in words (a modal). A
+tap reaches the app over its own socket as an `interactive` envelope, acked
+at once, and counts only from one of Tom's ids. It is recorded
+(`core/desk_answer.py`), the card shows the answer with Undo for 10 seconds,
+and the next item is posted. One card is open at a time; one whose item was
+answered elsewhere says so. The bridge reads the Sheet every 5 minutes for
+a first card, and logs the seconds from each tap to its record. Every
+bridge passes on the answers to its own Mac's items. The app needs
+Interactivity on (the manifest has it).
+
 ## Stop and recovery
 
 A stopped task's released sends are refused by the broker, as on every
@@ -503,11 +515,12 @@ file's name.
 - **Routing, triage, or judgement.** Which chat belongs to which project is
   the specs'; what a message means is `core/`'s.
 - **Formatting.** Text is sent verbatim with `mrkdwn: false`; no markdown
-  to mrkdwn, no Block Kit. `<!channel>` and `<!here>` are not escaped.
+  to mrkdwn, no Block Kit but Tom's Desk cards. `<!channel>` and `<!here>` are not escaped.
 - **Progress of its own.** No streaming or status lines, and no reaction
   the kernel did not request.
-- **Edits, deletions, slash commands, or buttons.** Answers and stops bind
-  by reply text, as on every channel.
+- **Edits, deletions, slash commands, or buttons**, but for Tom's Desk
+  cards. Every other answer, and every stop, binds by reply text, as on
+  every channel.
 - **Retries of a write.** A post is retried only by waiting out a 429 on a
   later part of a send already under way.
 
@@ -518,14 +531,17 @@ file's name.
 | `bridges/slack/wire.py` | The only module importing `slack_sdk`: the socket, the read and write clients, the IM and name caches, uploads, downloads with the host check, `reactions.add` and `reactions.remove`, and the canvas calls |
 | `bridges/slack/inbound.py` | One message, or Tom's reaction, to the `Inbound` fields; `person`, the one function that builds a person's id |
 | `bridges/slack/bridge.py` | `SlackBridge`: connect, the live handler and its acks, gap fill, the outbox loop, and SIGTERM |
+| `bridges/slack/cards.py` | Tom's Desk cards: what one shows, a tap, the modal and Undo |
 | `bridges/slack/gap.py` | The per-method budget and a chat's pass in progress |
 | `bridges/slack/send.py` | `slack.send_message` and `slack.write_canvas` perform and lookup, and reactions |
 | `bridges/slack/state.py` | `slack-seen.json` |
-| `bridges/slack/kernel.py` | The port gathered into one object, so the bridge imports only `core.bridge`, `core.broker`, `core.db`, `core.intake`, `core.settings`, and `core.credentials` |
+| `bridges/slack/kernel.py` | The port gathered into one object, so the bridge imports only `core.bridge`, `core.broker`, `core.db`, `core.intake`, `core.settings`, `core.credentials`, and `core.desk_answer` |
 | `bridges/slack/__main__.py` | The verbs `run`, `keys`, `manifest`, and `--plist` |
 
 ## Gaps
 
+- **Buttons on a user-token post** are unverified until the first live tap:
+  Slack's docs do not say whether they reach the app.
 - **Metadata on a user-token post** is unverified until the live window.
   Lookup works either way; the marker only makes the match exact.
 - **File posts carry no metadata.** `completeUploadExternal` takes none, so

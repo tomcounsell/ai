@@ -49,6 +49,9 @@ desk add --mac MAC --step STEP --why WHY --link URL [--command CMD]
                                thread that raised it and the command to copy;
                                prints its key (core/desk.py)
 desk done KEY                  mark that row done
+desk answered                  Tom's answer to an item of this Mac's (JSON on
+                               stdin), sent by the main Mac over ssh, in the
+                               kernel job's environment (core/desk_answer.py)
 desk rows --project P --person NAME
                                what that person's desk shows now, across the
                                project's client, as JSON; writes nothing
@@ -1352,6 +1355,22 @@ def _receive(lookup: bool) -> None:
     print(json.dumps({"received_id": asyncio.run(go())}))
 
 
+def _desk_answered() -> None:
+    """`python -m core desk answered`, in the kernel job's environment:
+    Tom's answer to an item of this Mac's (JSON on stdin), sent by the main
+    Mac (`core/desk_answer.py`). This Mac's Slack bridge passes it on."""
+    from core import desk_answer
+
+    _kernel_env()
+    given = json.loads(sys.stdin.read())
+
+    async def go():
+        async with await db.connect() as conn:
+            await desk_answer.hand_in(conn, given)
+
+    asyncio.run(go())
+
+
 def _review_relay() -> None:
     """`python -m core review-relay`, in the kernel job's environment: an
     item another Mac's nightly review relayed (JSON on stdin), reported to
@@ -1451,6 +1470,8 @@ def _sync(args) -> bool:
                     )
 
             print(asyncio.run(_person()))
+        elif args.desk_command == "answered":
+            _desk_answered()
         elif not asyncio.run(desk.done(args.key, date.today())):
             raise SystemExit(f"no open row {args.key} on {desk.URL}")
     elif args.command == "backup":
@@ -1663,6 +1684,7 @@ def main() -> None:
         desk_add.add_argument(flag, required=True)
     desk_add.add_argument("--command", dest="cmd", default="")
     desk_cmd.add_parser("done").add_argument("key")
+    desk_cmd.add_parser("answered")
     for name in ("rows", "open"):
         person = desk_cmd.add_parser(name)
         person.add_argument("--project", required=True)

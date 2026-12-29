@@ -36,11 +36,13 @@ class Kernel:
     inbound_dir: str
     transcribe: Any  # attachment -> attachment, with its transcript when it is audio; blocks
     serve_tick_s: float
+    desk: Any  # `core.desk_answer`: Tom's answers to Tom's Desk
+    desk_chat: str | None  # Tom's Slack DM, when it is this Mac's operator chat
 
 
 def from_core(dsn: str | None = None) -> Kernel:
     """The port; `dsn` names the database, the ledger when none."""
-    from core import bridge, broker, db, intake
+    from core import bridge, broker, db, desk_answer, intake
     from core.settings import settings
 
     @asynccontextmanager
@@ -51,6 +53,7 @@ def from_core(dsn: str | None = None) -> Kernel:
         finally:
             await c.close()
 
+    operator = intake.operator_chat() or ("", "")
     return Kernel(
         Inbound=intake.Inbound,
         Release=bridge.Release,
@@ -72,6 +75,10 @@ def from_core(dsn: str | None = None) -> Kernel:
         inbound_dir=str(Path(settings.inbound_dir).expanduser()),
         transcribe=bridge.transcribe,
         serve_tick_s=settings.serve_tick_s,
+        desk=desk_answer,
+        desk_chat=operator[1]
+        if operator[0] == "slack" and operator[1] in settings.operator_slack_ids
+        else None,
     )
 
 

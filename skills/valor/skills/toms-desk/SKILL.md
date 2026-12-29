@@ -71,7 +71,11 @@ Keep the wake set while the item is open, and drop it once it is settled.
     else tell Tom where it went.
 - **A task's question** answered on a card is recorded as Tom's answer
   "via Tom's Desk". The task carries on like any other answer.
-- **Timing.** On the main Mac, a card's decision is delivered on the next
+- **From his phone.** Tom also answers with one tap on a card in his Slack
+  DM. That reaches you in the same words about 10 seconds later, whichever
+  Mac you are on. "Approved: ..." repeats your recommendation, so write one he
+  can say yes to.
+- **Timing on the canvas.** On the main Mac, a card's decision is delivered on the next
   watch run, about 30 minutes. On another Mac it takes up to about an hour,
   while the decisions file syncs. The canvas hides a decided card at once.
 

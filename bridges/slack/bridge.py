@@ -8,9 +8,10 @@ once one has connected: a `Release` goes to `outbox.perform`, and a
 `ReactionDue` is placed here. A workspace whose connect fails keeps
 trying, one `serve_tick_s` apart, while the others serve.
 `tick()`, which `serve` calls on every `serve_tick_s` wake, fills the
-gap of each connected workspace; so does each new socket session of a
-workspace (Slack's `hello`), for that workspace. `slack_sdk`'s session
-monitor keeps each socket up.
+gap of each connected workspace, after starting a pass over Tom's Desk
+cards (`cards.py`); so does each new socket session of a workspace
+(Slack's `hello`), for that workspace. `slack_sdk`'s session monitor keeps
+each socket up.
 
 Receiving: every envelope that is not a message, or is a message that is
 not a person's in an owned chat, is acked on arrival, so Slack never
@@ -58,6 +59,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from bridges.slack import gap, inbound
+from bridges.slack.cards import Cards
 from bridges.slack.send import Sender
 from bridges.slack.state import Seen
 from bridges.slack.wire import Refused, SlackWire, WireError
@@ -75,6 +77,8 @@ class SlackBridge:
         self.kernel = kernel
         self.senders = {t: Sender(w, kernel) for t, w in self.wires.items()}
         self.budgets = {t: gap.Budget() for t in self.wires}
+        self.cards = Cards(self.wires, kernel)
+        self._carding: asyncio.Task | None = None
         self._filling = {t: asyncio.Lock() for t in self.wires}
         self._seen = Seen(seen)
         self._passes: dict[str, gap.Pass] = {}
@@ -220,6 +224,8 @@ class SlackBridge:
         return {t: await w.connected() for t, w in self.wires.items()}
 
     async def tick(self) -> None:
+        if self._carding is None or self._carding.done():
+            self._carding = self._spawn(self._logged(self.cards.tick()))
         for t, w in self.wires.items():
             if await w.connected():
                 await self.fill(t)
@@ -234,9 +240,12 @@ class SlackBridge:
         async def on_message(envelope_id: str, event: dict[str, Any]) -> None:
             await self.handle(envelope_id, event, wire)
 
+        async def on_tap(payload: dict[str, Any]) -> None:
+            await self._logged(self.cards.tap(wire, payload))
+
         while True:
             try:
-                await wire.connect(on_message, lambda: self._spawn(self.fill(team)))
+                await wire.connect(on_message, lambda: self._spawn(self.fill(team)), on_tap)
                 log.info("connected to %s as %s", wire.team_id, wire.user_id)
                 up.set()
                 if tried is not None:
@@ -250,10 +259,17 @@ class SlackBridge:
                 tried.set()
             await asyncio.sleep(self.kernel.serve_tick_s)
 
-    def _spawn(self, coro) -> None:
+    def _spawn(self, coro) -> asyncio.Task:
         task = asyncio.create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _logged(self, coro) -> None:
+        try:
+            await coro
+        except Exception:
+            log.exception("a Tom's Desk card failed; the next tick tries again")
 
     # -- receiving ---------------------------------------------------------
 

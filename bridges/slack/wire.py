@@ -132,11 +132,18 @@ class SlackWire:
 
     # -- the connection ----------------------------------------------------
 
-    async def connect(self, on_message: Handler, on_hello: Callable[[], None]) -> None:
+    async def connect(
+        self,
+        on_message: Handler,
+        on_hello: Callable[[], None],
+        on_tap: Callable[[dict[str, Any]], Awaitable[None]],
+    ) -> None:
         """`auth.test`, then the socket. `on_message(envelope_id, event)`
         runs as its own task for each `message` and `reaction_added` event
-        and acks it itself; every other envelope is acked here on arrival. `on_hello()` is
-        called on each new socket session."""
+        and acks it itself; every other envelope is acked here on arrival.
+        `on_tap(payload)` runs as its own task for each `interactive` one, a
+        button or a modal of this app's, once acked (Slack waits 3 s).
+        `on_hello()` is called on each new socket session."""
         from slack_sdk.http_retry.builtin_async_handlers import (
             AsyncConnectionErrorRetryHandler,
             AsyncRateLimitErrorRetryHandler,
@@ -166,6 +173,8 @@ class SlackWire:
                 self._spawn(on_message(req.envelope_id, event))
             else:
                 await self.ack(req.envelope_id)
+                if req.type == "interactive":
+                    self._spawn(on_tap(req.payload or {}))
 
         async def message(client, msg: dict, raw: str | None) -> None:
             if msg.get("type") == "hello":
@@ -323,6 +332,25 @@ class SlackWire:
             ),
         )
         return out["ts"]
+
+    async def post_blocks(self, channel: str, text: str, blocks: list[dict]) -> str:
+        """A message of Block Kit `blocks`, `text` its notification; its `ts`."""
+        out = await self._write(
+            "chat_postMessage",
+            channel=channel,
+            text=text,
+            blocks=blocks,
+            unfurl_links=False,
+            unfurl_media=False,
+        )
+        return out["ts"]
+
+    async def update(self, channel: str, ts: str, text: str, blocks: list[dict]) -> None:
+        await self._write("chat_update", channel=channel, ts=ts, text=text, blocks=blocks)
+
+    async def open_view(self, trigger_id: str, view: dict) -> None:
+        """A modal for the person who tapped; the trigger lasts 3 seconds."""
+        await self._write("views_open", trigger_id=trigger_id, view=view)
 
     async def react(self, channel: str, ts: str, name: str) -> None:
         """`reactions.add`; a reaction already there (`already_reacted`)

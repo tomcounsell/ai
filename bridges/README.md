@@ -26,7 +26,7 @@ Governed by [docs/bridges/telegram.md](../docs/bridges/telegram.md), which owns 
 ## Effect classes
 
 - Inbound receipt is `read`.
-- Delivering a message is `act` (send). A bridge delivers only what the broker released on the ledger (`release.requested`); it never decides that a message may go.
+- Delivering a message is `act` (send). A bridge delivers only what the broker released on the ledger (`release.requested`); it never decides that a message may go. The one exception is Tom's Desk cards in his own Slack DM (`bridges/slack/cards.py`; Tom, 2026-12-29).
 - Posting a withdrawable draft where the channel allows it is `propose`.
 - A bridge declares, per operation, which class it performs, and reaches the world only through the broker.
 
