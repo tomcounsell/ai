@@ -160,7 +160,11 @@ against a new Meet with a second device of Valor's account
   once (not again when Live posted it itself). The call cuts Valor off
   when the person he answers speaks over him for `BARGE_S`, drops the rest
   of what Live sends of that reply and tells Live what was heard of it;
-  Live's own barge-in is off, so side talk does not stop him. A reply
+  Live's own barge-in is off, so side talk does not stop him. Live hears
+  nothing sent while its own turn runs (`NO_INTERRUPTION`: "we decided the
+  launch is Thursday", said 2 s into a reply, reached no transcript, probe,
+  2026-12-29), so what the person says from the `BARGE_S` that cut him
+  until that turn is over is sent to Live again once it is (`Call.kept`). A reply
   answering no one (a failed post said aloud) stops for anyone.
   Live's usage is metered as it comes, at `gemini-live-1`'s rates by
   modality. What the one mind did as code is Live's own now, or its

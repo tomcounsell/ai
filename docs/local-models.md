@@ -19,7 +19,7 @@ disk.
 
 | Model | Size | Where | Used by | Macs | Reinstall |
 |---|---|---|---|---|---|
-| Parakeet TDT 0.6B v3, ONNX int8 (`istupakov/parakeet-tdt-0.6b-v3-onnx`) | 670 MB | `~/.cache/huggingface/hub` | Valor's voice service transcribes every voice note and audio attachment: `tools/voice.py:75`, model named at `core/settings.py:554` | all four | `$PY -m tools.voice fetch` |
+| Parakeet TDT 0.6B v3, ONNX int8 (`istupakov/parakeet-tdt-0.6b-v3-onnx`) | 670 MB | `~/.cache/huggingface/hub` | Valor's voice service transcribes every voice note and audio attachment: `tools/voice.py:75`, model named at `core/settings.py:601` | all four | `$PY -m tools.voice fetch` |
 | Silero VAD (`istupakov/silero-vad-onnx`) | 2 MB | `~/.cache/huggingface/hub` | the same service, which cuts long audio into segments: `tools/voice.py:76` | all four | `$PY -m tools.voice fetch` |
 | Kokoro v1.0 (`kokoro-v1.0.onnx`, `voices-v1.0.bin`) | 337 MB | `~/.cache/kokoro-onnx` | Valor's speech out when a turn has no Gemini key (else it speaks in the call's Gemini voice), the present skill's `tts.py`: `tools/voice.py:47-50`, `core/settings.py:602`, passed to turns at `core/__main__.py:352` | all four | `$PY -m tools.voice fetch` |
 | granite4.1:3b (Ollama) | 2.1 GB | `~/.ollama/models` | Yudame Tools' editor model: tidies dictation, and writes meeting notes on a Mac under 16 GiB (qwen3.5:9b writes them on a larger one). Default at `Sources/YudameToolsKit/LocalModels/Ollama.swift:12`; no Mac overrides `editorModel` | all four | Yudame Tools' Setup page (it downloads without asking where `approveDownloads` is on, three Macs; elsewhere it waits for Download), or `ollama pull granite4.1:3b` |
@@ -48,7 +48,7 @@ on first use if removed.
 - **tev1:0.8b** (Ollama, 811 MB, the main Mac). This is a local 0.75B decision
   model built from a local file (`FROM` a blob, not the registry), so it
   cannot be pulled again. Nothing in any repository names it, and Valor's
-  Jev calls go to the hosted API (`core/settings.py:305`). Ask Tom before
+  Jev calls go to the hosted API (`core/settings.py:315`). Ask Tom before
   removing it.
 
 ## Held for an open task
