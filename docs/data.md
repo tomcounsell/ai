@@ -187,7 +187,8 @@ payload carries the ids listed; a reader relies on nothing else.
 | `routines/watch/runner.py` | `watch.needs` | `host` (the Mac's own health `machine` name), `items` (its `needs`, sorted); on the `watch` routine's objective, on the main Mac only, written after the run's reconcile of the "At Valor's Macs" tab of Tom's Desk (`core/desk.py`) for each read Mac whose list changed | What needs Tom at each Mac, as last put on the Sheet |
 | `core/desk_answer.py` | `desk.answered` | On the `desk` stream: `key`, `choice` (`approve`, `no`, `later`, `note`), `text`, `by`, `source`, `needed` and `since` of the item; `handed` (`<Mac>:<row id>`) when the main Mac sent it | Tom's one-tap answer to an item of Tom's Desk |
 | `core/desk_answer.py` | `desk.undone`, `desk.passed` | `key`, with `by` and `source`; or `key`, `answer` (the answer's row id), `sheet` and `reached` (whether the Decision cell, and the item's Mac, took it) | The answer taken back in time, or passed on |
-| `core/desk_answer.py` | `desk.card` | `key`, `item` (as shown), `channel`, `ts`, `open` | How a Slack card stands |
+| `core/desk_answer.py` | `desk.card` | `key`, `item` (as shown), `channel`, `ts`, `open`, `heading`, `replaced` | How a Slack card stands |
+| `core/desk_answer.py` | `desk.restart`, `desk.restarted` | none; `restart` (the id carried out) | `desk restart` asked for, and done by the card bridge |
 | `core/desk_answer.py` | `desk.hidden` | `key`, `since`, `needed`, `word` | An item a tax word kept off the cards though its row has no Hold, once per wait |
 | `core/desk_answer.py` | `desk.reach`, `desk.told` | `host`, `up`, `since` (when its cards were last up); or `reach` (that row's id) | On the watching Mac: a Mac's cards went down or came back, and that Tom was told |
 
