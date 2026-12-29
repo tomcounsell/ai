@@ -308,6 +308,14 @@ def test_an_answered_row_is_never_rewritten_and_a_later_wait_is_a_new_row_answer
         key: {"needed": "Decide: x", "since": "2026-12-18 11:30:00", "decision": "Not yet."}
     }
     assert len(items(g)) == 2
+    # Tom sorts the tab, `#2` above its ask's first row: `#2` is still the latest wait, no `#3`.
+    g.tabs[desk.ITEMS][1:3] = [g.tabs[desk.ITEMS][2], g.tabs[desk.ITEMS][1]]
+    answer(g, 1, "")  # its answer taken back on the canvas: open again
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00", "Decide: v")]}, g)
+    assert [(r["Key"], r["Question"]) for r in items(g)] == [(f"{key}#2", "Decide: v"), (key, "Decide: x")]
+    tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 13:00:00")]}, g)  # answered? no: rewritten
+    assert len(items(g)) == 2
+    answer(g, 1, "Not yet")
     # The ask gone: delivered while the answer is within its days, for a Mac that missed a run.
     assert list(tab({"Valor the Alpha": []}, g, date(2026, 12, 17))) == [key]
     assert tab({"Valor the Alpha": []}, g, date(2026, 12, 18)) == {}

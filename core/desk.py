@@ -800,6 +800,12 @@ def base(key: str) -> str:
     return re.sub(r"#\d+$", "", key)
 
 
+def _n(key: str) -> int:
+    """Which wait of its ask an Items Key is: `<key>` 1, `<key>#2` 2; 0 for none."""
+    m = re.search(r"#(\d+)$", key)
+    return int(m[1]) if m else 1 if key else 0
+
+
 def label(urgent: str, important: str) -> str:
     """The Eisenhower quadrant's label (`docs/desk-standard.md`): blank
     Urgent counts as No, blank Important as Yes, as the Label formula does."""
@@ -930,12 +936,11 @@ async def reconcile_items(
     today = today or datetime.now(UTC).date()
     rows = await read_items(google)
     wanted = {r[ASK_KEY]: card(r, today) for asked in macs.values() for r in asked}
+    # Each ask's latest wait is its highest `#n`, wherever its row sits (Tom may sort the tab).
     latest: dict[str, dict[str, str]] = {}
-    count: dict[str, int] = {}
     for r in rows:
-        if r["Key"]:
+        if r["Key"] and _n(r["Key"]) >= _n(latest.get(base(r["Key"]), {}).get("Key", "")):
             latest[base(r["Key"])] = r
-            count[base(r["Key"])] = count.get(base(r["Key"]), 0) + 1
     data, new = [], []
     for key, c in wanted.items():
         r = latest.get(key)
@@ -943,7 +948,7 @@ async def reconcile_items(
             new.append(c)
         elif answered(r):
             if r["Asked since"][:16] != c[ASKED][:16]:
-                new.append([f"{key}#{count[key] + 1}", *c[1:]])
+                new.append([f"{key}#{_n(r['Key']) + 1}", *c[1:]])
         elif _bare([r[h] for h in ITEMS_HEADER[:WRITES]]) != _bare(c):
             data.append({"range": f"'{ITEMS}'!A{r['row']}:R{r['row']}", "values": [[r["Key"], *c[1:]]]})
     for key, r in latest.items():

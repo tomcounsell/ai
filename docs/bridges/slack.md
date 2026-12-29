@@ -469,8 +469,9 @@ closed `superseded` by the outbox and never added.
 **Tom's Desk cards** (Tom, 2026-12-29; [plan](../plans/desk-one-tap.md)).
 On the main Mac the bridge shows the top open item of Tom's Desk in his DM:
 a Block Kit card with Approve, No, Later and Answer in words (a modal).
-Items come one project at a time (the project of the most urgent item
-first, priority then age within), and a card that opens a project's run, or
+Items come one project at a time, from the Items tab (the project whose
+own first card ranks highest first; within it Do now, Delegate, Schedule,
+Drop, then Order, then age), and a card that opens a project's run, or
 follows no earlier card, carries the project's name as its heading. A card
 leaves out an empty recommendation, context or link rather than print a
 filler line. Its "Open the thread" link is the row's Answer here, except
