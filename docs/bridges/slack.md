@@ -473,7 +473,10 @@ Items come one project at a time (the project of the most urgent item
 first, priority then age within), and a card that opens a project's run, or
 follows no earlier card, carries the project's name as its heading. A card
 leaves out an empty recommendation, context or link rather than print a
-filler line. A
+filler line. `python -m core desk restart` starts the cards over: on its next
+tick the bridge turns every card whose item still waits on Tom into "Replaced
+by a new card below.", with nothing answered, and posts the top item with
+its project heading. A
 tap reaches the app over its own socket as an `interactive` envelope, acked
 at once, and counts only from one of Tom's ids. It is recorded
 (`core/desk_answer.py`), the card shows the answer with Undo for 10 seconds,

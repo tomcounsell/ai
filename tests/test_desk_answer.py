@@ -897,3 +897,121 @@ def test_the_canvas_takes_one_project_at_a_time_and_hides_an_empty_recommendatio
     assert '"Valor recommends", and only when Recommendation is filled' in prompt
     assert '"Yes, go with the recommendation"; shown only when Recommendation is filled' in prompt
     assert "Leave out any field that is empty" in prompt
+
+
+# -- starting over --------------------------------------------------------------------------
+
+
+def test_starting_over_retires_each_card_still_waiting_and_posts_the_top_one_with_its_project(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1"), row("m-test:q:t2:q1", "Second"),
+              row("m-test:q:t3:q1", "Third"))  # fmt: skip
+    cards, w = board(fresh, g, monkeypatch)
+    C, D, E = "1797000002.0", "1797000003.0", "1797000004.0"
+
+    async def go():
+        await cards.tick()
+        await cards.tap(w, press(w, A, "approve"))  # answered and passed on: A stays as it is
+        await cards.tap(w, press(w, B, "later"))  # closed, but waits on Tom again tomorrow
+        monkeypatch.setattr(desk_answer, "_answers", lambda a, i: a is not None and a["choice"] != "later")
+        cards._looked = float("-inf")
+        await cards.tick()  # C, the third, is open; B's item waits on Tom again
+        assert set(w.buttons(C)) == ALL and w.heading(C) == ""
+        async with await db.connect(fresh) as conn:
+            before = [i["Key"] for i in await desk_answer.open_items(conn, google=g)]
+            await desk_answer.restart(conn)
+        cards._looked = time.monotonic()  # a restart does not wait for the next look
+        await cards.tick()
+        await cards.tick()
+        async with await db.connect(fresh) as conn:
+            after = [i["Key"] for i in await desk_answer.open_items(conn, google=g)]
+            return before, after, await rows(conn, "desk.answered"), await desk_answer.restarting(conn)
+
+    with bridges.operator(tmp_path):
+        before, after, answered, pending = run(go())
+    assert before == after == ["m-test:q:t2:q1", "m-test:q:t3:q1"] and pending is None
+    assert "You answered: Approved" in w.said(A)
+    for ts in (B, C):
+        assert w.shown[ts][0] == slack_cards.REPLACED and w.buttons(ts) == {}
+        assert [b["type"] for b in w.shown[ts][1]] == ["section"]
+    assert list(w.shown) == [A, B, C, D] and w.shown[D][0] == "Second"
+    assert w.heading(D) == "a" and set(w.buttons(D)) == ALL  # the same project as C, named again
+    assert [a["choice"] for a in answered] == ["approve", "later"]
+    assert [decision(g, n) for n in (2, 3, 4)] == ["Approved: ship it", "", ""]
+    assert E not in w.shown and len(delivered) == 1
+
+
+def test_a_restart_waits_for_slack_and_only_the_newest_one_counts(fresh, tmp_path, monkeypatch):
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def ask():
+        async with await db.connect(fresh) as conn:
+            await desk_answer.restart(conn)
+
+    async def go():
+        await cards.tick()
+        await ask()
+        w.up = False
+        await cards.tick()
+        assert list(w.shown) == [A] and set(w.buttons(A)) == ALL  # still pending
+        w.up = True
+        await cards.tick()
+        assert w.shown[A][0] == slack_cards.REPLACED and set(w.buttons(B)) == ALL
+        await cards.tick()
+        assert len(w.shown) == 2  # done once
+        await ask()
+        await cards.tick()
+        await cards.tick()
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert len(w.shown) == 3 and w.shown[B][0] == slack_cards.REPLACED and w.heading("1797000002.0") == "a"
+
+
+def test_starting_over_with_nothing_waiting_retires_and_posts_nothing(fresh, tmp_path, monkeypatch):
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        g.tabs[desk.LAPTOP][1] = [""] * 11  # answered in its thread
+        async with await db.connect(fresh) as conn:
+            await desk_answer.restart(conn)
+        await cards.tick()
+        async with await db.connect(fresh) as conn:
+            return await desk_answer.restarting(conn)
+
+    with bridges.operator(tmp_path):
+        assert run(go()) is None
+    assert list(w.shown) == [A] and w.shown[A][0] == "No longer waiting on you." and w.buttons(A) == {}
+
+
+def test_an_answer_still_in_its_undo_time_keeps_its_undo_through_a_restart(
+    fresh, tmp_path, monkeypatch, delivered
+):
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0.4)
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1"), row("m-test:q:t2:q1", "Second"))
+    cards, w = board(fresh, g, monkeypatch)
+    C = "1797000002.0"
+
+    async def go():
+        await cards.tick()
+        tapped = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        while "undo" not in w.buttons(A) or B not in w.shown:
+            await asyncio.sleep(0.01)
+        async with await db.connect(fresh) as conn:
+            await desk_answer.restart(conn)
+        await cards.tick()
+        assert set(w.buttons(A)) == {"undo"} and w.shown[B][0] == slack_cards.REPLACED
+        assert w.shown[C][0] == "Second" and w.heading(C) == "a"
+        await cards.tap(w, press(w, A, "undo"))
+        await tapped
+        async with await db.connect(fresh) as conn:
+            return [c["ts"] for c in await desk_answer.cards(conn) if c["open"]]
+
+    with bridges.operator(tmp_path):
+        opened = run(go())
+    assert opened == [A] and set(w.buttons(A)) == ALL and delivered == []
+    assert "I will ask this again" in w.said(C)

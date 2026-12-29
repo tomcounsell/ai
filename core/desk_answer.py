@@ -354,6 +354,40 @@ async def posted(conn) -> dict[str, Any] | None:
     return row and row[0]
 
 
+async def cards(conn) -> list[dict[str, Any]]:
+    """Every card posted, each as it last stood, oldest first."""
+    rows = await (
+        await conn.execute(
+            "SELECT payload FROM (SELECT DISTINCT ON (payload->>'ts') id, payload FROM events "
+            "WHERE task_id = %s AND type = 'desk.card' ORDER BY payload->>'ts', id DESC) c ORDER BY id",
+            (STREAM,),
+        )
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+async def restart(conn) -> None:
+    """Ask the bridge that shows cards to retire them and start again from
+    the top (Tom, 2026-12-29: "let's start over with the new improved card
+    style")."""
+    await ledger.append(conn, STREAM, "desk.restart", {})
+
+
+async def restarting(conn) -> int | None:
+    """The newest restart, unless it was carried out."""
+    row = await (
+        await conn.execute(
+            "SELECT id FROM events WHERE task_id = %s AND type = 'desk.restart' ORDER BY id DESC LIMIT 1",
+            (STREAM,),
+        )
+    ).fetchone()
+    return row[0] if row and not await _has(conn, "desk.restarted", {"restart": row[0]}) else None
+
+
+async def restarted(conn, restart: int) -> None:
+    await ledger.append(conn, STREAM, "desk.restarted", {"restart": restart})
+
+
 def _up() -> Path:
     return Path(settings.pg_passfile).expanduser().parent / "desk-cards-up"
 

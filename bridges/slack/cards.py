@@ -38,6 +38,7 @@ FAILED = "That did not go through. Tap again."
 MISSED = "That did not go through. I will ask again in a minute."
 OLD = "This card is out of date. Answer on the newest one."
 AGAIN = "I may have missed a tap here, so I am asking again below."
+REPLACED = "Replaced by a new card below."
 HINT = "This card changes once I have your answer. If it does not, tap again."
 OFF = "My cards here stopped working at "  # how each notice of an outage starts
 AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not slow
@@ -166,7 +167,8 @@ class Cards:
             wire = self.wires.get(chat.partition("/")[0]) if chat else None
             gap = self._gap
             looked = time.monotonic() - self._looked < LOOK_S
-            if wire is None or (looked and gap is None) or not await wire.connected():
+            restart = await desk.restarting(conn) if wire is not None else None
+            if wire is None or (looked and gap is None and restart is None) or not await wire.connected():
                 return
             self._looked = time.monotonic()
             if gap is not None and datetime.now(UTC) - gap > desk.DOWN:
@@ -174,7 +176,11 @@ class Cards:
             items = await desk.open_items(conn)
             last = await desk.card(conn)
             top = items[0] if items else None
-            if last is not None:
+            if restart is not None:
+                await self._start_over(conn, wire, items)
+                await self._show(conn, wire, top, fresh=True)
+                await desk.restarted(conn, restart)
+            elif last is not None:
                 same = next((i for i in items if i["Key"] == last["key"]), None)
                 if same is None:
                     await self._mark(conn, wire, last, "No longer waiting on you.")
@@ -184,6 +190,20 @@ class Cards:
             await self._show(conn, wire, top)
             if self._gap == gap:
                 self._gap = None
+
+    async def _start_over(self, conn, wire: SlackWire, items: list[dict[str, str]]) -> None:
+        """Each card whose item still waits on Tom, open or not, says it is
+        replaced, with nothing answered; an open one whose item does not wait
+        any more says so. A card whose answer can still be undone stays."""
+        waiting = {i["Key"] for i in items}
+        for card in await self.kernel.desk.cards(conn):
+            said = REPLACED if card["key"] in waiting else "No longer waiting on you." if card["open"] else ""
+            if said:
+                text = {"type": "section", "text": {"type": "plain_text", "text": said}}
+                await wire.update(card["channel"], card["ts"], said, [text])
+                await self.kernel.desk.carded(
+                    conn, card["item"], card["channel"], card["ts"], False, card.get("heading", "")
+                )
 
     async def _tell_outage(self, conn) -> None:
         """Tell Tom that another Mac's cards are down, once."""
@@ -322,13 +342,13 @@ class Cards:
         except WireError as e:
             log.warning("the card for %s was not updated: %s", item["Key"], e)
 
-    async def _show(self, conn, wire: SlackWire, item: dict[str, str] | None) -> None:
-        """A card for `item`, unless one is open."""
+    async def _show(self, conn, wire: SlackWire, item: dict[str, str] | None, *, fresh: bool = False) -> None:
+        """A card for `item`, unless one is open; `fresh`, the first of a new run."""
         desk = self.kernel.desk
         if item is None or await desk.card(conn) is not None:
             return
         # The project named once, on the first card of its run (Tom, 2026-12-29).
-        last = await desk.posted(conn)
+        last = None if fresh else await desk.posted(conn)
         heading = item["Project"] if last is None or last["item"]["Project"] != item["Project"] else ""
         channel = await wire.open_im(self.kernel.desk_chat.partition("/")[2])
         ts = await wire.post_blocks(

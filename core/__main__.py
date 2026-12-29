@@ -52,6 +52,9 @@ desk done KEY                  mark that row done
 desk answered                  Tom's answer to an item of this Mac's (JSON on
                                stdin), sent by the main Mac over ssh, in the
                                kernel job's environment (core/desk_answer.py)
+desk restart                   retire the cards in Tom's DM, nothing answered, and
+                               post the top open item again, its project named, in
+                               the kernel job's environment (core/desk_answer.py)
 desk rows --project P --person NAME
                                what that person's desk shows now, across the
                                project's client, as JSON; writes nothing
@@ -1371,6 +1374,19 @@ def _desk_answered() -> None:
     asyncio.run(go())
 
 
+def _desk_restart() -> None:
+    """`python -m core desk restart`, in the kernel job's environment."""
+    from core import desk_answer
+
+    _kernel_env()
+
+    async def go():
+        async with await db.connect() as conn:
+            await desk_answer.restart(conn)
+
+    asyncio.run(go())
+
+
 def _review_relay() -> None:
     """`python -m core review-relay`, in the kernel job's environment: an
     item another Mac's nightly review relayed (JSON on stdin), reported to
@@ -1472,6 +1488,8 @@ def _sync(args) -> bool:
             print(asyncio.run(_person()))
         elif args.desk_command == "answered":
             _desk_answered()
+        elif args.desk_command == "restart":
+            _desk_restart()
         elif not asyncio.run(desk.done(args.key, date.today())):
             raise SystemExit(f"no open row {args.key} on {desk.URL}")
     elif args.command == "backup":
@@ -1685,6 +1703,7 @@ def main() -> None:
     desk_add.add_argument("--command", dest="cmd", default="")
     desk_cmd.add_parser("done").add_argument("key")
     desk_cmd.add_parser("answered")
+    desk_cmd.add_parser("restart")
     for name in ("rows", "open"):
         person = desk_cmd.add_parser(name)
         person.add_argument("--project", required=True)
