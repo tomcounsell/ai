@@ -1,7 +1,12 @@
 # The grader, first slice: a start read and a finish read, notes only
 
-Proposal (task 582356c33b98, 2026-12-29 revision, section 10 / "The first
-slice"; kept outside the repo since it names clients). Evidence: the 28
+Proposal (task 582356c33b98, 2026-12-29 revision; kept outside the repo since it
+names clients). The request cites "section 8"; in the revised PDF the slice is
+section 10, "The first slice" (section 8 there is "Not a second orchestrator",
+which this plan also follows). Every bullet of the request matches section 10's
+text: two reads, note-only, the client's rooms plus Valor's deliveries to Tom,
+prompt unchanged, memory in slice two, replay first. The build re-reads both
+sections against the HTML copy before merge. Evidence: the 28
 stories of task 48937c932e05. Client names are kept out of this repo, so the
 first client is written `[client]` here; the verbatim card text is in the
 private project folder beside its spec.
@@ -16,8 +21,9 @@ read, a check) and **grader.finish** (the finish read, a verification layer).
 Each is ledgered in `core/guards.py` SEEDED: incident "the 28 stories, task
 48937c932e05: kinds 1 (called done, and it wasn't), 2 (one reading, no
 check) and 5 (a rule missed under load)", mission items [1, 6], granted
-2026-12-29, expires 2027-03-29; a firing is a note given (`grader.read` with
-a note). Nothing else here holds, blocks, routes or posts.
+2026-12-29, expires 2027-03-29. A firing is a note given: the expiry routine's
+firing query (`core/routines.py`, today only `machine.VERDICT_ROWS` with a
+`guard_id`) also reads `grader.noted` rows, whose payload carries the guard id. Nothing else here holds, blocks, routes or posts.
 
 ## What is built
 
@@ -46,18 +52,29 @@ a note). Nothing else here holds, blocks, routes or posts.
    turn. A turn that ends first gets no start read.
 4. **Finish read**: on a graded task turn that leaves a delivery, stop or
    question for a person (from `signals.collect`), and on each message a graded
-   chat session sends to a person, after it goes (no hold). It reads the result
+   chat session sends to a person, after it goes (no hold): the trigger is the
+   send's `effect.outcome` row of kind `done` (`core/broker.py`, a `*.send_message`
+   or `email.send`). A held, refused or failed send gets no read. It reads the result
    as its reader will (opens the file, PDF or page; checks claims like "live"
    against what it can see) and says which earlier notes the turn acted on
    (`acted`). Runs in the background: nothing waits on it.
-5. **Delivery through steering**: a note is a row on the session it is for (the
-   task's own for a start note; the reporting chat's for a finish note).
-   `session.mid_turn` renders it into the running turn's inbox as
-   `<id>.advice.md`; `skills/valor/hooks/steer.py` gives it to the main agent
-   only, under its own heading, "Valor grader: advice, the turn decides …",
-   never under "Valor steering:"; the receipt and `message.delivered` are
-   reused. A note the turn did not take opens its next turn (and wakes a chat
-   session, as a report does). Caps: one start and one finish note per turn.
+5. **Delivery through steering, its own rows.** A note is a `grader.noted` row
+   {guard_id, read_id, for_turn, text, quiet: true} on the session it is for
+   (the task's own for a start note; the reporting chat's for a finish note).
+   Quiet (`ledger.quiet`, as a routine's result in `core/notices.py`): it wakes
+   no session, so a note on a chat's own send cannot start a turn. Never a
+   `message.steered` and never a `message.delivered`: `machine.fold` reads
+   neither new type, so `steering`, `taken`, `spent` and `chat_prompt`'s
+   heard-message cut are untouched. The runner's `_deliver` writes untaken notes
+   (`session.grader_owed`, beside `mid_turn`) into the inbox as `<id>.advice.md`;
+   `skills/valor/hooks/steer.py` gives them to the main agent only, under
+   "Valor grader: advice, the turn decides …", never under "Valor steering:".
+   After the turn, receipts for advice ids become `grader.taken` rows
+   {note_id, turn_id}; `runs._run_turn` writes `message.delivered` only for
+   steered ids. A note no turn took is rendered at the next turn's prompt
+   (`session.next_prompt`, task and chat alike) as its own section, "# Grader
+   notes: advice, the turn decides", then counted taken when that turn ends.
+   Caps: one start and one finish note per turn.
 6. **Measure**: `python -m core grader report [--since]` from the ledger: reads,
    notes, taken, acted, cost, per room. The baseline (kinds 1, 2, 5 in the
    graded rooms, 2–25 Dec) goes in the private folder; the review is 2027-01-15.
@@ -87,11 +104,15 @@ are not verdict rows.
 
 steer.py: an advice file gets the grader heading and no "Valor steering:" text;
 a mixed inbox gives each its own heading; subagents get Tom's messages but not
-advice; receipts as before. `machine.fold` is unchanged by grader rows. Spec:
-`graded_chats` absent, `*`, one key; an ungraded room, a fresh, compaction or
-"Continue." turn gets no read. Start read fires once at the third tool call,
-never after the turn ends. Finish read fires on a delivery and on a sent chat
-message, never before the send, and its note lands on the reporting chat. An
-empty or failed read writes a row and no note. `mid_turn` renders an untaken
-note into the next turn; report counts taken and acted. Guards seed both
-entries once.
+advice; receipts as before. A chat turn takes a note, and a heard message older
+than the note still shows in the next `chat_prompt`; `machine.fold` over rows
+with `grader.noted` and `grader.taken` equals the fold without them. A note
+wakes no session (task or chat). An untaken note shows in the next prompt
+under the grader heading, once. Spec: `graded_chats` absent, `*`, one key; an
+ungraded room, a fresh, compaction or "Continue." turn gets no read. Start read
+fires once at the third tool call, never after the turn ends. Finish read fires
+on a `done` send outcome and on a delivery, not on a held or refused send, and
+its note lands on the reporting chat. An empty or failed read writes a
+`grader.read` row and no note. The expiry routine counts a `grader.noted` row
+as its guard's firing. Guards seed both entries once; report counts taken and
+acted.
