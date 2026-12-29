@@ -372,3 +372,26 @@ def test_both_reads_are_seeded_guards_and_a_note_is_a_firing(fresh):
     assert before["grader.start"]["last_firing"] is None
     assert after["grader.start"]["last_firing"] is not None and after["grader.finish"]["last_firing"] is None
 
+
+
+def test_the_start_read_opens_the_live_transcript_as_the_kernel_opens_a_turns_files(tmp_path):
+    import os
+
+    config = tmp_path / "claude"
+    session = config / "projects" / "d"
+    session.mkdir(parents=True)
+    command = runs.TurnCommand(argv=[], env={}, cwd=".", harness="h",
+                               transcript=runs.Transcript(str(tmp_path), "claude", "s1"))  # fmt: skip
+    assert grader.session_bytes(command, 0) is None
+    secret = tmp_path / "secret.txt"
+    secret.write_text("kernel-only")
+    (session / "s1.jsonl").symlink_to(secret)
+    assert grader.session_bytes(command, 0) is None
+    (session / "s1.jsonl").unlink()
+    os.mkfifo(session / "s1.jsonl")  # never opened for a blocking read
+    assert grader.session_bytes(command, 0) is None
+    (session / "s1.jsonl").unlink()
+    (session / "s1.jsonl").write_text(calls(2))
+    data, size = grader.session_bytes(command, 0)
+    assert size == len(data) and grader.rendered(data.decode().splitlines())[1] == 2
+    assert grader.session_bytes(command, size) == (b"", size)

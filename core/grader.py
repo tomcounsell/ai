@@ -37,7 +37,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from core import corrections, db, intake, ledger, notices, spending, tasks, workspace
+from core import corrections, db, intake, ledger, notices, spending, tasks, transcripts, workspace
 from core.gateway import TURN_TOKEN
 from core.settings import resolve_model, settings
 
@@ -275,13 +275,29 @@ async def _standing(dsn: str) -> str:
 # -- the start read --------------------------------------------------------------------------
 
 
-def session_file(command) -> Path | None:
-    """The live transcript of a Claude Code turn's main agent."""
+def session_bytes(command, offset: int) -> tuple[bytes, int] | None:
+    """The live transcript of a Claude Code turn's main agent from `offset`,
+    and its size, opened as the kernel opens every file under a turn's config
+    directory (`transcripts.collect`: no link followed, a regular file with
+    one link, never a FIFO); None when there is none yet. Blocking: run in a
+    thread."""
     t = command.transcript
     if t is None or not t.session_id:
         return None
-    found = list((Path(t.anchor) / t.root / "projects").glob(f"*/{t.session_id}.jsonl"))
-    return found[0] if found else None
+    try:
+        files, _ = transcripts.collect(t)
+    except (LookupError, OSError):
+        return None
+    try:
+        fd = next((fd for name, fd in files if name == f"{t.session_id}.jsonl"), None)
+        if fd is None:
+            return None
+        size = os.fstat(fd).st_size
+        return os.pread(fd, max(size - offset, 0), offset), size
+    finally:
+        for _, fd in files:
+            with contextlib.suppress(OSError):
+                os.close(fd)
 
 
 def _piece(value: Any) -> str:
@@ -334,14 +350,11 @@ def start_watch(gateway, dsn: str, task_id: str, b: tasks.Brief, request: str):
         # file holds its earlier turns: this turn's start where it ends now.
         offset = None if b.chat else 0
         while True:
-            path = session_file(command)
+            got = await asyncio.to_thread(session_bytes, command, offset or 0)
             if offset is None:
-                offset = path.stat().st_size if path is not None else 0
-            elif path is not None:
-                with path.open() as f:
-                    f.seek(offset)
-                    lines = f.read().splitlines()
-                text, calls = rendered(lines)
+                offset = got[1] if got is not None else 0
+            elif got is not None:
+                text, calls = rendered(got[0].decode(errors="replace").splitlines())
                 if calls >= at:
                     standing = await _standing(dsn)
                     _spawn(_read(gateway, dsn, task_id, "start", turn_id,

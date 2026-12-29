@@ -18,15 +18,16 @@ expiry routine's firing query (`core/routines.py`) reads those too.
 
 ## What is built
 
-1. **Who, per read**: spec field `graded = {"<chat key or *>": ["start", "finish"]}`.
+1. **Who, per read**: spec field `graded = {"<chat key or *>": [start | finish | deliveries]}`.
    Set in the private specs after the replay: `[client]`'s chats get both;
-   #valor-dev gets `["finish"]` only, and there a finish read runs only on a
+   #valor-dev gets `["deliveries"]` only: a finish read only on a
    send from a chat turn whose prompt held a task's report (`child.reported` of
    a `notices.ACTED` kind): the grant names Valor's deliveries to Tom, not every
    reply. Absent elsewhere, so merging changes nothing.
 2. **`core/grader.py`**: one read is headless `claude -p` (as
-   `skills/valor/hooks/summary.py` runs it) on its own gateway grant under the task, tools Read/Glob/Grep/WebFetch,
-   instructions `skills/valor/grader/{start,finish}.md`; inputs as data: the
+   `skills/valor/hooks/summary.py` runs it) on its own gateway grant under the task, tools Read/Glob/Grep (the live transcript
+   read as `transcripts.collect` opens a turn's files),
+   instructions `skills/sdlc/grader-{start,finish}.md`; inputs as data: the
    request, Tom's answers and corrections, the read's input. At most three
    lines or nothing. Each read writes `grader.read` {read, turn_id, model,
    usd_micros, note_id|null, acted, error}. Start on `claude-sonnet-5-5` (the
@@ -47,12 +48,12 @@ expiry routine's firing query (`core/routines.py`) reads those too.
    on the session it is for (start: the turn's task or chat; finish: the chat that sent).
    Quiet, so it wakes nothing; `machine.fold` reads neither `grader.noted` nor
    `grader.taken`. `runs._heard` also wakes delivery on a `grader.noted` NOTIFY
-   for the task; the turn's `steering` callable yields `session.grader_owed`
-   beside `mid_turn`, written as `<id>.advice.md`. `steer.py` lists both file
+   for the task; the turn's `advising` callable (`grader.owed`) runs
+   beside `steering`, written as `<id>.advice.md`. `steer.py` lists both file
    kinds; advice goes to the main agent only, under "Valor grader: advice, the
    turn decides", never "Valor steering:"; a subagent writes no advice receipt.
-   After the turn the runner splits receipts by what it wrote (`written` vs
-   `written_advice`): `message.delivered` for steers, `grader.taken` for notes.
+   After the turn the runner splits receipts by what it wrote (`runs.Owed`:
+   `written` vs `advised`): `message.delivered` for steers, `grader.taken` for notes.
    An untaken note is shown in the next prompt as "# Grader notes: advice, the
    turn decides", once. Caps: one start and one finish note per turn.
 6. **Measure and replay**: `python -m core grader report` (reads, notes, taken,
