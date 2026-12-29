@@ -1320,14 +1320,15 @@ class _Performer:
         return None
 
 
-# Live's transcript of its own speech can carry its thinking, between `<ctrl94>thought` and `<ctrl95>`
-# (the live Meet test, 2026-12-29: a typed answer was posted with its reasoning inside), and other markup.
+# Live's transcript of its own speech, and the text it gives a tool, can carry its thinking, between
+# `<ctrl94>thought` and `<ctrl95>` (the live Meet test, 2026-12-29: a typed answer was posted with its
+# reasoning inside, once as its reply and once through `post`), and other markup.
 THOUGHT = re.compile(r"<ctrl94>.*?(?:<ctrl95>|$)|<[^>]*>", re.DOTALL)
 
 
 def words_of(text: str) -> str:
     """What Live said, from its transcript: its thinking and markup left out."""
-    return " ".join(THOUGHT.sub(" ", text).split())
+    return " ".join(THOUGHT.sub("", text).split())
 
 
 def _cut(text: str, played: float) -> str:
@@ -1785,7 +1786,7 @@ class Call:
         for fc in calls:
             args = dict(fc.args or {})
             reply = await self._begin()
-            text = {k: str(args.get(k) or "").strip() for k in ("question", "text", "readback", "about", "why")}
+            text = {k: words_of(str(args.get(k) or "")) for k in ("question", "text", "readback", "about", "why")}
             if fc.name == "ask" and text["question"]:
                 key = self._key(text["question"])
                 if key in self.asked:  # asked again (the live test, 2026-11-05): one worker turn, one post

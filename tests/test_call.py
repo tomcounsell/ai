@@ -912,11 +912,14 @@ def test_lives_thinking_in_its_transcript_is_never_posted_or_recorded_as_said(ds
         c.gemini.minds.append(["We ship<ctrl94>thought\nkeep it short<ctrl95> Monday."])
         await says(c, LOGAN, "Valor, and the ship date?")
         await settle(c.the)
+        c.gemini.minds += [[("post", {"text": "Launch<ctrl94>thought\nplain, no preamble<ctrl95>: Thursday."})], []]
+        c.the.chat(LOGAN, "Valor, post it here?")
+        await settle(c.the)
         await finish(c)
         return c, await effects(dsn, c.the.id)
 
     c, done_ = run(go())
-    assert c.page.posts[1] == "The launch date is Thursday."
+    assert c.page.posts[1:] == ["The launch date is Thursday.", "Launch: Thursday."]
     assert said_texts(done_) == ["We ship Monday."]
     assert not any("ctrl" in x or "Constraint" in x for x in [*c.the.lines, *c.page.posts])
 
