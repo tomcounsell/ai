@@ -1426,6 +1426,68 @@ def test_one_desk_per_person_per_client_as_its_google_account_and_none_of_anothe
     assert [r[desk.NEEDED] for r in other] == ["Approve the c copy"]
 
 
+def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres(
+    fresh, tmp_path, monkeypatch, capsys
+):
+    """A turn's sandbox denies it the kernel's Postgres (observed on a Mac, 2026-12-29: `core desk
+    rows` died "Operation not permitted"), so `valor-record desk` is served by the kernel's record,
+    for the session's own project's client and no other."""
+    from core import db, gws, tasks, workspace
+    from core.gateway import Gateway
+    from tests import bridges
+    from tests.ports import listen
+    from tests.test_record import SPEC, session_brief
+    from tools import valor_record
+
+    chats = {"a": "-1001", "c": "-1003"}
+    with bridges.operator(tmp_path):
+        for name, client in (("a", "acme"), ("c", "other")):
+            (tmp_path / "projects" / f"{name}.toml").write_text(
+                SPEC.format(name=name, chats=f'"telegram:{chats[name]}"') + f'client = "{client}"\n')  # fmt: skip
+        Memory({n: [{"name": JO, "aliases": ["Jo"], "facts": []}] for n in chats}).install(monkeypatch)
+        sheets = Sheets()
+
+        async def fake_gws(gws_, resource, method, params, body=None, env=None):
+            return await sheets("a")(resource, method, params, body)
+
+        monkeypatch.setattr(gws, "call", fake_gws)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                started = {}
+                for name, chat in chats.items():
+                    started[name] = await tasks.start(conn, session_brief(name, chat, tmp_path / f"s{name}"))
+                    await _sent_wait(conn, started[name], chat, "90", f"Approve the {name} copy\nDesk: Jo")
+            gateway = Gateway(fresh, upstream="http://127.0.0.1:9")
+            await gateway.start(port=listen())
+            monkeypatch.setenv("VALOR_RECORD_URL", gateway.issue(started["a"], "turn-1") + "/record")
+            run_ = lambda *argv: asyncio.to_thread(valor_record.main, list(argv))
+            rc = [
+                await run_("desk", "rows", "Jo", "--json"),
+                await run_("desk", "open", "Jo", "Park", "--folder", "FOLDER", "--email", "jo@acme.example"),
+                await run_("desk", "open", "jo park", "--folder", "FOLDER", "--answer", "Reply by email"),
+                await run_("desk", "open", "Nobody", "--folder", "FOLDER"),
+            ]
+            async with await db.connect(fresh) as conn:
+                found = await desk.desks(conn, workspace.Spec.all())
+            await gateway.close()
+            return rc, found
+
+        rc, found = asyncio.run(go())
+    out = capsys.readouterr()
+    assert rc == [0, 0, 0, 1]
+    assert [(who, sheet, reply) for who, sheet, _, reply in found] == [(JO, "S1", "Reply by email")]
+    shown = json.loads(out.out[: out.out.index("]") + 1])
+    assert [r["Needed"] for r in shown] == ["Approve the a copy"]  # never the other client's
+    link = "https://docs.google.com/spreadsheets/d/S1/edit"
+    assert out.out.splitlines()[-2:] == [link, link] and len(sheets.made) == 1
+    assert sheets.shared == [
+        {"role": "commenter", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1"}
+    ]
+    assert [r[0] for r in sheets.tabs["S1"][1:]] == ["Approve the a copy"]
+    assert "no dossier for 'Nobody'" in out.err
+
+
 def test_a_desk_is_written_sorted_most_urgent_first_and_only_when_it_changed():
     sheets = Sheets()
     sheets.tabs["S"] = []

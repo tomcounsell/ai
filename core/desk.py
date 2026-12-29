@@ -1121,10 +1121,10 @@ async def open_desk(
             if old is not None and old["claim"].strip() == answer:
                 continue
             write = {"op": "fact", "kind": ANSWER, "claim": answer, "about": [d["name"]], "since": today.isoformat(),
-                     "source": f"python -m core desk open --answer, {today.isoformat()}"}  # fmt: skip
+                     "source": f"valor-record desk open --answer, {today.isoformat()}"}  # fmt: skip
             if old is not None:
                 write.update(op="supersede", old=old["fact"], reason="how they answer their desk changed")
-            await memory.fact_write(conn, s, [write], via="python -m core desk open")
+            await memory.fact_write(conn, s, [write], via="valor-record desk open")
     if live is not None:
         return live[0]
     made = await g(("drive", "files"), "create", {"supportsAllDrives": True}, {
@@ -1139,6 +1139,6 @@ async def open_desk(
     for s, d in held:
         await memory.fact_write(conn, s, [{
             "op": "fact", "kind": "desk", "claim": sheet, "about": [d["name"]], "since": today.isoformat(),
-            "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="python -m core desk open")  # fmt: skip
+            "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="valor-record desk open")  # fmt: skip
     await write_desk(sheet, await asks(conn, person=name, specs=group, reply=answer or REPLY), g)
     return sheet

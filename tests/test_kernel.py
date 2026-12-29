@@ -2098,7 +2098,8 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "An item goes on it only by a `Desk: <name>` line",
         "A held question with no `Desk:` line stays private",
         "add `Fact: <the fact's name>` to the wake note",
-        "-m core desk rows --project P --person NAME",
+        "`valor-record desk rows NAME`",
+        "`valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`",
         "Open the first desk for a client's person only once Tom has seen what one looks like",
     ):
         assert line in desk, line

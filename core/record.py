@@ -23,15 +23,20 @@ A project's reach is the chats its spec lists now (`chats`):
   the ledger;
 - its Meet calls (`call`): a call's session is inside when the chat that
   asked for it is (`core/call.py`), and its transcript is what it heard
-  and what Valor said and posted there.
+  and what Valor said and posted there;
+- its people's desks (`desk`, `core/desk.py`): what waits on a person, and
+  with a POST their desk Sheet opened, as the project's Google account.
+  Here, not in `python -m core`, because a turn's sandbox denies it the
+  kernel's Postgres (`core/workspace.py`, the turn profile).
 
 Its memory (`memory`) is what recall reads for its tasks (core/memory.py,
 `search`): the project's records, and standards of working from any
 client.
 
-Everything here is a SELECT, but the project's facts (`facts`, docs/memory.md,
-Facts): a POST of writes appends them on the memory stream through
-`core/memory.py` `fact_write`, the one write a turn makes here.
+Everything here is a SELECT, but two POSTs: the project's facts (`facts`,
+docs/memory.md, Facts), appended on the memory stream through
+`core/memory.py` `fact_write`, and a desk opened (`desk`), which writes its
+`desk` fact the same way.
 """
 
 import json
@@ -297,6 +302,46 @@ async def facts_write(conn, spec: workspace.Spec, task_id: str, body: Any) -> di
         raise NotFound(f"{exc} (written before it: {json.dumps(exc.names)})") from None
     except memory.Unavailable as exc:
         raise NotFound(str(exc)) from None
+
+
+async def desk_rows(
+    conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], query
+) -> list[dict[str, str]]:
+    """What `person`'s desk shows now, across the project's client
+    (`core/desk.py` `rows`); writes nothing."""
+    from core import desk
+
+    if not (query.get("person") or "").strip():
+        raise NotFound("name the person whose desk to read")
+    return [dict(zip(desk.LAPTOP_HEADER, r)) for r in await desk.rows(conn, spec.name, query["person"])]
+
+
+async def desk_open(conn, spec: workspace.Spec, task_id: str, body: Any) -> dict[str, str]:
+    """`person`'s desk Sheet across the project's client: the live one, else
+    a new one in `folder` shared with `email`, and how they answer Valor
+    set to `answer`, on a live desk too (`core/desk.py` `open_desk`).
+    A write of the record, as `facts` is: what it makes is ledgered as the
+    `desk` fact it writes on the memory stream. Its id and link."""
+    from datetime import UTC, datetime
+
+    from core import desk
+
+    body = body if isinstance(body, dict) else {}
+    if not all(isinstance(body.get(k), str) and body[k].strip() for k in ("person", "folder")):
+        raise NotFound('POST desk takes {"person": ..., "folder": ..., "email": ..., "answer": ...}')
+    try:
+        sheet = await desk.open_desk(
+            conn,
+            spec.name,
+            body["person"],
+            body["folder"],
+            body.get("email") or None,
+            datetime.now(UTC).date(),
+            answer=body.get("answer") or None,
+        )
+    except LookupError as exc:
+        raise NotFound(str(exc)) from None
+    return {"sheet": sheet, "link": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}
 
 
 # What a call's rows say: who, how, and the words.
@@ -757,11 +802,12 @@ VERBS = {
     "people": people,
     "call": call,
     "hours": hours,
+    "desk": desk_rows,
 }
 
 
 # The verbs a POST writes with.
-WRITES = {"facts": facts_write}
+WRITES = {"facts": facts_write, "desk": desk_open}
 
 
 async def answer(dsn: str, task_id: str, verb: str, query: dict[str, str], body: Any = None) -> Any:

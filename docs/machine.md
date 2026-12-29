@@ -498,8 +498,9 @@ scheduler, supervisor, or watchdog on the machine.
   by `desk open --answer`; "Reply to Valor in our chat" without one).
   Each Mac's watch rewrites its own clients' desks when they differ,
   formatted to read (column widths, wrap, a bold frozen header).
-  `python -m core desk rows` prints one, `desk open` makes or finds it
-  (the `toms-desk` skill).
+  `valor-record desk rows` prints one, `desk open` makes or finds it
+  (the `toms-desk` skill), through the kernel's record, since a turn
+  cannot reach Postgres.
 - **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
   2026-12-18: a Chrome restarted to its profile picker leaves browser
   control down until someone is at the Mac). The routine is the only thing

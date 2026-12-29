@@ -11,6 +11,8 @@ valor-record waits [--json]
 valor-record facts [--as-of DATE] [--kind K] | --history FACT | --related FACT_OR_ENTITY [--depth N] [--json]
 valor-record sources [--json]
 valor-record person NAME_OR_DESCRIPTION [--json]
+valor-record desk rows NAME [--json]
+valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT] [--json]
 valor-record fact add CLAIM --kind K --source CITE --since DATE [--source-at DATE] [--about ENTITY]...
              [--reported R --evidence E --why-differs W]
 valor-record fact supersede FACT CLAIM --reason R (and add's options)
@@ -239,6 +241,18 @@ def main(argv: list[str] | None = None) -> int:
     person = sub.add_parser("person", help="a person's dossier, by name or loose description")
     person.add_argument("about", nargs="+", help="their name, another name, or how you would describe them")
     leaves = list(sub.choices.values())
+    desks = sub.add_parser("desk", help="what waits on a person, or open their desk Sheet").add_subparsers(
+        dest="op", required=True
+    )
+    d_rows = desks.add_parser("rows", help="what their desk shows now; writes nothing")
+    d_open = desks.add_parser("open", help="their desk Sheet: the live one, else a new one shared with them")
+    for d in (d_rows, d_open):
+        d.add_argument("person", nargs="+", help="their name")
+    d_open.add_argument(
+        "--folder", required=True, help="the client's product folder, beside its backlog Sheet"
+    )
+    d_open.add_argument("--email", help="theirs, to share it with as a commenter")
+    d_open.add_argument("--answer", help="how they answer Valor, for a row with no link; on a live desk too")
     fact = sub.add_parser("fact", help="add, supersede or confirm a fact").add_subparsers(
         dest="op", required=True
     )
@@ -314,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         o.add_argument("--by", required=True, help="who asked or said it")
         o.add_argument("--key", help="the request's key (default: a hash of the request)")
         ops.append(o)
-    for p in [*leaves, c, e, a, link, src, *ops]:
+    for p in [*leaves, d_rows, d_open, c, e, a, link, src, *ops]:
         p.add_argument("--json", action="store_true", help="print the kernel's JSON")
     args = parser.parse_args(argv)
     if (
@@ -351,15 +365,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.verb == "act":
         return act(base, act_request(args), args.json)
     write = fact_write(args)
-    url = f"{base}/{'facts' if write else args.verb}?" + urllib.parse.urlencode(
+    opening = args.verb == "desk" and args.op == "open"
+    if args.verb == "desk":
+        query = {"person": " ".join(args.person)}
+        write = dict(query, folder=args.folder, email=args.email, answer=args.answer) if opening else None
+    url = f"{base}/{'facts' if write and not opening else args.verb}?" + urllib.parse.urlencode(
         {k: v for k, v in query.items() if v is not None and not write}
     )
-    data = json.dumps({"writes": [write]}).encode() if write else None
+    data = json.dumps(write if opening else {"writes": [write]}).encode() if write else None
     request = urllib.request.Request(
         url, data=data, headers={"content-type": "application/json"} if write else {}
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as r:
+        # A desk opened makes and shares a Sheet: several Google calls.
+        with urllib.request.urlopen(request, timeout=180 if opening else 60) as r:
             out = json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
@@ -373,6 +392,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
+    elif opening:
+        print(out["link"])
+    elif args.verb == "desk":
+        print(json.dumps(out, indent=1, ensure_ascii=False) if out else "nothing waits on them")
     elif write:
         print(out["names"]["1"])
     elif args.verb == "facts" and "sources" in out:

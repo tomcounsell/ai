@@ -55,15 +55,6 @@ desk answered                  Tom's answer to an item of this Mac's (JSON on
 desk restart                   retire the cards in Tom's DM, nothing answered, and
                                post the top open item again, its project named, in
                                the kernel job's environment (core/desk_answer.py)
-desk rows --project P --person NAME
-                               what that person's desk shows now, across the
-                               project's client, as JSON; writes nothing
-desk open --project P --person NAME --folder FOLDER [--email E] [--answer A]
-                               that person's desk Sheet (the live one, else a new
-                               one in FOLDER as the project's Google account,
-                               shared with E as a commenter); prints its id. A is
-                               how they answer Valor (its Answer here), set on a
-                               live desk too
 realign                        put this Mac's diverged checkout back on its branch's
                                tip, its own commits kept on a branch pushed to
                                origin, then request an update (rollout.realign)
@@ -1471,20 +1462,6 @@ def _sync(args) -> bool:
 
         if args.desk_command == "add":
             print(asyncio.run(desk.add(args.mac, args.step, args.why, args.link, date.today(), cmd=args.cmd)))
-        elif args.desk_command in ("rows", "open"):
-            from datetime import UTC, datetime
-
-            async def _person():
-                async with await db.connect() as conn:
-                    if args.desk_command == "rows":
-                        got = await desk.rows(conn, args.project, args.person)
-                        return json.dumps([dict(zip(desk.LAPTOP_HEADER, r)) for r in got], indent=1)
-                    today = datetime.now(UTC).date()
-                    return await desk.open_desk(
-                        conn, args.project, args.person, args.folder, args.email, today, answer=args.answer
-                    )
-
-            print(asyncio.run(_person()))
         elif args.desk_command == "answered":
             _desk_answered()
         elif args.desk_command == "restart":
@@ -1703,14 +1680,6 @@ def main() -> None:
     desk_cmd.add_parser("done").add_argument("key")
     desk_cmd.add_parser("answered")
     desk_cmd.add_parser("restart")
-    for name in ("rows", "open"):
-        person = desk_cmd.add_parser(name)
-        person.add_argument("--project", required=True)
-        person.add_argument("--person", required=True)
-        if name == "open":
-            person.add_argument("--folder", required=True)
-            person.add_argument("--email")
-            person.add_argument("--answer")
     sub.add_parser("permissions").add_argument("--probe", action="store_true")
     update = sub.add_parser("update")
     update.add_argument("--wait", action="store_true", help="wait for it to end or fail")

@@ -162,14 +162,13 @@ reply). It never holds another client's rows.
   questions, which are on his laptop tab without a `Desk:` line.
 - **Answered drops off.** A post's row goes with its wake; a question's
   once its fact is superseded by the `decision` fact.
-- **See it before sharing:** `cd ~/src/ai && .venv/bin/python -m core desk
-  rows --project P --person NAME` prints what it shows now, writing
-  nothing.
-- **Open it:** `... -m core desk open --project P --person NAME --folder
-  FOLDER --email EMAIL [--answer TEXT]` makes "<Name>'s desk" in FOLDER (the client's
+- **See it before sharing:** `valor-record desk rows NAME` prints what it
+  shows now across your project's client, writing nothing.
+- **Open it:** `valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`
+  (their email from their dossier) makes "<Name>'s desk" in FOLDER (the client's
   product folder, next to its backlog Sheet: the `product-sheet` skill) as
   the project's Google account, shares it with them as a commenter, and
-  records it; run again, it returns the same Sheet. Open the first desk for
+  records it, printing its link; run again, it returns the same Sheet. Open the first desk for
   a client's person only once Tom has seen what one looks like.
 - **How they answer:** Answer here is a row's link, else "Reply to Valor
   in our chat". For someone with no chat with Valor, give `--answer` the
