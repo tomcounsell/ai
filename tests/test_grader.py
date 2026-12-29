@@ -288,7 +288,8 @@ def test_the_finish_read_follows_done_sends_only_and_a_deliveries_chat_only_a_re
     async def go(graded, *specs, read_upto_after_report=False):
         async with await db.connect(dsn) as conn:
             task = await tasks.start(conn, tasks.Brief(instruction="chat", chat=chat))
-            report = ("child.reported", {"child_id": "c0ffee", "kind": "ended", "text": "PDF at /x.pdf"})
+            child = await tasks.start(conn, tasks.Brief(instruction="deck", parent_id=task))
+            report = ("child.reported", {"child_id": child, "kind": "ended", "text": "PDF at /x.pdf"})
             pre = [said("message.steered", "1", "valor, the deck?"), *([report] if read_upto_after_report else [])]
             for t, p in pre:
                 await ledger.append(conn, task, t, p)
