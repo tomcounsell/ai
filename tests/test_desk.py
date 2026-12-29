@@ -1500,7 +1500,7 @@ def test_the_wording_asks_for_a_card_that_stands_alone_and_an_empty_recommendati
     "if the recommendation is none given ... better to just leave the whole line out"."""
     w = " ".join(desk.WORDING.split())
     assert "never a bare id, number or letter that points at something he cannot see" in w
-    assert "P-097" in w and "keep an id only beside its words" in w
+    assert "P-097" in w and "keep an id only beside its words" in w and "never alone" in w
     assert "two or three short sentences" in w and "name the event that raised it, who, when and where" in w
     assert '"" when the text gives none' in w and "No recommendation was given" not in w
 
