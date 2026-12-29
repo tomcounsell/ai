@@ -12,9 +12,9 @@ hosted here. Two guest devices, each its own made-up name on a fresh
 profile, speak Kokoro's voices through Zoom's page (`bridges/zoom`): eight
 named questions (the delay per reply: median and p90), a typed line, a
 decision, a cut-in while Valor speaks, the other guest talking over him,
-both at once; then they leave, the host closes, and the call leaves on its
-own. Printed: the delays, who each heard turn was put under (with both at
-once), the chat both ways, the decision's read-back, the cuts, the summary,
+both at once; then they say goodbye and the call leaves. Printed: the
+delays, who each heard turn was put under (with both at once), the chat
+both ways, the decision's read-back, the cuts, the summary,
 how many joins Zoom took for a bot's, and why the call ended.
 """
 
@@ -42,6 +42,8 @@ pytestmark = [
     ),
 ]
 DECIDE = "Valor, on the launch date: we go Thursday the 4th, not Monday. That's decided."
+# A long answer to cut into: on the call's topic, as Live declines a story (the live run, 2026-12-29).
+LONG = "Valor, in five or six sentences, walk me through how the launch date affects support, pricing and marketing."
 # Named questions, one reply each: enough replies for a median and a p90 of the delay.
 NAMED = (
     "Valor, what are we here to talk about today?",
@@ -172,8 +174,7 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                     seen["typed"] = await a.typed("Valor, can you post the launch date here?")
                     gaps["decide"] = await a.ask(kokoro, DECIDE)
                     seen["decide_at"] = time.time()
-                    seen["barge_at"] = await a.cut_in(kokoro, "Valor, tell me a story of five or six sentences about "
-                                                      "a launch party.", "Valor, stop. Wait a moment.")  # fmt: skip
+                    seen["barge_at"] = await a.cut_in(kokoro, LONG, "Valor, stop. Wait a moment.")  # fmt: skip
                     await asyncio.sleep(6)
                     await b.join(url)
                     await a.know("Sam Test")
@@ -184,8 +185,7 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                                                 "Logan, could you send me the invoice after this?")  # fmt: skip
                     await asyncio.sleep(6)
                     seen["over_at"] = await a.cut_in(
-                        kokoro, "Valor, tell me a story of five or six sentences about a rocket launch.",
-                        "Logan, could you send me the invoice after this?", by=b,
+                        kokoro, LONG, "Logan, could you send me the invoice after this?", by=b,
                     )  # fmt: skip
                     await asyncio.sleep(8)
                     await a.ask(kokoro, "Thanks, that's all for today. Goodbye!", wait=False)
@@ -240,7 +240,7 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
     # Cut off by the person he answers, not by the other guest talking over him; what cut him reached Live.
     assert seen["barge_at"]["cut"] and not seen["over_at"]["cut"], (seen["barge_at"], seen["over_at"])
     assert any(re.search(r"wait a moment", t, re.IGNORECASE) for _, t, _ in heard), heard
-    assert reason == "everyone else had left", reason
+    assert reason == call.LEAVES["wrapped up"], reason
     # The call profile kept its Google sign-in through a Zoom call: after the first live run it had none
     # (2026-12-02), and Meet calls on that Mac would have had to sign in again.
     assert call.account(settings.meet_profile) == signed_in, (call.account(settings.meet_profile), signed_in)
