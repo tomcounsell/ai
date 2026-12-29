@@ -699,9 +699,12 @@ def test_once_a_minute_the_log_says_what_the_call_heard_from_the_page_to_live_an
     run(go())
     lines = [x for x in capsys.readouterr().out.splitlines() if ": heard in the last" in x]
     (first,) = [x for x in lines if "back from it 12 characters heard" in x]
-    assert re.search(r"Logan 0\.\d s \(loudest 0\.00\d, voiced 0\.0 s\)", first)
-    assert re.search(rf"from the page {TOM} 0\.\d s \(loudest 0\.200, voiced 0\.\d s\)", first)
-    assert re.search(r"sent to Live \d+\.\d s, 0 sends failed", first)
+    # Under load a window can close between Tom's audio and Live's transcript of it (the kernel's
+    # suite at 27b2cbd44, load 15-20): what was heard before the transcript is in the lines up to it.
+    upto = lines[: lines.index(first) + 1]
+    assert any(re.search(r"Logan 0\.\d s \(loudest 0\.00\d, voiced 0\.0 s\)", x) for x in upto)
+    assert any(re.search(rf"from the page {TOM} 0\.\d s \(loudest 0\.200, voiced 0\.\d s\)", x) for x in upto)
+    assert all(re.search(r"sent to Live \d+\.\d s, 0 sends failed", x) for x in upto)
     assert any(re.search(r", [1-9]\d* sends failed \(\d+\.\d s lost\)", x) and "no audio from Logan" in x
                for x in lines[lines.index(first) + 1 :])  # fmt: skip
 
