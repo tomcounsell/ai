@@ -1240,9 +1240,9 @@ HEARING_S = 60.0
 # Tom's call (2026-11-06) were 0.22-0.24 s of sound he did not go on from;
 # the one he meant ran 0.5 s and on.
 BARGE_S = 0.4
-# What was heard becomes a line this long after everyone is quiet with no reply begun; a reply begun makes
-# it one at once (`Call._begin`).
-STRETCH_S = 1.5
+# What was heard becomes a line this long after everyone is quiet with no reply begun, past Live's own
+# end of turn (`END_SILENCE_MS`); a reply begun makes it one at once (`Call._begin`).
+STRETCH_S = 3.0
 # The quiet in a 1:1 before Valor says a worker's answer as a turn of his own (`Call._answer_when_quiet`):
 # said 1.6 s after the last word, a line sounded inside a mid-thought pause of 1.4 s (2026-11-28).
 QUIET_S = 2.0
@@ -1412,6 +1412,8 @@ class Call:
         self.unsent = np.zeros(0, np.float32)  # heard while no session is open, for the next
         self.typed = False  # the next reply answers a typed line (`_typed`)
         self.typed_posted = False  # and Live posted its answer itself
+        self.typed_at = 0.0  # when the last typed line came
+        self.last_who: str | None = None  # who said the last line heard
         self.say_shown: list[tuple[str, str]] = []  # the answers to say that Live was last told
         self.downs: dict[str, Down] = {}
         self.buffers: dict[str, np.ndarray] = {}
@@ -1579,13 +1581,14 @@ class Call:
     async def _close_stretch(self) -> str | None:
         """One `call.heard` row of what Live heard since the last, said by
         whoever spoke most in it (with one other person here, by them);
-        who it was."""
+        who it was, or with nothing heard, who said the last line."""
         text, energy, at = self.heard.strip(), self.energy, self.heard_at
         self.heard, self.energy, self.heard_at = "", {}, None
         alone = len(self.present) == 1
         who = max(energy, key=energy.get) if energy else next(iter(self.present)) if alone else None
         if not text:
-            return who
+            return who or self.last_who
+        self.last_who = who
         name = self.names.get(who, "someone") if who else "someone"
         await self._heard(who or "", name, text, "spoke")
         self.segments.append({"speaker": name, "start": round(at if at is not None else self.now(), 2),
@@ -1607,8 +1610,8 @@ class Call:
         name = self.names.get(who, "someone")
         await self._heard(who, name, text, "typed")
         if not self.leaving.is_set():
-            self.typed, self.typed_posted = True, False
-            self._answer(f"{name} typed in the call's chat: {text}\n{NOW_TYPED.format(name=name)}")
+            self.typed_posted, self.typed_at = False, self.now()
+            self._answer(f"{name} typed in the call's chat: {text}\n{NOW_TYPED.format(name=name)}", typed=True)
 
     # -- the Live session: hears, answers and speaks --
 
@@ -1720,6 +1723,8 @@ class Call:
         """The reply Live has begun: what was heard before it is a line, and
         it answers whoever spoke most in that (`_close_stretch`)."""
         if self.reply is None:
+            # A typed line's turn is the chat's until a reply with words; speech since it is not.
+            self.typed = self.typed and self.last_voice <= self.typed_at
             who = await self._close_stretch()
             self.reply = Reply(ledger.new_id(), to=who, typed=self.typed)
             self.replies[self.reply.id], self.answering = self.reply, who
@@ -1762,8 +1767,9 @@ class Call:
         elif reply.released:
             self._spawn(self._played_out(reply))
 
-    def _answer(self, now: str) -> None:
-        """A turn of Live's asked for, `now` saying what to answer."""
+    def _answer(self, now: str, *, typed: bool = False) -> None:
+        """A turn of Live's asked for, `now` saying what to answer: posted when `typed`, else spoken."""
+        self.typed = typed
         self._spawn(self._tell(now, reply=True))
 
     async def _tools(self, session, calls) -> None:

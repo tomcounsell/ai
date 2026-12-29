@@ -921,6 +921,50 @@ def test_lives_thinking_in_its_transcript_is_never_posted_or_recorded_as_said(ds
     assert not any("ctrl" in x or "Constraint" in x for x in [*c.the.lines, *c.page.posts])
 
 
+def test_speech_after_a_typed_line_whose_turn_only_posted_is_answered_aloud(dsn, team, quick):
+    """The live Meet test (2026-12-29): after a typed line Live answered with `post` alone, the next
+    spoken question's reply was taken as typed: its lookup's answer was posted, not said."""
+
+    async def go():
+        c = await in_call(dsn, team, worker=_answers("0.4 percent."))
+        c.gemini.minds += [[("post", {"text": "Launch: Thursday the 4th."})], []]
+        c.the.chat(LOGAN, "Valor, can you post the launch date here?")
+        await settle(c.the)
+        c.gemini.minds += [[("ask", {"question": "What is the error rate?"})], ["I'll check."]]
+        await says(c, LOGAN, "Valor, what is the import's error rate?")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == ["I'll check."] and c.the.aloud
+    assert not any("0.4 percent" in p for p in c.page.posts)
+
+
+def test_a_reply_answers_who_said_the_last_line_once_it_was_written_before_live_began(dsn, team, quick):
+    """What was heard is a line after `STRETCH_S` of quiet; a reply Live begins after that answers its
+    speaker, so the person it answers, not side talk, cuts it off."""
+
+    async def go():
+        page = Page()
+        page.ahead, page.played = 30.0, 1.0
+        c = await in_call(dsn, team, page)
+        await talk(c.the, LOGAN, 0.5)
+        await push(c.session, heard("Valor, tell me about the launch."))
+        assert await until(lambda: c.the.lines and "Logan (spoke)" in c.the.lines[-1], 3)
+        await push(c.session, *reply("one two three.", 1.0))
+        assert await until(lambda: c.the.out is not None)
+        await talk(c.the, TOMS, 0.6)  # side talk
+        side = c.page.stops
+        await talk(c.the, LOGAN, 0.6)
+        await settle(c.the)
+        await finish(c)
+        return c, side
+
+    c, side = run(go())
+    assert c.the.answering == LOGAN and side == 0 and c.page.stops == 1
+
+
 def test_valors_own_post_coming_back_under_another_device_is_not_a_typed_line(dsn, team, quick):
     """A calendar event's embedded Google Chat names a post by its account, under any of its devices:
     Valor's own post came back as another device's typed line, and was answered (the live test,

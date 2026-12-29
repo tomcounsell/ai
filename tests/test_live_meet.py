@@ -319,24 +319,24 @@ def test_a_group_call_joined_while_people_talk_hears_each_of_them(dsn, tmp_path,
     """Call 2154b7225746 (2026-11-30): Valor joined four people and a
     notetaker who were already talking, and heard no one for 52 minutes; it
     came minutes after call 963b41414886 on the same Meet had left on a
-    refused transcriber (`after_refused`). Here three devices talk among
+    refused key (`after_refused`). Here three devices talk among
     themselves and a fourth is silent, as the notetaker was, when Valor
     joins; then each asks Valor by name. Each is heard (a `call.heard` row
     per device) and answered, and each minute's hearing line names their
     audio."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
     monkeypatch.setattr(call, "EMPTY_S", 5)
-    hear, refuse = call.Gemini.hear, [after_refused]
+    connect, refuse = call.Gemini.connect, [after_refused]
 
     @contextlib.asynccontextmanager
     async def refusing():
         raise RuntimeError("1011 None. Your project has exceeded its monthly spending cap.")
         yield
 
-    def refused_once(self):
-        return refusing() if refuse and refuse.pop() else hear(self)
+    def refused_once(self, config):
+        return refusing() if refuse and refuse.pop() else connect(self, config)
 
-    monkeypatch.setattr(call.Gemini, "hear", refused_once)
+    monkeypatch.setattr(call.Gemini, "connect", refused_once)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, join):
