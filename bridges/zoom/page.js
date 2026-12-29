@@ -54,7 +54,11 @@
         const s = findStore() && store.getState();
         if (!s) return { me: null, list: [] };
         const me = s.meeting.currentUser ? String(s.meeting.currentUser.userId) : null;
-        const list = (s.attendeesList.attendeesList || []).filter((u) => !u.bHold)
+        // Zoom's web client keeps people in a Map since late December 2026 (`attendeesMap`, live
+        // 2026-12-29: the array was empty and every sound went under no one); before, an array.
+        const al = s.attendeesList;
+        const all = al.attendeesMap instanceof Map ? [...al.attendeesMap.values()] : al.attendeesList || [];
+        const list = all.filter((u) => !u.bHold)
             .map((u) => ({ id: String(u.userId), name: u.displayName || "", me: String(u.userId) === me, spoke: u.lastSpokenTime || 0 }));
         return { me, list };
     };

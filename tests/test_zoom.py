@@ -115,9 +115,8 @@ def test_an_invite_with_a_zoom_link_counts_and_its_wake_names_that_link(where):
 
 def test_an_invite_with_no_call_link_does_not_count():
     assert not runner._counts(event(location="Room 4", description="no link here"))
-    assert runner._link(event(hangoutLink="https://meet.google.com/abc-defg-hij", location=LINK)).startswith(
-        "https://meet.google.com/"
-    )
+    # A Zoom link written into an event Google gave a Meet is the call (an invite with both, 2026-12-29).
+    assert runner._link(event(hangoutLink="https://meet.google.com/abc-defg-hij", location=LINK)) == LINK
 
 
 # -- Zoom's page in a real Chrome --
@@ -129,10 +128,10 @@ def test_an_invite_with_no_call_link_does_not_count():
 FIXTURE = """<html><body><div id="root"><div id="screen"></div>
 <input id="input-for-name"><button id="join">Join</button>
 <button aria-label="open the chat panel 1 unread message" onclick="document.getElementById('box').style.display='block'">Chat</button>
-<div id="box" class="ProseMirror" contenteditable="true" style="display:none"></div></div>
+<div id="box" class="zmkit-TextEditor-contentEditable" contenteditable="true" style="display:none"></div></div>
 <script>
 const state = { meeting: { meetingJoinStatus: "init", currentUser: { userId: 1, bHold: false } },
-  attendeesList: { attendeesList: [] }, video: { activeNodeId: 0 }, newChat: { meetingChat: [] } };
+  attendeesList: { attendeesMap: new Map(), attendeeIds: [] }, video: { activeNodeId: 0 }, newChat: { meetingChat: [] } };
 window.fakeStore = { state, ls: [], getState() { return this.state; }, subscribe(f) { this.ls.push(f); },
                      emit() { this.ls.forEach((f) => f()); } };
 document.getElementById("root").__reactFiber$test = { memoizedProps: { store: window.fakeStore }, return: null };
@@ -158,8 +157,14 @@ window.makeZoomNode = async () => {
   node.port.onmessage = (e) => { window.mic = Math.max(window.mic, e.data); };
   await ctx.resume();
 };
-window.people = (list, active) => { state.attendeesList.attendeesList = list.map(([userId, displayName, spoke, bHold]) =>
-  ({ userId, displayName, lastSpokenTime: spoke || 0, bHold: !!bHold })); state.video.activeNodeId = active; };
+// Zoom's people: a Map by id, as its web client keeps them since late December 2026, or with
+// `window.OLD_ZOOM` the array it kept before.
+window.people = (list, active) => {
+  const users = list.map(([userId, displayName, spoke, bHold]) => ({ userId, displayName, lastSpokenTime: spoke || 0, bHold: !!bHold }));
+  state.attendeesList = window.OLD_ZOOM ? { attendeesList: users }
+    : { attendeesMap: new Map(users.map((u) => [u.userId, u])), attendeeIds: users.map((u) => u.userId) };
+  state.video.activeNodeId = active; };
+window.user = (i) => window.OLD_ZOOM ? state.attendeesList.attendeesList[i] : [...state.attendeesList.attendeesMap.values()][i];
 </script></body></html>"""
 AT = f"https://zoom.test/wc/{NUMBER}/join"
 # Lines anyone could type in the chat, each carrying words of a Zoom screen.
@@ -308,6 +313,38 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking(chrome):
     ]
 
 
+@pytest.mark.parametrize("old", [False, True])
+def test_people_are_read_from_zooms_map_and_from_the_array_it_kept_before(old, chrome):
+    """Zoom's web client keeps who is here in a Map (live, 2026-12-29: read as the array it kept
+    before, no one was here and every sound went under no one); a meeting on the older client
+    still keeps the array. Either way the call has each person's name and their sound."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        heard = Heard()
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p, chrome)
+            zp.port = await heard.socket.start()
+            await zp.page.evaluate(f"window.OLD_ZOOM = {'true' if old else 'false'}")
+            await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann'], [3, 'Bob']], 3)")
+            await zp.page.evaluate("window.fakeStore.state.meeting.meetingJoinStatus = 'joined'")
+            await zp.page.evaluate("window.makeZoomNode()")
+            assert await zp.audio()
+            await zp.ready()
+            await zp.page.evaluate("window.zoomNode.port.postMessage(0.2)")
+            assert await wait_for(lambda: heard.loud.count("3") > 5)
+            state = await zp.state()
+            await browser.close()
+            await heard.socket.close()
+            return state
+
+    state = run(go())
+    assert [(p["id"], p["name"], p["me"]) for p in state["people"]] == [
+        ("1", "Valor Engels", True), ("2", "Ann", False), ("3", "Bob", False)
+    ]  # fmt: skip
+    assert state["heard"]["sent"]["3"] > 0 and call.UNSHOWN not in state["heard"]["sent"]
+
+
 def test_two_people_of_one_name_are_two_people(chrome):
     from playwright.async_api import async_playwright
 
@@ -333,7 +370,7 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
         heard = Heard()
         async with async_playwright() as p:
             browser, zp = await hearing(p, heard, chrome)
-            spoke = "(t) => { window.fakeStore.state.attendeesList.attendeesList[1].lastSpokenTime = t; }"
+            spoke = "(t) => { window.user(1).lastSpokenTime = t; }"
             out = []
             for t, level in ((1, 0), (2, 0), (3, 0), (4, 0.2), (5, 0.2)):
                 await zp.page.evaluate(f"window.zoomNode.port.postMessage({level})")
@@ -436,6 +473,23 @@ def test_a_post_opens_zooms_chat_panel_and_types_into_its_box(chrome):
             return ok, posted
 
     assert run(go()) == (True, ["Valor here, recording for notes."])
+
+
+def test_a_post_types_into_the_chat_box_of_zooms_older_client_too(chrome):
+    """Zoom's chat box is its own editor (the fixture's, live 2026-12-29: posts into the old one's
+    class all failed); a meeting on the older client still shows ProseMirror's."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p, chrome)
+            await zp.page.evaluate("document.getElementById('box').className = 'ProseMirror'")
+            ok = await zp.post("Valor here.")
+            posted = await zp.page.evaluate("window.posted")
+            await browser.close()
+            return ok, posted
+
+    assert run(go()) == (True, ["Valor here."])
 
 
 @pytest.mark.parametrize(

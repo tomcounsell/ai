@@ -57,6 +57,9 @@ NO_PASSCODE = "the Zoom link has no passcode and Zoom asked for one; send the li
 # in, or one it waits on or ends with in plain words. Zoom may show any of
 # them in place of the name field.
 PAST = ("in", "lobby", "not-started", "browser-off", "encrypted", "ended", "removed")
+# Zoom's chat box: its own editor since late December 2026 (live, 2026-12-29: every post
+# failed on the old one's class), ProseMirror before.
+CHAT_BOX = '.zmkit-TextEditor-contentEditable[contenteditable="true"], .ProseMirror[contenteditable="true"]'
 # Zoom's buttons clicked while it settles in: its tips, then its audio.
 AUDIO = ("Got it", "Join Audio by Computer", "join audio")
 
@@ -198,12 +201,13 @@ class Page(meet.Page):
         """Typed into Zoom's chat box, its panel opened first."""
         from playwright.async_api import Error
 
-        box = self.page.locator('.ProseMirror[contenteditable="true"]').first
+        box = self.page.locator(CHAT_BOX).first
         try:
             await self._run()
             if not (await box.count() and await box.is_visible()):
                 await self.evaluate("(l) => window.valorZoom.click(l)", ["open the chat panel"])
                 await box.wait_for(state="visible", timeout=meet.CHAT_WAIT_MS)
+            await box.click()
             await box.fill(text)
             await box.press("Enter")
         except Error:
