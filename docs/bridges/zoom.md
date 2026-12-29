@@ -10,7 +10,9 @@ in `persona/conduct.md` "Live audio" (Tom, 2026-12-14).
 
 **Status.** Built and live-checked on the main Mac on 2026-12-02 against a
 meeting Valor's own Zoom account hosted, with two guest devices
-(`tests/test_live_zoom.py`). Not yet used by Tom on a real call.
+(`tests/test_live_zoom.py`); live-checked again on the Live voice on the
+Captain on 2026-12-29 (below), after Zoom's web client changed and left
+Valor deaf and unable to post on Zoom.
 
 ## What it serves
 
@@ -28,7 +30,8 @@ meeting Valor's own Zoom account hosted, with two guest devices
   free account has none of to test) are refused. The call opens
   `https://app.zoom.us/wc/<number>/join?pwd=...`; its code is the number.
   No Google sign-in is checked or done. Calendar invites count a Zoom link in the event's conference data, location or
-  description (`routines/invites`, `_link`).
+  description (`routines/invites`, `_link`), over the Meet link Google adds
+  to every event made in its calendar.
 - **Chrome.** The account's call profile (`Account.profile`), headless, as
   Meet's, plus Chrome's fake microphone playing silence
   (`--use-fake-device-for-media-stream`). No script runs before Zoom's own:
@@ -41,7 +44,8 @@ meeting Valor's own Zoom account hosted, with two guest devices
   passcode screen with none in the link ends naming it.
 - **The page** (`bridges/zoom/page.js`, run after load) reads Zoom's Redux
   store, found through React's fiber on `#root`: who is here (`userId`,
-  `displayName`, `bHold`), the active speaker (`video.activeNodeId`, never
+  `displayName`, `bHold`; in `attendeesList.attendeesMap`, a Map, since
+  Zoom's late-December 2026 web client, the `attendeesList` array before), the active speaker (`video.activeNodeId`, never
   Valor himself), the chat (`newChat.meetingChat`; Valor's own,
   `isMyMessage`, skipped) and the join state. Status: `in`, `lobby` (the
   waiting room), `not-started`, `removed`, `ended`, `browser-off`,
@@ -67,7 +71,8 @@ meeting Valor's own Zoom account hosted, with two guest devices
 - **Deaf.** `heard.unknown` rises at each read where Zoom says someone
   else spoke and no loud sound went out: the call's deaf rule
   (`Call._deaf`) then rejoins once through Zoom's join, as on Meet.
-- **Chat.** Posted by typing into Zoom's chat box (its panel opened by its
+- **Chat.** Posted by typing into Zoom's chat box (`zoom.CHAT_BOX`: its
+  `zmkit` editor since late December 2026, ProseMirror before; its panel opened by its
   button's label, `open the chat panel...`, since a headless window hides
   Zoom's toolbar).
 - **In means heard.** The call is in once Zoom says joined *and* its audio
@@ -133,13 +138,67 @@ meeting Valor's own Zoom account hosted, with two guest devices
   these reproduced call 3dd97f17e7ba's joined-without-audio; its cause is
   not known.
 
+## Measured on the Live voice (2026-12-29, the Captain)
+
+Valor's Zoom account hosted on the Cowboy (silent, shown to the call as
+Valor's other device); the call ran on the Captain's call profile as the
+kernel runs it; two guests on fresh profiles on the Captain spoke Kokoro
+voices (`VALOR_ZOOM_URL`). Four runs:
+
+- **Run 1, before the fix: deaf and mute in chat.** Zoom's web client now
+  keeps people in a Map; `page.js` read the old array, found no one, and
+  put every sound under no one, so the call heard nothing for 10 minutes
+  (`heard ... no one's audio`). Every chat post failed (the box is no longer
+  ProseMirror), and Live was told to say the join line aloud instead.
+  Fixed in `page.js` `people` and `zoom.CHAT_BOX`, with fake-page tests of
+  both shapes.
+- **Runs 2 and 3, after the fix.** First sound at the asker after a named
+  question: 8 of 8 answered, median 3.27 s, p90 3.44 s (run 2); every
+  heard line was put under the right guest; the join line, a typed
+  question answered in the chat, and the decision's read-back reached the
+  guests' chat; the decision was recorded as a project fact; the summary
+  was made. Cut off by the person he answered (run 3). Zoom refused 1 of 3
+  guest joins as a bot, none of Valor's; the retry got in.
+- **Two people at once.** Run 2: Logan's question and Sam's aside became
+  one line under Logan, "who covers the invoices after this?". Run 3: only
+  Sam's words, under Sam. As on the one mind (above): one mix, one name.
+- **Someone else talking over him** cut him off as if it were the person he
+  answered (run 3): Zoom still showed that person as speaking.
+- **The goodbye** was heard and he left on it in run 2; in run 3 Live
+  returned no words for it, and he stayed until the people had left.
+
+## The morning of a client call on Zoom
+
+On the Mac the project's spec names (`machine`), in this order:
+
+1. **The code.** `ssh valor-the-captain 'cd ~/src/ai && git log --oneline -1'`
+   is main's head, holding this fix (`git merge-base --is-ancestor c86ae7ad7 HEAD`),
+   and `launchctl print gui/$(id -u)/com.valor.kernel` shows it running.
+2. **The link.** The event's link as the invites routine reads it:
+   `cd ~/src/ai && gws calendar events list --params '{"calendarId":"primary","timeMin":"<day>T00:00:00Z","timeMax":"<day>T23:59:00Z","singleEvents":true}' | .venv/bin/python -c 'import json,sys; from routines.invites.runner import _link; t=sys.stdin.read(); [print(e["start"], e.get("summary"), _link(e)) for e in json.loads(t[t.index("{"):])["items"]]'`.
+   A Zoom link there is joined 12 minutes before the start (`WAKE`); a Meet
+   link means the invite carries no Zoom link.
+3. **A one-minute test Zoom** with Valor's own devices: host it from
+   Valor's Zoom account on another Mac, send its link to Valor in the
+   project's chat, ask one question by name, check the join line and the
+   answer, say goodbye. Run before the call's wake, never during it.
+4. **The call profile's Google sign-in** (a Meet link still needs it):
+   `cd ~/src/ai && .venv/bin/python -m core meet-sign-in` says signed in.
+5. **If the Zoom link comes late** (by chat or mail after the wake, or the
+   call was woken with the Meet link): send the Zoom link in the thread
+   where Valor said he is joining; the chat's session joins it with
+   `meet.join`, and the empty Meet is left.
+
 ## Not verified live
 
 - The `browser-off` and `encrypted` screens: their wording is assumed,
   not seen; tested on a fixture, with no name field shown too. The
   `not-started` screen was seen on a free-plan host (2026-12-15, above).
-- A passcode-less link, a calendar invite with a Zoom link, and a call
-  longer than ten minutes on Zoom.
+- A passcode-less link, a calendar invite with a Zoom link (the routine's
+  choice is tested, not a live invite), a meeting hosted by another
+  company's paid account, and a call longer than about fifteen minutes on Zoom.
+- Real people on separate machines: the guests were Kokoro voices on the
+  Captain itself, the host silent on the Cowboy.
 - Being removed by the host: its modal's wording is assumed.
 - Sound Zoom puts under no one while two or more others are here and
   Valor is silent is dropped; whether Zoom ever shows no speaker while
