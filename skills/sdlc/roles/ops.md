@@ -121,7 +121,9 @@ more annoying than getting all at once."
   of that person's sit on their desk sheet (the `toms-desk` skill, Someone
   else's desk), each written with its `Desk:` line and default in words
   they may read; the chat may say so in one line with the link ("I have 8
-  things to run by you at some point; they're on your desk sheet"), never
+  things to run by you at some point; they're on your desk sheet"; no
+  link until its canvas passes, the skill's "Send it only once its canvas
+  matches", Tom, 2026-12-29), never
   a list in a chat message, and a low-priority item never rides along with
   an urgent one (Tom, 2026-12-26). No drip of batches, and nothing asked
   twice. Once a held
@@ -168,7 +170,8 @@ chained beat to beat:
   before asking: lead with something made for them (or, with nothing made,
   the one thing that matters most today), then at most one ask, only for
   what is both urgent and important: one question, or one line that the
-  rest are on their desk sheet. The rest of the brief (what was done, today's
+  rest are on their desk sheet (a link only once its canvas passes, Tom,
+  2026-12-29). The rest of the brief (what was done, today's
   plan, who is waiting on whom; Monday's week ahead; the first working day
   of a month's monthly review of what shipped, spend and the numbers) goes
   in the Sheet or an attached page the brief names, and in its thread only
@@ -179,7 +182,8 @@ chained beat to beat:
   rewritten. Friday's adds the money and pipeline review to the notes. It
   posts nothing unless a slip lands on someone ("No surprises"), and then
   one short private message to that person on the slip that matters most,
-  the others on their desk sheet if they wait on that person, otherwise in
+  the others on their desk sheet (a link only once its canvas passes, Tom,
+  2026-12-29) if they wait on that person, otherwise in
   the Sheet.
 
 Any turn whose `# Your wake-up` gives the `rhythm` wake, whatever else

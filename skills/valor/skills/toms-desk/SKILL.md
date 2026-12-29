@@ -162,6 +162,13 @@ reply). It never holds another client's rows.
   questions, which are on his laptop tab without a `Desk:` line.
 - **Answered drops off.** A post's row goes with its wake; a question's
   once its fact is superseded by the `decision` fact.
+- **Send it only once its canvas matches.** No desk Sheet, and no link
+  to one, goes to anyone until you have built its Desk canvas with Gemini
+  (`docs/desk-standard.md`, Making a desk) and checked it is a close
+  enough match to the ideal canvas (its Checklist). Tom, #valor-dev,
+  2026-12-29 16:32 UTC: "you shouldn't send any desk sheets to anyone
+  unless you've built the canvas using Gemini for it and checked its a
+  close enough match to our ideal canvas".
 - **See it before sharing:** `valor-record desk rows NAME` prints what it
   shows now across your project's client, writing nothing.
 - **Open it:** `valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`

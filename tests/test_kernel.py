@@ -2060,8 +2060,12 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         # Tom, 2026-12-28, items 10 and 11 (thread 1798464597.212289).
         (
             "then one short private message to that person on the slip that matters most, the others on their "
-            "desk sheet if they wait on that person, otherwise in the Sheet"
+            "desk sheet (a link only once its canvas passes, Tom, 2026-12-29) if they wait on that person, "
+            "otherwise in the Sheet"
         ),
+        # Tom, #valor-dev, 2026-12-29 16:32 UTC: every line that sends a desk sheet points at his canvas rule.
+        "they're on your desk sheet\"; no link until its canvas passes, the skill's \"Send it only once its canvas matches\", Tom, 2026-12-29)",
+        "one line that the rest are on their desk sheet (a link only once its canvas passes, Tom, 2026-12-29)",
         "Stay out of initiatives you weren't added to, unless they overlap your own work enough to need you there",
         "Record the reason either way (Tom, 2026-12-26 and 2026-12-27)",
         "mark it in that turn with `valor-record act used`",
@@ -2093,6 +2097,12 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
     desk = " ".join((REPO / "skills/valor/skills/toms-desk/SKILL.md").read_text().split())
     for line in (
         "## Someone else's desk",
+        # Tom, #valor-dev, 2026-12-29 16:32 UTC, his words.
+        "No desk Sheet, and no link to one, goes to anyone until you have built its Desk canvas with Gemini "
+        "(`docs/desk-standard.md`, Making a desk) and checked it is a close enough match to the ideal canvas "
+        "(its Checklist)",
+        "Tom, #valor-dev, 2026-12-29 16:32 UTC: \"you shouldn't send any desk sheets to anyone unless you've built "
+        "the canvas using Gemini for it and checked its a close enough match to our ideal canvas\"",
         "one Google Sheet per person per client, of what waits on them",
         "It never holds another client's rows",
         "An item goes on it only by a `Desk: <name>` line",
