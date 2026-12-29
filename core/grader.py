@@ -80,10 +80,7 @@ async def reads(conn, b: tasks.Brief) -> frozenset[str]:
             return intake.graded(b.chat["channel"], b.chat["chat_id"], b.chat.get("kind"))
         if not b.parent_id:
             break
-        try:
-            b = await tasks.brief(conn, b.parent_id)
-        except Exception:  # noqa: BLE001  a parent the store lacks: no chat above it
-            break
+        b = await tasks.brief(conn, b.parent_id)
     return frozenset()
 
 
@@ -240,10 +237,9 @@ async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_u
 
 
 async def _read(gateway, dsn: str, task_id: str, kind: str, for_turn: str, inputs: str, cwd: str,
-                add_dirs: list[str] = (), note_on: str | None = None) -> None:  # fmt: skip
-    """One read on the gateway, recorded on `task_id`: its `grader.read`
-    row, and its note, when it has one, on `note_on` (the task itself by
-    default)."""
+                add_dirs: list[str] = ()) -> None:  # fmt: skip
+    """One read on the gateway, recorded on `task_id` (the turn's task or
+    the chat that sent): its `grader.read` row, and its note when it has one."""
     read_id = ledger.new_id()
     base = gateway.issue(task_id, read_id)
     try:
@@ -256,7 +252,7 @@ async def _read(gateway, dsn: str, task_id: str, kind: str, for_turn: str, input
         async with conn.transaction():
             note_id = None
             if got.get("note"):
-                note_id = await ledger.append(conn, note_on or task_id, "grader.noted", {
+                note_id = await ledger.append(conn, task_id, "grader.noted", {
                     "guard_id": GUARDS[kind], "read": kind, "read_id": read_id, "for_turn": for_turn,
                     "text": got["note"], "quiet": True,
                 })  # fmt: skip
@@ -409,10 +405,9 @@ async def finish(gateway, dsn: str, task_id: str, b: tasks.Brief, turn_id: str, 
             child = rep["child_id"]
             notes += [{"id": r["id"], "text": r["payload"]["text"]} for r in await ledger.read(conn, child)
                       if r["type"] == "grader.noted" and r["payload"].get("read") == "start"]  # fmt: skip
-            with contextlib.suppress(Exception):
-                cb = await tasks.brief(conn, child)
-                if cb.workspace:
-                    dirs.append(cb.workspace)
+            cb = await tasks.brief(conn, child)
+            if cb.workspace:
+                dirs.append(cb.workspace)
         standing = await _standing(dsn)
         after, _ = _window(rows, read_upto)
         prompt = [r["payload"] for r in rows if after < int(r["id"]) <= read_upto
@@ -442,11 +437,11 @@ async def report(conn, since: str | None = None) -> dict[str, Any]:
     start notes a finish read marked acted, errors and cost."""
     at = datetime.fromisoformat(since).replace(tzinfo=UTC) if since else datetime(1970, 1, 1, tzinfo=UTC)
     rows = await (await conn.execute(
-        "SELECT task_id, type, payload, id FROM events WHERE type IN ('grader.read', 'grader.noted', 'grader.taken') "
+        "SELECT task_id, type, payload FROM events WHERE type IN ('grader.read', 'grader.noted', 'grader.taken') "
         "AND at >= %s ORDER BY id", (at,),
     )).fetchall()  # fmt: skip
     out: dict[str, dict[str, Any]] = {}
-    for task_id, kind, p, _ in rows:
+    for task_id, kind, p in rows:
         o = out.setdefault(task_id, {"reads": 0, "notes": 0, "taken": 0, "acted": 0, "errors": 0, "usd": 0.0})
         if kind == "grader.read":
             o["reads"] += 1

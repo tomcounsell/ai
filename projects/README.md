@@ -100,6 +100,12 @@ it (they come from settings), and loading a spec names the folder.
   are `ops` (Tom, 2026-12-04: "It should be ops"). A role
   named with no file fails that chat's turns, so after editing it render a
   dispatch for each listed chat.
+- `graded` maps chats (or `*`, every one) to the grader's reads there
+  (`graded."*" = ["start", "finish"]`; `core/grader.py`, Tom's grants of
+  2026-12-29): `start`, once a turn has shown its reading of a new ask;
+  `finish`, each message the chat sends, after it goes; `deliveries`, the
+  finish read only on a send relaying a task's report. A task follows its
+  nearest chat session's entry. Absent, nothing is read.
 - `mentions` lists those chats where only a message naming Valor, a
   reply to his post or down a reply chain from it, or an untagged message
   the `intake.addressed` question judges he should step in on (meant for

@@ -197,7 +197,7 @@ def calls(n):
 def test_the_start_read_fires_once_at_the_third_tool_call_of_a_task_and_the_first_of_a_chat(tmp_path, monkeypatch):
     started = []
 
-    async def read(gateway, dsn, task_id, kind, for_turn, inputs, cwd, add_dirs=(), note_on=None):
+    async def read(gateway, dsn, task_id, kind, for_turn, inputs, cwd, add_dirs=()):
         started.append((kind, for_turn, inputs))
 
     monkeypatch.setattr(grader, "_read", read)

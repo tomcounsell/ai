@@ -92,13 +92,5 @@ note as a firing; both guards seeded once.
 
 ## Results (2026-12-30)
 
-Proposal check: the slice above matches the revised PDF's section 10 text as
-read at build (the HTML copy was not on this Mac). Replay, 30 cases from the
-record (28 stories; 2 and 10 read twice), verbatim, scored by a fresh session:
-first instructions, 5 yes / 5 partly / 20 no (silent on 8); revised once, on the
-same cases, 8 yes / 12 partly / 10 no, never silent. By story, kinds 1, 2 and 5
-(22 stories): 8 yes, 10 partly, 4 no; kind 4 (memory, slice two): 0 yes, 1
-partly, 4 no. On two deliveries Tom accepted, it still wrote a note each (both
-about real gaps). Baseline, graded rooms, 2-25 Dec: 5 stories of kinds 1, 2, 5.
-Cases, notes and baseline are in the private folder.
-
+Replay, 30 verbatim cases, fresh scorer: 5/5/20 yes/partly/no, then 8/12/10 after
+one revision; kinds 1, 2, 5 by story 8/10/4. Baseline 2-25 Dec: 5 stories.
