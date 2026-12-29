@@ -2765,6 +2765,7 @@ def test_the_working_rules_are_governance_and_the_conduct_of_doing_work():
     for part in ("The hard rules every change follows", "**Inspect before deciding.**",
                  "**Re-derive, never recall.**", "**Investigate failures.**", "Valor steering:"):  # fmt: skip
         assert part in rules
+    assert "no line count is a bar" in rules and "production line count" not in rules
     for block in rules.split("\n\n"):
         assert block in whole
     for left_out in ("# Persona", "You are Valor Engels", "## Voice", "## Delivery format", "### In a call",
