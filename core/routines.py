@@ -63,9 +63,13 @@ PLIST_ENV = (
     "VALOR_RESTART_ORDER",
     # Where the update routine snapshots the Valor folder (core/snapshot.py).
     "VALOR_SNAPSHOT_DIR",
+    # Tom's own chats: the watch's desk rows say where he answers by them (`desk.toms`).
     "VALOR_OPERATOR_CHANNEL",
     "VALOR_OPERATOR_CHAT",
     "VALOR_OPERATOR_SLACK_IDS",
+    "VALOR_OPERATOR_TELEGRAM_ID",
+    "VALOR_OPERATOR_IMESSAGE",
+    "VALOR_OPERATOR_WHATSAPP",
 )
 
 

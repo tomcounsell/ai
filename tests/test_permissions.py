@@ -394,3 +394,12 @@ def test_granted_reads_the_databases_there_are_and_skips_one_that_is_absent(tmp_
     state = permissions.granted()
     assert state[name] is True
     assert all(v is None for n, v in state.items() if n != name)
+
+
+def test_a_routine_carries_every_one_of_toms_chats(monkeypatch):
+    """Tom's Desk, 2026-12-29: the watch's row for a post in Tom's Telegram DM said "its chat", as the
+    routine's job had his Slack ids but not his Telegram id (`desk.toms`)."""
+    for name in ("VALOR_OPERATOR_TELEGRAM_ID", "VALOR_OPERATOR_IMESSAGE", "VALOR_OPERATOR_WHATSAPP"):
+        monkeypatch.setenv(name, "x")
+    env = plistlib.loads(routines.plist(routines.load("watch", ROOT / "routines")))["EnvironmentVariables"]
+    assert {"VALOR_OPERATOR_TELEGRAM_ID", "VALOR_OPERATOR_IMESSAGE", "VALOR_OPERATOR_WHATSAPP"} <= set(env)
