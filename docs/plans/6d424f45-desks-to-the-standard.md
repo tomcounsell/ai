@@ -1,93 +1,101 @@
 # Tom's Desk and a client's board moved to the desk standard
 
 Tom, #valor-product, 2026-12-29 07:21 UTC: "looks good enough to build and
-try. plan to improve as feedback comes in from anyone using this", approving
-`docs/desk-standard.md` and the move its report's §5 described. This is that
-move, with two cuts (below) named to Tom in the delivery.
+try. plan to improve as feedback comes in", approving `docs/desk-standard.md`
+and the move its report's §5 described; this is that move, cuts named below.
 
 ## Build (code)
 
 1. **Items replaces "At Tom's laptop"** (`core/desk.py`). `asks` yields A–R
    rows; `reconcile_laptop` becomes `reconcile_items`, reading `A1:AC` by
-   header. Per live ask, its row is the latest with Key `<key>` or `<key>#n`:
-   - unanswered (S and V blank, R blank): A–R rewritten in place, only when
-     a cell other than Updated (C) differs; C then set to today;
-   - answered (S or V filled): never rewritten. If the ask's Asked since
-     differs from that row's Q to the minute (a later wait, today's rule),
-     a new row `<key>#n+1` is added; else nothing.
-   New asks go into the first blank row inside the 1000-row grid (a values
-   update to that row, never INSERT_ROWS). A gone ask's unanswered row gets
-   R = `<date>: settled elsewhere`; an answered one stays as the record. No
-   row is blanked, moved or reused, so `PLACED`, `_placed`, `save_placed`,
-   `read_placed` go. Nothing written when nothing differs.
-2. **Ratings and fields.** `WORDING` returns type (Approve, Choose, Do,
-   Input), title, question, context, options (Choose; no bare date or
-   number), proposed (word for word a button), then, command, urgent,
-   important. A note's `Urgent:`/`Important:` lines win; an old `Priority:`
-   maps 1 → Yes/Yes, 2 → No/Yes, 3 → No/No. Unworded: Type Approve, Proposed
-   "Approve". `Hold:` → Type FYI, Title "On hold: …". N = `Thread: <link>`;
-   P = command; Q keeps `YYYY-MM-DD HH:MM:SS`.
-3. **One answer record.** `desk.answer(row)` builds the decided entry from
-   the row alone: needed = Question (I), since = Q, text = words from S/T/V
-   (`Approved: <Proposed>` when S = Proposed on Approve, `Not yet.`,
-   T for Other, `Dismissed.`, `Handed to <V>`, note appended). Every path
-   uses it: the reconcile (rows with Status Answered, Handed or Dismissed, R
-   blank, ask live or X within 3 days), Slack (`desk_answer` writes S/T, W
-   "Tom", X now, Y "Slack" by Key under `TAB`, then builds from that row),
-   and the remote-Mac `desk answered` path; `_write`'s check is on Q. So a
-   Slack answer read back by the reconcile has the same digest and text.
-   Slack cards read Items (card types, Status Open, not tax): project
-   grouping, then Label (Z) rank, Order, Asked since.
-4. **Callers:** `core/desk_answer.py`, `bridges/slack/cards.py` (item
-   fields), `routines/watch/runner.py`, `core/__main__.py` (`desk rows`).
-   (`core/health.py` uses only `desk_answer.last_up`; checked.) Person desks
-   keep 6 columns, Priority from the label.
-5. **Skill and docs.** toms-desk SKILL.md to Items and the new note lines;
-   canvas from `docs/desk-standard-prompt.txt` (its `canvas-prompt.txt`
-   goes). One line in `docs/desk-standard.md`: feedback from anyone using a
-   desk is a row on Valor's backlog Sheet; standard and prompt change in one
-   commit, and each canvas takes it by the fix-up prompt.
+   header. A live ask's row is the latest with Key `<key>` or `<key>#n`:
+   unanswered (S, V, R blank) → A–R rewritten in place only when a cell
+   other than Updated (C) differs, C then today; answered (S or V) → never
+   rewritten, and a `<key>#n+1` row added only when the ask's since differs
+   from that row's Q to the minute. New rows take the first blank row in the
+   1000-row grid (never INSERT_ROWS). Gone and unanswered → R =
+   `<date>: settled elsewhere`; gone and answered → kept. No row blanked,
+   moved or reused; `PLACED` and its helpers go. Nothing written when
+   nothing differs.
+2. **Fields and ratings.** `WORDING` returns type (Approve, Choose, Do,
+   Input), title, question, context, options, proposed, then, command,
+   urgent, important. **An Approve card's Options hold the recommended
+   action as its own button** ("Grant both read grants | Not yet"), Proposed
+   that text, so the answer carries it. Unworded: Approve with
+   `<recommendation> | Not yet`, else Do with `Done | Not yet`. A note's
+   `Urgent:`/`Important:` win; `Priority:` 1 → Yes/Yes, 2 → No/Yes,
+   3 → No/No. `Hold:` → FYI "On hold: …". N `Thread: <link>`, P command, Q
+   `YYYY-MM-DD HH:MM:SS`. No option a bare date or number.
+3. **One answer record**, `desk.answer(row)`: key = A with `#n` stripped,
+   needed = I, since = Q, text = `Approved: <S>` (Approve/Do, S not Not yet,
+   Other or Dismiss), `<S>` (Choose, Input), `Not yet.`, T (Other),
+   `Dismissed.`, `Handed to <V>`, then `Note: <T>` if any. Reconcile takes
+   rows with Status Answered, Handed or Dismissed, R blank, ask live or X
+   within 3 days; per base key the row with the latest Q wins (earlier ones
+   went out on earlier runs). So `deliver`, `_decided`, `_post_waits` and
+   `asks` see base keys only.
+4. **Slack** (`desk_answer`, `bridges/slack/cards.py`): cards from Items
+   (card types, Status Open, not tax), by project, then Label (Z) rank,
+   Order, Q. Choices: approve → S = Proposed; no → `Not yet`; note →
+   `Other` + T; **later → nothing on S–Y** (hidden for the day, as now). S,
+   W `Tom`, X now, Y `Slack` written by Key under `TAB` at `_pass_on`,
+   after the 10 s undo, then the record built by `desk.answer` from that
+   row; the remote-Mac `desk answered` path the same. `face` = Question +
+   Proposed. Other callers: `routines/watch/runner.py`, `core/__main__.py`.
+   Person desks keep 6 columns, Priority from the label.
+5. **Docs.** `docs/desk-standard.md`: the exception reads "a Record, and a
+   card answered in a Slack DM (Y `Slack`), have S–Y written by Valor"; one
+   line: feedback from anyone using a desk is a row on Valor's backlog
+   Sheet, standard and prompt change in one commit, each canvas takes it by
+   the fix-up prompt. toms-desk SKILL.md to Items; its `canvas-prompt.txt`
+   goes.
 
-## Cutover (Sheets, in this order)
+## Cutover
 
-Tom's Desk: (1) make Items (header, Z1–AC1, validation, 1000 rows) before
-rollout; (2) roll out, the first run appends the live asks; (3) each filled
-Decision on the old tab not in `DECIDED` copied to its Items row as S
-("Other") and T, W Tom, X its time, Y Desk; (4) Gemini canvas (`{{NAME}}`
-Tom), renamed Desk; old canvas "Old desk" and old tab "At Tom's laptop
-(old)", kept. The report says the old canvas no longer takes answers.
-Client board (Valor's account in that Workspace): Drive copy first; Items
-per §5 with every row and answer in S–Y; rate open items; canvas; old
-canvas renamed; Decisions untouched; nothing sent.
+**Tom's Desk:** Items made before rollout (header, Z1–AC1, validation, 1000
+rows); roll out; first run appends; each undelivered Decision on the old
+tab copied to its row (S `Other`, T, W Tom, X, Y Desk); Gemini canvas
+(`{{NAME}}` Tom), renamed Desk; old canvas "Old desk", old tab
+"At Tom's laptop (old)". Report: the old canvas no longer takes answers.
 
-## Cuts from §5, and why
+**Client board.** `google-sign-in --what gws` for Valor's account there
+failed on 2026-12-29: "No OAuth client configured" (an admin step). But
+valor@yuda.me has edit access to it (checked: `canEdit` true), so the rows
+move by the Sheets API; Gemini runs in that Workspace account's browser.
+Drive copy first. Items from Decisions: Row ID→Key, Code→Card, Updated→C,
+Order, Type, Title, Question, Options, Proposed, Then as named; Context +
+Picture + Task detail→Context; Links + Task link→Links; Answer, Note,
+Done, Answered by, Answered at → S, T, U, W, X; Ask instead→Hand to;
+Answer source→Answered where; Priority, Section→Urgent/Important rated by
+Valor for open items; Note prompt, Task handled, Status, Open tasks dropped
+(formulas). Canvas built, old one renamed, Decisions untouched. **Last
+pass** after the canvas is live: any Decisions answer newer than its Items
+row copied over; the report names that time as when the old canvas stops
+counting. Nothing sent.
 
-- Macs steps stay their own tab, not Do cards: Tom reads them on the go at
-  the Macs (2026-12-14); a card in his laptop walk would bury them.
-- Person desks stay read-only, 6 columns: no person has a canvas yet.
-- No code reads the client board: its account has no command-line sign-in
-  (2026-12-28); its answers don't yet reach waiting work. Next step named.
+## Cuts from §5
+
+Macs steps stay their own tab (read on the go, Tom 2026-12-14). Person desks
+stay read-only. No code reads the client board: its rows are not `asks`
+rows, nothing waits on them in the ledger; joining them is its own item.
 
 ## Tests
 
-Reconcile: append inside the grid; update by Key after a sort or an insert
-above; C unchanged when nothing else is; S–Y never written; answered with
-ask live and same since → no new row, no rewrite, one delivery; later since
-→ `#2`; gone unanswered → R, gone answered → kept; Hold → FYI. Ratings:
-four quadrants from the call and Priority 1/2/3; note lines win. Answers:
-each Status delivered with its words; closed, old, Undo-cleared not; Slack
-answer then reconcile → one delivery. Slack: two projects, four labels, tax
-skipped. ccf4e86d tests moved to the new columns:
-`test_open_items_come_one_project_at_a_time_the_most_urgent_projects_first`,
-`test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when_redrawn`,
-`test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays`,
-`test_the_canvas_takes_one_project_at_a_time_and_hides_an_empty_recommendation`,
-`test_the_wording_asks_for_a_card_that_stands_alone_and_an_empty_recommendation_when_none`,
-`test_a_session_note_is_worded_its_command_kept_and_its_row_kept_whatever_the_wording_says`,
-`test_a_held_question_is_worded_and_stays_on_the_desk_whatever_the_wording_says`.
+Reconcile: append in the grid; update by Key after a sort or an insert
+above; C unchanged when nothing else is; S–Y never written; answered, same
+since → no row, no rewrite, one delivery; later since → `#2`; `#2` on a q:
+wait answers the task; `#2` on a post wait reaches its session; base and
+`#2` both answered → the `#2`; gone → R or kept; Hold → FYI. Ratings: four
+quadrants, Priority 1/2/3, note lines win. Answers: each Status's words;
+Approve on q: passes the recommended action; closed, old, Undo-cleared not.
+Slack: approve/no/note write S–Y; later writes none, delivers nothing; undo
+in 10 s leaves S blank; Slack then reconcile → one delivery; two projects,
+four labels, tax skipped. The seven ccf4e86d tests (project grouping,
+heading kept, empty fields, canvas order, wording stands alone, note
+worded, held question) moved to the new columns.
 
 ## Rollout and done
 
-Merge; on each of the four Macs update and reload every kernel job's
-launchctl environment (as 6bd0fe4ce7b6, ccf4e86db126); confirm heads and one
-run writing Items. Done when Tom has answered a card on the new canvas.
+Merge; four Macs updated, every kernel job's launchctl environment reloaded
+(as 6bd0fe4ce7b6, ccf4e86db126); heads confirmed; one run writes Items.
+Done when Tom has answered a card on the new canvas.
