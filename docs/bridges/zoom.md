@@ -175,9 +175,10 @@ voices (`VALOR_ZOOM_URL`). Four runs:
 
 On the Mac the project's spec names (`machine`), in this order:
 
-1. **The code.** `ssh valor-the-captain 'cd ~/src/ai && git log --oneline -1'`
-   is main's head, holding this fix (`git merge-base --is-ancestor c86ae7ad7 HEAD`),
-   and `launchctl print gui/$(id -u)/com.valor.kernel` shows it running.
+1. **The code.** `ssh valor-the-captain 'cd ~/src/ai && git log --oneline -1 &&
+   git merge-base --is-ancestor c86ae7ad7 HEAD && echo has-fix &&
+   launchctl print gui/$(id -u)/com.valor.kernel | grep state'`: main's
+   head, holding this fix, and the kernel running.
 2. **The link.** The event's link as the invites routine reads it:
    `cd ~/src/ai && gws calendar events list --params '{"calendarId":"primary","timeMin":"<day>T00:00:00Z","timeMax":"<day>T23:59:00Z","singleEvents":true}' | .venv/bin/python -c 'import json,sys; from routines.invites.runner import _link; t=sys.stdin.read(); [print(e["start"], e.get("summary"), _link(e)) for e in json.loads(t[t.index("{"):])["items"]]'`.
    A Zoom link there is joined 12 minutes before the start (`WAKE`); a Meet
@@ -195,9 +196,13 @@ On the Mac the project's spec names (`machine`), in this order:
 4. **The call profile's Google sign-in** (a Meet link still needs it):
    `cd ~/src/ai && .venv/bin/python -m core meet-sign-in` says signed in.
 5. **If the Zoom link comes late** (by chat or mail after the wake, or the
-   call was woken with the Meet link): send the Zoom link in the thread
-   where Valor said he is joining; the chat's session joins it with
-   `meet.join`, and the empty Meet is left.
+   call was woken with the Meet link): one call at a time per Mac, so
+   `meet.join` is refused while the Meet call is open (`tools/meet.py`,
+   "already in the call"), and an empty Meet is left only after `ALONE_S`
+   (10 minutes) past its start. The chat's session first stops the Meet
+   call's session (`valor-record act stop <call session>`; a stopped one no
+   longer counts, `call.in_progress`), then asks `meet.join` with the Zoom
+   link, posted in the thread where Valor said he is joining.
 
 ## Not verified live
 
@@ -209,6 +214,9 @@ On the Mac the project's spec names (`machine`), in this order:
   company's paid account, and a call longer than about fifteen minutes on Zoom.
 - Real people on separate machines: the guests were Kokoro voices on the
   Captain itself, the host silent on the Cowboy.
+- The late-link fallback (step 5): stopping a woken Meet call and joining
+  the Zoom link from the chat was not run live; the refusal and the stop
+  are read from the code.
 - The morning test hosted on the Captain itself (step 3 above): the host
   profile was signed in there and checked, but every run here was hosted
   from the Cowboy.

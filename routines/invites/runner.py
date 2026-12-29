@@ -7,7 +7,7 @@ Each run lists the primary calendar of each of Valor's Google accounts on
 this Mac (`google.Account.here`: own, and each a project placed here names)
 from now to `DAYS` ahead, single events, all before any is handled; a list
 that fails is a `calendar.unlisted` row and the others go on. An event counts when it has a call link (`_link`:
-its `hangoutLink`, else a Zoom meeting's in its conference data, location or description), is not cancelled, and
+a Zoom meeting's in its conference data, location or description, else its `hangoutLink`), is not cancelled, and
 Valor (`self`) is invited, or organizes it with anyone else in it. Its project is the one spec whose
 `invites` lists one of its addresses (an address beats its domain), with
 Yudame's own addresses never matching (Valor's on every account, own's
