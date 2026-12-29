@@ -173,7 +173,6 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                         gaps[f"named{i}"] = await a.ask(kokoro, text)
                     seen["typed"] = await a.typed("Valor, can you post the launch date here?")
                     gaps["decide"] = await a.ask(kokoro, DECIDE)
-                    seen["decide_at"] = time.time()
                     seen["barge_at"] = await a.cut_in(kokoro, LONG, "Valor, stop. Wait a moment.")  # fmt: skip
                     await asyncio.sleep(6)
                     await b.join(url)
@@ -228,11 +227,11 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                       "valor_bot_refusals": f"{sum(joins)} of {len(joins)}",
                       "guest_bot_refusals": f"{sum(refused)} of {len(refused)}",
                       "reason": reason, "left_after_s": seen["left_after_s"], "report": report}, indent=1))  # fmt: skip
+    assert seen["join_line"], "the join line never reached the guests' chat"
+    assert all(g < 30 for g in seen["gaps"].values()), seen["gaps"]
     d = sorted(g for k, g in seen["gaps"].items() if k.startswith("named") and g != float("inf"))
     print(f"live zoom: first sound after a named question, {len(d)} of {len(NAMED)} answered: median "
           f"{statistics.median(d):.2f} s, p90 {d[int(0.9 * (len(d) - 1))]:.2f} s, max {d[-1]:.2f} s")  # fmt: skip
-    assert seen["join_line"], "the join line never reached the guests' chat"
-    assert all(g < 30 for g in seen["gaps"].values()), seen["gaps"]
     assert any(n == "Logan Test" for n, _, _ in heard), heard
     # The typed line answered in the chat, not aloud; the decision read back in the chat.
     assert seen["typed"]["chat"] and not seen["typed"]["frames"], seen["typed"]

@@ -176,7 +176,7 @@ voices (`VALOR_ZOOM_URL`). Four runs:
 On the Mac the project's spec names (`machine`), in this order:
 
 1. **The code.** `ssh valor-the-captain 'cd ~/src/ai && git log --oneline -1 &&
-   git merge-base --is-ancestor c86ae7ad7 HEAD && echo has-fix &&
+   grep -q attendeesMap bridges/zoom/page.js && echo has-fix &&
    launchctl print gui/$(id -u)/com.valor.kernel | grep state'`: main's
    head, holding this fix, and the kernel running.
 2. **The link.** The event's link as the invites routine reads it:
