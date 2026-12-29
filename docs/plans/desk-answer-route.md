@@ -34,8 +34,8 @@ plan stage needs one.
    not added beside. The `toms-desk` skill's "Open it" names `--answer`.
 3. **Formatting by the writer.** `write_desk`, whenever it writes values,
    resolves the tab's sheetId by PERSON_TAB's title
-   (`spreadsheets.get`, fields `sheets.properties`). Ben's sheet may not
-   be one `open_desk` made, so sheetId 0 is not assumed. It then sends one
+   (`spreadsheets.get`, fields `sheets.properties`). The client's sheet may
+   not be one `open_desk` made, so sheetId 0 is not assumed. It then sends one
    `batchUpdate`: widths A 260, B 420, C 300, D–E 95, F 220 px; wrap and
    top-align on A:F; a bold header on grey, frozen; then
    `autoResizeDimensions` on the rows, after the values. `open_desk` gets
@@ -45,13 +45,13 @@ plan stage needs one.
 ## The observed case
 
 The build runs the workspace's own code against the live record:
-`python -m core desk open --project <SATSOL's project> --person 'Ben
-Ferris' --folder - --answer 'Reply by email to valor@yuda.me, Tom in Cc'`.
-His desk exists, so this only writes the `desk-answer` facts, which the
-old live code ignores. Then `desk rows` for him confirms that each
+`python -m core desk open --project <the client's project> --person
+'<their name>' --folder - --answer 'Reply by email to valor@yuda.me, Tom in Cc'`.
+Their desk exists, so this only writes the `desk-answer` facts, which the
+old live code ignores. Then `desk rows` for them confirms that each
 no-link row reads that text. If the workspace can't reach the live record,
-it uses `valor-record fact add --kind desk-answer --about 'Ben Ferris'` in
-each SATSOL project and says so. It never touches his Sheet or contacts
+it uses `valor-record fact add --kind desk-answer --about '<their name>'`
+in each of the client's projects and says so. It never touches their Sheet or contacts
 anyone at the client. After the merge, the first rewrite writes the same
 text and format that Valor set by hand.
 
