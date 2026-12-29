@@ -476,7 +476,8 @@ and the next item is posted. One card is open at a time; one whose item was
 answered elsewhere says so. The bridge reads the Sheet every 5 minutes for
 a first card, and logs the seconds from each tap to its record. Every
 bridge passes on the answers to its own Mac's items. The app needs
-Interactivity on (the manifest has it).
+Interactivity on (the manifest has it). Slack's docs do not say that a
+button on a user-token post reaches the app; Tom's test tap did (2026-12-29).
 
 A tap made while the socket is down is lost: Slack puts a warning sign by
 the button and does not send the tap again (one outside test, 2026-10-01;
@@ -552,8 +553,6 @@ file's name.
 
 ## Gaps
 
-- **Buttons on a user-token post** are unverified until the first live tap:
-  Slack's docs do not say whether they reach the app.
 - **Metadata on a user-token post** is unverified until the live window.
   Lookup works either way; the marker only makes the match exact.
 - **File posts carry no metadata.** `completeUploadExternal` takes none, so

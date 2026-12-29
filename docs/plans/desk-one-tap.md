@@ -52,9 +52,9 @@ the Claude widget and its web page, which kept answers in their own store.
 
 ## Before merging
 
-Interactivity is on in the main Mac's Slack app (Valor, 2026-12-29). Slack's
-docs do not say whether buttons on a message posted with a user token send
-their taps to the app, so Tom taps one test card first.
+Both done 2026-12-29: Interactivity is on in the main Mac's Slack app, and
+Tom tapped a test card posted with the user token. Its spinner cleared with no
+warning sign, so the tap reached the app and no bot user is needed.
 
 Done when Tom has answered a real item from his phone, recorded here with the
 date and the seconds the bridge's log gives.
