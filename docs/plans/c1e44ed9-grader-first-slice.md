@@ -20,26 +20,31 @@ expiry routine's firing query (`core/routines.py`) reads those too.
 
 1. **Who, per read**: spec field `graded = {"<chat key or *>": ["start", "finish"]}`.
    Set in the private specs after the replay: `[client]`'s chats get both;
-   #valor-dev gets `["finish"]` only (the grant names Valor's deliveries there,
-   not its start). Absent elsewhere, so merging changes nothing.
-2. **`core/grader.py`**: one read is headless `claude -p` (as `hooks/summary.py`
-   runs it) on its own gateway grant under the task, tools Read/Glob/Grep/WebFetch,
+   #valor-dev gets `["finish"]` only, and there a finish read runs only on a
+   send from a chat turn whose prompt held a task's report (`child.reported` of
+   a `notices.ACTED` kind): the grant names Valor's deliveries to Tom, not every
+   reply. Absent elsewhere, so merging changes nothing.
+2. **`core/grader.py`**: one read is headless `claude -p` (as
+   `skills/valor/hooks/summary.py` runs it) on its own gateway grant under the task, tools Read/Glob/Grep/WebFetch,
    instructions `skills/valor/grader/{start,finish}.md`; inputs as data: the
    request, Tom's answers and corrections, the read's input. At most three
    lines or nothing. Each read writes `grader.read` {read, turn_id, model,
-   usd_micros, note_id|null, acted, error}. Start on `claude-sonnet-5-5`, finish
-   on the `reviewer` seat.
+   usd_micros, note_id|null, acted, error}. Start on `claude-sonnet-5-5` (the
+   Sonnet kept for `valor:web` on 2026-12-28; 5.6 is not adopted), finish on the
+   `reviewer` seat.
 3. **Start read** (graded, non-fresh, non-compaction turn holding a new ask):
    tails the live transcript; fires once, at the main agent's third tool call
    in a task turn and at its first in a chat turn (its reply text is its
    reading). A chat note that lands after the send it bore on opens the next
    turn. A turn that ends first gets none.
-4. **Finish read**, in the background: on a task turn leaving a delivery, stop or
-   question (`signals.collect`); on a chat send's `effect.outcome` of kind
-   `done`. A held, refused or failed send gets none. It reads the result as its
-   reader will and marks which earlier notes the turn acted on.
+4. **Finish read**, one per delivery, in the background: only on a chat send's
+   `effect.outcome` of kind `done`, since only a chat session sends and a task's
+   delivery reaches its reader as the chat's retelling. A held, refused or failed
+   send gets none. It reads the sent message and what it names (files, PDF,
+   pages, the reporting task's result) as its reader will, and marks which start
+   notes of that turn, and of the task whose report it relays, were acted on.
 5. **Delivery**: a note is `grader.noted` {guard_id, read_id, text, quiet: true}
-   on the session it is for (start: the task; finish: the reporting chat).
+   on the session it is for (start: the turn's task or chat; finish: the chat that sent).
    Quiet, so it wakes nothing; `machine.fold` reads neither `grader.noted` nor
    `grader.taken`. `runs._heard` also wakes delivery on a `grader.noted` NOTIFY
    for the task; the turn's `steering` callable yields `session.grader_owed`
@@ -52,9 +57,14 @@ expiry routine's firing query (`core/routines.py`) reads those too.
    turn decides", once. Caps: one start and one finish note per turn.
 6. **Measure and replay**: `python -m core grader report` (reads, notes, taken,
    acted, cost per room); `python -m core grader replay` runs both reads on the
-   stored turns behind the 28 stories (other Macs over ssh): yes / partly / no
-   against what Tom said. Results, story texts and the 2–25 Dec baseline go in the
-   private folder; counts here. Then specs set, rollout (`docs/rollout.md`),
+   stored turns behind the 28 stories (other Macs over ssh). A fresh headless
+   session on the `reviewer` seat, given each note and Tom's words as data and
+   not the grader's instructions, scores it yes / partly / no; the builder does
+   not. Kinds: the 2–25 Dec baseline is task 48937c932e05's method (Tom's
+   follow-ups and send-backs, classed into its kinds) rerun over the graded rooms
+   only, during the build; the review task on 2027-01-15 reruns it over the same
+   rooms for 2026-12-30 to 2027-01-14. Results and story texts go in the private
+   folder; counts here. Then specs set, rollout (`docs/rollout.md`),
    first live notes checked. Review 2027-01-15.
 
 ## Not in scope
@@ -72,8 +82,9 @@ heading; subagents get steers, not advice; a mixed inbox's receipts give one
 equals fold without; a heard message older than a taken note still shows in
 `chat_prompt`; a note wakes no session. A note written mid-turn, with no steer,
 reaches the inbox before the next tool call. `graded` absent, `*`, one key; a
-#valor-dev task gets no start read and its delivery a finish read. Start read at
-the third tool call (task) and first (chat), once; fresh, compaction and
+#valor-dev task gets no start read and its delivery a finish read. An ordinary #valor-dev reply gets no read; a
+relayed delivery gets one finish read and one note, and no read runs on the
+task's own delivery. Start read at the third tool call (task) and first (chat), once; fresh, compaction and
 "Continue." turns none. Finish read on a `done` send, not a refused one. Failed
 read: a row, no note. Untaken note in the next prompt once. Expiry counts a
 note as a firing; both guards seeded once.
