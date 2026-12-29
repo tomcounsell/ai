@@ -45,12 +45,12 @@ Building it a second time here would be a second mechanism for one concern
    ssh in the kernel job's environment. Each reports the merged commit and
    a restarted kernel (the gateway serves the new verb).
 4. **Prove on the Bald.** The old command no longer exists; its successor
-   from the Solace session's checkout and environment is `valor-record desk
-   rows John`. Run it on the Bald in a turn-shaped environment for project
-   solace (the record URL and a solace turn token, under the turn sandbox
-   profile), and show it prints John's rows with no Postgres error. If a
-   task cannot mint a solace turn's environment, the proof is the delivery
-   asking the Valor session to steer Solace #operations to run that one
+   from that client session's checkout and environment is `valor-record desk
+   rows NAME` with the person from the observed case. Run it on the Bald in a turn-shaped environment for that
+   client project (the record URL and that project's turn token, under the turn sandbox
+   profile), and show it prints their rows with no Postgres error. If a
+   task cannot mint that turn's environment, the proof is the delivery
+   asking the Valor session to steer that client room to run that one
    command and post nothing; the delivery says which.
 
 ## Out of scope
