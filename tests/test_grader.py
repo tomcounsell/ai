@@ -106,7 +106,7 @@ def test_a_note_written_mid_turn_reaches_the_inbox_with_no_steer_and_its_receipt
 def test_grader_rows_leave_the_fold_and_a_chats_heard_messages_as_they_were():
     s, e = turn("t1", state="clarify", read_upto=1)
     base = (said("message.steered", "1", "hi"), s, said("message.heard", "2", "an aside"))
-    with_notes = (*base, note("the reader is John"), ("grader.taken", {"note_id": 4, "turn_id": "t1"}), e)
+    with_notes = (*base, note("the reader is Robin"), ("grader.taken", {"note_id": 4, "turn_id": "t1"}), e)
     rows, plain = rows_of(*with_notes), rows_of(*base, e)
     f, g = machine.fold(rows), machine.fold(plain)
     assert (f.state, f.steer_since, f.spent, f.steering, f.taken) == (g.state, g.steer_since, g.spent, g.steering, g.taken)
@@ -123,10 +123,10 @@ def test_a_note_wakes_no_session():
 
 def test_an_untaken_note_opens_the_next_prompt_once():
     s, e = turn("t1", read_upto=0)
-    rows = rows_of(s, note("the reader is John"), e)
+    rows = rows_of(s, note("the reader is Robin"), e)
     text, ids = grader.shown(rows, read_upto=3)
-    assert text.startswith(grader.NOTES_HEAD) and "the reader is John" in text and ids == [2]
-    assert grader.owed(rows, 3) == [] and grader.owed(rows, 1) == [(2, "the reader is John")]
+    assert text.startswith(grader.NOTES_HEAD) and "the reader is Robin" in text and ids == [2]
+    assert grader.owed(rows, 3) == [] and grader.owed(rows, 1) == [(2, "the reader is Robin")]
     taken = rows + [{"id": 4, "type": "grader.taken", "payload": {"note_id": 2, "turn_id": "t2", "via": "prompt"}}]
     assert grader.shown(taken, 4) == ("", []) and grader.owed(taken, 1) == []
 
