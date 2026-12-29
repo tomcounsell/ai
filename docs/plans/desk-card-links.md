@@ -13,24 +13,20 @@ Slack clients open in place (assumed from common use; Slack's docs do not say wh
 form opens in-app, read 2026-12-29). `slack://channel?team=&id=` is documented but opens
 only the channel, not the message, so it is not used.
 
-**Change.** `SlackWire.permalink(channel, ts)` calls `chat.getPermalink`. When `Cards`
-posts or redraws a card, a link of the `https://slack.com/archives/` form is resolved
-through each of the bridge's wires in turn (a card's thread may be in another
-workspace Valor is in) and the first answer is the link on the card; the item and the
-Sheet keep their link unchanged. Resolved links are kept for the bridge's life, so a
-redraw makes no second call. Where no wire can resolve it (not a member, Slack down)
-the card keeps the old link, so a card is never held back by its link. `blocks()`
-takes the link to show; nothing else on the card changes.
+**Change.** A new `SlackWire.message_link(channel, ts)` calls `chat.getPermalink` (the
+existing `permalink(file_id)` for canvases is left alone). `Cards._show` turns a bare link
+(`https://slack.com/archives/<C|D|G>/p<7+ digits>`, any query ignored, since Slack adds
+`thread_ts` for a reply) into its channel and ts (the dot goes back before the last six
+digits) and asks each workspace's wire in turn; the first answer is kept on the card's
+item as `Link` in the `desk.card` record `carded` already writes, so a redraw and a
+restart reuse it (one store, no cache). A link that has its workspace already, names
+only the chat, is too short to be a ts, or is not Slack is shown as it is; so is one no
+wire resolves (another person's DM). The Sheet keeps its Answer here.
 
-**Tests** (`tests/test_desk_answer.py`, the fake wire gets `permalink`):
-- a top-level post's link and a thread reply's link (with `thread_ts`) are shown as
-  the workspace permalink the wire returns;
-- a link in a second workspace resolves through that workspace's wire, the first
-  wire refusing it;
-- no wire resolves it: the card is posted with the original link;
-- a redraw (the Undo, the answer shown) uses the kept link and asks Slack once;
-- a link that is not a Slack archive link (a PDF, a Telegram link) is left as it is;
-- the Sheet row's Answer here is unchanged.
+**Tests** (`tests/test_desk_answer.py`): a reply's link resolved through a second
+workspace, the first refusing, kept through the redraw and asked once; a DM link no
+workspace resolves shown as it is; the Sheet row unchanged; the workspace form, a
+chat-only link, `p1`, a Telegram link and a PDF link shown as they are and never asked.
 
 Merging is the kernel's; each Mac takes it through its own update job, and the chat
 session confirms all four.
@@ -39,10 +35,9 @@ session confirms all four.
 
 Delivered as text in the delivery, with an A4 PDF of mocks in the workspace for the
 session to attach:
-- **2.** Progress ("3 of 8") and separating projects: three placements each (header
-  line, context line under the buttons, in the button row), mocked as Block Kit, with
-  one recommendation. Notes what each needs from `core/desk_answer.py` (the open
-  count per project and overall).
+- **2.** Progress ("3 of 8") and separating projects, starting from the project
+  heading the first card of a run already has: a count in that heading, a grey count
+  line on every card, a divider between projects; each says what it changes.
 - **3.** A file, diagram or video on a card: a Slack file uploaded into the card's
   own thread (`files:write`, the bridge already uploads), an image block from that
   uploaded file (`slack_file`), a Drive link on the card (sharing to Tom), and the

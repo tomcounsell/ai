@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -42,6 +43,8 @@ REPLACED = "Replaced by a new card below."
 HINT = "This card changes once I have your answer. If it does not, tap again."
 OFF = "My cards here stopped working at "  # how each notice of an outage starts
 AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not slow
+# A message link with no workspace in it (`record.link`): `p` and its ts without the dot.
+BARE = re.compile(r"https://slack\.com/archives/([CDG][A-Z0-9]+)/p(\d{7,})(?:\?.*)?")
 BUTTONS = (("approve", "Approve"), ("no", "No"), ("later", "Later"), ("note", "Answer in words"))
 
 
@@ -74,7 +77,8 @@ def blocks(
     heading: str = "",
 ) -> list[dict[str, Any]]:
     """The card: its project's `heading` when it opens that project's run,
-    the item, then its buttons, or what came of it (`said`). An empty field
+    the item, its thread (its `Link`, else its Answer here), then its
+    buttons, or what came of it (`said`). An empty field
     is left out (Tom, 2026-12-29: "better to just leave the whole line out")."""
     parts: list[dict[str, Any]] = [
         {"type": "text", "text": _cut(item["Needed"]), "style": {"bold": True}},
@@ -84,10 +88,11 @@ def blocks(
         parts.append({"type": "text", "text": f"\n{_cut_lines(context)}"})
     if item["Recommendation"].strip():
         parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Recommendation'])}"})
-    if item["Answer here"].startswith("http"):
+    link = item.get("Link") or item["Answer here"]
+    if link.startswith("http"):
         parts += [
             {"type": "text", "text": "\n"},
-            {"type": "link", "url": item["Answer here"], "text": "Open the thread"},
+            {"type": "link", "url": link, "text": "Open the thread"},
         ]
     if said:
         parts.append({"type": "text", "text": f"\n\n{_cut(said)}", "style": {"italic": True}})
@@ -366,8 +371,27 @@ class Cards:
         # The project named once, on the first card of its run (Tom, 2026-12-29).
         last = None if fresh else await desk.posted(conn)
         heading = item["Project"] if last is None or last["item"]["Project"] != item["Project"] else ""
+        link = await self._link(item["Answer here"])
+        if link != item["Answer here"]:
+            item = item | {"Link": link}  # kept with the card, so a redraw shows it too
         channel = await wire.open_im(self.kernel.desk_chat.partition("/")[2])
         ts = await wire.post_blocks(
             channel, _cut(item["Needed"]), blocks(item, desk.face(item), heading=heading)
         )
         await desk.carded(conn, item, channel, ts, True, heading)
+
+    async def _link(self, url: str) -> str:
+        """The workspace's own link to the message `url` names, which the
+        Slack app opens in place where the bare `slack.com` one opens a
+        browser (Tom, 2026-12-29), from whichever workspace knows it; `url`
+        as it is when it names no message or none does (another person's DM)."""
+        found = BARE.fullmatch(url)
+        if found is None:
+            return url
+        room, digits = found.groups()
+        for wire in self.wires.values():
+            try:
+                return await wire.message_link(room, f"{digits[:-6]}.{digits[-6:]}") or url
+            except WireError:
+                continue
+        return url

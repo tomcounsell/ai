@@ -423,6 +423,11 @@ class SlackWire:
     async def permalink(self, file_id: str) -> str:
         return ((await self._read("files_info", file=file_id)).get("file") or {}).get("permalink") or ""
 
+    async def message_link(self, channel: str, ts: str) -> str:
+        """Slack's own link to the message `ts` in `channel`, in a thread
+        when it is a reply: `https://<workspace>.slack.com/archives/...`."""
+        return (await self._read("chat_getPermalink", channel=channel, message_ts=ts)).get("permalink") or ""
+
     async def upload(self, channel: str, name: str, data: bytes, *, thread_ts: str | None) -> str:
         """The two-step upload, shared to `channel`; the file id."""
         got = await self._write("files_getUploadURLExternal", filename=name, length=len(data))

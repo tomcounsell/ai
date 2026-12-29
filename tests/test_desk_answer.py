@@ -15,7 +15,7 @@ import pytest
 from aiohttp import web
 
 from bridges.slack import cards as slack_cards
-from bridges.slack.wire import SlackWire
+from bridges.slack.wire import Refused, SlackWire
 from core import db, desk, desk_answer, gws, ledger, remote, tasks
 from tests import bridges
 from tests.ports import listen
@@ -259,6 +259,14 @@ class Wire:
         self.up = True
         self.user_id = "UVALOR"
         self.dm: list[dict] = []  # Valor's plain posts in Tom's DM
+        self.links: dict[tuple, str] = {}  # (channel, ts) -> the workspace's own link to it
+        self.asked: list[tuple] = []
+
+    async def message_link(self, channel, ts):
+        self.asked.append((channel, ts))
+        if (channel, ts) not in self.links:
+            raise Refused("channel_not_found")
+        return self.links[channel, ts]
 
     async def connected(self):
         return self.up
@@ -290,6 +298,10 @@ class Wire:
     def said(self, ts):
         text = next(b for b in self.shown[ts][1] if b["type"] == "rich_text")
         return "".join(e["text"] for e in text["elements"][0]["elements"])
+
+    def link(self, ts):
+        text = next(b for b in self.shown[ts][1] if b["type"] == "rich_text")
+        return next((e["url"] for e in text["elements"][0]["elements"] if e["type"] == "link"), "")
 
     def heading(self, ts):
         return next((b["text"]["text"] for b in self.shown[ts][1] if b["type"] == "header"), "")
@@ -871,6 +883,46 @@ def test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when
 
     with bridges.operator(tmp_path):
         run(go())
+
+
+def test_a_cards_thread_link_is_the_workspaces_own_from_whichever_workspace_knows_it(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    """Tom, 2026-12-29: the card's thread link opened a browser; Slack's own link opens in the app.
+    A reply's link names its message; Slack's answer adds the thread."""
+    reply = "https://slack.com/archives/C7/p1797564900000100?thread_ts=1797564847.985189&cid=C7"
+    dm = "https://slack.com/archives/D9/p1797564847985189"  # another person's DM: no workspace gives it
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1", **{"Answer here": reply}),
+              row("m-test:q:t2:q1", "Second", **{"Answer here": dm}))  # fmt: skip
+    cards, w = board(fresh, g, monkeypatch)
+    other = Wire()
+    own = "https://team-b.slack.com/archives/C7/p1797564900000100?thread_ts=1797564847.985189&cid=C7"
+    other.links[("C7", "1797564900.000100")] = own
+    cards.wires["T2"] = other
+
+    async def go():
+        await cards.tick()
+        assert w.link(A) == own
+        await cards.tap(w, press(w, A, "approve"))  # A redrawn with the answer and Undo; B posted
+        assert w.link(A) == own and w.link(B) == dm  # no workspace gave B's: shown as it is
+        assert other.asked == w.asked == [("C7", "1797564900.000100"), ("D9", "1797564847.985189")]
+        assert g.tabs[desk.LAPTOP][1][desk.LAPTOP_HEADER.index("Answer here")] == reply
+
+    with bridges.operator(tmp_path):
+        run(go())
+
+
+def test_a_link_that_names_no_message_or_has_its_workspace_already_is_shown_as_it_is():
+    w = Wire()
+    w.links = dict.fromkeys([("C1", "1797564847.985189"), ("C1", "0.000001")], "https://x.slack.com/p")
+    cards = slack_cards.Cards({TEAM: w}, None)
+    for url in ("https://yudame.slack.com/archives/D1/p1797564847985189",  # has its workspace
+                "https://slack.com/archives/C1",  # the chat, no message
+                "https://slack.com/archives/C1/p1",  # too short to be a ts
+                "https://t.me/c/123/4", "https://docs.example.com/a.pdf"):  # fmt: skip
+        assert run(cards._link(url)) == url
+    assert w.asked == []
+    assert slack_cards.blocks({**dict.fromkeys(desk.LAPTOP_HEADER, ""), "Answer here": "its chat"}, "f")
 
 
 def test_an_empty_field_leaves_its_line_out_and_a_recommendation_of_none_stays():
