@@ -1,21 +1,19 @@
 """Valor in a Meet call, its own process (`core/call.py`), driven without
 Meet or Google: a page that records what it streams and posts, and a fake
-Gemini whose transcriber sessions record the audio sent them and answer
-with scripted server messages (google-genai's own types), whose mind
-writes scripted rounds of text and tool calls, and whose voice returns
-half a second of sound a sentence.
+Gemini whose Live sessions record what was sent them (audio, notes, tool
+answers, context updates) and answer with scripted server messages
+(google-genai's own types): a turn's tool calls, then its words and sound.
 
-What is said aloud is one `meet.say` per turn of the mind, requested at
-its first sound, its audio held until it is released and dropped when it
-is refused, settled with what was said (cut where it was cut); a written
-answer is a `meet.send_message`, copied to the thread once done. What a
-turn does in the world (`settle`, `post`, `ask`, `leave`) waits for its
-first sound, or for the mind's end when it says nothing; the person it
-answers speaking before then drops it. A typed line is answered in the
-chat, never aloud. Each model call is charged by modality. A transcriber
-that drops is reopened; one that cannot be is one line in the chat and a
-leave. After the call Gemini summarises the recording, kept whole in
-Yudame Tools' meeting store."""
+What is said aloud is one `meet.say` per Live turn, requested at its first
+sound, its audio held until it is released and dropped when it is refused,
+settled with what was said (cut where it was cut); a written answer is a
+`meet.send_message`, copied to the thread once done. Tools are done as
+Live calls them, a decision in the state before Live is answered. A typed
+line is answered in the chat, never aloud. Live's usage is charged by
+modality. A session that drops is resumed, a refused handle opens a fresh
+one told the call so far, and one that cannot be opened is one line in the
+chat and a leave. After the call Gemini summarises the recording, kept
+whole in Yudame Tools' meeting store."""
 
 import asyncio
 import base64
@@ -303,11 +301,6 @@ def done(usage=USAGE):
     if usage is not None:
         m.usage_metadata = types.UsageMetadata.model_validate(usage)
     return m
-
-
-def tool(name, **args):
-    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(
-        function_calls=[types.FunctionCall(id=f"fc-{name}", name=name, args=args)]))  # fmt: skip
 
 
 def resume(handle):
@@ -851,19 +844,6 @@ def test_what_the_chat_failed_said_aloud_stops_for_anyone(dsn, team, quick):
     c, done_ = run(go())
     assert c.page.stops == 1
     assert [e["result"]["cut"] for e in done_ if e["type"] == "meet.say"] == [True]
-
-
-def sized(gemini, sizes):
-    """`gemini`'s voice giving each sentence `sizes[its first word]` seconds, so the page's
-    chunks say whose they are."""
-    made = gemini.speak
-
-    async def speak(text):
-        async for got in made(text):
-            n = 2 * int(sizes.get(text.split()[0], 0.5) * call.OUT_RATE)
-            yield got[:n] if isinstance(got, bytes) else got
-
-    gemini.speak = speak
 
 
 # -- the chat, the worker, decisions -------------------------------------------------
@@ -4122,18 +4102,6 @@ def test_an_update_and_a_lookup_run_at_once_and_neither_stops_or_waits_on_the_ot
     assert "Topics, as of " in c.the.state() and "what the call said after that is newer, and wins" in c.the.state()
 
 
-# -- the mind's rounds, hedged and asked again -----------------------------------------
-
-
-def _chunk(text):
-    return types.GenerateContentResponse(
-        candidates=[types.Candidate(content=types.Content(parts=[types.Part(text=text)]))],
-        usage_metadata=types.GenerateContentResponseUsageMetadata(
-            prompt_token_count=100, candidates_token_count=5
-        ),
-    )
-
-
 def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn, team):
     """2026-11-25: "Valar", "Valour" and "ValorStop" in one live call; 2026-11-30: "Vala", three
     times unanswered in a group call; 2026-12-02: "Bala", unanswered in a group call."""
@@ -4189,96 +4157,6 @@ def test_valors_name_is_heard_as_transcripts_write_it_and_not_in_other_words(dsn
             "Balkan",
         )
     )
-
-
-# -- the spoken acknowledgement (Tom, 2026-11-27) -------------------------------------
-
-
-@pytest.fixture
-def acks(monkeypatch):
-    monkeypatch.setattr(call, "ACKS", ("Ok.", "Sure."))
-    monkeypatch.setattr(call, "THINKS", ("Hmm…", "Let me think…"))
-    monkeypatch.setattr(call, "ACK_AFTER_S", 0.4)
-
-
-LOOKUP = ("open_decisions", {})  # a tool the mind calls before any word: its answer is a round away
-
-
-class Timed(Page):
-    """A page noting when each reply began on the loop's clock (a fresh stream)."""
-
-    def __init__(self):
-        super().__init__()
-        self.people = self.people[:1] + self.people[2:]  # only Tom
-        self.began: list[float] = []
-
-    async def stream(self, pcm, rate, fresh):
-        if fresh:
-            self.began.append(asyncio.get_running_loop().time())
-        return await super().stream(pcm, rate, fresh)
-
-
-def ack_requests(c) -> list[float]:
-    """When each acknowledgement's say is requested, on the loop's clock: its sound follows the broker's
-    round trip, which took 1.5 s with the suite's workers on one Postgres (main fd2797fd4)."""
-    asked, effect = [], c.the._effect
-
-    def timing(action_type, payload, request_id, target=None):
-        reply = c.the.replies.get(payload.get("turn"))
-        if action_type == "meet.say" and reply is not None and reply.ack:
-            asked.append(asyncio.get_running_loop().time())
-        return effect(action_type, payload, request_id, target)
-
-    c.the._effect = timing
-    return asked
-
-
-# The call's opening in call e83c4ef76ce2 (2026-12-02), times only, a quarter of real time: six hellos,
-# each ~0.6 s, then the gap to the next (the last, its answer); the mind took 10.4 s a turn; the voice
-# ~0.8 s; an "Ok." ~0.6 s long. Its turn end came ~1.4 s after the last sound.
-OPENING_GAPS = (4.42, 2.45, 5.19, 5.08, 1.48, None)
-# The smallest recorded margin past `ACK_AFTER_S` (2.45 s against 2.0 s) times SCALE stays above the 0.15 s
-# a loaded suite is allowed: within it the clip must both be said and begin before his next line. At 0.25
-# it was 0.11 s, and a loaded `-n auto` run dropped "Sure." (verify red at fd9b84955).
-SCALE = 0.5
-
-
-@pytest.fixture
-def holds(monkeypatch):
-    monkeypatch.setattr(call, "HOLDS", ("Still on it.", "Nearly there."))
-    monkeypatch.setattr(call, "HOLD_AFTER_S", 0.6)
-
-
-# -- a group's acknowledgement, judged said to him (Tom, 2026-12-03) -------------------------------
-
-
-class Judge:
-    """The judgement port as a call asks it `call.addressed`: the words in `to` are said to him, the
-    rest not, those in `unsure` abstain; each answered `delay` s on, or `fail` raised."""
-
-    def __init__(self, to=(), unsure=(), delay=0.0, fail=None):
-        self.to, self.unsure, self.delay, self.fail = set(to), set(unsure), delay, fail
-        self.asked: list[tuple[str, dict[str, str]]] = []
-
-    async def judge(self, task, inputs, *, task_id, ref, dsn):
-        self.asked.append((task.site, dict(inputs)))
-        await asyncio.sleep(self.delay)
-        if self.fail is not None:
-            raise self.fail
-        words = inputs["line"].partition(": ")[2]
-        picked = {} if words in self.unsure else {"to": "to_valor" if words in self.to else "not_to_valor"}
-        return SimpleNamespace(answered=True, payload={"picked": picked})
-
-
-async def heard_out(c, who, words, mind, wait):
-    """`who` says `words` to the group; the mind, `mind`, is held `wait` s past their last sound."""
-    c.gemini.think_gate = asyncio.Event()
-    c.gemini.minds.append(mind)
-    stopped = await says(c, who, words)
-    await asyncio.sleep(max(0.0, stopped + wait - asyncio.get_running_loop().time()))
-    c.gemini.think_gate.set()
-    await settle(c.the)
-    return stopped
 
 
 # -- a deaf call: Meet's audio arriving and none of it anyone's (call fac6be4f62db, 2026-12-02) --

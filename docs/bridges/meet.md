@@ -167,8 +167,10 @@ against a new Meet with a second device of Valor's account
   instruction's: a spoken "ok" while it thinks (`ACKS`, `THINKS`, `HOLDS`),
   the group-call judgement of whether a line was to him
   (`call.addressed`), one reply at a time and three sentences at most,
-  going on after a sound cut him off, the next topic as a turn of its own
-  after a read-back, and Yudame respelled for the voice.
+  going on after a sound cut him off, and the next topic as a turn of its own
+  after a read-back. Yudame is no longer respelled for the call's voice:
+  Live speaks its own audio, so the text cannot be changed before it is
+  said.
   A worker's answer to an `ask` made aloud is said, never posted in the
   call's chat, and Live is never told it is there (Tom, call session
   72084548bbab, 2026-12-11: "I don't want it in the chat. I want you to just
