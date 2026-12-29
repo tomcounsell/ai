@@ -1290,6 +1290,7 @@ class Reply:
     started: float | None = None  # on the recording's clock
     generated: bool = False
     typed: bool = False  # answers a typed line: posted in the chat, never spoken
+    say: list[tuple[str, str]] = field(default_factory=list)  # answers to say Live had been told as it began
     to: str | None = None  # whose words it answers; none for what the chat failed to post
     over: asyncio.Future | None = None
     said: asyncio.Task | None = None
@@ -1420,7 +1421,7 @@ class Call:
         self.speaking: str | None = None  # who is speaking, as the last change of speaker found
         self.rival: tuple[str | None, float] = (None, 0.0)  # someone else loudest, and for how long
         self.close_at: tuple[float, dict[str, float]] | None = None  # a stretch to end, and who spoke in it
-        self.say_shown: list[tuple[str, str]] = []  # the answers to say that Live was last told
+        self.say_told: list[tuple[str, str]] = []  # the answers to say Live was last told (`_show`)
         self.downs: dict[str, Down] = {}
         self.buffers: dict[str, np.ndarray] = {}
         self.spoke_at: dict[str, float] = {}  # when each person last spoke, for what the transcriber hears
@@ -1654,6 +1655,7 @@ class Call:
             try:
                 async with self.gemini.connect(live_config(context, self.handle, bool(self.sheet))) as session:
                     self.session, failed, opened, self.context_sent = session, 0, True, context
+                    self.say_told = list(self.say_next)
                     _log(f"call {self.id}: the Live session is open{' (resumed)' if resumed else ''}")
                     await self._show()  # a state newer than a resumed session's
                     await self._receive(session)
@@ -1692,7 +1694,6 @@ class Call:
             if sum(len(k) + 3 for k in [*kept, text]) > CALL_SO_FAR // 4:
                 break
             kept.insert(0, text)
-        self.say_shown = list(self.say_next)
         kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in self.say_next]
         notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) if kept else ""
         here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
@@ -1716,6 +1717,7 @@ class Call:
         self.context_sent = text
         with contextlib.suppress(Exception):  # a dropped session is `live`'s to resume, told it fresh
             await self.session.send_context_update(system_instruction=text)
+            self.say_told = list(self.say_next)
 
     async def _tell(self, text: str, *, reply: bool) -> None:
         """A note to the session, asking for a turn when `reply`; logged, so a
@@ -1750,7 +1752,7 @@ class Call:
             # A typed line's turn is the chat's until a reply with words; speech since it is not.
             self.typed = self.typed and self.last_voice <= self.typed_at
             who = await self._close_stretch()
-            self.reply = Reply(ledger.new_id(), to=who, typed=self.typed)
+            self.reply = Reply(ledger.new_id(), to=who, typed=self.typed, say=list(self.say_told))
             self.replies[self.reply.id], self.answering = self.reply, who
             _log(f"call {self.id}: Live began turn {self.reply.id}, answering "
                  f"{self.names.get(who, 'someone') if who else 'no one'}")  # fmt: skip
@@ -1782,8 +1784,10 @@ class Call:
                 self.posts.put_nowait(Post(reply.id, text, True))
         if text:
             self.prepare()  # an exchange: the state is updated
-            # An answer it was told to say is given: kept as given, never as said (it may have left it out).
-            given = [a for a in self.say_shown if a in self.say_next]
+            # An answer it was told to say before the reply began is given: kept as given, never as said (it
+            # may have left it out). One told after, it could not have said (the live Meet test, 2026-12-29:
+            # a reply under way when the answer came took it as given, and it was never said).
+            given = [a for a in reply.say if a in self.say_next]
             self.say_next = [a for a in self.say_next if a not in given]
             self.told += [SAID.format(question=q, answer=a) for q, a in given]
         if reply.said is None:
@@ -1925,6 +1929,7 @@ class Call:
         ):  # fmt: skip
             return
         who = next(iter(self.present))
+        await self._show()  # Live has the answer before it is asked to say it
         _log(f"call {self.id}: the worker's answer to {answer[0][:60]!r} is given at a pause")
         now = NOW_VIEW if self._key(answer[0]) in self.views else NOW_ANSWER
         self._answer(now.format(name=self.names.get(who, "someone")))

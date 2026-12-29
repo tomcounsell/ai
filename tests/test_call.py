@@ -1146,6 +1146,40 @@ def test_an_answer_asked_aloud_opens_the_next_reply_and_is_never_a_turn_of_its_o
     assert "have said" not in c.the.told[0] and "Say it only when asked" in c.the.told[0]
 
 
+def test_an_answer_that_comes_while_a_reply_is_under_way_is_still_said_at_the_next_pause(dsn, team, quick):
+    """The live Meet test (2026-12-29): the worker's answer came while Live was saying "I'm still waiting
+    on the data"; that reply, begun before Live was told the answer, was taken as giving it, and it was
+    never said. Only a reply begun after Live was told it gives it."""
+
+    gate = asyncio.Event()
+
+    async def worker(question):
+        await gate.wait()
+        return "0.4 percent."
+
+    async def go():
+        page = alone()
+        page.ahead = 0.0
+        c = await in_call(dsn, team, page, worker=worker)
+        c.gemini.minds += [[("ask", {"question": "What is the error rate?"})], ["I'll check."]]
+        await says(c, TOMS, "Valor, what's the error rate?")
+        assert await until(lambda: c.the.out is None and c.the.reply is None and c.the.asking)
+        await push(c.session, said("I'm still waiting"))  # a reply begun before the answer is in
+        gate.set()
+        assert await until(lambda: c.the.say_next)
+        await c.the._show()
+        c.gemini.minds.append(["It is 0.4 percent."])
+        await push(c.session, said(" on the data."), audio(0.3), done())
+        assert await until(lambda: "It is 0.4 percent." in c.gemini.spoken, 6)
+        await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert any(now_of(p) == call.NOW_ANSWER.format(name=TOM) for p in c.gemini.prompts)
+    assert not c.the.say_next and c.the.told[-1].startswith('Your worker answered "What is the error rate?"')
+
+
 def test_an_answer_that_comes_in_while_another_question_is_asked_does_not_open_the_reply_to_it(
     dsn, team, quick
 ):
