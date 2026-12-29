@@ -96,7 +96,8 @@ Valor deaf and unable to post on Zoom.
   ends it as at a join; the end report says "could not join the Zoom".
 - **Naming the platform.** Live is told it is in a live Zoom call, the
   summariser that the recording is of one, the meeting store's `meta.json`
-  and the summary's heading say "Zoom", and the call's report gives
+  says "Zoom" (its notes come as the Meet call's do, a shared Google Doc
+  through Yudame Tools, docs/bridges/meet.md), and the call's report gives
   settled answers `--via "zoom call"` (`call.app`, from `Call.kind`).
 
 ## Measured (2026-12-02, the main Mac, Zoom web client 7.2.10)
