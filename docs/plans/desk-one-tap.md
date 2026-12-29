@@ -56,5 +56,13 @@ Both done 2026-12-29: Interactivity is on in the main Mac's Slack app, and
 Tom tapped a test card posted with the user token. Its spinner cleared with no
 warning sign, so the tap reached the app and no bot user is needed.
 
+End to end in real Slack, 2026-12-29, before the merge (Tom's ask): a
+separate test app, Valor's own id as the operator, a scratch database and a
+Sheet of made-up items. The four answers, Undo, the same tap twice, the
+Decision cells and the waiting tasks' answers, held and tax rows, a 4-minute
+and a 36-minute stop (one notice, none on the next restart) all behaved as
+above; taps were recorded 0.71 to 1.66 s after the tap. Not tested live: the
+watching Mac's notice, another Mac's item over ssh, a turn resuming.
+
 Done when Tom has answered a real item from his phone, recorded here with the
 date and the seconds the bridge's log gives.
