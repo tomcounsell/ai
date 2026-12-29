@@ -175,9 +175,11 @@ record: recall and search do not read them. Each write has a key (the
 hash of what it asks, unless given), and a key already on the stream
 appends nothing, so a batch cut short is applied again whole. Reads and
 writes are of the asking project's and client's facts only; any other is
-"no such fact". This is memory's one write to the ledger from a turn, and
-it goes through the gateway rather than an effect, since effects run
-after the turn and the writer reads back what it wrote.
+"no such fact". These, and the `desk` fact a desk opened writes
+(`valor-record desk open`, `core/desk.py` `open_desk`), are memory's
+writes to the ledger from a turn, and they go through the gateway rather
+than an effect, since effects run after the turn and the writer reads
+back what it wrote.
 
 A turn runs `valor-record facts [--as-of DATE] [--kind K]`, `--history
 FACT`, `--related FACT_OR_ENTITY [--depth N]`, `sources`, and writes with

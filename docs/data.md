@@ -516,7 +516,8 @@ kernel holds exactly what appending and reading need. `LISTEN`,
 channel and the per-task locks work under the same grant.
 
 Connection settings come from one typed module, `core/settings.py`, each
-with a default for this Mac and an environment override: host
+with a default for this Mac and an environment override (one exported
+empty is unset, so it takes the default): host
 (`VALOR_PGHOST`, default the `/tmp` socket), port (`VALOR_PGPORT`, 5432),
 database (`VALOR_DB`, `valor_rebuild`), test database (`VALOR_TEST_DB`,
 `valor_rebuild_test`), owner (`VALOR_PG_OWNER`), memory's role

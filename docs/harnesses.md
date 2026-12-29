@@ -618,13 +618,15 @@ project's memory as recall reads it ([memory.md](memory.md), Search), and
 over time ([memory.md](memory.md), Facts), a POST of the gateway's
 `record/facts`; `act start|answer|steer|stop|used`, a chat session's task action
 done in the turn, a POST of `record/act` whose outcome it prints
-([plans/act-then-report.md](plans/act-then-report.md)); and `person WORDS`, the dossier of each of
+([plans/act-then-report.md](plans/act-then-report.md)); `person WORDS`, the dossier of each of
 the project's people a name or loose description fits ([memory.md](memory.md),
-People). The kernel answers it: each harness sets `VALOR_RECORD_URL`, the
+People); and `desk rows NAME` and `desk open NAME --folder F --email E`,
+what waits on a person and their desk Sheet made or found, a GET and a POST
+of `record/desk` (`core/desk.py`; here because the turn cannot reach Postgres). The kernel answers it: each harness sets `VALOR_RECORD_URL`, the
 turn's gateway base URL with `/record`, and the gateway's `record/` route
 (before the catch-all that forwards upstream) resolves the turn's token to
 its task, the task to its project, and reads `core/record.py`'s SELECTs (or
-appends the facts a POST writes) on a connection of its own in a thread of its own. The turn holds no credential
+appends the facts a POST writes, or opens the desk one asks for) on a connection of its own in a thread of its own. The turn holds no credential
 it did not already hold, names no project, and the ledger's deny below is
 unchanged; a read-only Postgres role was not used, since it would need a
 password and the denied socket, and Postgres cannot scope rows by project.
