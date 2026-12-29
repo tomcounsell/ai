@@ -646,6 +646,27 @@ def test_each_stretch_heard_is_credited_to_whoever_was_loudest_in_it(dsn, team, 
     assert c.the.segments[1]["start"] <= c.the.segments[1]["end"] and c.the.answering == TOMS
 
 
+def test_a_change_of_speaker_with_no_pause_ends_the_line_under_the_one_who_spoke(dsn, team, quick):
+    """The live group test (2026-12-29): three people talking back to back were one line under one
+    of them, and the reply to the next asking answered that one and was cut off by them. Someone else
+    the loudest for `CHANGE_S` ends the line `LAG_S` later, under who spoke before."""
+
+    async def go():
+        c = await in_call(dsn, team)
+        await talk(c.the, LOGAN, 0.6)
+        await push(c.session, heard("The emails went out yesterday."))
+        await talk(c.the, TOMS, 1.2)  # straight on, no pause
+        await push(c.session, heard("Valor, are you hearing us?"), *reply("Yes, I hear you both."))
+        await settle(c.the)
+        await finish(c)
+        return c, await bridges.rows(dsn, c.the.id)
+
+    c, rows = run(go())
+    lines = [(r["payload"]["name"], r["payload"]["text"]) for r in rows if r["type"] == "call.heard"]
+    assert lines == [("Logan", "The emails went out yesterday."), (TOM, "Valor, are you hearing us?")]
+    assert c.the.answering == TOMS
+
+
 def test_with_one_other_person_live_is_told_all_they_say_is_to_valor(dsn, team, quick):
     """Tom's "Hello" in a call with only him got no answer (2026-11-05). Call bc875b01ad8e (2026-12-02):
     Tom talking to someone on another app was "to you", and the mind argued that aloud for two minutes;

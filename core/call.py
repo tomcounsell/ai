@@ -1240,6 +1240,8 @@ HEARING_S = 60.0
 # Tom's call (2026-11-06) were 0.22-0.24 s of sound he did not go on from;
 # the one he meant ran 0.5 s and on.
 BARGE_S = 0.4
+CHANGE_S = 0.3  # someone else this long the loudest is a change of speaker
+LAG_S = 0.8  # Live's transcript of a stretch lags its audio by up to this
 # What was heard becomes a line this long after everyone is quiet with no reply begun, past Live's own
 # end of turn (`END_SILENCE_MS`); a reply begun makes it one at once (`Call._begin`).
 STRETCH_S = 3.0
@@ -1415,6 +1417,9 @@ class Call:
         self.typed_posted = False  # and Live posted its answer itself
         self.typed_at = 0.0  # when the last typed line came
         self.last_who: str | None = None  # who said the last line heard
+        self.speaking: str | None = None  # who is speaking, as the last change of speaker found
+        self.rival: tuple[str | None, float] = (None, 0.0)  # someone else loudest, and for how long
+        self.close_at: tuple[float, dict[str, float]] | None = None  # a stretch to end, and who spoke in it
         self.say_shown: list[tuple[str, str]] = []  # the answers to say that Live was last told
         self.downs: dict[str, Down] = {}
         self.buffers: dict[str, np.ndarray] = {}
@@ -1570,21 +1575,39 @@ class Call:
         if self.barge >= BARGE_S:
             self.barge = 0.0
             await self._cut_off(self.out)
+        now = self.now()
         for who, v in voiced.items():
             self.energy[who] = self.energy.get(who, 0.0) + v * seconds
-            self.voiced_at[who] = self.now()
+            self.voiced_at[who] = now
         if voiced:
-            self.last_voice = self.now()
-        elif self.heard and self.reply is None and self.now() - self.last_voice >= STRETCH_S:
+            self.last_voice = now
+            # A change of speaker ends the stretch once Live's transcript of it has caught up (`LAG_S`):
+            # three people talking back to back were one line, under one of them, and the reply to the
+            # next asking answered that one (the live group test, 2026-12-29; the old Live call's rule).
+            top = max(voiced, key=voiced.get)
+            if top == self.speaking:
+                self.rival = (None, 0.0)
+            else:
+                self.rival = (top, (self.rival[1] if self.rival[0] == top else 0.0) + seconds)
+                if self.rival[1] >= CHANGE_S:
+                    if self.speaking is not None and self.close_at is None:
+                        self.close_at, self.energy = (now + LAG_S, self.energy), {}
+                    self.speaking, self.rival = top, (None, 0.0)
+        if self.close_at is not None and now >= self.close_at[0]:
+            await self._close_stretch(self.close_at[1])
+        elif self.heard and self.reply is None and now - self.last_voice >= STRETCH_S:
             await self._close_stretch()
         await self._say_unposted()
 
-    async def _close_stretch(self) -> str | None:
+    async def _close_stretch(self, energy: dict[str, float] | None = None) -> str | None:
         """One `call.heard` row of what Live heard since the last, said by
         whoever spoke most in it (with one other person here, by them);
-        who it was, or with nothing heard, who said the last line."""
-        text, energy, at = self.heard.strip(), self.energy, self.heard_at
-        self.heard, self.energy, self.heard_at = "", {}, None
+        who it was, or with nothing heard, who said the last line. `energy`
+        is a change of speaker's: who spoke before it."""
+        text, at = self.heard.strip(), self.heard_at
+        if energy is None:
+            energy, self.energy = self.energy, {}
+        self.heard, self.heard_at, self.close_at = "", None, None
         alone = len(self.present) == 1
         who = max(energy, key=energy.get) if energy else next(iter(self.present)) if alone else None
         if not text:
