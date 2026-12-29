@@ -6,18 +6,23 @@ for the live Meet test (tests/test_live_meet.py), with
 `VALOR_ZOOM_HOST_PROFILE` a Chrome profile signed in to Valor's own Zoom
 account. That account hosts a new meeting in a visible Chrome and stays
 silent; the call runs as the kernel runs it, on this Mac's call profile.
-Two guest devices, each its own made-up name on a fresh profile, speak
-Kokoro's voices through Zoom's page (`bridges/zoom`): a named question, a
-typed line, a decision, a cut-in while Valor speaks, both at once; then
-they leave, the host closes, and the call leaves on its own. Printed: the
-delay per reply, who each heard turn was put under (with both at once),
-the chat both ways, the decisions, the cut, the summary, how many joins
-Zoom took for a bot's, and why the call ended.
+`VALOR_ZOOM_URL`, when set, is a meeting
+that account already hosts on another Mac (its guest link), and nothing is
+hosted here. Two guest devices, each its own made-up name on a fresh
+profile, speak Kokoro's voices through Zoom's page (`bridges/zoom`): eight
+named questions (the delay per reply: median and p90), a typed line, a
+decision, a cut-in while Valor speaks, the other guest talking over him,
+both at once; then they leave, the host closes, and the call leaves on its
+own. Printed: the delays, who each heard turn was put under (with both at
+once), the chat both ways, the decision's read-back, the cuts, the summary,
+how many joins Zoom took for a bot's, and why the call ended.
 """
 
 import asyncio
 import json
 import os
+import re
+import statistics
 import time
 from pathlib import Path
 
@@ -37,6 +42,17 @@ pytestmark = [
     ),
 ]
 DECIDE = "Valor, on the launch date: we go Thursday the 4th, not Monday. That's decided."
+# Named questions, one reply each: enough replies for a median and a p90 of the delay.
+NAMED = (
+    "Valor, what are we here to talk about today?",
+    "Valor, can you hear me clearly?",
+    "Valor, what is still open on the launch?",
+    "Valor, in one sentence, why does the launch date matter?",
+    "Valor, who should own the launch checklist?",
+    "Valor, is there anything you need from me today?",
+    "Valor, what day of the week is the 4th?",
+    "Valor, give me a one sentence recap so far.",
+)
 
 
 class Guest(Device):
@@ -127,8 +143,12 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
 
     async def go():
         async with async_playwright() as p:
-            hosting, url = await host(p)
-            number = url.split("/wc/")[1].split("/")[0]
+            hosting, url = (
+                (None, os.environ["VALOR_ZOOM_URL"]) if os.environ.get("VALOR_ZOOM_URL") else await host(p)
+            )
+            number = (
+                url.split("/wc/")[1].split("/")[0] if "/wc/" in url else url.split("/j/")[1].split("?")[0]
+            )
 
             async def space():
                 return url, number
@@ -147,24 +167,33 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                     seen["join_line"] = call.JOIN_LINE in seen["chat"]
                     await asyncio.sleep(5)
                     gaps = seen["gaps"]
-                    gaps["named"] = await a.ask(kokoro, "Valor, what are we here to talk about today?")
+                    for i, text in enumerate(NAMED):
+                        gaps[f"named{i}"] = await a.ask(kokoro, text)
                     seen["typed"] = await a.typed("Valor, can you post the launch date here?")
                     gaps["decide"] = await a.ask(kokoro, DECIDE)
-                    seen["barge"] = await a.cut_in(kokoro, "Valor, tell me a story of five or six sentences about "
-                                                   "a launch party.", "Valor, stop. Wait a moment.")  # fmt: skip
+                    seen["decide_at"] = time.time()
+                    seen["barge_at"] = await a.cut_in(kokoro, "Valor, tell me a story of five or six sentences about "
+                                                      "a launch party.", "Valor, stop. Wait a moment.")  # fmt: skip
                     await asyncio.sleep(6)
                     await b.join(url)
                     await a.know("Sam Test")
                     await b.know("Logan Test")
                     await asyncio.sleep(6)
+                    seen["both_at"] = time.time()
                     seen["both"] = await a.both(kokoro, "Valor, who covers support in launch week?", b,
                                                 "Logan, could you send me the invoice after this?")  # fmt: skip
                     await asyncio.sleep(6)
+                    seen["over_at"] = await a.cut_in(
+                        kokoro, "Valor, tell me a story of five or six sentences about a rocket launch.",
+                        "Logan, could you send me the invoice after this?", by=b,
+                    )  # fmt: skip
+                    await asyncio.sleep(8)
                     await a.ask(kokoro, "Thanks, that's all for today. Goodbye!", wait=False)
                     await asyncio.sleep(8)
                     await a.page.leave()
                     await b.page.leave()
-                    await hosting.close()
+                    if hosting is not None:
+                        await hosting.close()
                     seen["left_at"] = time.time()
                     reason = await asyncio.wait_for(calling, 400)
                     seen["left_after_s"] = round(time.time() - seen["left_at"], 1)
@@ -178,21 +207,39 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
 
     session, asking_id, reason = asyncio.run(go())
     rows = asyncio.run(bridges.rows(dsn, session))
-    heard = [(r["payload"].get("name") or r["payload"].get("who"), r["payload"].get("text"))
+    heard = [(r["payload"].get("name") or r["payload"].get("who"), r["payload"].get("text"), r["at"].timestamp())
              for r in rows if r["type"] == "call.heard"]  # fmt: skip
-    says = [r["payload"]["result"] for r in rows
+    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
             if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
     report = next(r["payload"]["text"] for r in asyncio.run(bridges.rows(dsn, asking_id))
                   if r["type"] == "child.reported" and r["payload"]["about_key"].endswith(":ended"))  # fmt: skip
+    for step in ("barge_at", "over_at"):
+        w = seen[step]
+        w["cut"] = any(x["cut"] for x in says if w["over"] <= x["at"] <= w["over"] + 6)
+    decided = [r["payload"]["payload"]["text"] for r in rows if r["type"] == "effect.held"
+               and r["payload"]["action_type"] == "meet.send_message"
+               and re.search(r"thursday", r["payload"]["payload"]["text"], re.IGNORECASE)]  # fmt: skip
+    # Who the overlap was put under: what was heard in the 15 s after both spoke at once.
+    overlap = [(n, t) for n, t, at in heard if seen["both_at"] <= at <= seen["both_at"] + 15]
     print(json.dumps({"gaps": seen["gaps"], "join_line": seen["join_line"], "typed": seen["typed"],
-                      "both": seen["both"], "heard": heard, "says": says, "chat": seen["chat"],
+                      "both": seen["both"], "overlap_heard_as": overlap, "barge": seen["barge_at"],
+                      "over": seen["over_at"], "decided": decided, "heard": [(n, t) for n, t, _ in heard],
+                      "says": says, "chat": seen["chat"],
                       "valor_bot_refusals": f"{sum(joins)} of {len(joins)}",
                       "guest_bot_refusals": f"{sum(refused)} of {len(refused)}",
                       "reason": reason, "left_after_s": seen["left_after_s"], "report": report}, indent=1))  # fmt: skip
+    d = sorted(g for k, g in seen["gaps"].items() if k.startswith("named") and g != float("inf"))
+    print(f"live zoom: first sound after a named question, {len(d)} of {len(NAMED)} answered: median "
+          f"{statistics.median(d):.2f} s, p90 {d[int(0.9 * (len(d) - 1))]:.2f} s, max {d[-1]:.2f} s")  # fmt: skip
     assert seen["join_line"], "the join line never reached the guests' chat"
     assert all(g < 30 for g in seen["gaps"].values()), seen["gaps"]
-    assert any(n == "Logan Test" for n, _ in heard), heard
-    assert any(x.get("cut") for x in says), says
+    assert any(n == "Logan Test" for n, _, _ in heard), heard
+    # The typed line answered in the chat, not aloud; the decision read back in the chat.
+    assert seen["typed"]["chat"] and not seen["typed"]["frames"], seen["typed"]
+    assert decided, "no read-back of the decision was posted"
+    # Cut off by the person he answers, not by the other guest talking over him; what cut him reached Live.
+    assert seen["barge_at"]["cut"] and not seen["over_at"]["cut"], (seen["barge_at"], seen["over_at"])
+    assert any(re.search(r"wait a moment", t, re.IGNORECASE) for _, t, _ in heard), heard
     assert reason == "everyone else had left", reason
     # The call profile kept its Google sign-in through a Zoom call: after the first live run it had none
     # (2026-12-02), and Meet calls on that Mac would have had to sign in again.
