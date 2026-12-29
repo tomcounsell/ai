@@ -22,6 +22,7 @@ from tests.test_kernel import new_task
 from tests.test_steering import given, hook, last_id, logged, rows_of, said, steer, stepper, turn
 
 pytestmark = pytest.mark.spend(usd=0)
+SB = {"sandbox_profile": "/operator/turn.sb"}  # a profile outside the work dir is used as named
 run = asyncio.run
 
 
@@ -197,7 +198,7 @@ def calls(n):
 def test_the_start_read_fires_once_at_the_third_tool_call_of_a_task_and_the_first_of_a_chat(tmp_path, monkeypatch):
     started = []
 
-    async def read(gateway, dsn, task_id, kind, for_turn, inputs, cwd, add_dirs=()):
+    async def read(gateway, dsn, task_id, kind, for_turn, inputs, cwd, profile, add_dirs=()):
         started.append((kind, for_turn, inputs))
 
     monkeypatch.setattr(grader, "_read", read)
@@ -226,14 +227,14 @@ def test_the_start_read_fires_once_at_the_third_tool_call_of_a_task_and_the_firs
         await asyncio.gather(*grader._running, watch, return_exceptions=True)
         return done
 
-    task = tasks.Brief(instruction="x")
+    task = tasks.Brief(instruction="x", harness=SB)
     assert run(watched(task, "", [1, 1])) is False and started == []
-    assert run(watched(tasks.Brief(instruction="x"), "", [1, 1, 1, 1])) is True
+    assert run(watched(tasks.Brief(instruction="x", harness=SB), "", [1, 1, 1, 1])) is True
     assert len(started) == 1 and started[0][0] == "start" and "the ask" in started[0][2]
-    chat = tasks.Brief(instruction="x", chat={"channel": "slack", "chat_id": "T/C"})
+    chat = tasks.Brief(instruction="x", harness=SB, chat={"channel": "slack", "chat_id": "T/C"})
     # The resumed session's earlier turns are not this turn's calls.
     assert run(watched(chat, calls(5), [0])) is False and len(started) == 1
-    assert run(watched(tasks.Brief(instruction="x", chat=chat.chat), calls(5), [0, 1])) is True
+    assert run(watched(tasks.Brief(instruction="x", harness=SB, chat=chat.chat), calls(5), [0, 1])) is True
     assert len(started) == 2
 
 
@@ -287,7 +288,7 @@ def test_the_finish_read_follows_done_sends_only_and_a_deliveries_chat_only_a_re
 
     async def go(graded, *specs, read_upto_after_report=False):
         async with await db.connect(dsn) as conn:
-            task = await tasks.start(conn, tasks.Brief(instruction="chat", chat=chat))
+            task = await tasks.start(conn, tasks.Brief(instruction="chat", chat=chat, harness=SB))
             child = await tasks.start(conn, tasks.Brief(instruction="deck", parent_id=task))
             report = ("child.reported", {"child_id": child, "kind": "ended", "text": "PDF at /x.pdf"})
             pre = [said("message.steered", "1", "valor, the deck?"), *([report] if read_upto_after_report else [])]
@@ -316,7 +317,7 @@ def test_the_finish_read_follows_done_sends_only_and_a_deliveries_chat_only_a_re
 
 @pytest.mark.parametrize("got", [{"note": "the PDF has no cover page", "acted": [5]}, {"error": "the read failed"}, {"note": None, "acted": []}])
 def test_a_read_writes_its_row_and_its_note_only_when_it_has_one(dsn, monkeypatch, got):
-    async def read(kind, inputs, cwd, add_dirs, base_url):
+    async def read(kind, inputs, cwd, add_dirs, base_url, profile):
         assert base_url and "/t/" in base_url
         return got
 
@@ -325,7 +326,7 @@ def test_a_read_writes_its_row_and_its_note_only_when_it_has_one(dsn, monkeypatc
     async def go():
         task = await new_task(dsn)
         gateway = await bridges.gateway(dsn)
-        await grader._read(gateway, dsn, task, "finish", "t1", "inputs", ".")
+        await grader._read(gateway, dsn, task, "finish", "t1", "inputs", ".", "/p/turn.sb")
         await gateway.close()
         async with await db.connect(dsn) as conn:
             return await ledger.read(conn, task)
@@ -396,3 +397,32 @@ def test_the_start_read_opens_the_live_transcript_as_the_kernel_opens_a_turns_fi
     data, size = grader.session_bytes(command, 0)
     assert size == len(data) and grader.rendered(data.decode().splitlines())[1] == 2
     assert grader.session_bytes(command, size) == (b"", size)
+
+
+def test_a_read_runs_under_the_turns_own_sandbox_profile(tmp_path, monkeypatch):
+    """The same profile and path as every turn (`workspace.sandboxed`): no
+    rule of its own."""
+    seen = {}
+
+    class Proc:
+        pid, returncode = 0, 0
+
+        async def communicate(self, data):
+            return json.dumps({"result": '{"note": null, "acted": []}'}).encode(), b""
+
+    async def spawn(*argv, **kw):
+        seen["argv"] = list(argv)
+        return Proc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    profile = str(tmp_path / "turn.sb")
+    assert run(grader.run_read("start", "x", ".", [], None, profile)) == {"note": None, "acted": []}
+    argv = seen["argv"]
+    assert argv[: argv.index("-f") + 2][-2:] == ["-f", profile] and argv[0].endswith("sandbox-exec")
+    assert argv[argv.index("-f") + 2] == grader.settings.claude
+    work = tmp_path / "work" / "t" / "home" / "profiles" / "turn.sb"
+    work.parent.mkdir(parents=True)
+    work.write_text("old")
+    with bridges.configure(work_dir=str(tmp_path / "work")):
+        b = tasks.Brief(instruction="x", harness={"sandbox_profile": str(work)})
+        assert grader.profile_of(b) == str(work) and work.read_text() == workspace.turn_profile()

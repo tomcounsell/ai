@@ -202,10 +202,14 @@ def last_object(text: Any) -> dict | None:
     return None
 
 
-async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_url: str | None) -> dict:
-    """Run one read. With `base_url`, on the gateway (a turn's own config
-    directory, no login); without, in this process's own environment (a
-    replay run by a developer or a turn)."""
+async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_url: str | None,
+                   profile: str) -> dict:  # fmt: skip
+    """Run one read under `profile`, the sandbox profile every turn and fresh
+    session runs under (`workspace.sandboxed`), so a read whose inputs carry
+    an injected instruction reaches no kernel path a turn cannot. With
+    `base_url`, on the gateway (its own config directory, no login); without,
+    in this process's own environment (a replay run by a developer or a
+    turn)."""
     config = None
     if base_url is None:
         env = dict(os.environ)
@@ -216,7 +220,7 @@ async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_u
                "CLAUDE_CODE_OAUTH_TOKEN": TURN_TOKEN}  # fmt: skip
     try:
         proc = await asyncio.create_subprocess_exec(
-            *_command(kind, add_dirs), cwd=cwd, env=env, start_new_session=True,
+            *workspace.sandboxed(Path(profile), ledger.new_id(), *_command(kind, add_dirs)), cwd=cwd, env=env, start_new_session=True,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )  # fmt: skip
         try:
@@ -236,14 +240,19 @@ async def run_read(kind: str, inputs: str, cwd: str, add_dirs: list[str], base_u
             shutil.rmtree(config, ignore_errors=True)
 
 
-async def _read(gateway, dsn: str, task_id: str, kind: str, for_turn: str, inputs: str, cwd: str,
+def profile_of(b: tasks.Brief) -> str:
+    """The sandbox profile the task's own turns run under, as they get it."""
+    return workspace.current_profile(b.harness["sandbox_profile"])
+
+
+async def _read(gateway, dsn: str, task_id: str, kind: str, for_turn: str, inputs: str, cwd: str, profile: str,
                 add_dirs: list[str] = ()) -> None:  # fmt: skip
     """One read on the gateway, recorded on `task_id` (the turn's task or
     the chat that sent): its `grader.read` row, and its note when it has one."""
     read_id = ledger.new_id()
     base = gateway.issue(task_id, read_id)
     try:
-        got = await run_read(kind, inputs, cwd, list(add_dirs), base)
+        got = await run_read(kind, inputs, cwd, list(add_dirs), base, profile)
     finally:
         gateway.retire(task_id, read_id)
         await gateway.drain(task_id, read_id)
@@ -354,7 +363,7 @@ def start_watch(gateway, dsn: str, task_id: str, b: tasks.Brief, request: str):
                 if calls >= at:
                     standing = await _standing(dsn)
                     _spawn(_read(gateway, dsn, task_id, "start", turn_id,
-                                 start_inputs(dated(request), standing, text), b.workspace or os.getcwd()))  # fmt: skip
+                                 start_inputs(dated(request), standing, text), b.workspace or os.getcwd(), profile_of(b)))  # fmt: skip
                     return
             await asyncio.sleep(POLL_S)
 
@@ -416,7 +425,7 @@ async def finish(gateway, dsn: str, task_id: str, b: tasks.Brief, turn_id: str, 
                            [{"target": m.get("target"), "payload": m.get("payload")} for m in messages],
                            [{"task": r["child_id"], "kind": r.get("kind"), "text": r.get("text")} for r in reports],
                            notes)  # fmt: skip
-    _spawn(_read(gateway, dsn, task_id, "finish", turn_id, inputs, b.workspace or os.getcwd(), dirs))
+    _spawn(_read(gateway, dsn, task_id, "finish", turn_id, inputs, b.workspace or os.getcwd(), profile_of(b), dirs))
 
 
 def finish_inputs(request: str, standing: str, messages: list, reports: list, notes: list) -> str:
@@ -486,7 +495,10 @@ async def replay(cases: list[dict], cwd: str) -> list[dict]:
     each note scored against what Tom said. A case: `story`, `read` (start or
     finish), `request`, `input` (the transcript up to the start read's
     moment, or the message sent), `tom` (what Tom said), and `standing`
-    (the corrections in force then)."""
+    (the corrections in force then). Each read runs under today's turn
+    profile, written beside the cases."""
+    profile = Path(cwd) / "turn.sb"
+    profile.write_text(workspace.turn_profile())
     out = []
     for c in cases:
         request = dated(c["request"], c.get("date"))
@@ -495,7 +507,7 @@ async def replay(cases: list[dict], cwd: str) -> list[dict]:
             if c["read"] == "start"
             else finish_inputs(request, c.get("standing", ""), [{"payload": {"text": c["input"]}}], [], [])
         )
-        got = await run_read(c["read"], inputs, c.get("cwd") or cwd, [], None)
+        got = await run_read(c["read"], inputs, c.get("cwd") or cwd, [], None, str(profile))
         scored = await _score(got.get("note"), c["tom"]) if not got.get("error") else {}
         out.append({"story": c["story"], "read": c["read"], **got, **scored})
     return out
