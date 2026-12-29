@@ -965,9 +965,41 @@ def test_a_restart_waits_for_slack_and_only_the_newest_one_counts(fresh, tmp_pat
         await cards.tick()
         await cards.tick()
 
+    updates = []
+    real = w.update
+
+    async def update(channel, ts, text, blocks):
+        updates.append(ts)
+        await real(channel, ts, text, blocks)
+
+    w.update = update
     with bridges.operator(tmp_path):
         run(go())
     assert len(w.shown) == 3 and w.shown[B][0] == slack_cards.REPLACED and w.heading("1797000002.0") == "a"
+    assert updates == [A, B]  # A, replaced by the first restart, is not written again
+
+
+def test_a_card_slack_will_not_update_does_not_stop_the_new_one(fresh, tmp_path, monkeypatch):
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def refuse(channel, ts, text, blocks):
+        raise slack_cards.WireError("message_not_found")
+
+    async def go():
+        await cards.tick()
+        w.update = refuse  # the old card was deleted in Slack
+        async with await db.connect(fresh) as conn:
+            await desk_answer.restart(conn)
+        await cards.tick()
+        async with await db.connect(fresh) as conn:
+            return await desk_answer.restarting(conn), [
+                c["ts"] for c in await desk_answer.cards(conn) if c["open"]
+            ]
+
+    with bridges.operator(tmp_path):
+        pending, opened = run(go())
+    assert pending is None and opened == [B] and w.heading(B) == "a" and set(w.buttons(B)) == ALL
 
 
 def test_starting_over_with_nothing_waiting_retires_and_posts_nothing(fresh, tmp_path, monkeypatch):

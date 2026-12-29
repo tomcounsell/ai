@@ -194,16 +194,32 @@ class Cards:
     async def _start_over(self, conn, wire: SlackWire, items: list[dict[str, str]]) -> None:
         """Each card whose item still waits on Tom, open or not, says it is
         replaced, with nothing answered; an open one whose item does not wait
-        any more says so. A card whose answer can still be undone stays."""
+        any more says so. A card whose answer can still be undone stays, and
+        so does one an earlier restart replaced. One Slack refuses is closed
+        all the same, so the new card is still posted."""
         waiting = {i["Key"] for i in items}
         for card in await self.kernel.desk.cards(conn):
+            if card.get("replaced"):
+                continue
             said = REPLACED if card["key"] in waiting else "No longer waiting on you." if card["open"] else ""
-            if said:
-                text = {"type": "section", "text": {"type": "plain_text", "text": said}}
+            if not said:
+                continue
+            text = {"type": "section", "text": {"type": "plain_text", "text": said}}
+            try:
                 await wire.update(card["channel"], card["ts"], said, [text])
-                await self.kernel.desk.carded(
-                    conn, card["item"], card["channel"], card["ts"], False, card.get("heading", "")
-                )
+                replaced = True
+            except WireError as e:
+                log.warning("the card for %s was not replaced: %s", card["key"], e)
+                replaced = False
+            await self.kernel.desk.carded(
+                conn,
+                card["item"],
+                card["channel"],
+                card["ts"],
+                False,
+                card.get("heading", ""),
+                replaced=replaced,
+            )
 
     async def _tell_outage(self, conn) -> None:
         """Tell Tom that another Mac's cards are down, once."""

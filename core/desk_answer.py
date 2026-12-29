@@ -327,9 +327,11 @@ async def card(conn, ts: str | None = None) -> dict[str, Any] | None:
     return row and row[0]
 
 
-async def carded(conn, item: Item, channel: str, ts: str, opened: bool, heading: str = "") -> None:
+async def carded(
+    conn, item: Item, channel: str, ts: str, opened: bool, heading: str = "", *, replaced: bool = False
+) -> None:
     """Record how the card for `item` stands, with the project `heading` it
-    was posted under."""
+    was posted under, and whether a restart `replaced` it."""
     card = {
         "key": item["Key"],
         "channel": channel,
@@ -337,6 +339,7 @@ async def carded(conn, item: Item, channel: str, ts: str, opened: bool, heading:
         "item": item,
         "open": opened,
         "heading": heading,
+        "replaced": replaced,
     }
     await ledger.append(conn, STREAM, "desk.card", card)
 
