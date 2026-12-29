@@ -58,7 +58,12 @@ against a new Meet with a second device of Valor's account
   voice (`settings.call_voice`, Alnilam), replacing the one mind (P-042:
   Gemini's transcriber, a text model and Gemini's voice). On the 2026-11-25
   client call replayed into each (`tests/test_live_replay.py`), it answered
-  about 1.1 s after the last word where the one mind took about 4.3 s.
+  about 1.1 s after the last word where the one mind took about 4.3 s, and
+  re-asked fewer decided items; `gemini-live-duplex-1` spoke over the person
+  more (3 to 5 times a run, against 0 to 2). At Live's default end of turn
+  it began answering inside mid-thought pauses of 1.0 and 1.4 s, so a turn
+  ends after `END_SILENCE_MS` (1.8 s) of quiet: none of those pauses cut,
+  about 2 s from the last word to the reply.
   Everyone's audio is mixed to 16 kHz and streamed to it (`live_config`:
   its transcripts both ways, what it hears hinted English and told the
   names "Valor" and "Yudame", compression so it outlasts its 15 minutes,
