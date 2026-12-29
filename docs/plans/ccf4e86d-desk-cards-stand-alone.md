@@ -9,7 +9,7 @@ the question should be removed."
 Observed 2026-12-29 (Tom's DM and the laptop tab, 8 live rows): cards with
 "Valor recommends: None given" (two held-question rows), bare "P-027",
 "P-091", "P-215", "(Q1)/(Q2)"; an "Answer here" cell holding a whole room
-description; DM order Mastery, Gato, Cuttlefish, Valor, by priority then age.
+description; DM order hopping across four projects, by priority then age.
 
 What drives the walk-through: `bridges/slack/cards.py` posts one card at a
 time from `desk_answer.open_items` (`_open` sorts by priority, then age);
