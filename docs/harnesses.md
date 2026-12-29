@@ -686,6 +686,14 @@ message. At the turn's end the runner writes `message.delivered` for each
 message the main agent took, in the `turn.ended` transaction, and removes the
 inbox.
 
+A grader note (`grader.noted`, `core/grader.py`) takes the same path: its row
+wakes delivery too, it is written as `<id>.advice.md`, and the hook gives it
+to the main agent only, under "Valor grader: advice, the turn decides" and
+never under "Valor steering:", so it carries no standing; the runner writes
+`grader.taken`, not `message.delivered`, for the main agent's receipt. A note
+no turn took opens the next prompt under "# Grader notes: advice, the turn
+decides".
+
 Measured (Claude Code 2.1.302, 2026-10-18, with Valor's plugin): a message
 written during an 8-second Bash call reached the main agent right after it, and
 the next call followed the correction; written while a subagent ran, it
