@@ -174,20 +174,20 @@ class Cards:
             if gap is not None and datetime.now(UTC) - gap > desk.DOWN:
                 await self._notice(wire, chat, gap, " and are back now. A tap in between did not reach me.")
             items = await desk.open_items(conn)
-            last = await desk.card(conn)
             top = items[0] if items else None
             if restart is not None:
                 await self._start_over(conn, wire, items)
                 await self._show(conn, wire, top, fresh=True)
                 await desk.restarted(conn, restart)
-            elif last is not None:
-                same = next((i for i in items if i["Key"] == last["key"]), None)
-                if same is None:
-                    await self._mark(conn, wire, last, "No longer waiting on you.")
-                elif gap is not None:
-                    await self._mark(conn, wire, last, AGAIN)
-                    top = same
-            await self._show(conn, wire, top)
+            else:
+                if (last := await desk.card(conn)) is not None:
+                    same = next((i for i in items if i["Key"] == last["key"]), None)
+                    if same is None:
+                        await self._mark(conn, wire, last, "No longer waiting on you.")
+                    elif gap is not None:
+                        await self._mark(conn, wire, last, AGAIN)
+                        top = same
+                await self._show(conn, wire, top)
             if self._gap == gap:
                 self._gap = None
 
