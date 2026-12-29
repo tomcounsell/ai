@@ -37,20 +37,19 @@ wake writes it for a call whose process died (`sweep`).
 charges none of its model calls twice (`db.Held`: a restart of the
 database, which drops the session holding them, takes them again, and the
 call stays). It joins through the page
-(`bridges/meet`), mixes what everyone says into Gemini's live
-transcriber, which ends each turn; for each turn that is Valor's, one text
-model writes every word he says (P-042), from the meeting's live state
-(P-041) and the call so far, and posts, asks its worker, records decisions
-and reads the project's backlog Sheet (`backlog`, where its spec names one)
-through tools; Gemini's speech model says it, sentence by sentence, and the
-call speaks and posts through the broker on its own session. After the call Gemini summarises
+(`bridges/meet`), mixes what everyone says into one Gemini Live session
+(`settings.call_model`, task f65b0b74), which hears, decides when to answer
+and speaks in Valor's voice, told the meeting's live state (P-041) and the
+notes kept for it as its instruction, replaced as they change; it posts,
+asks its worker, records decisions and reads the project's backlog Sheet
+(`backlog`, where its spec names one) through tools, and the call speaks and
+posts through the broker on its own session. After the call Gemini summarises
 its recording, kept in Yudame Tools' meeting store.
 """
 
 import asyncio
 import contextlib
 import json
-import math
 import os
 import re
 import shutil
@@ -650,20 +649,17 @@ class Recording:
         self.file.close()
 
 
-# -- answering: one mind writes every word (P-042) ------------------------------------
+# -- answering: one Live session hears, decides and speaks (task f65b0b74) -----------------
 #
-# Gemini's live transcriber hears the mix and ends each turn itself (fast end of
-# speech: it never ended one inside a pause of 1.5 s or less that the person went on
-# from, in Tom's recorded calls and a scripted Meet, 2026-11-25; the turn's end came
-# 1.3-1.4 s after the last word). One text model writes every word, reading the
-# meeting's state each turn, and Gemini's speech model says it, sentence by sentence.
+# Tom, 2026-12-29: "rebuild it on Google's latest live models"; on the 2026-11-25 client call
+# replayed (tests/test_live_replay.py), gemini-live-1 answered in about 1 s where the one mind
+# (P-042: a transcriber, a text model and a speech model) took about 4 s.
 
 INSTRUCTIONS = (
     "You are {name}, in a live {app} call as yourself, on the {project} project. You are an AI "
-    "coworker; everyone knows. What you write is spoken aloud word for word, never your "
-    "reasoning (posted when answering a typed line): plain sentences, never lists, markdown, ids or "
-    "symbols. When nothing is yours to answer, write nothing at "
-    "all: you stay silent.\n\n"
+    "coworker; everyone knows. What you say is heard, never your reasoning (posted when answering a typed "
+    "line): plain sentences, never lists, ids or symbols. When nothing is yours to answer, say nothing at "
+    "all: you stay silent. Never read a [note] aloud.\n\n"
 
     '- When to speak is "In a call" below: with one other person, lead the call as it says.\n'
     "- The meeting now is the call's one record of what is open and decided: speak on a topic from it. "
@@ -697,64 +693,7 @@ INSTRUCTIONS = (
     "because the meeting's scheduled time has passed.\n\n"
     "How you work, from your persona:\n\n{conduct}\n\n{audio}\n\n{process}"
 )
-TURN = "{here}\n\n{state}\n\n{kept}{reading}The call so far:\n{so_far}\n\nNow: {now}"
-NOW_SPOKEN = (
-    "answer what {name} said last, above. A bare \u201cokay\u201d asks for nothing: never answer it with a "
-    "recommendation."
-)
-NOW_GROUP = (
-    "{name} spoke last, above. Answer only if it names you or follows straight on from your own answer; "
-    "a question without your name is to the person they were talking with: then write nothing. Your name "
-    "inside what one person says to another (a question about you, what you might do) is not said to you: "
-    "write nothing. Two people talking at once run together in one line: answer the part said to you."
-)
-# With one person, a decision read back is followed by the next topic as a turn of its own (P-038), once
-# they are quiet after a reply of Valor's said out, or on their bare acknowledgement of it: read-backs
-# that opened the next item in the same reply ran questions together (call 329141fe28bd, 2026-12-08).
-NOW_LEAD = (
-    "{name} has been quiet since your last reply. Open the next open topic in the meeting now, never one "
-    "the call has already discussed, as a short turn: what it is and what it changes, in their terms, with at "
-    "most one question, a yes only when it "
-    "needs one; with none open there, ask what they want to take next. If your last reply already opened "
-    "a topic or asked them something, write nothing."
-)
-LEAD_NOTE = (
-    " A decision was read back: if their line only acknowledges it (such as “great” or “ok”), open the next "
-    "open topic in the meeting now: what it is and what it changes, with at most one question; otherwise "
-    "answer what they said."
-)
-# A line heard while Valor's reply was still being written or said is written once that reply is over, the
-# whole of it in the call so far: written beside it, the reply after it said the same again four times,
-# each straight after the first ended (call session 4ebe21f0d523, 2026-12-10 12:43-12:53 UTC).
-UNDER = (
-    " They said it while you were still speaking: your reply is the last Valor line above, and a line heard "
-    "under your voice is often a sound misheard. If your reply already answers it, or it is only a sound, an "
-    "acknowledgement, your name, or words that make no sense here, write nothing at all; otherwise answer "
-    "only what is new in it, saying nothing of your reply again."
-)
-# A cut reply goes on: 0.4 s of sound cut a 16 s answer, the transcriber gave no turn, and nothing said
-# the rest; 12 s later Tom: "Hello? You just cut yourself off." (call session 4ebe21f0d523, 2026-12-10
-# 12:47:23 UTC). Once they have been quiet `RESUME_S`, or their turn was empty or only a backchannel.
-NOW_RESUME = (
-    "{name} cut you off with a sound and has said nothing new since: your line above, marked cut off. Carry "
-    "on from where you stopped, in one or two short sentences, without saying again what you said. What you "
-    "had not said yet: {rest}"
-)
-GO_ON = re.compile(
-    r"(?:\W*(?:go on|carry on|continue|keep going|go ahead|sorry|yeah|ok(?:ay)?|mm-?hmm|uh-?huh|please))+\W*",
-    re.IGNORECASE,
-)
-# What a reply says aloud: replies of 16-33 s, and a 26 s recommendation to a bare "Okay." (call session
-# 4ebe21f0d523, 2026-12-10). Past this many sentences the rest is kept for the next turn (`UNSAID`), unless
-# the line asked for more (`MORE`); a read-back or goodbye said as it is is never cut.
-SPOKEN_MOST = 3
-MORE = re.compile(
-    r"\b(?:more|go on|carry on|explain|elaborate|deeper|catch me up|details?|walk me through|in depth|in full)\b",
-    re.IGNORECASE,
-)
-UNSAID = "You stopped your last reply short; you had more to say: {text}\nSay it only when asked for more."
-NOW_UNCAUGHT = "{name}, the only one here, spoke to you, words you did not catch: say so in a few words."
-NOW_TYPED = "answer what {name} typed, the last line above; your reply is posted in the call's chat."
+NOW_TYPED = "Answer what {name} typed; your reply is posted in the call's chat, not said."
 UNPOSTED = "the call's chat failed, so the room has not seen this; say it aloud now, as it is: {text}"
 # A worker's answer the chat failed is retold, never read out whole: read out, one was a 37.6 s
 # monologue in a group call (call 601475057f23, 2026-11-30); the thread gets it whole.
@@ -790,87 +729,8 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {
          "why": {"type": "string", "enum": ["asked", "wrapped up"]}}, "required": ["why"]}},
 ]  # fmt: skip
-# What a turn does in the world (`settle`, `ask`, `post`, `leave`) waits until it is said (its first
-# sound) or, saying nothing, until the mind is done: speech from the person answered before then drops
-# the turn and what it held, and it is written again from what they went on to say (the transcriber
-# ends some turns in a pause; P-042).
-# Said as soon as a turn Valor will answer ends, while the mind writes (Tom, 2026-11-27: "During the
-# 7s of “thinking time” can we get a spoken “ok” at least?"), in his voice, made as the call starts;
-# taken in turn, so the same one never comes twice running (36 turns of one "ok" otherwise, call
-# e83c4ef76ce2, 2026-12-02).
-# Picked by what was said (`ack_kind`), each set in turn (call 329141fe28bd, 2026-12-08: a blind
-# rotation said "Ok." to two questions, pitch falling to a stop, and "One sec." to a bare "Um."; "One
-# sec." and "Let me see." came 8 times, once before a lookup). A question or a challenge gets a thinking
-# lead-in that runs on into the answer (`THINKS`); a bare filler, nothing. Of five lead-ins made three
-# times each, these two ended no lower than their middle (2026-12-09); a spoken style ("Say thoughtfully:")
-# was read aloud in 6 of 10 and ran 3-10 s.
-ACKS = ("Ok.", "Got it.", "Right.", "Sure.")
-THINKS = ("Hmm, let me think…", "Hmm, so…")
-FILLER = re.compile(r"(?:\W*\b(?:u+m+|u+h+|h+m+|m+h*m+|e+r+|e+h+|a+h+)\b)+\W*", re.IGNORECASE)
-ASKING = re.compile(
-    r"(?:(?:u+m+|u+h+|so|and|oh|well|okay|ok)\W+)*(?:what|why|how|when|where|who|whom|which|whose|but|wait|"
-    r"hold on|actually|isn'?t|i thought)\b",
-    re.IGNORECASE,
-)
-# A greeting, a goodbye or a wait gets no clip: "Ok." to hello, "Right." to "Good evening", "Right." and
-# "Sure." to both byes, "Hmm, so…" to "hold on" (call 5acb588089e0, 2026-12-09).
-GREETING = re.compile(r"\W*(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|morning|evening)\b", re.IGNORECASE)
-GOODBYE = re.compile(
-    r"(?:\W*(?:ok(?:ay)?|alright|all right|right|great|thanks|thank you|cheers)\b)*\W*"
-    r"(?:bye|good ?bye|see (?:you|ya)|talk soon|speak soon)\b",
-    re.IGNORECASE,
-)
-WAITS = re.compile(
-    r"(?:\W*(?:hold on|hang on|one sec(?:ond)?|just a (?:sec(?:ond)?|moment|minute)|wait)"
-    r"(?: a (?:sec(?:ond)?|moment|minute))?)+\W*",
-    re.IGNORECASE,
-)
-# Cut from the start of an answer after a clip, a thinking lead-in too: 8 answers opened with a second
-# "Got it" or "Understood" after one was said, though the mind is told not to (`ACKED`); then "That makes
-# sense, and…", "That's really helpful context." and, after "Hmm, let me think…", "Got it:" (call
-# 5acb588089e0, 2026-12-09).
-ACK_LEAD = re.compile(
-    r"^(?:ok(?:ay)?|got it|understood|sure|right|alright|all right|noted|(?:that )?makes (?:complete |perfect "
-    r"|total |a lot of )?sense|that(?:'s| is) (?:really |very )?helpful(?: context)?|(?:good|great|fair) "
-    r"(?:point|question))(?:\s*[,.!;:—–-]+\s*(?:(?:and|so)\s+)?|\s+(?:and|so)\s+)",
-    re.IGNORECASE,
-)
-# Said once in a turn whose answer has still not begun `HOLD_AFTER_S` after its acknowledgement was
-# over: four waits of 10-24.5 s after the "ok" in that call, each a model round after a lookup.
-HOLDS = ("Still on it.", "Nearly there.", "Bear with me.")
-HOLD_AFTER_S = 6.0
 
 
-def ack_kind(line: str) -> str | None:
-    """Which short lines fit what was said: `thinks` for a question or a
-    challenge; none for a bare filler, a greeting, a goodbye or a wait;
-    else `acks`."""
-    line = line.strip()
-    if (
-        FILLER.fullmatch(line) or WAITS.fullmatch(line) or GOODBYE.match(line)
-        or (GREETING.match(line) and len(line.split()) <= 4)
-    ):  # fmt: skip
-        return None
-    return "thinks" if line.endswith("?") or ASKING.match(line) else "acks"
-
-
-ACKED = (
-    " A short acknowledgement (such as “Ok.” or “Still on it.”) may already have been said aloud for you: "
-    "do not say one again; answer it."
-)
-# Asked once more when the mind wrote nothing after the acknowledgement was said: "One sec." and
-# then silence on Tom naming Valor to someone else (call 601475057f23, 2026-11-30 04:40 UTC).
-AFTER_ACK = (
-    "You have said “{ack}” aloud, so the room is waiting on you, and you wrote nothing. Say one short "
-    "line now, with no acknowledgement or holding line again: your answer; or, if it was not said to you, "
-    "that you thought you were asked and will leave it to them."
-)
-# It waits this long after anyone last spoke, and is not said if anyone spoke since: said 1.6 s after
-# the last word it sounded inside a mid-thought pause of 1.4 s the transcriber had ended a turn in
-# (the live Meet test, 2026-11-28); step 1 found no such cut-off with Valor's first sound 2.6 s on.
-# The longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s of 59.
-ACK_AFTER_S = 2.0
-ACTS = ("settle", "ask", "post", "leave")  # the tools whose effects wait for the turn's first sound
 # Asked aloud, the answer is said, never sent to the chat (Tom, 2026-12-11 call session 72084548bbab, 6:34
 # into the recording: "I don't want it in the chat. I want you to just tell me because we're talking right
 # now"; and 2026-12-10, row 288198: "Don't post them in the chat").
@@ -878,8 +738,7 @@ ASKED = "asked: your worker's answer will be given to you to say"
 ASKED_TYPED = "asked: the answer will be posted in the chat and given to you"
 POSTING = "posting in the chat"
 LEAVING = "leaving once your reply is said"
-MIND_ROUNDS = 4  # rounds of tool calls in one turn
-MIND_OUT_MOST = 2_000  # tokens a turn is taken to write at most, for its estimate
+MIND_OUT_MOST = 2_000  # tokens a state's update is taken to write at most, for its estimate
 # A call asked for in a chat joins first and reads up after (P-033, Tom, 2026-11-16).
 READING_LINE = (
     "Your worker is still reading up for this call. Asked what that reading would hold, say you are still "
@@ -940,7 +799,6 @@ STATE = (
 )
 # Kept for every turn (`Call.told`), the newest within a quarter of `CALL_SO_FAR`; one Valor has said is
 # marked so, or it opened four replies in a row (the live Meet test, 2026-11-25).
-ANSWERED = 'Your worker answered "{question}": {answer}'
 TYPED_ANSWER = 'Your worker answered "{question}" (posted in the chat): {answer}'
 # Given for a reply, which may have left it out as overtaken: never marked as said.
 SAID = 'Your worker answered "{question}", given to you for a reply already made: {answer}\nSay it only when asked.'
@@ -975,12 +833,12 @@ VIEW = (
 # Told to give only the view: given with nothing more, it asked its open question again (the live test,
 # 2026-12-09).
 NOW_ANSWER = (
-    "{name} is quiet, and your worker's answer (above) is in: say it now in one or two short spoken "
+    "{name} is quiet, and your worker's answer (kept for you) is in: say it now in one or two short spoken "
     "sentences of your own, and nothing else; if the call has already covered it or moved past it, write "
     "nothing."
 )
 NOW_VIEW = (
-    "{name} is quiet, and your worker's view (above) is in: give it now as your recommendation and its reason, "
+    "{name} is quiet, and your worker's view (kept for you) is in: give it now as your recommendation and its reason, "
     "in one to three short spoken sentences, and nothing else: no question you have asked before."
 )
 LEAVES = {"asked": "Valor was asked to leave", "wrapped up": "everyone wrapped up and said goodbye"}
@@ -998,8 +856,6 @@ BACKLOG = {"name": "backlog", "description": "Read the project's backlog Sheet. 
            "fit how someone described one (or an id), best first, each with all its values, its pitch and its "
            "blockers. Without: the whole queue in ranked order.", "parameters": {"type": "object",
            "properties": {"about": {"type": "string"}}}}  # fmt: skip
-# The old call's front model's (ef5172ac1^:core/call.py): a sentence ends at its mark before a space.
-SENTENCE = re.compile(r"[.!?…](?=\s)")
 
 
 def app(kind: str) -> str:
@@ -1023,16 +879,6 @@ def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
         process=persona.section(settings.persona_dir, "How product decisions are made"),
         backlog=BACKLOG_LINE if sheet else "",
     )
-
-
-def sentences(text: str) -> tuple[list[str], str]:
-    """The whole sentences at the start of `text`, and what is left of it."""
-    out = []
-    while (m := SENTENCE.search(text)) is not None:
-        if said := text[: m.end()].strip():
-            out.append(said)
-        text = text[m.end() :]
-    return out, text
 
 
 SUMMARY = (
@@ -1088,191 +934,62 @@ def key_refused(exc: BaseException) -> bool:
     return "RESOURCE_EXHAUSTED" in text and bool(LONG_QUOTA.search(text))
 
 
-HEDGE = 2  # copies of each round of the mind asked at once (`Gemini.think`)
-RETRY_S = (1.0, 3.0)  # waits before asking a failed round again
+def live_config(instruction: str, handle: str | None, sheet: bool = False) -> Any:
+    """The Live session's settings (`settings.call_model`, task f65b0b74): Valor's voice, its transcripts
+    both ways (what is heard hinted English and told Valor's name and Yudame's: untold, Tom's "Hey, Valor"
+    came back "Hey, bye.", call 6e20beed4f17, 2026-12-09), the call's tools, `instruction` (`Call._context`,
+    replaced as it changes), compression that bounds what each turn bills and lets the session outlast
+    its 15 minutes, and resumption from `handle`. Live's own barge-in is off: the call cuts Valor off only
+    for the person he answers (`Call._speakers`), so side talk in a group does not stop him (2026-11-05)."""
+    from google.genai import types
 
-
-async def first_of(starts: list[Callable[[], Any]]):
-    """The items of whichever of `starts` (each making an async iterator)
-    yields first; the others are stopped then. One that fails before its
-    first item leaves the rest; when all do, the last failure is raised."""
-    got: asyncio.Queue = asyncio.Queue()
-    over = object()
-
-    async def pump(i, start):
-        try:
-            async for item in start():
-                await got.put((i, item, None))
-            await got.put((i, over, None))
-        except Exception as exc:  # noqa: BLE001  handed to the reader
-            await got.put((i, None, exc))
-
-    runs = [asyncio.create_task(pump(i, start)) for i, start in enumerate(starts)]
-    winner, failed = None, 0
-    try:
-        while True:
-            i, item, exc = await got.get()
-            if winner is None and exc is not None:
-                failed += 1
-                if failed == len(runs):
-                    raise exc
-                continue
-            if winner is None:
-                winner = i
-                for j, run in enumerate(runs):
-                    if j != i:
-                        run.cancel()
-            if i != winner:
-                continue
-            if exc is not None:
-                raise exc
-            if item is over:
-                return
-            yield item
-    finally:
-        for run in runs:
-            run.cancel()
-        await asyncio.gather(*runs, return_exceptions=True)
-
-
-# Names Gemini's voice says wrong (Yudame came out "Udemy", 2026-11-30; Tom: as
-# Spanish "ayudame" without the a; "Yoo-dah-may" still said "Udemy" in 4 of 9 in
-# Alnilam, cuttlefish's measure, 2026-12-17), respelled in the text it is sent only: the
-# model takes no phonemes and refuses a system instruction. The present skill's
-# tts.py (yudame/skills) speaks voice notes and videos through the same table.
-SAYS = {"yudame": "Yoodah May"}
-SAYS_NAMES = re.compile("|".join(map(re.escape, SAYS)), re.IGNORECASE)
+    vocabulary = [persona.identity(settings.persona_dir)["name"].split()[0], "Yudame"]
+    return types.LiveConnectConfig(
+        response_modalities=["AUDIO"],
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.call_voice)
+            )
+        ),
+        system_instruction=instruction,
+        tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**t) for t in [*TOOLS, *([BACKLOG] if sheet else [])]])],
+        input_audio_transcription=types.AudioTranscriptionConfig(
+            language_codes=["en-US"], custom_vocabulary=vocabulary
+        ),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        realtime_input_config=types.RealtimeInputConfig(activity_handling=types.ActivityHandling.NO_INTERRUPTION),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            trigger_tokens=CALL_CONTEXT, sliding_window=types.SlidingWindow(target_tokens=CALL_CONTEXT // 2)
+        ),
+        session_resumption=types.SessionResumptionConfig(handle=handle),
+    )
 
 
 class Gemini:
     """Valor's Gemini API (the key `python -m core google-key` copies from
-    the vault): a call's ears, mind and voice, and its summary."""
+    the vault): a call's Live session, its state's updates and its summary."""
 
     def __init__(self, key: str):
         from google import genai
 
         self.client = genai.Client(api_key=key)
 
-    def hear(self):
-        """A transcriber session (`settings.call_ears_model`): English, told
-        Valor's name and Yudame's (untold, Tom's "Hey, Valor" came back "Hey,
-        bye." and the call ended on it, call 6e20beed4f17, 2026-12-09), its
-        own end of turn at high end-of-speech sensitivity (the step-1 test,
-        2026-11-25: it waits about a second of quiet either way, and cut no
-        one off). It streams for ten minutes at most (`Call.listen`)."""
-        from google.genai import types
-
-        config = types.LiveConnectConfig(
-            response_modalities=["TEXT"],
-            input_audio_transcription=types.AudioTranscriptionConfig(
-                language_codes=["en-US"],
-                custom_vocabulary=[persona.identity(settings.persona_dir)["name"].split()[0], "Yudame"],
-            ),
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(
-                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH
-                )
-            ),
-        )
-        return self.client.aio.live.connect(model=settings.call_ears_model, config=config)
-
-    async def think(self, instruction: str, contents: list, tools: list[dict], *, words_only: bool = False):
-        """One round of the mind (`settings.call_mind_model`), streamed:
-        each part as `{"part"}` with its `text` (not a thought) or its
-        `call` (name, args), then `{"usage"}`; `words_only`, no tool calls.
-        The parts go back into `contents` as they came, thought signatures
-        and all. `HEDGE` copies are asked at once and the first to answer is
-        taken (`first_of`): one copy's first sentence came in 5.7 s median,
-        9.5 s p90, two's in 4.0 and 6.4; through Meet, the delay per reply
-        went from 8.1 s median to 7.0, and three copies measured the same as
-        two (2026-11-25); each other copy is
-        charged its input. A round none of them answers, a 503 or 429 among
-        them (four silent turns in one live run, 2026-11-25), is asked again
-        after `RETRY_S`."""
-        from google.genai import errors, types
-
-        model = settings.call_mind_model
-        mode = types.FunctionCallingConfigMode.NONE if words_only else types.FunctionCallingConfigMode.AUTO
-        config = types.GenerateContentConfig(
-            system_instruction=instruction,
-            tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**t) for t in tools])],
-            tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=mode)),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            thinking_config=types.ThinkingConfig(thinking_level="minimal" if "lite" in model else "low"),
-        )
-
-        async def stream():
-            async for got in await self.client.aio.models.generate_content_stream(
-                model=model, contents=contents, config=config
-            ):
-                yield got
-
-        for wait in (*RETRY_S, None):
-            usage, began = None, False
-            try:
-                async for got in first_of([stream] * HEDGE):
-                    usage, began = got.usage_metadata or usage, True
-                    content = got.candidates[0].content if got.candidates else None
-                    for part in (content.parts if content else None) or []:
-                        if part.function_call:
-                            yield {
-                                "part": part,
-                                "call": (part.function_call.name, dict(part.function_call.args or {})),
-                            }
-                        else:
-                            yield {"part": part, "text": "" if part.thought else part.text or ""}
-            except errors.APIError as exc:
-                if began or wait is None or not (exc.code == 429 or exc.code >= 500) or key_refused(exc):
-                    raise
-                _log(f"the mind's round failed ({exc.code}); asking again in {wait} s")
-                await asyncio.sleep(wait)
-                continue
-            got = usage.model_dump(mode="json", exclude_none=True) if usage else {}
-            asked = {"prompt_token_count": got.get("prompt_token_count", 0),
-                     "prompt_tokens_details": got.get("prompt_tokens_details", [])}  # fmt: skip
-            for extra in [got, *[asked] * (HEDGE - 1)]:
-                yield {"usage": extra}
-            return
+    def connect(self, config):
+        """A Live session on `settings.call_model` (`live_config`)."""
+        return self.client.aio.live.connect(model=settings.call_model, config=config)
 
     async def update(self, prompt: str) -> tuple[str, dict[str, Any]]:
-        """The call's state rewritten (`Call._update`) by `settings.call_mind_model`, with its usage.
+        """The call's state rewritten (`Call._update`) by `settings.call_notes_model`, with its usage.
         Replayed on a call's 24 updates (2026-12-09): a median 4.3 s against the worker's 21.9 s, and no
         suggestion written as a decision."""
         from google.genai import types
 
         got = await self.client.aio.models.generate_content(
-            model=settings.call_mind_model, contents=prompt,
+            model=settings.call_notes_model, contents=prompt,
             config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level="low")),
         )  # fmt: skip
         usage = got.usage_metadata.model_dump(mode="json", exclude_none=True) if got.usage_metadata else {}
         return got.text or "", usage
-
-    async def speak(self, text: str):
-        """`text` in Valor's voice (`settings.call_voice` on
-        `settings.call_voice_model`): 16-bit PCM at `OUT_RATE` as it comes,
-        then `{"usage"}`. Only the text sent is respelled (`SAYS`)."""
-        from google.genai import types
-
-        config = types.GenerateContentConfig(
-            response_modalities=["AUDIO"],
-            speech_config=types.SpeechConfig(
-                voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.call_voice)
-                )
-            ),
-        )
-        usage = None
-        async for got in await self.client.aio.models.generate_content_stream(
-            model=settings.call_voice_model,
-            contents=SAYS_NAMES.sub(lambda m: SAYS[m.group().lower()], text),
-            config=config,
-        ):
-            usage = got.usage_metadata or usage
-            content = got.candidates[0].content if got.candidates else None
-            for part in (content.parts if content else None) or []:
-                if part.inline_data and part.inline_data.data:
-                    yield part.inline_data.data
-        yield {"usage": usage.model_dump(mode="json", exclude_none=True) if usage else {}}
 
     async def summarise(
         self, audio: Path, transcript: str, prep: str, recorded: str = "", kind: str = "Meet"
@@ -1501,29 +1218,28 @@ DEAF_LINE = "I can't hear anyone, so I'm leaving and rejoining the call."
 STILL_DEAF_LINE = "I still can't hear anyone, so I'm leaving; type in the thread if you need me."
 DEAF_REASON = "Valor could not hear anyone in the call, after rejoining it once"
 WORKER_WAIT_S = 120  # for questions still with the worker after leaving
-RECONNECTS = 2  # failed opens of the transcriber in a row before the call leaves
+RECONNECTS = 2  # failed opens of the Live session in a row before the call leaves
 STATE_S = 2.0
 # Once this often, one log line of what the call heard: the page's audio per person, how loud
 # against `SPEAKING`, what reached the transcriber and what came back. A call heard no one for
 # 52 minutes and its log said nothing of why (call 2154b7225746, 2026-11-30).
 HEARING_S = 60.0
-# The transcriber streams ten minutes at most: it is reopened by `EARS_S`, at
-# a quiet moment (`EARS_QUIET_S`) in the last `EARS_EARLY_S` before it.
-EARS_S = 540.0
-EARS_EARLY_S = 60.0
-EARS_QUIET_S = 1.0
-EARS_HANDOVER_S = 2.0  # a transcriber let go hears out what it was hearing this long
 # This much unbroken sound from the person Valor answers cuts him off, or,
 # before his first sound, drops the turn. At 0.2 s three of four cuts in
 # Tom's call (2026-11-06) were 0.22-0.24 s of sound he did not go on from;
 # the one he meant ran 0.5 s and on.
 BARGE_S = 0.4
-RESUME_S = 3.0  # quiet after a cut before Valor goes on: a turn's end comes 1.3-1.4 s after its last word
-# A reply's first sound waits for `ACK_AFTER_S` of quiet from everyone but the person it answers (whose
-# words drop it), Tom's "hold for the next opportunity to talk" (2026-11-19): it started over Tom and
-# over a teammate mid-sentence (call 601475057f23, 2026-11-30). Held this long with no such quiet, the
-# moment has passed and it is dropped.
-QUIET_WAIT_S = 10.0
+# What was heard becomes a line this long after everyone is quiet with no reply begun; a reply begun makes
+# it one at once (`Call._begin`).
+STRETCH_S = 1.5
+# The quiet in a 1:1 before Valor says a worker's answer as a turn of his own (`Call._answer_when_quiet`):
+# said 1.6 s after the last word, a line sounded inside a mid-thought pause of 1.4 s (2026-11-28).
+QUIET_S = 2.0
+# A fresh session in a call under way (a resumption Live refused) is told the call so far.
+FRESH = (
+    "You are already in this call and have greeted everyone: do not greet them again; carry on from here. "
+    "The call so far:"
+)
 # Valor's name as a transcript writes it down, misheard too, as one family: "Val", "Valer"
 # (2026-11-18), "Valar", "Valour" (2026-11-25), "Vala" (three times unanswered in a group,
 # 2026-11-30), and the like ("Valla", "Valah", "Valo"); never "value", "valid", "Valerie", "valley".
@@ -1549,8 +1265,8 @@ class Post:
 
 @dataclass
 class Reply:
-    """One turn's speech: its audio, held until its `meet.say` is
-    released, and its words, as they were sent to the voice."""
+    """One turn of Live's: its audio, held until its `meet.say` is
+    released, and its words, as Live's transcript has them."""
 
     id: str
     held: list[bytes] = field(default_factory=list)
@@ -1560,50 +1276,10 @@ class Reply:
     seconds: float = 0.0  # of audio received
     started: float | None = None  # on the recording's clock
     generated: bool = False
-    ack: bool = False  # one of `ACKS`, `THINKS` or `HOLDS`
+    typed: bool = False  # answers a typed line: posted in the chat, never spoken
     to: str | None = None  # whose words it answers; none for what the chat failed to post
     over: asyncio.Future | None = None
     said: asyncio.Task | None = None
-
-
-@dataclass
-class Turn:
-    """One turn of the mind (`Call._turn`): what it answers, the effects
-    it holds until it commits, and its reply."""
-
-    id: str
-    now: str
-    typed: bool  # answers a typed line: posted, never spoken
-    answering: str | None  # whose words: their speech before the first sound drops the turn
-    after: Turn | None = None  # the turn before, said out before this one speaks
-    under: Turn | None = None  # Valor's reply being said as it was heard: written once that is over
-    reply: Reply | None = None
-    held: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
-    say: list[tuple[str, str]] = field(default_factory=list)  # worker answers it was told to open with
-    committed: bool = False
-    dropped: bool = False
-    task: asyncio.Task | None = None
-    ack: Reply | None = None  # the last short line said for it (`ACKS` or `THINKS`, then `HOLDS`)
-    acked: str = ""  # its acknowledgement, as said
-    line: str = ""  # what it answers, as heard: its acknowledgement is picked by it (`ack_kind`)
-    streamed: bool = False  # the mind has written words, a whole sentence or not
-    long: bool = False  # it answers an ask for more: not cut at `SPOKEN_MOST`
-    spoken: int = 0  # sentences given the voice
-    unsaid: list[str] = field(default_factory=list)  # past `SPOKEN_MOST`, kept for the next turn
-    lone: str = ""  # an answer's opening "Got it." after an `ACKS` line, said only if nothing follows
-    ok: bool = False  # an acknowledgement due (`_ok`): in a group, said once judged to him or on a tool call
-    lines_at: int = 0  # the call's lines its prompt held
-    quiet_from: float = 0.0  # when anyone last spoke as it began: the acknowledgement waits from there
-    # Seconds from `quiet_from` to its turn end, acknowledgement, mind's first sentence and voice's first audio.
-    times: dict[str, float] = field(default_factory=dict)
-
-    def done(self) -> bool:
-        """Its reply over, and its mind done or the reply cut off (the rest of
-        its round is written unsaid, `Call._cut_off`)."""
-        cut = self.reply is not None and self.reply.dropped
-        return (self.task is None or self.task.done() or cut) and (
-            self.reply is None or self.reply.over is None or self.reply.over.done()
-        )
 
 
 class _Performer:
@@ -1662,7 +1338,6 @@ class Call:
         clock: Callable[[], float] = time.monotonic,
         store: str | None = None,
         held: db.Held | None = None,
-        judge=None,
     ):
         from core import bridge
 
@@ -1671,7 +1346,6 @@ class Call:
         self.waited: set[str] = set()  # the `WAITING` lines told, this join
         self.joins = 0  # joins begun (`joined`), the first and a rejoin
         self.held = held  # the call's locks (`core/__main__.py` `_call`), taken again after a restart
-        self.judge = judge  # the judgement port, asked whether a group's line is to Valor (`_judged`)
         self.worker, self.worker_ready, self.project = worker, worker_ready, project
         # A call asked for in a chat joins first; its worker's first turn reads up (`_read_up`).
         self.reader = reader if not info.get("starts") else None
@@ -1710,9 +1384,14 @@ class Call:
         self.bound = broker.Performers(
             _Performer("meet.say", self._say), _Performer("meet.send_message", self._post)
         )
-        self.ears = None  # the transcriber's session, while open
-        self.ears_at = 0.0
-        self.unsent = np.zeros(0, np.float32)  # heard while no transcriber is open, for the next
+        self.session = None  # the Live session, while open (`live`)
+        self.handle: str | None = None  # its resumption handle
+        self.context_sent = ""  # what it was last told as its instruction (`_show`)
+        self.reply: Reply | None = None  # the reply Live is sending
+        self.unsent = np.zeros(0, np.float32)  # heard while no session is open, for the next
+        self.typed = False  # the next reply answers a typed line (`_typed`)
+        self.typed_posted = False  # and Live posted its answer itself
+        self.say_shown: list[tuple[str, str]] = []  # the answers to say that Live was last told
         self.downs: dict[str, Down] = {}
         self.buffers: dict[str, np.ndarray] = {}
         self.spoke_at: dict[str, float] = {}  # when each person last spoke, for what the transcriber hears
@@ -1731,21 +1410,9 @@ class Call:
         self.voiced_at: dict[str, float] = {}  # when each person last spoke
         self.lines: list[str] = []  # the call so far, for the mind, the worker and the summary
         self.segments: list[dict[str, Any]] = []  # the spoken transcript, for the store
-        self.turn: Turn | None = None  # the mind's newest turn
         self.replies: dict[str, Reply] = {}  # each reply whose `meet.say` is not settled
         self.out: Reply | None = None  # the reply whose audio is playing
         self.answering: str | None = None  # whose words the reply playing answers
-        self.went_on: str | None = None  # who went on speaking before Valor's first sound, dropping his turn
-        self.spoke_to: str | None = None  # whose words Valor's last spoken line answered
-        # `ACKS`, `THINKS` and `HOLDS` in Valor's voice (`_voice_acks`), and how many of each were said.
-        self.shorts: dict[str, list[tuple[str, bytes]]] = {"acks": [], "thinks": [], "holds": []}
-        self.said_short = {"acks": 0, "thinks": 0, "holds": 0}
-        # A decision read back in a 1:1, the next topic not yet opened (`NOW_LEAD`): "note" until the person's
-        # next line, whose turn is told it may open it (`LEAD_NOTE`), then "quiet". Told on every turn, the
-        # mind answered a question and opened the next topic in one reply (the live Meet test, 2026-12-09).
-        self.lead: str | None = None
-        self.resume: tuple[Reply, str] | None = None  # a reply cut off, and what it had not said (`NOW_RESUME`)
-        self.unsaid = ""  # what the last reply had left to say (`UNSAID`)
         self.barge = 0.0
         self.playing_until = 0.0
         self.posts: asyncio.Queue = asyncio.Queue()
@@ -1819,19 +1486,19 @@ class Call:
         mine, self.mine = self.mine[:due], self.mine[due:]
         if self.recording is not None:
             self.recording.write(np.pad(mine, (0, due - len(mine))), whole)
-        # What is heard while the transcriber reopens goes to the next, so nothing said is lost.
+        # What is heard while the session reconnects goes to the next, so nothing said is lost.
         sending, self.unsent = np.concatenate([self.unsent, frame]), np.zeros(0, np.float32)
-        if self.ears is None:
+        if self.session is None:
             self.unsent = sending
         else:
             from google.genai import types
 
             try:
-                for i in range(0, len(sending), RATE // 25):  # in 40 ms chunks, as the mix sends
-                    await self.ears.send_realtime_input(audio=types.Blob(
-                        data=pcm16(sending[i : i + RATE // 25]), mime_type=f"audio/pcm;rate={RATE}"))  # fmt: skip
+                await self.session.send_realtime_input(
+                    audio=types.Blob(data=pcm16(sending), mime_type=f"audio/pcm;rate={RATE}")
+                )
                 self.tally["sent"] += len(sending) / RATE
-            except Exception:  # noqa: BLE001  a dropped session is `listen`'s to reopen
+            except Exception:  # noqa: BLE001  a dropped session is `live`'s to resume
                 self.tally["failed"] += 1
                 self.tally["lost"] += len(sending) / RATE
         for who, v in loud.items():
@@ -1844,14 +1511,14 @@ class Call:
 
     def _tally_start(self) -> dict[str, Any]:
         return {"at": self.clock(), "got": {}, "loudest": {}, "voiced": {}, "sent": 0.0, "failed": 0,
-                "lost": 0.0, "words": 0, "starts": 0, "ends": 0}  # fmt: skip
+                "lost": 0.0, "words": 0}  # fmt: skip
 
     def _hearing(self) -> str:
         """What the call heard since the last time this was said: each
         person's seconds of audio from the page, the loudest and the seconds
-        at `SPEAKING` or above; who here sent none; the seconds sent to the
-        transcriber, the sends that failed; and the characters, speech starts
-        and ends it gave back. Starts the next count."""
+        at `SPEAKING` or above; who here sent none; the seconds sent to Live,
+        the sends that failed; and the characters of its transcript of them.
+        Starts the next count."""
         t, self.tally = self.tally, self._tally_start()
         heard = [f"{self.names.get(w, w)} {s:.1f} s (loudest {t['loudest'].get(w, 0.0):.3f}, voiced "
                  f"{t['voiced'].get(w, 0.0):.1f} s)" for w, s in sorted(t["got"].items())]  # fmt: skip
@@ -1860,102 +1527,49 @@ class Call:
             f"heard in the last {self.clock() - t['at']:.0f} s: from the page "
             + (", ".join(heard) or "no one's audio")
             + (f"; no audio from {', '.join(silent)}" if silent and heard else "")
-            + f"; sent to the transcriber {t['sent']:.1f} s, {t['failed']} sends failed ({t['lost']:.1f} s lost)"
-            + f"; back from it {t['words']} characters, {t['starts']} speech starts, {t['ends']} ends"
+            + f"; sent to Live {t['sent']:.1f} s, {t['failed']} sends failed ({t['lost']:.1f} s lost)"
+            + f"; back from it {t['words']} characters heard"
         )
 
     async def _speakers(self, loud: dict[str, float], seconds: float) -> None:
-        """Who is speaking: each person's speech in the turn being heard,
-        and the person Valor answers speaking over him (`BARGE_S`), which
-        cuts him off once he is speaking and drops the turn before; then
-        what the chat failed to post, said once he is quiet."""
+        """Who is speaking: each person's speech since the last line, and
+        the person Valor answers speaking over him (`BARGE_S`), which cuts
+        him off; what was heard becomes a line once Live begins its reply
+        or everyone has been quiet `STRETCH_S` without one; then what the
+        chat failed to post, said once he is quiet."""
         voiced = {w: v for w, v in loud.items() if v >= SPEAKING}
-        t = self.turn
         # A reply answering no one (what the chat failed to post) stops for anyone.
         over = self.out is not None and (
             self.answering in voiced if self.answering is not None else bool(voiced)
         )
-        early = t is not None and not t.committed and not t.dropped and t.answering in voiced
-        self.barge = self.barge + seconds if over or early else 0.0
+        self.barge = self.barge + seconds if over else 0.0
         if self.barge >= BARGE_S:
             self.barge = 0.0
-            if over:
-                await self._cut_off(self.out)
-            else:
-                self._drop(t, "they went on")
-                self.went_on = t.answering
+            await self._cut_off(self.out)
         for who, v in voiced.items():
             self.energy[who] = self.energy.get(who, 0.0) + v * seconds
             self.voiced_at[who] = self.now()
         if voiced:
             self.last_voice = self.now()
+        elif self.heard and self.reply is None and self.now() - self.last_voice >= STRETCH_S:
+            await self._close_stretch()
         await self._say_unposted()
 
-    async def _turn_end(self) -> None:
-        """A turn the transcriber heard end: one `call.heard` row, said by
-        whoever spoke most in it, and an answer when it is Valor's: all of
-        it with one other person here (Tom's "Hello", unanswered,
-        2026-11-05); in a group, what names him or follows straight on
-        from his answer (the persona's "In a call"; side talk with Sam was
-        answered once Sam had left, 2026-11-05). Words it did not catch from
-        the only person here are asked for again; a group's turn dropped
-        because its person went on is answered when they finish. "Valor,
-        leave" from Tom leaves."""
+    async def _close_stretch(self) -> str | None:
+        """One `call.heard` row of what Live heard since the last, said by
+        whoever spoke most in it (with one other person here, by them);
+        who it was."""
         text, energy, at = self.heard.strip(), self.energy, self.heard_at
         self.heard, self.energy, self.heard_at = "", {}, None
         alone = len(self.present) == 1
         who = max(energy, key=energy.get) if energy else next(iter(self.present)) if alone else None
-        name = self.names.get(who, "someone") if who else "someone"
-        if self.resume is not None and not text and not self.leaving.is_set():
-            self._resume()  # the sound that cut him off was no words
-            return
         if not text:
-            # Not while Valor speaks: a 0.2 s sound under his answer came back empty, and "didn't catch
-            # that" stopped the answer Tom was listening to (call 5acb588089e0, 2026-12-09 05:08:26).
-            if alone and energy and not self.leaving.is_set() and self.out is None:
-                self._answer(NOW_UNCAUGHT.format(name=name), who)
-            return
-        # Straight on from his answer to someone, or going on from words whose turn they talked over. The
-        # join line said aloud answers no one: "He's back" after it was answered, then Tom's "Hey Valor"
-        # too, two replies to one greeting (call 601475057f23, 2026-11-30).
-        follows = (bool(self.lines) and "] Valor (spoke" in self.lines[-1] and self.spoke_to is not None) or (
-            who == self.went_on
-        )
-        self.went_on = None
+            return who
+        name = self.names.get(who, "someone") if who else "someone"
         await self._heard(who or "", name, text, "spoke")
         self.segments.append({"speaker": name, "start": round(at if at is not None else self.now(), 2),
                               "end": round(self.now(), 2), "text": text, "channel": "call"})  # fmt: skip
-        if self.leaving.is_set() or who is None:
-            return
-        if self.resume is not None:
-            if FILLER.fullmatch(text) or GO_ON.fullmatch(text):  # "mm-hmm" after the cut: he goes on
-                self._resume()
-                return
-            self.resume = None
-        # Under Valor's own voice a bare sound, a backchannel or his name alone asks nothing: "Valor" heard
-        # there drew a second copy of a 33 s answer (call session 4ebe21f0d523, 2026-12-10 12:46:28 UTC).
-        if self._speaking() is not None and (
-            FILLER.fullmatch(text) or GO_ON.fullmatch(text) or not self.named.sub("", text).strip(" \t.,!?")
-        ):
-            return
-        if alone:
-            # With one person, every turn is acknowledged once they are quiet, not only one whose mind
-            # looks something up: 10 of 36 turns had no sound for a median 6.3 s (call e83c4ef76ce2).
-            self._answer(
-                NOW_SPOKEN.format(name=name) + (LEAD_NOTE if self.lead == "note" else ""),
-                who,
-                ack=True,
-                line=text,
-            )
-            self._ok(self.turn)
-            self.lead = self.lead and "quiet"
-        elif self.named.search(text) or follows:
-            # Acknowledged as in a 1:1 once judged said to him (`_judged`), or once the mind looks
-            # something up first: his name alone, or following his answer, is not enough ("Sure." then
-            # nothing on "Logan, lunch after?", the tests, 2026-11-27; P-049's defect 5).
-            self._answer(NOW_GROUP.format(name=name), who, ack=True, line=text)
-            if self.judge is not None:
-                self._spawn(self._judged(self.turn, f"{name}: {text}", self.lines[-7:-1]))
+        return who
 
     async def _heard(self, who: str, name: str, text: str, via: str) -> None:
         async with await self._connect() as conn:
@@ -1968,579 +1582,249 @@ class Call:
             self.leave("Tom asked Valor to leave")
 
     async def _typed(self, who: str, text: str) -> None:
+        """A line typed in the call's chat: heard, and answered in the chat (`NOW_TYPED`), never aloud."""
         name = self.names.get(who, "someone")
         await self._heard(who, name, text, "typed")
         if not self.leaving.is_set():
-            self._answer(NOW_TYPED.format(name=name), None, typed=True)
+            self.typed, self.typed_posted = True, False
+            self._answer(f"{name} typed in the call's chat: {text}\n{NOW_TYPED.format(name=name)}")
 
-    # -- the ears --
+    # -- the Live session: hears, answers and speaks --
 
-    async def listen(self) -> None:
-        """The transcriber for the whole call, reopened before its stream's
-        ten minutes end (`EARS_S`), the next one open before the last is let
-        go, so nothing said meanwhile is lost (an utterance begun as one was
-        closed was never heard, the live Meet test, 2026-11-25); the last
-        hears out what it was hearing for `EARS_HANDOVER_S`. One that drops
-        is opened again, what is said meanwhile kept for it (`_tick`). After
-        `RECONNECTS` failed opens in a row (6 of 55 opens timed out on the
-        handshake, 2026-11-25), one line in the chat and the call leaves; a
-        refused key (`key_refused`) leaves at once, saying so (`_refused`)."""
-        failed, current = 0, None  # (the session's context, its receiver)
-        try:
-            while not self.leaving.is_set():
-                opening = self.gemini.hear()
-                try:
-                    ears = await opening.__aenter__()
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:  # noqa: BLE001  a refused open is tried again, or the call leaves
-                    failed += 1
-                    _log(f"call {self.id}: the transcriber failed to open: {exc!r}")
-                    if key_refused(exc):
-                        self._refused()
-                        return
-                    if failed >= RECONNECTS:
-                        self.posts.put_nowait(Post(None, LOST_LINE, False))
-                        self.leave("Valor lost its hearing connection")
-                        return
-                    await asyncio.sleep(1)
-                    continue
-                failed = 0
-                if current is not None:
-                    self._spawn(self._let_go(*current))
-                self.ears, self.ears_at = ears, self.clock()
-                current = (opening, asyncio.create_task(self._receive(ears)))
-                _log(f"call {self.id}: the transcriber is open")
-                due = asyncio.create_task(self._ears_due())
-                await asyncio.wait({current[1], due}, return_when=asyncio.FIRST_COMPLETED)
-                due.cancel()
-                if current[1].done():  # it dropped: hear into `unsent` until the next is open
-                    self.ears = None
-                    exc = None if current[1].cancelled() else current[1].exception()
-                    _log(f"call {self.id}: the transcriber dropped: {exc!r}")
-                    with contextlib.suppress(Exception):
-                        await opening.__aexit__(None, None, None)
-                    current = None
-        finally:
-            self.ears = None
-            if current is not None:
-                await self._let_go(*current, wait=0.0)
-
-    async def _let_go(self, opening, receiving: asyncio.Task, wait: float | None = None) -> None:
-        """A transcriber no longer sent to, closed once it has heard out what
-        it was hearing."""
-        await asyncio.sleep(EARS_HANDOVER_S if wait is None else wait)
-        receiving.cancel()
-        await asyncio.gather(receiving, return_exceptions=True)
-        with contextlib.suppress(Exception):
-            await opening.__aexit__(None, None, None)
-
-    async def _ears_due(self) -> None:
-        """Until the transcriber is to be reopened: at a quiet moment in the
-        last `EARS_EARLY_S` before `EARS_S`, between turns, or at `EARS_S`."""
-        while True:
-            await asyncio.sleep(0.2)
-            age = self.clock() - self.ears_at
-            quiet = self.now() - self.last_voice >= EARS_QUIET_S and not self.heard and self.heard_at is None
-            if age >= EARS_S or (age >= EARS_S - EARS_EARLY_S and quiet):
-                _log(f"call {self.id}: reopening the transcriber after {age:.0f} s")
-                return
-
-    async def _receive(self, ears) -> None:
-        from google.genai import types
-
+    async def live(self) -> None:
+        """The Live session for the whole call (`live_config`): resumed
+        with its handle when Live says it is going away or the connection
+        drops; a handle Live refuses opens a fresh session told the call so
+        far (`_context`). After `RECONNECTS` failed opens in a row, one line
+        in the chat and the call leaves; a refused key (`key_refused`) leaves
+        at once, saying so (`_refused`)."""
+        failed = 0
         while not self.leaving.is_set():
-            async for m in ears.receive():
-                if m.usage_metadata is not None:
-                    usage = m.usage_metadata.model_dump(mode="json", exclude_none=True)
-                    await self._meter(settings.call_ears_model, usage)
-                sc = m.server_content
-                if sc is not None and sc.input_transcription and sc.input_transcription.text:
-                    self.heard += sc.input_transcription.text
-                    self.tally["words"] += len(sc.input_transcription.text)
-                kind = m.voice_activity.voice_activity_type if m.voice_activity else None
-                if kind == types.VoiceActivityType.ACTIVITY_START:
-                    self.tally["starts"] += 1
-                    if self.heard_at is None:
-                        self.heard_at = self.now()
-                elif kind == types.VoiceActivityType.ACTIVITY_END:
-                    self.tally["ends"] += 1
-                    await self._turn_end()
-
-    # -- the mind --
-
-    def _answer(
-        self, now: str, who: str | None, *, typed: bool = False, ack: bool = False, line: str = ""
-    ) -> None:
-        """A turn of the mind answering `now`, with an acknowledgement said at
-        once when `ack` (`_acknowledge`); a turn before it not yet said is
-        dropped, what it held with it: the newer has all it heard. A spoken
-        line heard while a reply of Valor's is being said is written once that
-        reply is over (`UNDER`), with no acknowledgement: one it covers says
-        nothing."""
-        if self.turn is not None and not self.turn.committed and not self.turn.dropped:
-            self._drop(self.turn, "a newer turn")
-        under = None if typed or who is None else self._speaking()
-        if under is not None:
-            now, ack = now + UNDER, False
-        t = Turn(ledger.new_id(), now, typed, who, after=self.turn, under=under, line=line,
-                 long=bool(MORE.search(line)))  # fmt: skip
-        t.reply = Reply(t.id, to=who)
-        t.quiet_from, t.times["turn end"] = self.last_voice, self.now() - self.last_voice
-        self.turn = t
-        if ack:
-            self._acknowledge(t)
-        t.task = asyncio.create_task(self._turn(t))
-        self.jobs.add(t.task)
-        t.task.add_done_callback(self.jobs.discard)
-
-    def _speaking(self) -> Turn | None:
-        """The turn whose reply Valor is saying, or still writing once begun:
-        the newest committed one not done."""
-        t = self.turn
-        while t is not None and (t.dropped or not t.committed):
-            t = t.after
-        return t if t is not None and not t.done() else None
-
-    def _acknowledge(self, t: Turn) -> None:
-        """An acknowledgement due for a turn Valor may answer: in a group,
-        said (`_ok`) once the line is judged said to him (`_judged`), or once
-        the mind calls a tool before writing a word: it has taken the turn as
-        his, and its answer is a round away. Fired on his name alone, it said
-        "One sec." to Tom being asked about Valor, and then nothing (call
-        601475057f23, 2026-11-30 04:40 UTC). The mind is told one may have
-        been said."""
-        t.ok = True
-        t.now += ACKED
-
-    async def _judged(self, t: Turn, line: str, before: list[str]) -> None:
-        """`call.addressed` asked of a group's line that names Valor or follows
-        his answer, as the mind starts on it: said to him, its acknowledgement
-        comes as in a 1:1 (`_ok`), about 2 s after the last sound when the
-        answer is back in time (0.48 s median through the port, 2026-12-03).
-        Not to him, unsure, or unanswered: nothing from it."""
-        from core.judgement_tasks import CALL_ADDRESSED
-
-        try:
-            j = await self.judge.judge(CALL_ADDRESSED, {"line": line, "before": "\n".join(before) or "(nothing)"},
-                                       task_id=self.id, ref={"turn_id": t.id}, dsn=self.dsn)  # fmt: skip
-        except Exception as exc:  # noqa: BLE001  a stopped call or its database: no acknowledgement from it
-            _log(f"call {self.id}: turn {t.id} not judged: {exc!r}")
-            return
-        to = (j.payload.get("picked") or {}).get("to") if j.answered else None
-        t.times["judged"] = self.now() - t.quiet_from
-        _log(f"call {self.id}: turn {t.id} judged {to} at {t.times['judged']:.1f} s after their last sound")
-        if to == "to_valor":
-            self._ok(t)
-
-    def _ok(self, t: Turn) -> None:
-        """The acknowledgement due for `t`, said as a reply of its own on the
-        one voice path (its `meet.say`, the same playback and cut-off) once
-        `ACK_AFTER_S` has passed since anyone spoke (`_short`); then, its
-        answer still not begun `HOLD_AFTER_S` after it, one of `HOLDS`, with
-        no one talking. The turn's first sound waits for one that is playing
-        (`_commit`)."""
-        if t.ok and not t.reply.text:
-            t.ok = False
-            self._spawn(self._ack_when_quiet(t))
-
-    async def _ack_when_quiet(self, t: Turn) -> None:
-        spoke, kind = t.quiet_from, ack_kind(t.line)
-        await asyncio.sleep(max(0.0, spoke + ACK_AFTER_S - self.now()))
-        # A thinking lead-in promises words at once: "Hmm, so…" and then 6 s of silence drew Tom in, and his
-        # words cut the answer off (call session 4ebe21f0d523, 2026-12-10 12:50:35 UTC). With none yet, "Ok.".
-        if kind == "thinks" and not t.streamed:
-            kind = "acks"
-        if kind is None or not await self._short(t, kind, self.last_voice > spoke):
-            return
-        t.acked, t.times["acknowledgement"] = t.ack.text, self.now() - spoke
-        await t.ack.over
-        until = self.now() + HOLD_AFTER_S
-        while self.now() < until and not (t.committed or t.dropped or t.task.done()):
-            await asyncio.sleep(0.05)
-        await self._short(t, "holds", self.now() - self.last_voice < ACK_AFTER_S)
-
-    async def _ack_written(self, t: Turn) -> None:
-        """The clip of a turn written after Valor's reply (`UNDER`): `ACK_AFTER_S`
-        after that reply ended, once its mind has words, so a line the reply
-        covered says nothing and a new question in a group is not met with
-        silence while it is written."""
-        ended = self.said_at
-        while not (t.streamed or t.dropped or t.committed or t.task.done()):
-            await asyncio.sleep(0.05)
-        await asyncio.sleep(max(0.0, ended + ACK_AFTER_S - self.now()))
-        if (kind := ack_kind(t.line)) is not None:
-            await self._short(t, kind, self.last_voice > ended)
-
-    async def _short(self, t: Turn, which: str, spoken: bool) -> bool:
-        """The next of `which` (`acks`, `thinks` or `holds`) said for `t`, unless someone has `spoken`,
-        Valor is speaking, the reply before is not over, the answer's
-        first sentence is written (its sound is due: "Yes." needs no "Sure."
-        before it), a holding line once any of its words are (it came 0.2 s
-        before "Yes, they did.", call session 4ebe21f0d523, 2026-12-10
-        12:52:24 UTC), or the mind is done with nothing to say (a round that
-        failed: "Still on it." and then nothing, the review's probe)."""
-        lines = self.shorts[which]
-        if (
-            not lines or spoken or t.dropped or t.committed or t.reply.text or self.out is not None
-            or t.task.done() or (which == "holds" and t.streamed)
-            or (t.after is not None and not t.after.done())
-        ):  # fmt: skip
-            return False
-        text, pcm = lines[self.said_short[which] % len(lines)]
-        self.said_short[which] += 1
-        t.ack = Reply(ledger.new_id(), text=text, generated=True, ack=True)
-        self.replies[t.ack.id], self.answering = t.ack, t.answering
-        await self._audio(t.ack, pcm)
-        return True
-
-    async def _voice_acks(self) -> None:
-        """`ACKS`, `THINKS` and `HOLDS` in Valor's voice, made as the call
-        starts, each set at once: a hello in its first seconds is
-        acknowledged too."""
-
-        async def one(text: str) -> tuple[str, bytes]:
-            pcm = b""
+            resumed = self.handle is not None
+            context = self._context(so_far=not resumed)
+            opened = False
             try:
-                async for got in self.gemini.speak(text):
-                    if isinstance(got, dict):
-                        await self._meter(settings.call_voice_model, got["usage"])
-                    else:
-                        pcm += got
-            except Exception as exc:  # noqa: BLE001  a turn with none is answered without one
-                _log(f"call {self.id}: the short line {text!r} was not made: {exc!r}")
-            return text, pcm
+                async with self.gemini.connect(live_config(context, self.handle, bool(self.sheet))) as session:
+                    self.session, failed, opened, self.context_sent = session, 0, True, context
+                    _log(f"call {self.id}: the Live session is open{' (resumed)' if resumed else ''}")
+                    await self._show()  # a state newer than a resumed session's
+                    await self._receive(session)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001  a lost session is resumed, or the call leaves
+                if key_refused(exc):
+                    self._refused()
+                    return
+                refused = not opened and self.handle is not None
+                failed = 0 if opened else failed + (not refused)
+                _log(f"call {self.id}: the Live session {'dropped' if opened else 'failed to open'}: {exc!r}"
+                     f"{'; opening a fresh one' if refused else ''}")  # fmt: skip
+                if refused:
+                    self.handle = None
+            finally:
+                self.session = None
+                if self.reply is not None:
+                    reply, self.reply = self.reply, None
+                    reply.dropped = True
+                    await self._finish(reply, cut=True)
+            if failed >= RECONNECTS:
+                self.posts.put_nowait(Post(None, LOST_LINE, False))
+                self.leave("Valor lost its hearing connection")
+            elif failed:
+                await asyncio.sleep(1)
 
-        sets = (("acks", ACKS), ("thinks", THINKS), ("holds", HOLDS))
-        made = await asyncio.gather(*(asyncio.gather(*map(one, texts)) for _, texts in sets))
-        for (which, _), lines in zip(sets, made, strict=True):
-            self.shorts[which] = [m for m in lines if m[1]]
-
-    def _drop(self, t: Turn, why: str) -> None:
-        """A turn not yet said, dropped with what it held; the person's next
-        words start another (`_turn_end`)."""
-        t.dropped = True
-        if t.task is not None:
-            t.task.cancel()
-        _log(f"call {self.id}: turn {t.id} dropped before its first sound: {why}")
-
-    def prompt(self, t: Turn) -> str:
-        """What a turn is given: who is here, the meeting now (`state`),
-        the notes kept for it (the newest within a quarter of
-        `CALL_SO_FAR`) and an answer asked aloud to open with, the call so
-        far in what is left, and what to answer."""
+    def _context(self, *, so_far: bool = False) -> str:
+        """What Live is told as its instruction, replaced whenever it changes
+        (`_show`): Valor in the call (`system`), who is here, the meeting now
+        (`state`), the notes kept for it (the newest within a quarter of
+        `CALL_SO_FAR`) and an answer asked aloud not yet said; for a fresh
+        session in a call under way, the call so far in what is left."""
         kept: list[str] = []
         for text in reversed(self.told):
             if sum(len(k) + 3 for k in [*kept, text]) > CALL_SO_FAR // 4:
                 break
             kept.insert(0, text)
-        t.say, t.lines_at = list(self.say_next), len(self.lines)
-        kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in t.say]
-        if self.unsaid:
-            kept.append(UNSAID.format(text=self.unsaid))
-        notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) + "\n" if kept else ""
+        self.say_shown = list(self.say_next)
+        kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in self.say_next]
+        notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) if kept else ""
         here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
         if self.unheard_since is not None:
             here += f"\n{DEAF_NOTE}"
         state = self.state()
-        tail = "\n".join(self.lines)
-        room = max(0, CALL_SO_FAR - len(notes) - len(state))
-        if len(tail) > room:
-            tail = tail[len(tail) - room :].partition("\n")[2]
-        return TURN.format(here=here, state=state, kept=notes, reading=READING_LINE if self.reading else "",
-                           so_far=tail or "(nothing yet)", now=t.now)  # fmt: skip
+        parts = [self.instruction, here, state, notes, READING_LINE if self.reading else ""]
+        if so_far and self.lines:
+            room = max(0, CALL_SO_FAR - len(notes) - len(state))
+            tail = "\n".join(self.lines)
+            if len(tail) > room:
+                tail = tail[len(tail) - room :].partition("\n")[2]
+            parts.append(f"{FRESH}\n{tail}")
+        return "\n\n".join(p.strip() for p in parts if p.strip())
 
-    async def _turn(self, t: Turn) -> None:
-        """One turn: the mind writes it, round by round of its tools, each
-        whole sentence said as it comes (`_sentence`); what it does in the
-        world is held until it commits (`_commit`). The answer to a typed
-        line is posted whole."""
-        reply, usage = t.reply, []
-        self.replies[reply.id] = reply
-        while t.under is not None and not t.under.done():
-            await asyncio.sleep(0.05)
-        if t.under is not None:
-            self._spawn(self._ack_written(t))
-        began, prompt = self.clock(), self.prompt(t)
-        call_id = await self._open(t.id)
-        try:
-            if call_id is None:
-                return
-            contents: list = [{"role": "user", "parts": [{"text": prompt}]}]
-            tools = [*TOOLS, *([BACKLOG] if self.sheet else [])]
-            written, done = "", set()
-            for n in range(MIND_ROUNDS):
-                # The last round writes: Flash-Lite called `settle` round after round and said nothing (2026-11-25).
-                parts, calls, wrote = await self._write(
-                    t, contents, tools, usage, words_only=n == MIND_ROUNDS - 1
-                )
-                written = f"{written} {wrote}" if written and wrote else written + wrote
-                results, held = [], len(t.held)
-                for (
-                    name,
-                    args,
-                ) in calls:  # one call twice in a turn is done once (2026-11-25: `settle` 3 times)
-                    key = (name, json.dumps(args, sort_keys=True))
-                    results.append(
-                        "done already: now write your reply"
-                        if key in done
-                        else await self._tool(t, name, args)
-                    )
-                    done.add(key)
-                # Called in the round whose words began the reply: it has committed, so they are done now.
-                # Held for a commit that had passed, a `settle` written with its read-back was never done.
-                if t.committed:
-                    for name, args in t.held[held:]:
-                        await self._do(t, name, args)
-                # Words written with only acts called need no round more: each one is a model call, 2-4 s
-                # (the live tests, 2026-11-25).
-                if not calls or (wrote.strip() and all(name in ACTS for name, _ in calls)) or reply.dropped:
-                    break
-                # Only `leave`, or in a 1:1 only `settle`, and no words: a goodbye or the read-back is said
-                # now, not written a round later (13 s from Tom's "Okay, bye" to Valor's, and three read-backs
-                # 4.8-6.1 s, call 5acb588089e0, 2026-12-09; each read-back was said word for word). In a
-                # group a decision between others may be settled in silence; a read-back matching no open
-                # decision goes back to the mind, which says so.
-                acts = {name for name, _ in calls}
-                plain = all(r in ("recorded", LEAVING) for r in results) and (
-                    acts == {"leave"} or (acts <= {"settle", "leave"} and len(self.present) == 1)
-                )
-                words = " ".join(a["readback"] if n == "settle" else self._goodbye() for n, a in t.held[held:])
-                if plain and words and not wrote.strip() and not t.typed:
-                    await self._sentence(t, words, as_is=True)
-                    written = words
-                    break
-                contents += [{"role": "model", "parts": parts}, {"role": "user", "parts": [
-                    {"function_response": {"name": n, "response": {"result": r}}}
-                    for (n, _), r in zip(calls, results, strict=True)]}]  # fmt: skip
-            if not written.strip() and t.ack is not None and not reply.dropped:
-                contents += [*([{"role": "model", "parts": parts}] if parts else []),
-                             {"role": "user", "parts": [{"text": AFTER_ACK.format(ack=t.acked)}]}]  # fmt: skip
-                written = (await self._write(t, contents, tools, usage, words_only=True))[2]
-            if t.lone:  # "Got it." and nothing after it: the answer itself
-                await self._sentence(t, t.lone, as_is=True)
-            _log(
-                f"call {self.id}: turn {t.id} written in {self.clock() - began:.1f} s: {written.strip()[:80]!r}"
+    async def _show(self) -> None:
+        """The session told the context once it has changed (`_context`): a
+        decision, the state's update, a worker's answer, a steer, who is here."""
+        if self.session is None or (text := self._context()) == self.context_sent:
+            return
+        self.context_sent = text
+        with contextlib.suppress(Exception):  # a dropped session is `live`'s to resume, told it fresh
+            await self.session.send_context_update(system_instruction=text)
+
+    async def _tell(self, text: str, *, reply: bool) -> None:
+        """A note to the session, asking for a turn when `reply`; logged, so a
+        turn Live never took can be read beside what it was told."""
+        _log(f"call {self.id}: told Live{' (a reply asked)' if reply else ''}: {text[:80]!r}")
+        if self.session is None:
+            return
+        with contextlib.suppress(Exception):  # a dropped session: the receiver's to resume
+            await self.session.send_client_content(
+                turns={"role": "user", "parts": [{"text": f"[note] {text}"}]}, turn_complete=reply
             )
-            await self._commit(t, spoken=False)  # a turn with no words commits as the mind ends
-            if written.strip() and not t.typed:
-                self.unsaid = " ".join(t.unsaid)
-                if t.unsaid:
-                    _log(f"call {self.id}: turn {t.id} kept {len(t.unsaid)} sentences past {SPOKEN_MOST} unsaid")
-                    # A worker's answer it opened with may be in what was not said: no longer marked said.
-                    for q, a in t.say:
-                        if (said := SAID.format(question=q, answer=a)) in self.told:
-                            self.told[self.told.index(said)] = ANSWERED.format(question=q, answer=a)
-            # Posted by the mind's own `post`, its words are not posted again (twice in the live Meet test).
-            if t.typed and written.strip() and not [n for n, _ in t.held if n == "post"]:
-                self.posts.put_nowait(Post(t.id, written.strip(), True))
-            if written.strip():
-                self.prepare()  # an exchange: the state is updated (P-041)
-            elif t.ack is not None:  # told it had acknowledged, it still wrote nothing
-                _log(f"call {self.id}: turn {t.id} said {t.acked!r} and then nothing")
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001  a turn that fails says nothing, and the call goes on
-            _log(f"call {self.id}: turn {t.id} failed: {''.join(traceback.format_exception(exc)).rstrip()}")
-            if key_refused(exc):
-                self._refused()
-        finally:
-            reply.generated = True
-            if call_id is not None:
-                await self._charge(
-                    call_id, settings.call_mind_model, usage, len(self.instruction) + len(prompt)
-                )
-            if reply.said is None or t.dropped:
-                await self._finish(reply, cut=t.dropped)
-            elif reply.released and not reply.over.done():
-                self._spawn(self._played_out(reply))
 
-    async def _write(
-        self, t: Turn, contents: list, tools: list[dict], usage: list, *, words_only: bool
-    ) -> tuple[list, list, str]:
-        """One round of the mind, each whole sentence said as it comes and
-        its last at the round's end: its parts, its tool calls and its words."""
-        parts, calls, wrote, left = [], [], "", ""
-        async for got in self.gemini.think(self.instruction, contents, tools, words_only=words_only):
-            if "usage" in got:
-                usage.append(got["usage"])
-                continue
-            parts.append(got["part"])
-            if "call" in got:
-                calls.append(got["call"])
-                self._ok(t)
-                continue
-            wrote += got["text"]
-            t.streamed = t.streamed or bool(got["text"].strip())
-            said, left = sentences(left + got["text"])
-            for sentence in said:
-                await self._sentence(t, sentence)
-        if left.strip():
-            await self._sentence(t, left.strip())
-        return parts, calls, wrote
-
-    async def _sentence(self, t: Turn, sentence: str, *, as_is: bool = False) -> None:
-        """One sentence in Valor's voice: its first sound commits the turn.
-        Nothing more is said once it was cut off."""
-        if t.typed or t.reply.dropped:
-            return
-        if not as_is and not t.reply.text and t.acked:  # no second acknowledgement after a clip
-            if ACK_LEAD.sub("", sentence + " ").strip() == "":
-                t.lone = sentence
-                return
-            if (trimmed := ACK_LEAD.sub("", sentence)) != sentence:
-                sentence = trimmed[:1].upper() + trimmed[1:]
-        if not as_is and not t.long and t.spoken >= SPOKEN_MOST:
-            t.unsaid.append(sentence)
-            return
-        t.spoken += 1
-        t.lone = ""
-        t.times.setdefault("mind's first sentence", self.now() - t.quiet_from)
-        t.reply.text = f"{t.reply.text} {sentence}".strip()
-        async for got in self.gemini.speak(sentence):
-            if isinstance(got, dict):
-                await self._meter(settings.call_voice_model, got["usage"])
-                continue
-            if not t.committed:
-                t.times.setdefault("voice's first audio", self.now() - t.quiet_from)
-                if not await self._commit(t, spoken=True):
+    async def _receive(self, session) -> None:
+        while not self.leaving.is_set():
+            async for m in session.receive():
+                if m.session_resumption_update and m.session_resumption_update.resumable:
+                    self.handle = m.session_resumption_update.new_handle or self.handle
+                if m.go_away is not None:
+                    _log(f"call {self.id}: Live is going away in {m.go_away.time_left}; resuming")
                     return
-                t.times["answer's first sound"] = self.now() - t.quiet_from
-                # So the wait before the first sound splits into its parts (task 51322df8129b could not).
-                _log(f"call {self.id}: turn {t.id} after their last sound: "
-                     + ", ".join(f"{k} {v:.1f} s" for k, v in t.times.items()))  # fmt: skip
-            await self._audio(t.reply, got)
+                if m.tool_call is not None:
+                    await self._tools(session, m.tool_call.function_calls or [])
+                if m.server_content is not None:
+                    await self._content(m.server_content)
+                if m.usage_metadata is not None:
+                    await self._meter(settings.call_model, m.usage_metadata.model_dump(mode="json", exclude_none=True))
 
-    async def _quiet(self, t: Turn) -> bool:
-        """Until no one but the person `t` answers has spoken for
-        `ACK_AFTER_S`; False, the turn dropped, when that has not come in
-        `QUIET_WAIT_S` or the turn was dropped meanwhile."""
-        began = self.now()
-        while (
-            self.now() - max((at for w, at in self.voiced_at.items() if w != t.answering), default=-math.inf)
-            < ACK_AFTER_S
-        ):
-            if t.dropped:
-                return False
-            if self.now() - began >= QUIET_WAIT_S:
-                self._drop(t, "the moment passed: others talked on")
-                return False
-            await asyncio.sleep(0.05)
-        return not t.dropped
+    async def _begin(self) -> Reply:
+        """The reply Live has begun: what was heard before it is a line, and
+        it answers whoever spoke most in that (`_close_stretch`)."""
+        if self.reply is None:
+            who = await self._close_stretch()
+            self.reply = Reply(ledger.new_id(), to=who, typed=self.typed)
+            self.replies[self.reply.id], self.answering = self.reply, who
+            _log(f"call {self.id}: Live began turn {self.reply.id}, answering "
+                 f"{self.names.get(who, 'someone') if who else 'no one'}")  # fmt: skip
+        return self.reply
 
-    async def _commit(self, t: Turn, *, spoken: bool) -> bool:
-        """The turn is said, or done with no words: once the turn before it
-        is done and nothing of Valor's but a stale acknowledgement is playing
-        (one voice, one reply at a time: the turn before was dropped, so a
-        "didn't catch that" did not wait and stopped an answer playing, call
-        5acb588089e0, 2026-12-09 05:08:26), and, to be said, once the others
-        are quiet (`_quiet`, counted from then, so a long reply before it
-        never makes its moment pass), what it held is done, a decision first,
-        so the state holds it before Valor speaks of it. An answer it opened
-        with is given. False when it was dropped meanwhile."""
-        if t.committed:
-            return True
-        while (
-            (t.after is not None and not t.after.done())
-            or (t.ack is not None and not t.ack.dropped and (t.ack.over is None or not t.ack.over.done()))
-            or (self.out is not None and not self.out.ack and self.out is not t.reply)
-        ):
-            await asyncio.sleep(0.05)
-        if spoken and not await self._quiet(t):
-            return False
-        t.committed, self.answering = True, t.answering
-        for name, args in sorted(t.held, key=lambda h: h[0] != "settle"):
-            await self._do(t, name, args)
-        if spoken and t.say:
-            self.say_next = [a for a in self.say_next if a not in t.say]
-            self.told += [SAID.format(question=q, answer=a) for q, a in t.say]
-        return True
+    async def _content(self, sc) -> None:
+        if sc.input_transcription and sc.input_transcription.text:
+            if self.heard_at is None:
+                self.heard_at = self.now()
+            self.heard += sc.input_transcription.text
+            self.tally["words"] += len(sc.input_transcription.text)
+        if sc.output_transcription and sc.output_transcription.text:
+            (await self._begin()).text += sc.output_transcription.text
+        for part in (sc.model_turn.parts if sc.model_turn else None) or []:
+            if part.inline_data and part.inline_data.data:
+                await self._audio(await self._begin(), part.inline_data.data)
+        if not sc.turn_complete:
+            return
+        if self.reply is None:  # silence: what it heard is a line now
+            _log(f"call {self.id}: Live completed a turn with nothing in it")
+            await self._close_stretch()
+            return
+        reply, self.reply = self.reply, None
+        reply.generated, text = True, " ".join(reply.text.split())
+        _log(f"call {self.id}: Live's turn {reply.id} complete: {text[:80]!r}")
+        if reply.typed:  # answered in the chat, never aloud
+            self.typed = False
+            if text and not self.typed_posted:
+                self.posts.put_nowait(Post(reply.id, text, True))
+        if text:
+            self.prepare()  # an exchange: the state is updated
+            # An answer it was told to say is given: kept as given, never as said (it may have left it out).
+            given = [a for a in self.say_shown if a in self.say_next]
+            self.say_next = [a for a in self.say_next if a not in given]
+            self.told += [SAID.format(question=q, answer=a) for q, a in given]
+        if reply.said is None:
+            await self._finish(reply, cut=False)
+        elif reply.released:
+            self._spawn(self._played_out(reply))
 
-    async def _tool(self, t: Turn, name: str, args: dict[str, Any]) -> str:
-        """A tool the mind called: a lookup now; `settle`, `ask`, `post` and
-        `leave` acknowledged now and done when the turn commits (`_do`)."""
-        _log(f"call {self.id}: turn {t.id} called {name}")
-        text = {k: str(args.get(k) or "").strip() for k in ("question", "text", "readback", "about", "why")}
-        if name == "ask" and text["question"]:
-            key = self._key(text["question"])
-            if key in self.asked:  # asked again (the live test, 2026-11-05): one worker turn, one post
-                answer = self.asked[key]
-                return f"already asked; {f'the answer: {answer}' if answer else 'the answer is coming'}"
-            t.held.append((name, {"question": text["question"], "view": args.get("view") is True}))
-            result = ASKED_TYPED if t.typed else ASKED
-            if not await self.worker_ready():
-                result += (
-                    "; your worker's copy of the project is still being set up, so say it needs a moment"
+    def _answer(self, now: str) -> None:
+        """A turn of Live's asked for, `now` saying what to answer."""
+        self._spawn(self._tell(now, reply=True))
+
+    async def _tools(self, session, calls) -> None:
+        """What Live called, done now, each answered to it: a lookup's
+        result; `ask` to the worker, its answer given to Live to say; `post`
+        in the call's chat; `settle` in the state and the record before Live
+        is answered, so it speaks of a decision the call holds; `leave` once
+        the reply is said."""
+        from google.genai import types
+
+        out = []
+        _log(f"call {self.id}: Live called {', '.join(fc.name for fc in calls)}")
+        for fc in calls:
+            args = dict(fc.args or {})
+            reply = await self._begin()
+            text = {k: str(args.get(k) or "").strip() for k in ("question", "text", "readback", "about", "why")}
+            if fc.name == "ask" and text["question"]:
+                key = self._key(text["question"])
+                if key in self.asked:  # asked again (the live test, 2026-11-05): one worker turn, one post
+                    answer = self.asked[key]
+                    result = f"already asked; {f'the answer: {answer}' if answer else 'the answer is coming'}"
+                else:
+                    if not reply.typed:
+                        self.aloud.add(key)
+                    if args.get("view") is True:
+                        self.views.add(key)
+                    self._ask(text["question"])
+                    result = ASKED_TYPED if reply.typed else ASKED
+                    if not await self.worker_ready():
+                        result += (
+                            "; your worker's copy of the project is still being set up, so say it needs a moment"
+                        )
+            elif fc.name == "post" and text["text"]:
+                self.typed_posted = self.typed_posted or reply.typed
+                self.posts.put_nowait(Post(reply.id, text["text"], True))
+                result = POSTING
+            elif fc.name == "backlog" and self.sheet:
+                self.prepare()  # the call is moving through its queue
+                result = await self._backlog(text["about"])
+            elif fc.name == "person" and text["about"]:
+                result = await self._person(text["about"])
+            elif fc.name == "open_decisions":
+                self.prepare()
+                async with await self._connect() as conn:
+                    found = await decisions(conn, self.project)
+                # Settled here, answered only once the call ends: never offered as open again (2026-11-25,
+                # a question Tom had settled was raised again from this list).
+                settled = {f"- {q['task_id']}/{q['question_id']}:" for d in self.decided for q in d["settles"]}
+                result = "\n".join(x for x in found.splitlines() if not x.startswith(tuple(settled)))
+            elif fc.name == "settle" and text["readback"]:
+                ids = [str(i).strip() for i in args.get("ids") or [] if str(i).strip()]
+                by = [str(n).strip() for n in args.get("by") or [] if str(n).strip()]
+                if not by and len(self.present) == 1:  # a 1:1: the one other person decided
+                    by = [self.names.get(next(iter(self.present)), "someone")]
+                settles, unmatched = await self._settles(ids)
+                _log(f"call {self.id}: settle ids {ids!r} by {by!r}")
+                # Its deciders' lines since Valor last spoke are the ones it settles from: the state's update
+                # names none of them again.
+                start = next((i + 1 for i in range(len(self.lines) - 1, -1, -1) if "] Valor (" in self.lines[i]), 0)
+                firsts = {n.split()[0].lower() for n in by if n.split()}
+                self.cited.update(
+                    n for n in range(start + 1, len(self.lines) + 1)
+                    if (who := SPEAKER.match(self.lines[n - 1])) and who[2].split()[0].lower() in firsts
+                )  # fmt: skip
+                self._decide(reply.id, text["readback"], by, settles, f"read back at {_clock(self.now())}")
+                self.prepare()
+                await self._show()
+                result = (
+                    f"recorded the read-back, but no open decision is {', '.join(unmatched)}: say in a sentence "
+                    "that it is noted and not yet recorded against an open decision"
+                    if unmatched
+                    else "recorded"
                 )
-            return result
-        if name == "post" and text["text"]:
-            t.held.append((name, {"text": text["text"]}))
-            return POSTING
-        if name == "settle" and text["readback"]:
-            ids = [str(i).strip() for i in args.get("ids") or [] if str(i).strip()]
-            by = [str(n).strip() for n in args.get("by") or [] if str(n).strip()]
-            if not by and len(self.present) == 1:  # a 1:1: the one other person decided
-                by = [self.names.get(next(iter(self.present)), "someone")]
-            settles, unmatched = await self._settles(ids)
-            _log(f"call {self.id}: settle ids {ids!r} by {by!r}")
-            t.held.append((name, {"readback": text["readback"], "by": by, "settles": settles}))
-            if unmatched:
-                return (f"recorded the read-back, but no open decision is {', '.join(unmatched)}: say in a "
-                        "sentence that it is noted and not yet recorded against an open decision")  # fmt: skip
-            return "recorded"
-        if name == "leave":
-            t.held.append((name, {"why": text["why"]}))
-            return LEAVING
-        if name == "backlog" and self.sheet:
-            self.prepare()  # the call is moving through its queue
-            return await self._backlog(text["about"])
-        if name == "person" and text["about"]:
-            return await self._person(text["about"])
-        if name == "open_decisions":
-            self.prepare()
-            async with await self._connect() as conn:
-                found = await decisions(conn, self.project)
-            # Settled here, answered only once the call ends: never offered as open again (2026-11-25,
-            # a question Tom had settled was raised again from this list).
-            settled = {f"- {q['task_id']}/{q['question_id']}:" for d in self.decided for q in d["settles"]}
-            return "\n".join(x for x in found.splitlines() if not x.startswith(tuple(settled)))
-        return f"not done: {name} needs its arguments"
-
-    async def _do(self, t: Turn, name: str, args: dict[str, Any]) -> None:
-        """A held effect, as the turn commits."""
-        if name == "ask":
-            key = self._key(args["question"])
-            if not t.typed:
-                self.aloud.add(key)
-            if args.get("view"):
-                self.views.add(key)
-            if key not in self.asked:
-                self._ask(args["question"])
-        elif name == "post":
-            self.posts.put_nowait(Post(t.id, args["text"], True))
-        elif name == "settle":
-            # Its deciders' lines since Valor last spoke are the ones it settles from: the state's update
-            # names none of them again.
-            start = next((i + 1 for i in range(t.lines_at - 1, -1, -1) if "] Valor (" in self.lines[i]), 0)
-            firsts = {n.split()[0].lower() for n in args["by"] if n.split()}
-            self.cited.update(
-                n
-                for n in range(start + 1, t.lines_at + 1)
-                if (who := SPEAKER.match(self.lines[n - 1])) and who[2].split()[0].lower() in firsts
-            )
-            self._decide(
-                t.id, args["readback"], args["by"], args["settles"], f"read back at {_clock(self.now())}"
-            )
-            self.lead = "note" if len(self.present) == 1 and not t.typed else None
-            self.prepare()
-        elif name == "leave":
-            self._spawn(self._leave_after(t, LEAVES.get(args["why"], "Valor left the call")))
-
-    def _goodbye(self) -> str:
-        """Valor's goodbye: to the one other person by their first name, else to everyone."""
-        if len(self.present) == 1:
-            return f"Goodbye, {self.names.get(next(iter(self.present)), 'everyone').split()[0]}."
-        return "Goodbye, everyone."
+            elif fc.name == "leave":
+                self._spawn(self._leave_after(reply, LEAVES.get(text["why"], "Valor left the call")))
+                result = LEAVING
+            else:
+                result = f"not done: {fc.name} needs its arguments"
+            out.append(types.FunctionResponse(id=fc.id, name=fc.name, response={"result": result}))
+        if out:
+            with contextlib.suppress(Exception):  # a dropped session: the receiver's to resume
+                await session.send_tool_response(function_responses=out)
 
     def _decide(self, turn: str | None, readback: str, by: list[str], settles: list, said: str) -> None:
         """A decision of the call: in the state at once, a fact of the
@@ -2552,40 +1836,29 @@ class Call:
         self._spawn(self._record(decision))
         self.posts.put_nowait(Post(turn, readback, True, settles))
 
-    async def _leave_after(self, t: Turn, reason: str) -> None:
-        """Leave once the turn that said goodbye is over, said out: one the
-        person cut off is no goodbye they heard (Valor left on Tom's "hold on,
-        hold on", call 329141fe28bd, 2026-12-08 03:55 UTC)."""
-        while not t.done():
+    async def _leave_after(self, reply: Reply, reason: str) -> None:
+        """Leave once the reply that said goodbye is said out: one the person
+        cut off is no goodbye they heard (Valor left on Tom's "hold on, hold
+        on", call 329141fe28bd, 2026-12-08 03:55 UTC)."""
+        while not reply.generated or (reply.over is not None and not reply.over.done()):
             await asyncio.sleep(0.05)
-        if t.reply is not None and t.reply.dropped:
-            _log(f"call {self.id}: turn {t.id} was cut off, so Valor stays")
+        if reply.over is not None and reply.over.result().get("cut"):
+            _log(f"call {self.id}: turn {reply.id} was cut off, so Valor stays")
             return
         self.leave(reason)
 
     async def _quiet_moment(self, still: Callable[[], bool]) -> bool:
-        """Until a moment for a turn of Valor's own in a 1:1 (`_lead_when_quiet`, `_view_when_quiet`): he is
-        quiet with no turn under way, and no one has spoken for `ACK_AFTER_S` since his last reply ended,
-        while `still` holds and the one person is here. False when one of those ends first."""
+        """Until a moment for a turn of Valor's own in a 1:1 (`_answer_when_quiet`): he is quiet with no
+        reply under way, and no one has spoken for `QUIET_S` since his last reply ended, while `still`
+        holds and the one person is here. False when one of those ends first."""
         while still() and len(self.present) == 1 and not self.leaving.is_set():
             if (
-                self.out is None and (self.turn is None or self.turn.done()) and not self.heard
-                and self.heard_at is None and self.now() - max(self.last_voice, self.said_at) >= ACK_AFTER_S
+                self.out is None and self.reply is None and not self.heard and self.heard_at is None
+                and self.now() - max(self.last_voice, self.said_at) >= QUIET_S
             ):  # fmt: skip
                 return True
             await asyncio.sleep(0.05)
         return False
-
-    async def _lead_when_quiet(self, reply: Reply) -> None:
-        """The next topic opened as a turn of its own (`NOW_LEAD`), once the
-        one person here has been quiet after `reply`, said out, with no newer
-        turn; it ends the pending lead. A second person ends it too."""
-        t = self.turn
-        if await self._quiet_moment(lambda: bool(self.lead) and self.turn is t):
-            self.lead = None
-            self._answer(NOW_LEAD.format(name=self.names.get(reply.to, "someone")), reply.to)
-        elif len(self.present) != 1:
-            self.lead = None
 
     async def _answer_when_quiet(self, answer: tuple[str, str]) -> None:
         """A worker's answer asked aloud in a 1:1, said as a turn of its own at the next moment
@@ -2603,24 +1876,24 @@ class Call:
         who = next(iter(self.present))
         _log(f"call {self.id}: the worker's answer to {answer[0][:60]!r} is given at a pause")
         now = NOW_VIEW if self._key(answer[0]) in self.views else NOW_ANSWER
-        self._answer(now.format(name=self.names.get(who, "someone")), who)
+        self._answer(now.format(name=self.names.get(who, "someone")))
 
     async def _say_unposted(self) -> None:
         """What the chat failed to post (every post of a call on a
         Mac, 2026-11-18, the recording notice among them), as one turn
         said aloud, once Valor is quiet, so it cuts no answer off."""
-        if not self.unposted or self.out is not None or (self.turn is not None and not self.turn.done()):
+        if not self.unposted or self.session is None or self.out is not None or self.reply is not None:
             return
         now, self.unposted = " ".join(self.unposted), []
-        self._answer(now, None)
+        self._answer(now)
 
     # -- speaking --
 
     async def _audio(self, reply: Reply, data: bytes) -> None:
         """A chunk of Valor's speech: the first requests the reply's
         `meet.say`; each is held until the say is released, and dropped when
-        it is refused."""
-        if reply.dropped:
+        it is refused. A reply to a typed line is posted, never spoken."""
+        if reply.dropped or reply.typed:
             return
         reply.seconds += len(data) / 2 / OUT_RATE
         if reply.said is None:
@@ -2670,51 +1943,20 @@ class Call:
         result = {"spoken_text": spoken, "cut": cut, "played_s": round(played, 2)}
         reply.over.set_result(result)
         self.said_at = self.now()
-        # An acknowledgement is no answer of his for what follows to be straight on from: talk to Sam
-        # after an "Ok." went to the mind, which spoke its reasoning for 72 s (the live Meet test, 2026-11-28).
-        if spoken and not reply.ack:
-            self.lines.append(f"[{_clock(self.now())}] Valor (spoke{', cut off' if cut else ''}): {spoken}")
-            self.spoke_to = reply.to
-            if self.lead and not cut and reply.to is not None:
-                self._spawn(self._lead_when_quiet(reply))
         if spoken:
+            self.lines.append(f"[{_clock(self.now())}] Valor (spoke{', cut off' if cut else ''}): {spoken}")
             self.segments.append({"speaker": "Valor Engels", "start": round(reply.started or 0.0, 2),
                                   "end": round(self.now(), 2), "text": spoken, "channel": "mic"})  # fmt: skip
 
     async def _cut_off(self, reply: Reply) -> None:
-        """The person Valor answers spoke over him: he stops, and the rest of
-        the turn is not said. Its mind ends the round it is in, unsaid, so a
-        `settle` written after the words is still done (`_turn`); the next
-        turn waits on none of it (`Turn.done`)."""
+        """The person Valor answers spoke over him: he stops, the rest of the
+        reply Live is still sending is dropped, and Live is told what was
+        heard of it."""
         reply.dropped, reply.held = True, []
         await self._finish(reply, cut=True)
-        if not reply.ack and reply.to is not None and reply.over is not None and reply.over.done():
-            said = len(reply.over.result().get("spoken_text", "").split())
-            if rest := " ".join(reply.text.split()[said:]):
-                self.resume = (reply, rest)
-                self._spawn(self._resume_when_quiet(self.resume))
-        t = self.turn
-        if t is not None and t.ack is reply and not t.committed and not t.dropped:
-            self._drop(t, "they went on over its acknowledgement")
-            self.went_on = t.answering
-
-    async def _resume_when_quiet(self, armed: tuple[Reply, str]) -> None:
-        """A cut reply resumed once no one has spoken for `RESUME_S` with no
-        newer turn; a line heard meanwhile ends it (`_turn_end`)."""
-        while self.resume is armed and not self.leaving.is_set():
-            if (
-                self.out is None and (self.turn is None or self.turn.done())
-                and self.now() - self.last_voice >= RESUME_S
-            ):  # fmt: skip
-                self._resume()
-                return
-            await asyncio.sleep(0.05)
-
-    def _resume(self) -> None:
-        reply, rest = self.resume
-        self.resume = None
-        _log(f"call {self.id}: resuming reply {reply.id}, cut off")
-        self._answer(NOW_RESUME.format(name=self.names.get(reply.to, "someone"), rest=rest), reply.to)
+        name = self.names.get(reply.to, "someone") if reply.to else "someone"
+        said = reply.over.result().get("spoken_text") if reply.over and reply.over.done() else ""
+        await self._tell(f"{name} cut you off; they heard only: {said or '(nothing)'}", reply=False)
 
     async def _say(self, payload: dict[str, Any]) -> dict[str, Any]:
         """`meet.say`, released: the reply's held audio plays, and the say
@@ -2722,8 +1964,7 @@ class Call:
         reply = self.replies.get(payload.get("turn"))
         if reply is None or reply.over is None or reply.over.done():
             raise broker.Failed("stale: the turn was over before it was released")
-        if self.out is not None:  # an acknowledgement of a turn since dropped: a reply is waited out (`_commit`)
-            self.out.dropped, self.out.held = True, []
+        if self.out is not None:
             await self._finish(self.out, cut=True)
         reply.released, reply.started, self.out = True, self.now(), reply
         held, reply.held = reply.held, []
@@ -2807,7 +2048,7 @@ class Call:
         a stopped task refuses it, and the call leaves (None)."""
         from core import spending
 
-        model = model or settings.call_mind_model
+        model = model or settings.call_notes_model
         price = spending.gemini_price(model)
         call = {"call_id": ledger.new_id(), "turn_id": turn_id, "model": model, "route": "gemini",
                 "estimated_input": estimated_input, "max_tokens": max_tokens,
@@ -3032,7 +2273,7 @@ class Call:
             prep=self.info.get("prep") or "(none)",
             so_far="\n".join(lines) or "(nothing yet)",
         )
-        model, usage, began = settings.call_mind_model, [], time.monotonic()
+        model, usage, began = settings.call_notes_model, [], time.monotonic()
         if (call_id := await self._open("update", model, len(prompt) // 4)) is None:
             return
         try:
@@ -3101,7 +2342,9 @@ class Call:
 
     async def watch(self) -> None:
         """Who is in the call, and the reasons to leave it; a call deaf
-        (`_deaf`) rejoins once, and deaf again leaves."""
+        (`_deaf`) rejoins once, and deaf again leaves. Each round, Live is
+        told the context once it has changed (`_show`): who is here, the
+        state's update, a worker's answer or a steer."""
         start, alone, down, seen, came, inside = self.clock(), None, None, set(), set(), self.clock()
         rejoined = False
         while not self.leaving.is_set():
@@ -3154,6 +2397,7 @@ class Call:
                 await self._rejoin()
                 inside, down = self.clock(), None
                 continue
+            await self._show()
             await asyncio.sleep(STATE_S)
 
     def _deaf(self, heard: dict[str, Any]) -> bool:
@@ -3221,7 +2465,7 @@ class Call:
         if len(names) == 1:
             return (
                 f"Only {names[0]} is here with you: everything they say is to you, so answer it, unless they "
-                "are plainly talking to someone else (on another call, or in the room with them): then write "
+                "are plainly talking to someone else (on another call, or in the room with them): then say "
                 "nothing."
             )
         if len(names) > 1:  # a group call: Valor does not lead it (Tom, 2026-11-17)
@@ -3615,12 +2859,14 @@ class Call:
                     (m[1] for t in (spec.rooms.values() if spec else []) if (m := SHEET_URL.search(t))), None
                 )
                 self.instruction = system(self.project or "", bool(self.sheet), self.kind)
-                self._spawn(self._voice_acks())
-                lanes += [self._lane(c) for c in (self.listen(), self.mix(), self.watch())]
+                lanes += [self._lane(c) for c in (self.live(), self.mix(), self.watch())]
                 await self.leaving.wait()
         except Exception as exc:  # noqa: BLE001  the call ends, saying why
             _log(f"call {self.id}: {''.join(traceback.format_exception(exc)).rstrip()}")
             self.leave(f"Valor's call process failed: {exc!r}")
+        if self.heard:
+            with contextlib.suppress(Exception):  # the last words heard are a line of the record
+                await self._close_stretch()
         if not self.hard:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.posts.join(), 10)  # the line saying why, before leaving

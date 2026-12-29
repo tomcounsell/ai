@@ -637,16 +637,15 @@ def test_sound_shown_as_no_ones_is_the_answered_persons_while_valor_speaks_and_d
         page.ahead, page.played = 30.0, 1.0
         _, the, gemini = await zoom_call(dsn, team, page)
         c = SimpleNamespace(the=the, page=page, gemini=gemini, running=asyncio.create_task(the.run()))
-        assert await until(lambda: gemini.ears and the.ears is not None)
-        c.ears = gemini.ears[-1]
+        assert await until(lambda: gemini.sessions and the.session is not None)
+        c.session = gemini.sessions[-1]
         assert await until(lambda: len(the.present) == 2)
         the.hear(call.UNSHOWN, test_call.loud(0.2), 48_000)
         dropped = dict(the.buffers)
         gemini.voice_s = 1.0
-        gemini.minds.append(["one two three. four five six."])
+        gemini.minds.append(["one two three.", " four five six."])
         await test_call.says(c, LOGAN, "Valor, tell me about the launch.")
-        assert await until(lambda: the.out is not None and len(gemini.spoken) == 2)
-        assert await until(lambda: the.turn.task.done())
+        assert await until(lambda: the.out is not None and the.reply is None)
         await talk(the, call.UNSHOWN, 0.6)  # Logan cuts in while Zoom still shows no one
         await settle(the)
         await finish(c)
@@ -723,7 +722,7 @@ def test_never_admitted_from_the_waiting_room_ends_saying_no_one_let_valor_in(ds
 def test_a_zoom_call_is_named_zoom_to_the_mind_the_summariser_the_store_and_the_answer_report(
     dsn, team, quick
 ):
-    """The mind writes every word Valor says, so on a client's Zoom meeting
+    """Live says every word Valor says, so on a client's Zoom meeting
     it must not be told it is in a Google Meet call; nor the summariser, the
     meeting store's record, or a settled question's provenance."""
     import json
@@ -732,8 +731,8 @@ def test_a_zoom_call_is_named_zoom_to_the_mind_the_summariser_the_store_and_the_
         page = ZoomPage()
         _, the, gemini = await zoom_call(dsn, team, page)
         c = SimpleNamespace(the=the, page=page, gemini=gemini, running=asyncio.create_task(the.run()))
-        assert await until(lambda: gemini.ears and the.ears is not None)
-        c.ears = gemini.ears[-1]
+        assert await until(lambda: gemini.sessions and the.session is not None)
+        c.session = gemini.sessions[-1]
         gemini.minds.append(["Monday."])
         await test_call.says(c, LOGAN, "Valor, when do we ship?")
         await settle(the)

@@ -29,7 +29,7 @@ disk.
 
 Yudame Tools' paths are in `yudame/yudame-tools`. Valor's own code runs no
 Ollama model. Its judgement calls are hosted ([machine.md](machine.md)), and
-its Meet calls are heard by Gemini's live transcriber.
+its Meet calls are heard by a Gemini Live session.
 
 ## Kept: a project's, downloads itself again
 

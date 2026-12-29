@@ -3,8 +3,8 @@
 Valor in a Google Meet call as itself (docs/plans/meet.md): asked for in a
 group chat, it joins first and reads up on the topic while it joins, posts
 the link in that thread once it is in,
-speaks from one mind (Gemini's transcriber hears, one text model writes
-every word, Gemini's voice says it; P-042) when it is addressed, says a worker's answer to a question asked
+speaks from one Gemini Live session (`gemini-live-1`: it hears, answers and
+speaks; task f65b0b74) when it is addressed, says a worker's answer to a question asked
 aloud, posts in the call's chat only what is typed there or asked to be
 there, copies each answer to the thread, and when the call ends Gemini summarises the recording and the
 asking chat sends that summary there as a file.
@@ -52,73 +52,55 @@ against a new Meet with a second device of Valor's account
   ends saying why and not to post the link (Tom, 2026-11-13: "don't share
   a meet link if it doesn't work!").
 - **The call's process** holds `meet:call:<session>` and
-  `run:<session>`. Valor speaks from one mind (P-042; Tom, 2026-11-25:
-  "Ideally the voice always comes from a single speaker"): Gemini's live
-  transcriber hears, one text model writes every word, and Gemini's voice
-  says it. Everyone's audio is mixed to 16 kHz and streamed to the
-  transcriber (`settings.call_ears_model`, English, told the names "Valor"
-  and "Yudame", its own end of turn at high end-of-speech sensitivity; the
-  key in `google-key`). Each person's
+  `run:<session>`. One Gemini Live session (`settings.call_model`,
+  `gemini-live-1`, task f65b0b74; Tom, 2026-12-29: "rebuild it on Google's
+  latest live models") hears, decides when to answer and speaks in Valor's
+  voice (`settings.call_voice`, Alnilam), replacing the one mind (P-042:
+  Gemini's transcriber, a text model and Gemini's voice). On the 2026-11-25
+  client call replayed into each (`tests/test_live_replay.py`), it answered
+  about 1.1 s after the last word where the one mind took about 4.3 s.
+  Everyone's audio is mixed to 16 kHz and streamed to it (`live_config`:
+  its transcripts both ways, what it hears hinted English and told the
+  names "Valor" and "Yudame", compression so it outlasts its 15 minutes,
+  resumption from its handle; the key in `google-key`). Each person's
   sound reaches it only while they speak (`call.mixed`: from a frame over
   `SPEAKING` until `HOLD_S` after their last): faint talk under it from the
   others, summed in, kept an end of turn from ever coming (2026-11-18).
-  Measured before the switch on Tom's recorded calls and a scripted Meet
-  (2026-11-25): it never ended a turn inside a pause of 1.5 s or less that
-  the person went on from before Valor could have spoken, Live did 5 times
-  in 92; it ends a turn 1.3 to 1.4 s after the last word (median), and in
-  about one pause in eight under 1.5 s, two in five between 1 and 1.5 s,
-  it ends one the person goes on from. Its stream lasts ten minutes, so it
-  is reopened at a quiet moment in its ninth minute (`EARS_S`), the next
-  one open before the last is let go, which hears out what it was hearing
-  for `EARS_HANDOVER_S` (an utterance begun as one was closed was never
-  heard, the live Meet test, 2026-11-25); one that drops is opened again,
-  and what is said while none is open is sent to the next. Two failed
-  opens in a row post one line and leave. Google refusing the key
-  (`call.key_refused`: a 402, its spending cap, or a day's or month's
-  quota) is not a drop: an open, a mind round or the voice refused posts
+  When Live says it is going away, or the connection drops, the session is
+  resumed with its handle; a handle it refuses opens a fresh session told
+  the call so far (`FRESH`). Two failed opens in a row post one line and
+  leave. Google refusing the key (`call.key_refused`: a 402, its spending
+  cap, or a day's or month's quota) is not a drop: it posts
   `REFUSED_LINE` once (no summary can be made; the cap is raised at
   ai.studio/spend) and leaves with `REFUSED_REASON`, which the ended
   report gives (call 963b41414886 promised a summary that could not come,
   2026-11-30).
-  Each turn it ends is one `call.heard` row, said by whoever spoke most in
-  it. A turn that is Valor's starts a turn of the mind
-  (`settings.call_mind_model`, `gemini-3.8-flash` by default; Flash-Lite
-  recorded a decision no one made in the live Meet test, 2026-11-25): with
+  What Live heard is one `call.heard` row once it begins a reply, or once
+  everyone has been quiet `STRETCH_S` with none, said by whoever spoke most
+  in it; the reply answers them. Live decides itself what to answer: with
   one other person here, all they say, except what they plainly say to
-  someone else (the mind, told it was all his, argued that aloud for two
-  minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him (as
-  transcripts write it too, one family of spellings, `MISHEARD`: "Val",
-  "Vala", "Valla", "Valer", "Valar", "Valour", and with a B, one l and an
-  ending: "Bala", "Balah", "Baler", "Balor"; never "value", "valid",
-  "Valerie", "ball", "balance", "Balla", "Baller"; "Vala" went unanswered
-  three times in a group call, 2026-11-30, "Bala" once, 2026-12-02), what follows straight on from his
-  spoken answer to someone (the join line or a failed post said aloud
-  answers no one: "He's back" after it was answered, then the greeting
-  that named him too, call 601475057f23, 2026-11-30), or the rest of a
-  turn its person went on from; words the
-  transcriber did not catch from the only person here are asked for again,
-  unless Valor is speaking (a 0.2 s sound under his answer came back
-  empty, and the ask stopped the answer, call 5acb588089e0, 2026-12-09).
-  The mind is told, each turn, who is here, the call's one live state
+  someone else (told it was all his, the mind argued that aloud for two
+  minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him or
+  follows straight on from his answer (`Call._here`). Its instruction
+  (`Call._context`, replaced whenever it changes, `send_context_update`) is
+  `call.system` with the persona's "In a call", "Live audio" and "How
+  product decisions are made", who is here, the call's one live state
   (P-041; Tom, 2026-11-25: "I'd rather the interaction be slow than have to
-  repeat myself"), the notes kept for it (the worker's answers and the
-  call's steers, a quarter of `CALL_SO_FAR`), the call so far in the rest,
-  and what to answer; its standing instruction is `call.system` with the
-  persona's "In a call", "Live audio" and "How product decisions are
-  made". The state
+  repeat myself") and the notes kept for it (the worker's answers and the
+  call's steers, a quarter of `CALL_SO_FAR`). The state
   is what the call decided, each decision the moment it is settled, then
   the topics and when they were written (what the call said after is
   newer): each once under the label the call uses, open, decided or
   parked, what it touches and what a decision changed, the reading's cases
   kept as they are, one question to a topic with Valor's recommendation
   as its default, marked once asked, and no line scripted for Valor to say
-  (`Call.state`); the mind speaks on a topic from it,
+  (`Call.state`); Live speaks on a topic from it,
   in any order, and never asks a decided one again. For a call asked for
   in a chat, the worker's reading is the state's first topics, never added
   to the notes before the call (until it is in, each turn is told Valor is
   still reading up); until the state has topics it carries those notes,
   and a reading that fails keeps them. The call's own model
-  (`settings.call_mind_model`, `Gemini.update`, metered as a turn) updates
+  (`settings.call_notes_model`, `Gemini.update`, metered as a turn) updates
   the topics (`UPDATE`) on a lane of its own beside the worker, which only
   answers questions: on the worker's lane updates took a median 22 s, up
   to 93 s, a lookup stopped them, and the voice asked a question 32 s
@@ -143,166 +125,42 @@ against a new Meet with a second device of Valor's account
   runs is answered beside it. Updates are not asked for on each line: one
   written before Valor answered recorded a decision his `settle` then
   recorded again.
-  The mind settles every decision made since its last reply, not only
-  the answered person's (Tom decided to the room, then asked Valor by
-  name, and nothing was recorded, the same call). The mind's tools ask the worker (a fresh `call` turn in the session's
+  Live's tools ask the worker (a fresh `call` turn in the session's
   checkout, on the call's gateway), post, read the open decisions, record
   each decision as it is made (`settle`: the read-back, `by` who decided,
   in a 1:1 the other person when left out, and its ids as
   `open_decisions` gives them, or a bare question id, or a task id with
-  one open question; an id that matches none is said back to the mind;
-  the decision is written at once as a dated `decision` fact of the
+  one open question; an id that matches none is said back to Live;
+  the decision is in the state and Live's instruction before Live is
+  answered, and written at once as a dated `decision` fact of the
   project citing the open decisions it settles, about who decided, and one
   whose write fails is written at the end, with the same source), read the
   backlog Sheet where the project's spec names one in its rooms
   (`backlog`), look a person up (`person`, docs/memory.md, People), and
-  leave. Lookups run as they are called; a question the call has settled
-  is left out of `open_decisions` (it is answered only once the call
-  ends, and the list raised one Tom had settled, the live tests,
-  2026-11-25). The mind writes its reply in the same answer as `settle`,
-  `ask`, `post` or `leave`, and then needs no round more; a lookup's
-  answer comes back to it first (each round is a model call of 2 to 4 s).
-  Each round is asked twice at once and the first copy to answer is
-  taken (`call.first_of`; one copy's first sentence came in 5.7 s median,
-  9.5 s p90, two's in 4.0 and 6.4; through Meet the delay per reply went
-  from 8.1 s median to 7.0, three copies the same as two, 2026-11-25), the
-  other charged its
-  input; a round Google refuses (429, 5xx: four turns of one live run
-  ended in silence on "503 high demand", 2026-11-25) is asked again after
-  1 s and 3 s; a refused key (`call.key_refused`) is not asked again
-  (a per-minute 429 is). Tried and not kept (2026-11-25): caching the instruction
-  (Google already caches about half of it on its own), thinking off,
-  speaking the first clause (the first sentence comes whole), and starting
-  the mind on the transcriber's words so far (they lack the turn's last
-  word until its end). What a turn does in the world
-  (`settle`, `ask`, `post`, `leave`) is acknowledged at once and done when
-  the turn commits: at its first sound, a decision first; or, saying
-  nothing, when the mind is done; one called in the round whose words began
-  the reply, at once (held for a commit that had passed, it was never
-  done). The mind reads a decision back first and calls `settle` after
-  the words: settling first took a median 6.2 s to the first sentence
-  against 3.4 s without (call 329141fe28bd, 2026-12-08); a decision turn's
-  first sound went from 5.1 s to 4.1 s median over 12 live turns each
-  (2026-12-09). A round that only calls `leave`, or in a 1:1 only
-  `settle` with each read-back recorded, and writes no words, says the
-  goodbye ("Goodbye, Tom.") or the read-back as written at once, with no
-  round more: 13 s from Tom's "Okay, bye" to Valor's goodbye, and three
-  read-backs at 4.8-6.1 s (call 5acb588089e0, 2026-12-09). A `settle` the mind forgets is still recorded from the
-  state's update (`Decided: #n`). The read-back ends its reply; with one
-  other person, the next topic comes as a turn of its own (`NOW_LEAD`,
-  P-038) once they are quiet `ACK_AFTER_S` after a reply of Valor's said
-  out, or, when their next line only acknowledges the read-back, in the
-  reply to it (`LEAD_NOTE`, that line only): read-backs that opened the
-  next item ran questions together. The call's notes hold one ask per
-  topic.
-  The person it answers speaking `BARGE_S` before then drops the turn and
-  all it held, and their next words start another, so a turn ended in a
-  pause costs a model call, never a second decision, post or question
-  (2026-11-25). A reply the person cuts off is not said further, but its
-  round is written to its end, so a `settle` after the words is done; the
-  next turn waits on none of it. Cut by a sound they do not go on from, it
-  goes on from what it had not said (`NOW_RESUME`) once they are quiet
-  `RESUME_S` (3 s), or at once when their turn comes back empty or only a
-  backchannel ("mm-hmm", "go on"); any other line is answered instead
-  (0.4 s of sound cut a 16 s answer, no turn came, and Tom: "Hello? You
-  just cut yourself off.", call session 4ebe21f0d523, 2026-12-10). One call twice in a turn is done once, and the last of a
-  turn's `MIND_ROUNDS` writes words only (Flash-Lite called `settle` round
-  after round and said nothing, the live tests, 2026-11-25). A `leave`
-  waits for the goodbye to be said, and a goodbye the person cut off does
-  not leave (Valor left on "hold on, hold on", call 329141fe28bd,
-  2026-12-08). A newer turn drops one not yet said,
-  and waits out whatever of Valor's is playing, whatever turn came
-  between: one voice plays one reply at a time (a "didn't catch that"
-  after a dropped turn did not wait, and stopped an 18 s answer Tom was
-  listening to, call 5acb588089e0, 2026-12-09); its quiet wait counts from
-  then. A line heard while a reply is being said is written once that
-  reply is over, the whole of it in the call so far, told it was heard
-  under him (`UNDER`): written beside the answer, its reply said the
-  answer again the moment it ended, four times in that call. It gets no
-  clip unless its words are coming, `ACK_AFTER_S` after the answer ended,
-  and in a 1:1 it is answered before the next topic opens. A bare sound, a
-  backchannel or his name alone heard there starts no turn. At most
-  `SPOKEN_MOST` (3) sentences of a reply are said, the rest kept for the
-  next turn (`UNSAID`), unless the line asked for more; a read-back said as
-  it is is never cut (replies of 16-33 s in that call). Only a clip for a
-  turn since dropped is stopped for it. A fresh
-  turn on the page keeps what is still queued, so a stop reaches all of
-  it. An empty reply is silence.
-  A turn Valor answers is acknowledged while the mind writes (Tom,
-  2026-11-27: "During the 7s of “thinking time” can we get a spoken “ok”
-  at least?"), picked by what was said (`call.ack_kind`): a question or a
-  challenge whose answer's words are already coming gets one of `THINKS`
-  ("Hmm, let me think…", "Hmm, so…"), which runs on into it, and with none
-  yet one of `ACKS` ("Hmm, so…" then 6 s of silence drew Tom in, and his
-  words cut the answer, 2026-12-10), a
-  bare filler ("Um."), a greeting, a goodbye or a wait ("hold on") none
-  ("Ok." to hello, "Right." to a bye, "Hmm, so…" to "hold on", call
-  5acb588089e0, 2026-12-09), the rest one of `ACKS` ("Ok.", "Got it.",
-  "Right.", "Sure."); a blind rotation said "Ok." to two questions and
-  "One sec." to a bare "Um." (call 329141fe28bd, 2026-12-08). Each set is
-  taken in turn so the same one never comes twice running, all made at once in his voice as the call starts (a hello in
-  its first seconds is acknowledged too), and said as a reply of its own
-  on the same path (its `meet.say`, playback and cut-off). In a 1:1 every
-  turn gets one, with no wait for a tool (10 of 36 turns had no sound for
-  a median 6.3 s, call e83c4ef76ce2, 2026-12-02). In a group a turn that
-  names him or follows straight on from his answer gets one once the
-  `call.addressed` judgement (`core/judgement_tasks.py`, asked through the
-  judgement port as the mind starts) says it is said to him, or once the
-  mind calls a tool before writing a word (Tom, 2026-12-03: "I'd expect
-  they get the same speed improvements"); never on his name alone: that
-  said "One sec." to Tom being asked about Valor, and then nothing (call
-  601475057f23, 2026-11-30). The judgement is back about 0.5 s after the
-  turn's end (0.48 s median, 0.54 s p90 through the port, 2026-12-03); a
-  later answer says it then, under the same skips. It waits until `ACK_AFTER_S` (2 s) has
-  passed since anyone last spoke and is not said if anyone spoke since,
-  Valor is speaking, the turn before is still playing, or the answer's
-  first sentence is written ("Yes." needs no "Sure." before it; said
-  1.6 s after the last word it sounded inside a 1.4 s mid-thought pause
-  the transcriber had ended a turn in, the live Meet test, 2026-11-28;
-  the longest pause inside Tom's turns in call e83c4ef76ce2 was 1.26 s).
-  When the answer has still not begun `HOLD_AFTER_S` (6 s) after the
-  acknowledgement was over, one of `HOLDS` ("Still on it.", "Nearly
-  there.", "Bear with me.") is said, once a turn, under the same skips, not
-  once any of the answer's words are written ("Still on it." 0.2 s before
-  "Yes, they did.", 2026-12-10), and
-  only with no one having spoken for `ACK_AFTER_S` (four waits of
-  10-24.5 s after the "ok", call e83c4ef76ce2). Neither is said once the
-  mind is done with nothing to say (a failed round said "Ok.", "Still on
-  it." and then nothing, the review, 2026-12-03). The mind is told one may
-  have been said, so it answers and says none again; after a clip, a
-  thinking lead-in too, an answer opening "Got it," "Understood.", "That
-  makes sense," or "That's really helpful context." has it cut (8 answers
-  opened with a second one, 2026-12-08; 4 more, 2026-12-09), and one that
-  is only that is said. The
-  answer's first sound waits for one playing. Cut by the person going on, it drops the
-  turn. Neither is kept in the call so far the mind reads, only in the
-  call's transcript: taken there as an answer of his, the next words to
-  someone else counted as following on from it, and the mind spoke its
-  reasoning for 72 s (the live Meet test, 2026-11-28). When the mind
-  writes nothing after one was said, it is asked once more, in words
-  only, for a line (`AFTER_ACK`, quoting the acknowledgement): "One sec."
-  and then silence, when Tom named Valor to someone else (2026-11-30).
-  Each turn that is spoken logs, at its first sound, the seconds from the
-  person's last sound to the turn's end, the judgement (a group's), the
-  acknowledgement, the mind's
-  first sentence, the voice's first audio and the answer's first sound.
-  Each whole sentence goes to the voice as it is written
-  (`settings.call_voice_model`, voice `settings.call_voice`), with only
-  the names it says wrong respelled in what it is sent (`call.SAYS`:
-  Yudame as "Yoodah May", Tom, 2026-11-30, respelled 2026-12-17; the present skill's `tts.py`
-  has the same table, still "Yoo-dah-may" until yudame/skills PR 17
-  merges); a turn is
-  one `meet.say`, requested at its first sound, its audio held until
-  released and settled with what played; the answer to a typed line is
-  posted, never said, once (not again when the mind posted it itself).
-  A reply's first sound waits until no one but the person it answers has
-  spoken for `ACK_AFTER_S` (Tom, 2026-11-19: hold for the next chance to
-  talk; it began over Tom and over a teammate, call 601475057f23, 2026-11-30),
-  and is dropped unsaid after `QUIET_WAIT_S` (10 s) with no such quiet. The call cuts Valor off when the person he answers
-  speaks over him, and stops the rest of the turn; side talk does not. A
-  reply answering no one (a failed post said aloud) stops for anyone.
+  leave. Each is done as Live calls it; an `ask` made twice is one worker
+  turn; a question the call has settled is left out of `open_decisions`
+  (it is answered only once the call ends, and the list raised one Tom had
+  settled, the live tests, 2026-11-25). A `settle` Live forgets is still
+  recorded from the state's update (`Decided: #n`). A `leave` waits for the
+  goodbye to be said, and a goodbye the person cut off does not leave
+  (Valor left on "hold on, hold on", call 329141fe28bd, 2026-12-08).
+  A reply is one `meet.say`, requested at its first sound, its audio held
+  until released and settled with what played (its words as Live's
+  transcript has them); the answer to a typed line is posted, never said,
+  once (not again when Live posted it itself). The call cuts Valor off
+  when the person he answers speaks over him for `BARGE_S`, drops the rest
+  of what Live sends of that reply and tells Live what was heard of it;
+  Live's own barge-in is off, so side talk does not stop him. A reply
+  answering no one (a failed post said aloud) stops for anyone.
+  Live's usage is metered as it comes, at `gemini-live-1`'s rates by
+  modality. What the one mind did as code is Live's own now, or its
+  instruction's: a spoken "ok" while it thinks (`ACKS`, `THINKS`, `HOLDS`),
+  the group-call judgement of whether a line was to him
+  (`call.addressed`), one reply at a time and three sentences at most,
+  going on after a sound cut him off, the next topic as a turn of its own
+  after a read-back, and Yudame respelled for the voice.
   A worker's answer to an `ask` made aloud is said, never posted in the
-  call's chat, and the mind is never told it is there (Tom, call session
+  call's chat, and Live is never told it is there (Tom, call session
   72084548bbab, 2026-12-11: "I don't want it in the chat. I want you to just
   tell me because we're talking right now"); the thread the call was asked
   from gets a copy. In a 1:1 it is a turn of its own at the next quiet moment
@@ -321,7 +179,7 @@ against a new Meet with a second device of Valor's account
   recommendation, its reason and its case). After that reply it is kept as
   given, not as said (unmarked, it opened four replies
   in the live Meet test, 2026-11-25); one asked in the chat is posted and kept; one the chat fails
-  is given the mind to retell in one to three sentences, once, never read
+  is given Live to retell in one to three sentences, once, never read
   out whole (37.6 s in a group call, call 601475057f23, 2026-11-30). A steer of the call is posted in its chat and
   kept for every turn; one opening `look up:` goes to the call's worker
   instead, unposted, its answer given as an `ask` made aloud and copied
@@ -331,22 +189,22 @@ against a new Meet with a second device of Valor's account
   `meet.send_message` `failed`; the thread copy still goes, whole) is one turn said aloud
   once Valor is quiet (every post of a call on a Mac failed,
   2026-11-18). Each model call is charged by modality (`spending.gemini_cost`).
-  The step-1 test of hearing is the task's own (P-042); the time from a
-  turn's end to Valor's first sound is in `tests/test_live_call_voice.py`
-  and, through Meet, `tests/test_live_meet.py`. Nothing ends a call at a
+  The time from the end of speech to Valor's first sound is measured on a
+  recorded call by `tests/test_live_replay.py` and, through Meet, by
+  `tests/test_live_meet.py`. Nothing ends a call at a
   set time: Valor stays while anyone else is in it. A notetaker bot, told
   by its name (`call.NOTETAKER`: Fathom, Otter, Fireflies, Read.ai, tl;dv,
   any "notetaker"), is no one: alone with one, Valor leaves as when
   everyone has left, and one with Tom is his 1:1 (Fathom's kept Valor in a
   call 23 minutes after the goodbyes, call 601475057f23, 2026-11-30). "Valor, leave" from Tom
   is matched in what was heard; anyone else asking, or everyone saying
-  goodbye, is the mind's `leave`, whose reason says which ("Valor was
+  goodbye, is Live's `leave`, whose reason says which ("Valor was
   asked to leave" or "everyone wrapped up and said goodbye"). A greeting,
   or a "bye" as someone arrives or before anything was discussed, is no
-  goodbye: it may be the name misheard, and the transcriber is told the
-  name (`Gemini.hear`) since "Hey, Valor" came back "Hey, bye." and ended a
+  goodbye: it may be the name misheard, and Live is told the
+  name (`live_config`) since "Hey, Valor" came back "Hey, bye." and ended a
   call (call 6e20beed4f17, 2026-12-09). A call that
-  fails, or any of its lanes (the mixer, the transcriber, the posts), ends
+  fails, or any of its lanes (the mixer, the Live session, the posts), ends
   and writes its traceback to `meet.log`. A restart of the database is not
   a failure (the main Mac, 2026-11-13): the call's connections wait up to
   `DB_WAIT_S` (180 s) for it, its stop listener listens again, its two
@@ -379,12 +237,12 @@ against a new Meet with a second device of Valor's account
   loads again says so, and
   the call writes its own line (`HEARING_S`: each person's seconds of
   audio from the page, the loudest and the seconds at `SPEAKING`, who sent
-  none, the seconds sent to the transcriber and the sends that failed,
-  and the characters, speech starts and ends that came back), with which
+  none, the seconds sent to Live and the sends that failed,
+  and the characters of its transcript that came back), with which
   join button let Valor in: a group call heard no one for 52 minutes and
   its log said nothing of which link was empty (2026-11-30). A call that
   is deaf (someone else is in it, Meet's audio keeps arriving, with no
-  sign of it for `DEAF_S` ending it, and none of it goes out as anyone's) tells every turn of its mind so (`DEAF_NOTE`), and
+  sign of it for `DEAF_S` ending it, and none of it goes out as anyone's) tells Live so in its instruction (`DEAF_NOTE`), and
   after `DEAF_S` (30 s) says in the call's chat and the thread that it
   can't hear, leaves and joins again through the join screen and lobby;
   deaf again, it says so and leaves (`DEAF_REASON`). Call fac6be4f62db

@@ -4,7 +4,7 @@ Valor in a Zoom meeting as itself, a guest named by the persona ("Valor
 Engels"), from a link or a calendar invite (docs/plans/5ccfbddc-zoom-calls.md;
 Tom, #valor-dev, 2026-12-02). It is the Meet call (docs/bridges/meet.md)
 with Zoom's page in place of Meet's: the same `meet.join`, call session and
-process, ears, one mind, voice, state, decisions, recording and summary.
+process, Live session, state, decisions, recording and summary.
 Only what differs is here. Which channels carry live audio is Tom's rule
 in `persona/conduct.md` "Live audio" (Tom, 2026-12-14).
 
@@ -89,7 +89,7 @@ meeting Valor's own Zoom account hosted, with two guest devices
   `encrypted` end the call at once with their reason (`call.ENDS`), and a
   meeting already ended (an old link) or a removal shown before the join
   ends it as at a join; the end report says "could not join the Zoom".
-- **Naming the platform.** The mind is told it is in a live Zoom call, the
+- **Naming the platform.** Live is told it is in a live Zoom call, the
   summariser that the recording is of one, the meeting store's `meta.json`
   and the summary's heading say "Zoom", and the call's report gives
   settled answers `--via "zoom call"` (`call.app`, from `Call.kind`).
@@ -105,7 +105,7 @@ meeting Valor's own Zoom account hosted, with two guest devices
 - Day 1: Valor's voice reached a guest 0.40 to 0.46 s after he began, and
   a guest's reached Valor 0.31 to 0.57 s after; both transcribed whole.
   Headless the same.
-- Live test, two runs: a named question answered aloud 7.1 and 7.5 s after
+- Live test, two runs (on the one mind, P-042, before the Live session): a named question answered aloud 7.1 and 7.5 s after
   it ended, a decision 8.5 and 4.8 s; the join line and a decision's read-back reached the
   guests' chat, a typed question was answered in the chat; the decision was
   recorded as a project fact; a cut-in stopped Valor mid-sentence; the

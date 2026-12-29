@@ -1,5 +1,5 @@
-"""Valor in a real Google Meet call, speaking from one mind (P-042; the
-live checks of docs/plans/c37cffad-call-one-mind.md).
+"""Valor in a real Google Meet call, one Gemini Live session hearing and
+speaking (task f65b0b74; docs/plans/f65b0b74-call-live-voice.md).
 
 Runs only when `VALOR_LIVE=1` and `VALOR_MEET_LIVE=1`, on a Mac whose call
 profile is signed in as Valor, with `gws` signed in as Valor (it makes a
@@ -12,7 +12,7 @@ the call as a third person would. The gap from the end of each spoken
 question to Valor's first sound at the asking device is measured and
 printed, each reply's: the delay per reply. The worker is a stub turn;
 its reading lists the launch date as open, as a note written before the
-decision would; the state's updates are the call's own model's.
+decision would; the state's updates are the call's own model's (`call_notes_model`).
 """
 
 import asyncio
@@ -33,7 +33,7 @@ import pytest
 
 from bridges.meet import Page, Socket
 from core import broker, call, credentials, db, intake, ledger, runs, tasks
-from core.settings import JEV_KEY, settings
+from core.settings import settings
 from tests import bridges
 from tools import meet
 
@@ -82,9 +82,6 @@ def live(tmp_path, monkeypatch, topics: str):
     key = credentials.op_read(settings.google_key_ref, settings.vault_env)
     assert credentials.store_keys(keyfile, {call.GOOGLE_KEY: key})[call.GOOGLE_KEY] in ("written", "kept")
     monkeypatch.setattr(type(settings), "google_keyfile", property(lambda _: str(keyfile)))
-    judgement_keys = tmp_path / "keys" / "judgement-keys"  # the judgement port's Jev key (`port`)
-    credentials.copy_keys(settings.vault_env, judgement_keys, [JEV_KEY])
-    monkeypatch.setattr(type(settings), "judgement_keyfile", property(lambda _: str(judgement_keys)))
     folder = Path(settings.tts_model_dir).expanduser()
     kokoro = Kokoro(str(folder / "kokoro-v1.0.onnx"), str(folder / "voices-v1.0.bin"))
     seen: dict = {"gaps": {}, "chat": [], "log": []}
@@ -143,9 +140,8 @@ async def asked_call(tmp_path, dsn, space=None):
         yield url, session, asking, join
 
 
-def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
+def test_valor_speaks_from_one_live_session_in_a_real_call(dsn, tmp_path, monkeypatch):
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    monkeypatch.setattr(call, "EARS_S", 150.0)  # the transcriber reopens in the call, as at nine minutes
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, asking, _join):
@@ -210,9 +206,8 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
                 )  # fmt: skip
                 await asyncio.sleep(8)
                 await b.leave()
-                while time.time() - a.joined_at < call.EARS_S + 20:  # past the transcriber's reopen
-                    await asyncio.sleep(5)
-                gaps["after_reopen"] = await ask("after_reopen", "Valor, are you still with us?")
+                await asyncio.sleep(70)  # a quiet minute: the session stays
+                gaps["after_quiet"] = await ask("after_quiet", "Valor, are you still with us?")
                 await asyncio.sleep(6)
                 await a.ask(kokoro, "Thanks everyone, that's all for today, we're done. Goodbye!", wait=False)
                 reason = await asyncio.wait_for(calling, 300)
@@ -237,31 +232,14 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
         (
             x["spoken_text"]
             for x in says
-            if x["at"] > after and x["spoken_text"] not in (*call.ACKS, *call.THINKS)
+            if x["at"] > after
         ),
         "",
     )
     gaps = seen["gaps"]
     print(json.dumps({"gaps": gaps, "pauses": seen["pauses"], "both": seen["both"], "typed": seen["typed"],
                       "says": says, "reason": reason, "report": report,
-                      "reopened": [x for x in seen["log"] if "reopening the transcriber" in x],
-                      "dropped": [x for x in seen["log"] if "dropped before its first sound" in x]}, indent=1))  # fmt: skip
-    # The spoken acknowledgement (Tom, 2026-11-27): when it began and when the answer did, after each
-    # question; and any said while others talked to each other.
-    starts = [(x["at"] - x["played_s"], x["spoken_text"] in (*call.ACKS, *call.THINKS)) for x in says]
-    timing = {}
-    for key, end in seen["ends"].items():
-        acked = min((t for t, ack in starts if ack and t > end), default=None)
-        answered = min((t for t, ack in starts if not ack and t > end), default=None)
-        timing[key] = {"ok": acked and round(acked - end, 2), "answer": answered and round(answered - end, 2)}
-    stray = [t for t, ack in starts if ack and any(a0 <= t <= a1 for a0, a1 in seen.get("not_to_valor", []))]
-    oks = sorted(v["ok"] for v in timing.values() if v["ok"])
-    answers = sorted(v["answer"] for v in timing.values() if v["answer"])
-    print(json.dumps({"timing": timing, "stray_oks": len(stray)}, indent=1))
-    print(f"live: ok after {statistics.median(oks):.2f} s median, {oks[int(0.9 * (len(oks) - 1))]:.2f} s p90; answer "
-          f"after {statistics.median(answers):.2f} s median, {answers[int(0.9 * (len(answers) - 1))]:.2f} s p90; "
-          f"{len(stray)} oks on talk not meant for Valor")  # fmt: skip
-    assert not stray, stray
+                      "sessions": [x for x in seen["log"] if "the Live session" in x]}, indent=1))  # fmt: skip
     d = sorted(g for g in gaps.values() if g != float("inf"))
     print(f"live: delay per reply (end of question to first sound at the asker), {len(d)} replies: median "
           f"{statistics.median(d):.2f} s, p90 {d[int(0.9 * (len(d) - 1))]:.2f} s, max {d[-1]:.2f} s")  # fmt: skip
@@ -294,238 +272,14 @@ def test_valor_speaks_from_one_mind_in_a_real_call(dsn, tmp_path, monkeypatch):
     # Two people at once is reported, not asserted: one mixed stream loses the question (6 of 8 runs,
     # 2026-11-25); a transcriber per speaker is the ops room's to weigh (the dev thread, 2026-11-25).
     print(f"live: two people at once, answered after {seen['both']['gap']:.1f} s")
-    # The transcriber reopened in the call, and Valor heard and answered after it.
-    assert [x for x in seen["log"] if "reopening the transcriber" in x] and gaps["after_reopen"] < 30
+    # Answered after a quiet minute, on the session it opened with or one resumed.
+    assert gaps["after_quiet"] < 30
     assert reason == call.LEAVES["wrapped up"]
     assert "Gemini's summary of the call is" in report
 
 
-# A 1:1 as Tom's calls e83c4ef76ce2 (2026-12-02) and 329141fe28bd (2026-12-08) went, in made-up words:
-# a hello, questions answered from the call's notes and ones that look something up, a challenge, a
-# bare "um", two decisions, statements, and a thought with a pause in it.
-ONE_TO_ONE = (
-    "Hello?",
-    "Valor, what's open for us today?",
-    "Okay. Let's take the support rota first. Who covers launch week?",
-    "Fine, we'll keep the rota as it is. That's decided.",
-    "Um.",
-    "What do you know about Logan?",
-    "I thought the pricing page copy was already finished.",
-    "Let's launch on Thursday the 4th, that's decided.",
-    "Great.",
-    "Where is the pricing page copy?",
-    "Can you have your worker look up the import's error rate?",
-    "The slides are nearly ready.",
-    "Thanks.",
-)
-SHORTS = lambda: {"acks": call.ACKS, "thinks": call.THINKS, "holds": call.HOLDS}
 
 
-def test_a_one_to_one_call_acknowledges_each_turn_once_the_person_is_quiet(dsn, tmp_path, monkeypatch):
-    """Tom's 1:1 (call e83c4ef76ce2) had a median 5.3 s (p90 7.5 s) from his last word to Valor's
-    first sound. Printed: that, from this device's own audio; the answer's start; how many short
-    lines (`call.ACKS`, `THINKS`, `HOLDS`) were said, by set, and began while the device was speaking;
-    each thinking lead-in's length; and the replies asking more than one thing (call 329141fe28bd,
-    2026-12-08). Run on main for the before."""
-    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    sets = SHORTS()
-    shorts = tuple(x for lines in sets.values() for x in lines)
-
-    async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
-            a = Device(tmp_path / "a", seen)
-            calling, ends, spans = None, [], []
-            try:
-                await a.join(url)
-                calling = asyncio.create_task(kernel._call(session))
-                for _ in range(90):
-                    if call.JOIN_LINE in seen["chat"]:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(5)
-                for text in ONE_TO_ONE:
-                    started = time.time()
-                    await a.ask(kokoro, text)
-                    ends.append(a.last_end)
-                    spans.append((started, a.last_end))
-                seen["pause"] = await a.pause(kokoro, "So the thing I want to settle today is,", 1.2,
-                                              "whether we launch on Monday or on Thursday.")  # fmt: skip
-                await asyncio.sleep(4)
-                await a.ask(kokoro, "That's all for today, we're done. Goodbye!", wait=False)
-                reason = await asyncio.wait_for(calling, 300)
-                calling = None
-            finally:
-                if calling is not None:
-                    calling.cancel()
-                await a.close()
-            return session, reason, ends, spans, a.voice
-
-    session, reason, ends, spans, voice = asyncio.run(go())
-    rows = asyncio.run(bridges.rows(dsn, session))
-    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
-            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
-    starts = sorted((x["at"] - x["played_s"], x["spoken_text"] in shorts) for x in says if x["played_s"])
-    first = sorted(min(t for t in voice if t > end) - end for end in ends if any(t > end for t in voice))
-    answer = sorted(min(t for t, short in starts if not short and t > end) - end for end in ends
-                    if any(not short and t > end for t, short in starts))  # fmt: skip
-    into = [t for t, short in starts if short and any(s0 <= t <= s1 for s0, s1 in spans)]
-    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
-    by_set = {k: sum(1 for x in says if x["spoken_text"] in lines) for k, lines in sets.items()}
-    thinks = [x["played_s"] for x in says if x["spoken_text"] in sets["thinks"]]
-    asking = [
-        x["spoken_text"] for x in says if x["spoken_text"] not in shorts and x["spoken_text"].count("?") > 1
-    ]
-    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
-                      "pause": seen["pause"], "first": first, "answer": answer, "reason": reason,
-                      "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip
-    print(f"live 1:1: first sound {statistics.median(first):.2f} s median, {p90(first):.2f} s p90 over "
-          f"{len(first)} turns; answer {statistics.median(answer):.2f} s median, {p90(answer):.2f} s p90; "
-          f"short lines {by_set}, {len(into)} begun while the device spoke; thinking lead-ins {thinks} s long; "
-          f"{len(asking)} of {sum(1 for x in says if x['spoken_text'] not in shorts)} replies asked more than one "
-          f"thing; pause cut: {seen['pause']['cut_off']}")  # fmt: skip
-    assert not into and not seen["pause"]["cut_off"]
-    assert len(first) >= len(ONE_TO_ONE) - 1  # a bare "Um." may get no sound at all
-
-
-def scheduled(monkeypatch) -> dict:
-    """Each chunk of Valor's speech as the page scheduled it (its reply, start and end on the call's
-    clock, from what `stream` said was queued), and each stop with the number of chunks queued before
-    it, which it stops: for overlap and interleaving."""
-    seen: dict = {"chunks": [], "stops": []}
-    play, audio, finish = call.Call._play, call.Call._audio, call.Call._finish
-
-    async def _play(self, data, *, fresh):
-        reply = self.out.id if fresh and self.out is not None else getattr(self, "_chunk_of", None)
-        await play(self, data, fresh=fresh)
-        seen["chunks"].append((reply, self.playing_until - len(data) / 2 / call.OUT_RATE, self.playing_until))
-
-    async def _audio(self, reply, data):
-        self._chunk_of = reply.id
-        await audio(self, reply, data)
-
-    async def _finish(self, reply, *, cut):
-        if cut and reply.released and reply.over is not None and not reply.over.done():
-            seen["stops"].append((self.clock(), len(seen["chunks"])))
-        await finish(self, reply, cut=cut)
-
-    for name, f in (("_play", _play), ("_audio", _audio), ("_finish", _finish)):
-        monkeypatch.setattr(call.Call, name, f)
-    return seen
-
-
-def overlaps(seen: dict) -> tuple[int, int]:
-    """Chunks of two replies playing at once (beyond the 0.15 s a page call's round trip blurs), and
-    replies broken into by another's chunk, in the order the page queued them."""
-    chunks = []
-    for i, (reply, start, end) in enumerate(seen["chunks"]):
-        stop = min((t for t, queued in seen["stops"] if queued > i), default=end)
-        if start < stop:
-            chunks.append((reply, start, min(end, stop)))
-    timed = sorted(chunks, key=lambda c: c[1])
-    over = sum(1 for (r0, _, e0), (r1, s1, _) in itertools.pairwise(timed) if r0 != r1 and s1 < e0 - 0.15)
-    order = [r for r, _ in itertools.groupby(c[0] for c in chunks)]
-    return over, len(order) - len(set(order))
-
-
-def test_a_one_to_one_plays_one_reply_at_a_time_and_gives_a_thought_out_view(dsn, tmp_path, monkeypatch):
-    """The 9 Dec 1:1 (call 5acb588089e0), in made-up words: a short sound under a long answer, an
-    agreement over another, a decision, "what do you think?", a goodbye. Printed: first sound median
-    and p90 at the device; chunks of two replies at once and replies broken into (each must be 0);
-    questions asked twice; the view given at a pause; the state's updates (count, per minute, median
-    time, cost) and the decision's time to the state."""
-    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    played = scheduled(monkeypatch)
-
-    async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
-            a = Device(tmp_path / "a", seen)
-            calling, ends = None, []
-            try:
-                await a.join(url)
-                calling = asyncio.create_task(kernel._call(session))
-                for _ in range(90):
-                    if call.JOIN_LINE in seen["chat"]:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(5)
-                seen["began"] = time.time()
-                await a.ask(kokoro, "Hello?")
-                ends.append(a.last_end)
-                # A long answer, and a 0.2 s sound under it (05:08:22).
-                end = await a.say(kokoro, "Valor, tell me a story of five or six sentences about a launch party.")
-                ends.append(end)
-                for _ in range(120):
-                    await asyncio.sleep(0.25)
-                    if sum(1 for t in a.voice if t > end) * 0.01 > 4.0:
-                        break
-                click = (np.sin(np.arange(int(0.2 * 24_000)) / 3) * 8000).astype("<i2").tobytes()
-                await a.page.stream(click, 24_000, True)
-                seen["click_at"] = time.time()
-                a.logged = len(seen["log"])
-                await a.answered(end)
-                await asyncio.sleep(3)
-                # An agreement over a long answer (05:09:30).
-                end = await a.say(kokoro, "Valor, tell me a story of five or six sentences about a rocket launch.")
-                ends.append(end)
-                for _ in range(120):
-                    await asyncio.sleep(0.25)
-                    if sum(1 for t in a.voice if t > end) * 0.01 > 4.0:
-                        break
-                await a.say(kokoro, "Completely agree.")
-                await asyncio.sleep(12)
-                await a.quiet(3)
-                for text in ("Let's launch on Thursday the 4th, that's decided.",
-                             "What do you think about moving the pricing page copy to after launch?"):  # fmt: skip
-                    await a.ask(kokoro, text)
-                    ends.append(a.last_end)
-                seen["view_asked"] = time.time()
-                for _ in range(90):  # the view, back at a pause
-                    if any("is given at a pause" in x for x in seen["log"]) and time.time() - a.voice[-1] > 3:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(4)
-                await a.ask(kokoro, "Okay, bye.", wait=False)
-                ends.append(a.last_end)
-                reason = await asyncio.wait_for(calling, 300)
-                calling = None
-            finally:
-                if calling is not None:
-                    calling.cancel()
-                await a.close()
-            return session, reason, ends, a.voice
-
-    session, reason, ends, voice = asyncio.run(go())
-    rows = asyncio.run(bridges.rows(dsn, session))
-    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
-            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
-    first = sorted(min(t for t in voice if t > end) - end for end in ends if any(t > end for t in voice))
-    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
-    over, broken = overlaps(played)
-    questions = [re.sub(r"\W+", " ", q.lower()).strip() for x in says
-                 for q in re.split(r"(?<=[.?!])\s+", x["spoken_text"]) if q.endswith("?")]  # fmt: skip
-    words = [set(q.split()) for q in questions]
-    twice = sum(1 for i, w in enumerate(words) if any(len(w & v) >= 0.7 * max(len(w), len(v)) for v in words[:i]))
-    view = [x for x in seen["log"] if "is given at a pause" in x]
-    viewed = [x["spoken_text"] for x in says if x["at"] > seen["view_asked"] and x["spoken_text"] not in
-              (*call.ACKS, *call.THINKS, *call.HOLDS)]  # fmt: skip
-    took = [float(m[1]) for x in seen["log"] if (m := re.search(r"state's update took ([\d.]+) s", x))]
-    opened = {r["payload"]["call_id"] for r in rows if r["type"] == "gateway.opened"
-              and r["payload"].get("turn_id") == "update"}  # fmt: skip
-    cost = sum(r["payload"]["usd_micros"] for r in rows if r["type"] == "gateway.charged"
-               and r["payload"]["call_id"] in opened) / 1e6  # fmt: skip
-    minutes = (max(x["at"] for x in says) - seen["began"]) / 60
-    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
-                      "first": first, "reason": reason, "chunks": [(r, round(a, 2), round(b, 2)) for r, a, b in
-                                                                   played["chunks"]], "stops": played["stops"], "view_turn": view, "after_view_asked": viewed,
-                      "decisions": [x for x in seen["log"] if "decision said at" in x or "settle ids" in x],
-                      "uncaught": [x for x in seen["log"] if "didn't" in x.lower() and "catch" in x.lower()],
-                      "timing": [x for x in seen["log"] if "after their last sound" in x]}, indent=1))  # fmt: skip
-    print(f"live 1:1 (one voice): first sound {statistics.median(first):.2f} s median, {p90(first):.2f} s p90 "
-          f"over {len(first)} turns; {over} chunks of two replies at once, {broken} replies broken into; "
-          f"{twice} questions asked twice; view given at a pause: {bool(view)}; {len(took)} updates "
-          f"({len(took) / minutes:.1f} a minute), median {statistics.median(took):.1f} s, ${cost:.3f}")  # fmt: skip
-    assert over == 0 and broken == 0
-    assert reason == call.LEAVES["wrapped up"]
 
 
 # A group call (docs/plans/b9cf7466-group-call-ack.md): (device, kind, words); kinds: `to` him, by name
@@ -547,76 +301,6 @@ GROUP = (
     ("b", "about", "Valor will have the notes after this, so no need to write it down."),
     ("b", "to", "Valor, what is the launch date right now?"),
 )
-
-
-def test_a_group_call_acknowledges_turns_to_valor_once_quiet_and_nothing_else(dsn, tmp_path, monkeypatch):
-    """Tom, 2026-12-03: group calls should get the 1:1's fast acknowledgement. Two devices: turns to
-    Valor, about him and side talk (`GROUP`). Printed: first sound at the asker for turns to him, median
-    and p90; short lines (`call.ACKS`, `HOLDS`) begun in the 10 s after a turn not to him; short lines
-    begun while a device spoke. Run on main for the before."""
-    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
-    shorts = (*call.ACKS, *call.THINKS, *call.HOLDS)
-
-    async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
-            devices = {x: Device(tmp_path / x, seen) for x in "ab"}
-            calling, first, spans, nots = None, [], [], []
-            try:
-                for d in devices.values():
-                    await d.join(url)
-                calling = asyncio.create_task(kernel._call(session))
-                for _ in range(90):
-                    if call.JOIN_LINE in seen["chat"]:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(5)
-                for who, kind, text in GROUP:
-                    d = devices[who]
-                    other = devices["b" if who == "a" else "a"]
-                    await d.quiet()
-                    await other.quiet()
-                    started = time.time()
-                    if kind == "to":
-                        first.append(await d.ask(kokoro, text))
-                        spans.append((started, d.last_end))
-                    else:
-                        end = await d.say(kokoro, text)
-                        spans.append((started, end))
-                        await asyncio.sleep(max(0.0, end - time.time()) + 10)
-                        nots.append((kind, end, end + 10))
-                await asyncio.sleep(3)
-                await devices["a"].ask(kokoro, "Valor, please leave the call now, thanks.", wait=False)
-                reason = await asyncio.wait_for(calling, 300)
-                calling = None
-            finally:
-                if calling is not None:
-                    calling.cancel()
-                for d in devices.values():
-                    await d.close()
-            return session, reason, first, spans, nots
-
-    session, reason, first, spans, nots = asyncio.run(go())
-    rows = asyncio.run(bridges.rows(dsn, session))
-    says = [{**r["payload"]["result"], "at": r["at"].timestamp()} for r in rows
-            if r["type"] == "effect.outcome" and "spoken_text" in (r["payload"]["result"] or {})]  # fmt: skip
-    starts = sorted((x["at"] - x["played_s"], x["spoken_text"] in shorts) for x in says if x["played_s"])
-    stray = [(kind, t - e0) for kind, e0, e1 in nots for t, short in starts if short and e0 < t <= e1]
-    answered_not = [
-        (kind, t - e0) for kind, e0, e1 in nots for t, short in starts if not short and e0 < t <= e1
-    ]
-    into = [t for t, short in starts if short and any(s0 <= t <= s1 for s0, s1 in spans)]
-    heard = sorted(g for g in first if g != float("inf"))
-    p90 = lambda xs: xs[int(0.9 * (len(xs) - 1))]
-    print(json.dumps({"says": [{k: x[k] for k in ("spoken_text", "played_s", "cut")} for x in says],
-                      "first": first, "stray": stray, "answered_not": answered_not, "reason": reason,
-                      "timing": [x for x in seen["log"] if "after their last sound" in x or " judged " in x]},
-                     indent=1))  # fmt: skip
-    print(f"live group: first sound {statistics.median(heard):.2f} s median, {p90(heard):.2f} s p90 over "
-          f"{len(heard)} of {len(first)} turns to him; {sum(1 for _, s in starts if s)} short lines, {len(stray)} "
-          f"on turns not to him, {len(into)} begun while a device spoke; {len(answered_not)} answers on turns "
-          f"not to him")  # fmt: skip
-    assert not stray and not into
-    assert len(heard) == len(first)
 
 
 CHATTER = (
@@ -850,7 +534,7 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     replies = [
         x
         for x in says
-        if out["greet_at"] < x["at"] < out["vala_at"] and x["spoken_text"] not in (*call.ACKS, *call.THINKS)
+        if out["greet_at"] < x["at"] < out["vala_at"]
     ]
     assert len(replies) == 1, replies
     # "Vala" answered.
@@ -858,12 +542,8 @@ def test_a_group_call_on_a_calendar_event_with_a_notetaker(dsn, tmp_path, monkey
     # No sound of his while the third person talked.
     start, stop = out["third"]
     assert not [x for x in says if start < x["at"] - x["played_s"] < stop], (start, stop)
-    # No ok and no answer to his name inside an aside.
+    # No answer to his name inside an aside.
     assert not [x for x in says if out["aside_at"] < x["at"] - x["played_s"] < out["aside_end"]]
-    # Every ok was followed by an answer.
-    for x in says:
-        if x["spoken_text"] in (*call.ACKS, *call.THINKS):
-            assert [y for y in says if y["at"] > x["at"] and y["spoken_text"] not in call.ACKS], x
     # The decision said to the room recorded, its read-back posted.
     assert [t for t, _ in posts if re.search(r"thursday", t, re.IGNORECASE)], posts
     # Only the notetaker left: the call leaves.
@@ -932,12 +612,11 @@ class Device:
         return (later[0] - end) if later else float("inf")
 
     async def answered(self, end: float) -> None:
-        """Until Valor's answer after `end` is over: its turn written (past the short lines said while
-        the mind writes, `call.ACKS` and `HOLDS`), then quiet. A person told "Ok" waits for the answer;
-        on quiet alone the asker spoke over it (the live run, 2026-11-28)."""
+        """Until Valor's answer after `end` is over: Live's turn complete, then quiet (on quiet alone the
+        asker spoke over a reply with a pause in it, the live run, 2026-11-28)."""
         for _ in range(240):
             if any(
-                re.search(r"turn \w+ (?:written in|dropped before|failed)", x)
+                re.search(r"Live's turn \w+ complete|Live completed a turn", x)
                 for x in self.seen["log"][self.logged :]
             ):
                 break
@@ -1000,9 +679,8 @@ class Device:
         return {"chat": self.seen["chat"][before:], "frames": len(self.voice) - heard}
 
     async def cut_in(self, kokoro, ask: str, over: str, *, by=None) -> dict:
-        """Ask for a long answer, and 2 s into it, past a short "Ok."
-        (`call.ACKS`), say `over` (from `by`); when `over` began, for the say
-        it cut, if any."""
+        """Ask for a long answer, and 2 s into it say `over` (from `by`);
+        when `over` began, for the say it cut, if any."""
         await self.quiet()
         end = await self.say(kokoro, ask)
         for _ in range(240):
