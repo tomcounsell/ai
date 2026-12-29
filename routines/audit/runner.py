@@ -32,7 +32,9 @@ repository itself; a graph that cannot be read starts it anyway, the
 failure named. Ten or more commits on the default branch in thirty days is
 active, else quiet, which the instruction says. The instruction names the tiers due:
 weekly; monthly on the month's first audit day (date 1-7); quarterly on
-that day in January, April, July and October.
+that day in January, April, July and October. The security review's
+also names the week's OWASP ASVS chapter (`chapter`), one a week, sign-in,
+sessions and permissions first (Tom, 2026-12-29).
 
 Daily, `dependencies` only (P-061; a KEV-listed Vite alert opened the day
 after a Wednesday review sat 5 days with no task, 2026-12-17): from 12:00
@@ -83,6 +85,16 @@ WEEK = " It is not urgent: group it with what the same fix covers."
 KEV_FEED = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 KEV_DAY = "audit.kev"  # on the objective, naming the UTC day the alerts were matched
 MERGES = {"pr": "lands by pull request", None: "lands by push to its branch"}
+# OWASP ASVS 5.0's chapters, one a week: sign-in, sessions and permissions
+# first (Tom, 2026-12-29), from the week of `CHAPTER_START`.
+CHAPTERS = (
+    "V6 Authentication", "V7 Session Management", "V8 Authorization", "V1 Encoding and Sanitization",
+    "V2 Validation and Business Logic", "V3 Web Frontend Security", "V4 API and Web Service",
+    "V5 File Handling", "V9 Self-contained Tokens", "V10 OAuth and OIDC", "V11 Cryptography",
+    "V12 Secure Communication", "V13 Configuration", "V14 Data Protection",
+    "V15 Secure Coding and Architecture", "V16 Security Logging and Error Handling", "V17 WebRTC",
+)  # fmt: skip
+CHAPTER_START = date(2026, 12, 28)  # a Monday
 
 
 class Unread(Exception):
@@ -149,6 +161,11 @@ def tiers(day: date) -> list[str]:
     return due
 
 
+def chapter(day: date) -> str:
+    """The ASVS chapter for the Monday-starting week of `day`."""
+    return CHAPTERS[(day - CHAPTER_START).days // 7 % len(CHAPTERS)]
+
+
 def instruction(r: str, base: str, repo: str, spec: workspace.Spec, day: date, active: bool | None,
                 why: list[str], last: str | None) -> str:  # fmt: skip
     """The review task's instruction: the routine's, then today's facts."""
@@ -166,6 +183,7 @@ def instruction(r: str, base: str, repo: str, spec: workspace.Spec, day: date, a
         ),
         activity,
         f"Every FIX and FIXED key starts `{r}:{repo}:`.",
+        *([f"This week's OWASP ASVS chapter: {chapter(day)}."] if r != DEPENDENCIES else []),
         *why,
     ]
     if last:

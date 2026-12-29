@@ -5,7 +5,7 @@ test database, unprovisioned. Live spend: none."""
 
 import asyncio
 import pathlib
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -559,3 +559,77 @@ def test_the_security_routine_reads_no_alerts_and_starts_no_daily_fix(fresh, her
     s = Started()
     fire(fresh, "security", TUE, s, gh, kev=kev)
     assert not s.calls and gh.read == [] and kev.reads == 0
+
+
+# -- the security review's depth (Tom, 2026-12-29) -------------------------------------
+
+
+def test_one_asvs_chapter_a_week_sign_in_sessions_and_permissions_first_all_17_then_again():
+    first = [audit.chapter(d) for d in (date(2026, 12, 30), date(2027, 1, 6), date(2027, 1, 13))]
+    assert first == ["V6 Authentication", "V7 Session Management", "V8 Authorization"]
+    weeks = [audit.chapter(date(2026, 12, 28) + timedelta(days=7 * i)) for i in range(18)]
+    assert len(set(weeks[:17])) == 17 == len(audit.CHAPTERS) and weeks[17] == weeks[0]
+    assert {f"V{n} " for n in range(1, 18)} == {c.split(" ")[0] + " " for c in audit.CHAPTERS}
+    assert audit.chapter(date(2027, 1, 4)) == audit.chapter(date(2027, 1, 10))  # a Monday and its Sunday
+
+
+def test_the_security_review_names_the_weeks_chapter_and_the_dependency_review_none(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "security", "2026-12-30", s)
+    fire(fresh, "dependencies", "2026-12-30", s)
+    sec, dep = s.reviews()
+    assert "This week's OWASP ASVS chapter: V6 Authentication." in sec["instruction"]
+    assert "ASVS chapter:" not in dep["instruction"]
+
+
+def test_the_security_instruction_reads_old_code_proves_locally_and_lists_open_issues():
+    sec = routines.load("security").instruction
+    for said in (
+        "Every week, in every repository, whether or not it had commits",
+        "The first pass is the ways in: sign-up, sign-in, invitations, sign-in codes",
+        "account merging and roles",
+        "a stranger (not signed in), an ordinary signed-in user",
+        "and a removed user",
+        "through the shared helpers",
+        "signs someone in, gives access, or saves data",
+        "throwaway test on this local copy",
+        "its own local test database",
+        "never a production, staging or remote database, site, API or service",
+        "commit and push nothing",
+        "`read, not run`",
+        "every other caller of the same code",
+        "everything else that code saves",
+        "whatever their label",
+        "age in days",
+        "keyed `issue:<number>`",
+        "this week's OWASP ASVS chapter",
+        "Counts: critical N, high N, medium N, low N; proven N, read not run N",
+        "`Areas read:`",
+    ):
+        assert said in sec, said
+    assert "nothing new" not in sec  # no quiet-repository early stop
+    assert "S4 endpoints and permissions: weekly, the week's area" in sec
+    assert "S15 one OWASP ASVS chapter: weekly" in sec and "monthly" not in sec.split("S15")[1].split("\n")[0]
+
+
+def test_last_weeks_areas_read_reaches_the_reviewer(fresh, here):
+    spec(here, "alpha", "acme/app")
+    s = Started()
+    fire(fresh, "security", WED, s)
+    end(fresh, s.reviews()[0]["task"], "Done: read the ways in.\nAreas read: ways in")
+    fire(fresh, "security", WED_LATER, s)
+    assert "Areas read: ways in" in s.reviews()[-1]["instruction"]
+
+
+def test_an_open_security_issue_starts_one_fix_and_none_the_next_week(fresh, here):
+    spec(here, "alpha", "acme/app")
+    note = "Done: issue #7, 30 days open.\nFIX security:acme/app:issue:7 week invitations lack a team check"
+    s = Started()
+    fire(fresh, "security", WED, s)
+    end(fresh, s.reviews()[0]["task"], note)
+    fire(fresh, "security", WED, s, hour=13)
+    fire(fresh, "security", WED_LATER, s)
+    end(fresh, s.reviews()[-1]["task"], note)
+    fire(fresh, "security", WED_LATER, s, hour=13)
+    assert [c["marker"]["finding"]["keys"] for c in s.fixes()] == [["security:acme/app:issue:7"]]

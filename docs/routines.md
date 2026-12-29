@@ -81,8 +81,22 @@ spec sorting before it moves the review to that spec's Mac. Every repository
 gets both reviews (Tom, 2026-12-08: "2 per repo means 2 separate scans"),
 except that dependencies skips one whose dependency graph lists no package.
 A quiet repository (under 10 default-branch commits in 30 days) with no
-change since its last review may end at once with nothing new (its
-instruction says what counts as a change for each review).
+new alert and no lockfile change may end its dependency review at once
+with nothing new. The security review never ends early (Tom, 2026-12-29):
+each week, commits or none, it reads one area of existing code in full (the
+ways in first: sign-up, sign-in, invitations, sign-in codes, account merging,
+roles; its note's `Areas read:` line, carried by the next week's
+instruction, says which are done), asks what a stranger, an ordinary user
+and a removed user can reach that is not theirs, proves each finding with a
+throwaway test against the local copy's own test database (never a live,
+staging or remote target) or marks it `read, not run`, checks the code's
+other callers and what else it saves, lists the open issues and pull
+requests describing a security weakness with their age (`FIX
+...:issue:<n>` for one with no fix under way), and reads one OWASP ASVS
+chapter, which the runner names (`chapter`: V6 Authentication, V7 Session
+Management, V8 Authorization first, then the rest, one per Monday-starting
+week from 2026-12-28, all 17 in turn). Its note ends with a `Counts:` line
+by severity, proven and read-not-run.
 The review task reports and changes no code. Its note lists what is new,
 fixed, still open with its age, and not readable, then a `FIX
 <key>[,<key>...] <now|week>` line per fix a task should make (findings one
