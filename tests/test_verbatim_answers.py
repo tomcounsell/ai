@@ -17,12 +17,18 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 
 def test_the_record_is_both_texts_verbatim_with_who_how_and_when_and_says_only_they_are_decided():
     shown = "Pick the host?\n\n  two lines, kept as they are  \n\nValor recommends: the cheap one"
-    by_button = ledger.heard(ledger.said(shown, "Cheap", chose=True, by="Jo", via="Jo's desk, canvas", at="2026-12-30"))
+    by_button = ledger.heard(
+        ledger.said(shown, "Cheap", chose=True, by="Jo", via="Jo's desk, canvas", at="2026-12-30")
+    )
     assert by_button == (f"Shown to Jo (Jo's desk, canvas, 2026-12-30):\n{shown}\n"
                          f'Jo chose the button "Cheap".\n{ledger.REACH}')  # fmt: skip
     wrote = ledger.heard(ledger.said(shown, "neither,\nask Kim", chose=False, by="Jo", via="chat", note=""))
-    assert wrote.endswith("\nJo wrote:\nneither,\nask Kim\nOnly these words are decided; anything more is not approved: ask again.")
-    reacted = ledger.heard(ledger.said(shown, ":+1:", chose=False, reacted=True, by="Tom", via="slack reaction"))
+    assert wrote.endswith(
+        "\nJo wrote:\nneither,\nask Kim\nOnly these words are decided; anything more is not approved: ask again."
+    )
+    reacted = ledger.heard(
+        ledger.said(shown, ":+1:", chose=False, reacted=True, by="Tom", via="slack reaction")
+    )
     assert "\nTom reacted :+1:.\n" in reacted
     spoken = ledger.heard(ledger.said("[0:01] Valor (spoke): Ship it?", "[0:02] Tom (spoke): yes", chose=False,
                                       spoken=True, by="Tom", via="Meet call, as transcribed"))  # fmt: skip
@@ -45,8 +51,18 @@ def item(**cells) -> dict[str, str]:
     [
         ({"Answer": "Grant both reads", "Answered where": "Slack"}, "Approve", True, ""),  # a tap: its button
         ({"Answer": "Not yet", "Answered where": "Slack"}, "No", True, ""),
-        ({"Answer": "Grant both reads", "Answered where": "Desk"}, "Grant both reads", True, ""),  # the canvas button
-        ({"Answer": "Grant both reads", "Note": "only the start one"}, "Grant both reads", True, "only the start one"),
+        (
+            {"Answer": "Grant both reads", "Answered where": "Desk"},
+            "Grant both reads",
+            True,
+            "",
+        ),  # the canvas button
+        (
+            {"Answer": "Grant both reads", "Note": "only the start one"},
+            "Grant both reads",
+            True,
+            "only the start one",
+        ),
         ({"Answer": "Other", "Note": "start read only"}, "start read only", False, ""),
         ({"Hand to": "Kim"}, "Not mine: ask Kim.", False, ""),
     ],
@@ -57,15 +73,22 @@ def test_an_answered_rows_pair_is_what_it_showed_and_the_button_or_words_given_n
 ):
     said = desk.said_of(item(**cells, **{"Answered by": "Tom", "Answered at": "2026-12-29T14:20:00Z"}))
     assert (said["gave"], said["chose"], said["note"]) == (gave, chose, note)
-    assert said["shown"] == "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads"
+    assert (
+        said["shown"]
+        == "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads"
+    )
     assert "Approved" not in ledger.heard(said)
 
 
 def test_one_answer_by_two_paths_is_one_identity_and_another_answer_is_another():
     tapped = item(Answer="Grant both reads", **{"Answered where": "Slack"})
-    assert desk.identity(tapped) == desk.identity(item(Answer="Grant both reads", **{"Answered where": "Desk"}))
+    assert desk.identity(tapped) == desk.identity(
+        item(Answer="Grant both reads", **{"Answered where": "Desk"})
+    )
     assert desk.identity(tapped) != desk.identity(item(Answer="Not yet"))
-    assert desk.identity(tapped) != desk.identity(item(Answer="Grant both reads", **{"Asked since": "2026-12-30 10:00"}))
+    assert desk.identity(tapped) != desk.identity(
+        item(Answer="Grant both reads", **{"Asked since": "2026-12-30 10:00"})
+    )
 
 
 def read(path: str) -> str:
@@ -87,7 +110,10 @@ def test_the_rule_is_written_where_each_session_reads_it_and_the_old_widening_se
         assert words in conduct, words
     assert "--kind ask|decision|owed" not in conduct
     converse = read("skills/sdlc/converse.md")
-    assert 'Accepted: <your recommendation' not in converse and "act answer` holding your answers and the chat's" not in converse
+    assert (
+        "Accepted: <your recommendation" not in converse
+        and "act answer` holding your answers and the chat's" not in converse
+    )
     assert '--text "<its read-back>"' not in converse
     for words in (
         '`valor-record act answer` that task with `--from <the reaction\'s record> --by tom --via "slack reaction :+1:"`',

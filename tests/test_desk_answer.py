@@ -286,12 +286,14 @@ def test_another_macs_item_goes_to_that_mac_and_waits_for_the_sheet_when_it_cann
     assert (off_sheet["gave"], off_sheet["chose"], off_sheet["shown"]) == ("Approve", True, sent[0][2]["said"]["shown"])
 
 
-INCIDENT = dict(
-    needed="Decide the client slice's two read grants and two last-page choices",
-    Context="The proposal's first slice: a start read and a finish read beside each turn.",
-    Proposed="Grant both read grants for the slice; grade client messages after they go; cover the client "
-    "plus Valor's deliveries to Tom.",
-)
+INCIDENT = {
+    "needed": "Decide the client slice's two read grants and two last-page choices",
+    "Context": "The proposal's first slice: a start read and a finish read beside each turn.",
+    "Proposed": (
+        "Grant both read grants for the slice; grade client messages after they go; cover the client "
+        "plus Valor's deliveries to Tom."
+    ),
+}
 
 
 def test_the_incident_card_tapped_passes_on_what_tom_read_and_the_button_and_never_approved_words(

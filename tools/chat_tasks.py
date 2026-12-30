@@ -158,8 +158,8 @@ class TaskStart(_ChatTask):
             context = str(action.payload.get("context") or "").strip()
             if (pair := await self.said(conn, action.payload)) is not None:
                 # Started from a person's answer: it goes no further than their words (answer.reach).
-                context = "\n\n".join(x for x in (context, f"Decided by {pair['by']}, verbatim; this task goes no "
-                                                     f"further than these words:\n{ledger.heard(pair)}") if x)  # fmt: skip
+                decided = f"Decided by {pair['by']}, verbatim; this task goes no further than these words:"
+                context = "\n\n".join(x for x in (context, f"{decided}\n{ledger.heard(pair)}") if x)
             child = await tasks.start_child(
                 conn,
                 parent,

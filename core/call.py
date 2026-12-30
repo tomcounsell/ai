@@ -878,6 +878,9 @@ UPDATE = (
     "The state now:\n{topics}\n\nThe reading before the call:\n{reading}\n\nThe notes before the call:\n"
     "{prep}\n\nThe call since the last update, each line numbered:\n{so_far}"
 )
+# A decision in the call's summary that no line shows anyone saying (Tom, 2026-12-30: "only what a human read
+# and said can be entered in the decision log").
+UNHEARD = "Not recorded, since no line of the call shows who said it (the summary's words only): ask again if it matters:"
 # An update's decision: the line it was said in, and its read-back; that line's speaker.
 UPDATE_LINES = 20  # lines heard since the last update kept that ask for one
 DECIDED = re.compile(r"^[ \t*-]*Decided: #(\d+):[ \t]*(.+)$\n?", re.MULTILINE)
@@ -3198,8 +3201,7 @@ class Call:
         unheard = [d for d in decided if not d.get("fact")]
         return [
             head, *(f"- {d['decision']} (fact {d['fact']})" for d in decided if d.get("fact")),
-            *(["Not recorded, since no line of the call shows who said it (the summary's words only): ask "
-               "again if it matters:"] if unheard else []),
+            *([UNHEARD] if unheard else []),
             *(f"- {d['decision']}" for d in unheard),
         ]  # fmt: skip
 

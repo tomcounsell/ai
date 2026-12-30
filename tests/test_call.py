@@ -2679,7 +2679,7 @@ def test_a_decision_only_the_summary_names_is_no_fact_and_the_report_says_to_ask
 
     memory.reset()
     try:
-        c, text, kept, facts = run(go())
+        _, text, kept, facts = run(go())
     finally:
         memory.reset()
     claims = {f["claim"] for f in facts}
