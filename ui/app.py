@@ -527,7 +527,7 @@ async def task_modal(conn, request: web.Request) -> web.Response:
     turn_rows = ""
     if recent:
         turn_rows = f"<h3>Turns <small class=muted>newest {len(recent)} of {len(turns)}</small></h3>" + table(
-            ["started", "state", "model", "outcome", "#took"],
+            ["started", "state", "model", "outcome", "#took", "subagents"],
             [
                 [
                     when(t["started"]),
@@ -539,6 +539,9 @@ async def task_modal(conn, request: web.Request) -> web.Response:
                             ((t["ended"] or datetime.now(t["started"].tzinfo)) - t["started"]).total_seconds()
                         )
                     ),
+                    esc(f"{a['subagents']}, depth {a['deepest']}, ") + usd(a["usd_micros"])
+                    if (a := t["agents"])
+                    else "",
                 ]
                 for t in recent
             ],

@@ -121,6 +121,52 @@ def task_line(t: dict) -> str:
     return out
 
 
+def _k(n: int) -> str:
+    return f"{n / 1e6:.1f}M" if n >= 1_000_000 else f"{n / 1000:.1f}K" if n >= 1000 else str(n)
+
+
+def _span(a: dict) -> str:
+    # Python 3.9's fromisoformat does not read a trailing Z.
+    stamps = [str(a.get(k)).replace("Z", "+00:00") for k in ("started", "ended")]
+    try:
+        began, ended = (datetime.fromisoformat(x) for x in stamps)
+    except ValueError:
+        return ""
+    s = round((ended - began).total_seconds())
+    if s >= 3600:
+        return f", {s // 3600}h{s % 3600 // 60:02d}m"
+    return f", {s // 60}m{s % 60:02d}s" if s >= 60 else f", {s}s"
+
+
+def agent_lines(agents: list) -> list:
+    """A turn's recorded agent tree, one indented line per agent, each
+    under the agent that started it, in the order they started."""
+    known = {a["id"] for a in agents}
+    under: dict = {}
+    for a in agents:
+        under.setdefault(a.get("parent") if a.get("parent") in known else None, []).append(a)
+    lines: list = []
+
+    def walk(a: dict, level: int) -> None:
+        t = a.get("tokens") or {}
+        took_in = sum(int(t.get(k) or 0) for k in ("input", "cache_write", "cache_read"))
+        named = "main" if a["id"] == "main" else f"{a['id']} {a.get('type') or '(type unknown)'}"
+        start = f", from step {a['parent_step']} of {a['parent']}" if a.get("parent_step") else ""
+        if a.get("started_in"):
+            start += f", begun in turn {a['started_in']}"
+        usd = f"${(a.get('usd_micros') or 0) / 1_000_000:,.4f}" + (" (unpriced)" if a.get("unpriced") else "")
+        lines.append(
+            f"    {'  ' * level}{'└ ' if level else ''}{named} {a.get('model') or '(model unknown)'}{start}, "
+            f"{a.get('steps', 0)} step{'' if a.get('steps') == 1 else 's'}, {_k(took_in)} in / {_k(int(t.get('output') or 0))} out, {usd}{_span(a)}"
+        )
+        for child in under.get(a["id"], []):
+            walk(child, level + 1)
+
+    for a in under.get(None, []):
+        walk(a, 0 if a["id"] == "main" else 1)
+    return lines
+
+
 def _age(w: dict) -> str:
     return f"{w['hours']}h ({w['tom_working_hours']}h of Tom's working hours)"
 
@@ -460,9 +506,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"(earlier: --before {out[-1]['record']})")
     else:
         for r in out:
-            print(
-                f"{r['id']:>7} {_when(r['at'])} {r['type']:<18} {json.dumps(r['payload'], ensure_ascii=False)}"
-            )
+            p = r["payload"]
+            tree = p.pop("agents", None) if r["type"] == "turn.ended" and isinstance(p, dict) else None
+            print(f"{r['id']:>7} {_when(r['at'])} {r['type']:<18} {json.dumps(p, ensure_ascii=False)}")
+            for line in agent_lines(tree or []):
+                print(line)
     return 0
 
 

@@ -454,6 +454,28 @@ outlives Claude Code's housekeeping. It follows no link, skips a file not
 regular, sparse, or with more links than one; a failed copy says `no_transcript`.
 A Codex turn's session file is its rollout (below), copied the same way.
 
+A Claude Code turn's `turn.ended` also records the turn's agent tree,
+`agents`: metadata only, so it stays when the workspace is cleaned up.
+It is read from what Claude Code writes, past the offset each file's copy
+began at, so a resumed session counts only this turn. The sources are each
+subagent's `agent-<id>.meta.json` (type, depth, the call that started it,
+finished) and the rows' `timestamp` and, of assistant rows, `message.id`,
+`model`, `usage` and `tool_use` ids. One entry per agent, `main` first:
+`id`, `parent`, `depth`, `type`, `model`, `started`, `ended`, `steps` (one
+distinct `message.id`; `<synthetic>` rows are none), `tokens` (input,
+cache write, cache read, output), `usd_micros` (each step priced as the
+gateway prices it, `unpriced` when the model is not in the table),
+`parent_step` (the parent's step this turn that started it) and
+`finished`. A subagent continued from an earlier turn carries
+`started_in`, and its parent comes from that turn's record. With no record
+(a session older than the tree), the parent comes from a byte search for
+the call's id, and its step is null. An agent with no meta file or no
+starting call is kept with nulls and named in `agents_skipped`. An
+unreadable session gives `no_agents`. Nothing of a prompt, an output, a
+tool's input or result, or a description is kept. `valor-record task`
+prints the tree under each `turn.ended` row; the dashboard's task modal
+shows each turn's subagent count, depth and cost.
+
 ## Metering through the gateway
 
 Serves the constraint **bounded authority, metered spending**: every model call a

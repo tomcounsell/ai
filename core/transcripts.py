@@ -65,9 +65,10 @@ class Transcript:
     layout: str = "claude_code"
 
 
-def collect(t: Transcript) -> tuple[list[tuple[str, int]], list[dict[str, str]]]:
+def collect(t: Transcript, sub_suffix: str = ".jsonl") -> tuple[list[tuple[str, int]], list[dict[str, str]]]:
     """The session's files as (name, open descriptor), the caller closing
-    each, and the files skipped with why. Raises `LookupError` when no
+    each, and the files skipped with why: the session file and each
+    subagent's `agent-*<sub_suffix>`. Raises `LookupError` when no
     project directory holds the session file."""
     from core import workspace
 
@@ -79,14 +80,14 @@ def collect(t: Transcript) -> tuple[list[tuple[str, int]], list[dict[str, str]]]
         if projects is None:
             raise LookupError(f"no projects directory: {why or f'{t.root}/projects does not exist'}")
         try:
-            return _collect(projects, t.session_id)
+            return _collect(projects, t.session_id, sub_suffix)
         finally:
             os.close(projects)
     finally:
         os.close(anchor)
 
 
-def _collect(projects: int, session_id: str):
+def _collect(projects: int, session_id: str, sub_suffix: str = ".jsonl"):
     from core import workspace
 
     session = f"{session_id}.jsonl"
@@ -130,7 +131,7 @@ def _collect(projects: int, session_id: str):
             return files, skipped
         try:
             for entry in sorted(os.listdir(sub)):
-                if entry.startswith("agent-") and entry.endswith(".jsonl"):
+                if entry.startswith("agent-") and entry.endswith(sub_suffix):
                     take(f"{sub_dir}/{entry}", sub, entry)
         finally:
             os.close(sub)
@@ -324,3 +325,229 @@ def anchored(
         return None
     path = Path(config_dir)
     return Transcript(str(path.parent), path.name, session_id, layout)
+
+
+# -- the turn's agent tree ------------------------------------------------------------------
+#
+# Metadata only, from what Claude Code writes: each subagent's
+# `agent-<id>.meta.json`, and in every session file the rows' `timestamp`
+# and, of assistant rows, `message.id`, `message.model`, `message.usage`
+# and the ids of `tool_use` blocks. Rows are decoded in memory and dropped;
+# no text, tool input, tool result, description or name is kept.
+
+SYNTHETIC = "<synthetic>"  # a row Claude Code writes itself, not a model call
+TOKENS = {
+    "input": "input_tokens",
+    "cache_write": "cache_creation_input_tokens",
+    "cache_read": "cache_read_input_tokens",
+    "output": "output_tokens",
+}
+
+
+def agent_meta(m: dict[str, Any]) -> dict[str, Any]:
+    """What a subagent's `agent-<id>.meta.json` says of it: its `type`,
+    `depth`, whether it `finished`, the `tool_use_id` of the call that
+    started it, and the `model` it was asked for (None when unnamed)."""
+    return {
+        "type": m.get("agentType"),
+        "depth": m.get("spawnDepth") or 1,
+        "finished": bool(m.get("finished")),
+        "tool_use_id": m.get("toolUseId"),
+        "model": m.get("model"),
+    }
+
+
+def _new_rows(fd: int, offset: int):
+    """The decoded rows of the file past `offset`; a line that does not
+    decode (one cut short, or the tail of a row the offset falls inside) is
+    skipped."""
+    with os.fdopen(os.dup(fd), "rb") as f:
+        f.seek(offset)
+        for line in f:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                yield row
+
+
+def _read_file(fd: int, offset: int) -> dict[str, Any] | None:
+    """One agent's part of the turn: its first and last row's time, its
+    steps in order (`message.id` -> model and usage, each once), and the
+    step each `tool_use` it made is in. None when the file has no new row."""
+    from core import spending
+
+    first = last = None
+    steps: dict[str, tuple[int, str, dict]] = {}
+    spawned: dict[str, int] = {}
+    for row in _new_rows(fd, offset):
+        at = row.get("timestamp")
+        if isinstance(at, str):
+            first, last = first or at, at
+        message = row.get("message")
+        if row.get("type") != "assistant" or not isinstance(message, dict):
+            continue
+        mid, model = message.get("id"), message.get("model")
+        if not isinstance(mid, str) or not isinstance(model, str) or model == SYNTHETIC:
+            continue
+        if mid not in steps:
+            usage = message.get("usage")
+            steps[mid] = (len(steps) + 1, model, usage if isinstance(usage, dict) else {})
+        step = steps[mid][0]
+        for block in message.get("content") if isinstance(message.get("content"), list) else ():
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and isinstance(block.get("id"), str)
+            ):
+                spawned[block["id"]] = step
+    if first is None and not steps:
+        return None
+    tokens = dict.fromkeys(TOKENS, 0)
+    usd, unpriced = 0, False
+    for _, model, usage in steps.values():
+        for k, field in TOKENS.items():
+            tokens[k] += int(usage.get(field) or 0)
+        price, stand_in = spending.charge_prices(model)
+        usd += spending.cost(usage, price)
+        unpriced = unpriced or stand_in
+    return {
+        "started": first,
+        "ended": last,
+        "steps": len(steps),
+        "model": next(reversed(steps.values()))[1] if steps else None,
+        "tokens": tokens,
+        "usd_micros": usd,
+        "unpriced": unpriced,
+        "spawned": spawned,
+    }
+
+
+def _holds(fd: int, needle: bytes, end: int) -> bool:
+    """Whether the file's first `end` bytes hold `needle`, read in pieces."""
+    pos, keep = 0, len(needle) - 1
+    tail = b""
+    while pos < end:
+        piece = os.pread(fd, min(1 << 22, end - pos), pos)
+        if not piece:
+            break
+        if needle in tail + piece:
+            return True
+        tail = piece[-keep:] if keep else b""
+        pos += len(piece)
+    return False
+
+
+def _agent_id(name: str) -> str:
+    return name.rsplit("/", 1)[-1].removeprefix("agent-").removesuffix(".meta.json").removesuffix(".jsonl")
+
+
+def read_agents(
+    t: Transcript, copied: list[dict[str, Any]], earlier: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """The turn's agent tree from its session directory, reading each file
+    past the offset its copy this turn began at (`copied`, `copy()`'s
+    records); `earlier`, each subagent id's place in the task's earlier
+    `agents` records. Blocking: run in a thread."""
+    offsets = {f["name"]: f["offset"] for f in copied}
+    main_name = f"{t.session_id}.jsonl"
+    files: list[tuple[str, int]] = []
+    metas: list[tuple[str, int]] = []
+    skipped: list[dict[str, str]] = []
+    try:
+        files, _ = collect(t)
+        metas, _ = collect(t, ".meta.json")
+        meta: dict[str, dict[str, Any]] = {}
+        for name, fd in metas:
+            if name == main_name:
+                continue
+            try:
+                with os.fdopen(os.dup(fd), "rb") as f:
+                    m = json.load(f)
+                meta[_agent_id(name)] = agent_meta(m if isinstance(m, dict) else {})
+            except (OSError, ValueError) as exc:
+                skipped.append({"id": _agent_id(name), "why": f"meta: {type(exc).__name__}: {exc}"})
+        read = {}
+        for name, fd in files:
+            part = _read_file(fd, offsets.get(name, 0))
+            if part is not None:
+                read["main" if name == main_name else _agent_id(name)] = part
+        started_by = {u: (who, step) for who, part in read.items() for u, step in part["spawned"].items()}
+        agents = []
+        for who, part in read.items():
+            del part["spawned"]
+            entry: dict[str, Any] = {
+                "id": who, "parent": None, "depth": 0, "type": None, "parent_step": None, "finished": None,
+            }  # fmt: skip
+            if who != "main":
+                m = meta.get(who)
+                if m is None:
+                    entry["depth"] = None
+                    if not any(s["id"] == who for s in skipped):
+                        skipped.append({"id": who, "why": "no meta file"})
+                else:
+                    entry.update(type=m["type"], depth=m["depth"], finished=m["finished"])
+                    part["model"] = part["model"] or m["model"]
+                    _place(entry, m["tool_use_id"], started_by, earlier.get(who), files, offsets, skipped)
+            agents.append({**entry, **part})
+    finally:
+        _close(files)
+        _close(metas)
+    agents.sort(key=lambda a: (a["id"] != "main", a["started"] or ""))
+    return {"agents": agents, **({"agents_skipped": skipped} if skipped else {})}
+
+
+def _place(entry, tool_use_id, started_by, before, files, offsets, skipped) -> None:
+    """A subagent's parent and the parent's step that started it: from this
+    turn's rows; for one continued from an earlier turn, from that turn's
+    record (with `started_in`), else from a byte search of the files' older
+    parts for the call's id, its step unknown."""
+    who = entry["id"]
+    if tool_use_id in started_by:
+        entry["parent"], entry["parent_step"] = started_by[tool_use_id]
+        return
+    if before is not None:
+        entry.update(parent=before.get("parent"), parent_step=before.get("parent_step"))
+        entry["started_in"] = before.get("started_in")
+        return
+    if tool_use_id:
+        needle = tool_use_id.encode()
+        for name, fd in files:
+            other = "main" if "/" not in name else _agent_id(name)
+            if other != who and _holds(fd, needle, offsets.get(name, 0)):
+                entry["parent"] = other
+                return
+    skipped.append({"id": who, "why": "no row names the call that started it"})
+
+
+async def _earlier(conn, task_id: str) -> dict[str, dict[str, Any]]:
+    """Each subagent's place in the task's earlier `agents` records: its
+    parent, the parent's step, and the turn it began in."""
+    rows = await (
+        await conn.execute(
+            "SELECT payload->>'turn_id', payload->'agents' FROM events WHERE task_id = %s "
+            "AND type = 'turn.ended' AND payload ? 'agents' ORDER BY id",
+            (task_id,),
+        )
+    ).fetchall()
+    found: dict[str, dict[str, Any]] = {}
+    for turn_id, agents in rows:
+        for a in agents or []:
+            if a.get("id") != "main" and a["id"] not in found:
+                found[a["id"]] = {
+                    "parent": a.get("parent"),
+                    "parent_step": a.get("parent_step"),
+                    "started_in": a.get("started_in") or turn_id,
+                }
+    return found
+
+
+async def agents(conn, task_id: str, t: Transcript, copied: list[dict[str, Any]]) -> dict[str, Any]:
+    """What `turn.ended` gains of the turn's agent tree: `agents` (and
+    `agents_skipped`), or `no_agents` with the reason."""
+    try:
+        earlier = await _earlier(conn, task_id)
+        return await asyncio.to_thread(read_agents, t, copied, earlier)
+    except Exception as exc:  # noqa: BLE001  the tree never keeps turn.ended from being written
+        return {"no_agents": f"{type(exc).__name__}: {exc}"}

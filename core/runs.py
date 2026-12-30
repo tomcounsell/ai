@@ -355,6 +355,10 @@ async def _run_turn(
     async with await db.connect(dsn) as conn:
         if transcript is not None:
             ended.update(await transcripts.copy(conn, task_id, turn_id, transcript))
+            if transcript.layout == "claude_code" and "transcript" in ended:
+                ended.update(
+                    await transcripts.agents(conn, task_id, transcript, ended["transcript"]["files"])
+                )
         ended["metered_usd_micros"] = await spending.turn_spent(conn, task_id, turn_id)
         async with conn.transaction():
             if reaped:
@@ -649,8 +653,8 @@ def _flag(argv: list[str], name: str) -> str | None:
 def turns(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A task's turns from its ledger rows, oldest first: `state` (the stage
     of a fresh turn), `harness`, `model`, `session` (the Claude Code
-    session it ran in), `started`, and `ended` and `outcome` (None while
-    it runs)."""
+    session it ran in), `started`, and `ended`, `outcome` and `agents`
+    (None while it runs; `agents` is `tree()` of its `turn.ended`)."""
     found: dict[str, dict[str, Any]] = {}
     for row in rows:
         p = row["payload"]
@@ -664,9 +668,12 @@ def turns(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "started": row["at"],
                 "ended": None,
                 "outcome": None,
+                "agents": None,
             }
         elif row["type"] == "turn.ended" and p["turn_id"] in found:
-            found[p["turn_id"]].update(ended=row["at"], outcome=p.get("outcome"))
+            found[p["turn_id"]].update(
+                ended=row["at"], outcome=p.get("outcome"), agents=tree(p.get("agents"))
+            )
     return list(found.values())
 
 
@@ -686,12 +693,13 @@ def subagents(task_id: str, session_id: str | None) -> list[dict[str, Any]]:
                 written = meta.with_name(meta.name.removesuffix(".meta.json") + ".jsonl").stat().st_mtime
             except OSError, ValueError:
                 continue
+            said = transcripts.agent_meta(m)
             found.append(
                 {
-                    "type": m.get("agentType"),
+                    "type": said["type"],
                     "description": m.get("description"),
-                    "depth": m.get("spawnDepth") or 1,
-                    "finished": bool(m.get("finished")),
+                    "depth": said["depth"],
+                    "finished": said["finished"],
                     "at": written,
                 }
             )
@@ -928,3 +936,17 @@ def _sandbox_marked(pid: int, turn_id: str) -> bool:
     another: GLOBAL_NAME filter, without logging the check."""
     denies = _sandbox_check()
     return bool(denies) and denies(pid, f"valor.turn.{turn_id}") and not denies(pid, "valor.turn.none")
+
+
+def tree(agents: list[dict[str, Any]] | None) -> dict[str, int] | None:
+    """A turn's recorded agent tree in short: how many subagents it ran,
+    the deepest, and what they cost. None when the turn recorded no tree
+    or ran no subagent."""
+    subs = [a for a in agents or [] if a.get("id") != "main"]
+    if not subs:
+        return None
+    return {
+        "subagents": len(subs),
+        "deepest": max(a.get("depth") or 0 for a in subs),
+        "usd_micros": sum(a.get("usd_micros") or 0 for a in subs),
+    }
