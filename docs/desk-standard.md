@@ -10,6 +10,10 @@ Feedback from anyone using a desk is a row on Valor's backlog Sheet; the
 standard and its prompt change together in one commit, and each desk's
 canvas takes the change by the fix-up prompt (Tom, 2026-12-29: "plan to
 improve as feedback comes in from anyone using this").
+A client's person's desk is written and read as the client's project's
+Google account, on the Mac the client is placed on; once recorded as a
+`board` fact about them, the watch passes each answer they give on a card
+to the client's product room (`core/desk.py` `pass_on`).
 
 ## Tabs
 

@@ -195,3 +195,19 @@ reply). It never holds another client's rows.
   It is a `desk-answer` fact about them in each of the client's projects,
   and the watch keeps it on every rewrite. Run `desk open --answer` again
   on a live desk to change it; the folder is then unused.
+
+## A client's board
+
+A desk-standard Sheet a client's person answers on its own canvas (an
+executive's decision board), not the read-only desk above.
+
+- **Read and write it as the project's Google account**, the `gws` a
+  project turn has, on the client's Mac; never as valor@yuda.me. The
+  account needs edit access to the Sheet: share it from an account that
+  has it, with no notification email.
+- **Record it** as a `board` fact about the person in the client's
+  project (`valor-record fact add SHEET_ID --about NAME --kind board --since
+  TIME --source LINK`, TIME when answers start counting). The watch then passes each
+  answer given on a card since then, once, to the product room's session
+  as a `desk` report, writing nothing to the board. Act on it there; never
+  give the Sheet a `desk` fact (its canvas tab is also named Desk).

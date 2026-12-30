@@ -339,6 +339,8 @@ def runner(
             desk.save_decided(decided, folder, live)
         # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
         await desk.keep(ctx.conn)
+        # Each client board's answers, read as its client's account, to its product room (`desk.pass_on`).
+        await desk.pass_on(ctx.conn)
         return getattr(say, "run_id", None)
 
     async def run(ctx: Context) -> Ran:

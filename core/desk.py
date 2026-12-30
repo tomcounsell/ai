@@ -54,7 +54,15 @@ A person's desk (Tom, 2026-12-26: "keep a sheet of items on someone's
 person per client (`clients`), its id a `desk` fact about them, owned by
 the project's Google account (`account`) and shared with them; only what
 was written for them (a `Desk:` line) is on it, and `keep` rewrites each
-when it differs. Read-only for them: no canvas, no Decision."""
+when it differs. Read-only for them: no canvas, no Decision.
+
+A client's board: a desk-standard Sheet a client's person answers on its
+own canvas (docs/desk-standard.md), its id a `board` fact about them, its
+since when its answers start counting. Read and written only as the
+project's Google account, on the client's Mac. `pass_on` reads its Items
+(never writing them) and gives each answer on a card since then, once, to
+the client's product room session as a `desk` report: its keys are the
+board's own, so no wait in the ledger stands for a row."""
 
 import json
 import re
@@ -154,13 +162,20 @@ def command(step: str) -> str:
 
 
 async def _table(
-    tab: str, header: list[str], google: Google, sheet: str = SHEET, last: str = "Z"
+    tab: str,
+    header: list[str],
+    google: Google,
+    sheet: str = SHEET,
+    last: str = "Z",
+    render: str | None = None,
 ) -> tuple[list[list[str]], bool]:
     """The tab's rows, each in `header`'s order by the tab's own header row,
-    and whether that row is `header` already."""
-    got = (await google(VALUES, "get", {"spreadsheetId": sheet, "range": f"'{tab}'!A1:{last}"}, None)).get(
-        "values"
+    and whether that row is `header` already; `render`, the values'
+    `valueRenderOption` when not Sheets' formatted default."""
+    params = {"spreadsheetId": sheet, "range": f"'{tab}'!A1:{last}"} | (
+        {"valueRenderOption": render} if render else {}
     )
+    got = (await google(VALUES, "get", params, None)).get("values")
     if not got:
         return [], False
     names = [str(c) for c in got[0]]
@@ -928,9 +943,11 @@ def _recent(at: str, today: date) -> bool:
         return False
 
 
-async def read_items(google: Google = own) -> list[dict[str, str]]:
+async def read_items(
+    google: Google = own, sheet: str = SHEET, render: str | None = None
+) -> list[dict[str, str]]:
     """The Items tab's rows by `ITEMS_HEADER`, each with its sheet `row`."""
-    got, _ = await _table(ITEMS, ITEMS_HEADER, google, last="AC")
+    got, _ = await _table(ITEMS, ITEMS_HEADER, google, sheet, last="AC", render=render)
     return [dict(zip(ITEMS_HEADER, r, strict=True)) | {"row": str(n)} for n, r in enumerate(got, start=2)]
 
 
@@ -1208,6 +1225,87 @@ async def keep(conn, specs: list | None = None, google: Callable[[str], Google] 
 
     for who, sheet, group, reply in await desks(conn, workspace.Spec.here() if specs is None else specs):
         await write_desk(sheet, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name))
+
+
+async def boards(conn, specs: list) -> list[tuple[str, str, list, datetime]]:
+    """Each client board among `specs`: its person, its Sheet (a live
+    `board` fact about them), the client's specs, and the fact's since;
+    none with memory off or unreachable."""
+    from core import memory
+
+    if not memory.on():
+        return []
+    found: dict[tuple[int, str], tuple[str, str, list, datetime]] = {}
+    for n, group in enumerate(clients(specs)):
+        for spec in group:
+            got = await _recall(memory.facts_read(conn, spec, {"kind": "board"}))
+            if got is None:
+                return []
+            for f in got["facts"]:
+                since = _moment(str(f["since"]), UTC)
+                for who in f["about"]:
+                    if since is not None:
+                        found.setdefault((n, f["claim"].strip()), (who, f["claim"].strip(), group, since))
+    return list(found.values())
+
+
+SERIAL = datetime(1899, 12, 30, tzinfo=UTC)  # Sheets' day 0, read as a wall time
+
+
+def _moment(text: str, zone) -> datetime | None:
+    """A board time as UTC: an ISO time (a trailing note, `Z` or ` UTC`
+    allowed; no zone is UTC), or a Sheets serial day in `zone`; None when
+    it is neither."""
+    text = text.strip()
+    try:
+        return (SERIAL + timedelta(days=float(text))).replace(tzinfo=zone).astimezone(UTC)
+    except ValueError, OverflowError:
+        pass
+    for n in (19, 16, 10):
+        try:
+            t = datetime.fromisoformat(text[:n].replace(" ", "T") if n > 10 else text[:n])
+        except ValueError:
+            continue
+        return t.replace(tzinfo=UTC) if t.tzinfo is None else t.astimezone(UTC)
+    return None
+
+
+async def pass_on(conn, specs: list | None = None, google: Callable[[str], Google] = account) -> None:
+    """Each client board's answers since its fact's since (`boards`), read
+    as the client's project's Google account, to the product room session
+    of the client's first project, else the operator chat's, each once
+    (a changed answer is another). A blank time is a row carried over from
+    before the board was read; a time that is not one is passed on."""
+    from zoneinfo import ZoneInfo
+
+    from core import intake, notices, workspace
+
+    for who, sheet, group, since in await boards(conn, workspace.Spec.here() if specs is None else specs):
+        g = google(group[0].name)
+        props = await g(
+            ("sheets", "spreadsheets"), "get", {"spreadsheetId": sheet, "fields": "properties.timeZone"}, None
+        )
+        zone = ZoneInfo(props.get("properties", {}).get("timeZone") or "UTC")
+        new = []
+        for r in await read_items(g, sheet, render="UNFORMATTED_VALUE"):
+            at = r["Answered at"].strip()
+            if r["Type"] not in CARDS or r["Closed"].strip() or not answered(r) or not at:
+                continue
+            if (t := _moment(at, zone)) is None or t >= since:
+                new.append(r)
+        if not new:
+            continue
+        room = _product_room(group[0].name)
+        channel, _, chat_id = (room or "").partition(":")
+        hearer = (
+            room and await intake.chat_session(conn, channel, chat_id)
+        ) or await intake.operator_session(conn)
+        for r in new if hearer else ():
+            at, words = r["Answered at"].strip(), answer_words(r)
+            text = (f'On "{r["Question"] or r["Title"]}", {who} decided on their board: {words}\n'
+                    f"https://docs.google.com/spreadsheets/d/{sheet}/edit")  # fmt: skip
+            about = f"board:{sheet}:{base(r['Key'])}:{digest(words + chr(10) + at)}"
+            await notices.request(conn, hearer, kind="desk", about_key=about, text=text, session=hearer)
 
 
 def _group(project: str) -> list:

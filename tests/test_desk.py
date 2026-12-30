@@ -1808,3 +1808,176 @@ def test_a_command_means_the_computer_in_the_wording_the_standard_and_the_skill(
     assert f"**{desk.COMPUTER}**" in standard
     skill = (root / "skills" / "valor" / "skills" / "toms-desk" / "SKILL.md").read_text()
     assert "gets no card on his phone" in skill and f'"{desk.COMPUTER}" tab' in skill
+
+
+# -- a client's board (docs/plans/a88f49ff-client-board-answers.md) ----------------------------
+
+
+class Board:
+    """A client's desk-standard boards as the project's Google account reads them: each Sheet's
+    Items rows (by `ITEMS_HEADER` name), its time zone, and every call with the project it ran as."""
+
+    def __init__(self, rows: dict[str, list[dict]], zone="Asia/Bangkok"):
+        self.rows, self.zone, self.calls = rows, zone, []
+
+    def __call__(self, project):
+        async def call(resource, method, params, body=None):
+            self.calls.append((project, resource, method, dict(params)))
+            if resource == ("sheets", "spreadsheets"):
+                return {"properties": {"timeZone": self.zone}}
+            assert params["range"] == f"'{desk.ITEMS}'!A1:AC"
+            header = desk.ITEMS_HEADER
+            return {
+                "values": [
+                    header,
+                    *([r.get(h, "") for h in header] for r in self.rows[params["spreadsheetId"]]),
+                ]
+            }
+
+        return call
+
+
+def _card(key, answer="", at="", kind="Approve", **more):
+    return {"Key": key, "Type": kind, "Title": f"T {key}", "Question": f"Q {key}?", "Answer": answer,
+            "Answered at": at, "Answered by": "Eli", "Answered where": "Desk", **more}  # fmt: skip
+
+
+def _board_specs(tmp_path, room, second=False):
+    from tests.test_record import SPEC
+
+    (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{room or -1008}"') + (
+        'client = "acme"\ngoogle = "ops@acme.example"\n' + (f'product_room = "telegram:{room}"\n' if room else "")))  # fmt: skip
+    if second:
+        (tmp_path / "projects" / "c.toml").write_text(
+            SPEC.format(name="c", chats='"telegram:-1009"') + 'client = "other"\ngoogle = "ops@other.example"\n')  # fmt: skip
+
+
+SINCE = "2026-12-29 11:20 UTC"  # as `memory.facts_read` gives a fact's since (`memory/facts.py` `day`)
+
+
+def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read_as_the_client(
+    fresh, tmp_path, monkeypatch
+):
+    """Each answer on a card since the board's fact, of every kind, reaches the product room's session
+    once, a changed one again; the board is only read, and only as the client's account."""
+    from core import db, tasks, workspace
+    from tests import bridges
+    from tests.test_record import session_brief
+
+    room = "-1001234567890"
+    rows = [
+        _card("E1", "Grant both read grants", "2026-12-30T02:00:00.123Z"),
+        _card("E2", "Brent first", "2026-12-29T12:00Z", kind="Choose"),
+        _card(
+            "E3", "Other", 46385.8, kind="Input", Note="Ask Ron first"
+        ),  # 2026-12-29 19:12 in Bangkok, 12:12 UTC
+        _card("E4", "", "2026-12-30T01:00:00Z", **{"Hand to": "Ron"}),
+        _card("E5", "Approve", "2026-12-29T04:00:00Z"),  # same day, before the since minute
+        _card("E6", "Approve", 46385.5),  # 2026-12-29 12:00 in Bangkok, 05:00 UTC: before
+        _card("E7", "Dismiss", ""),  # carried over with no time
+        _card("E8", "Approve", "2026-12-30T03:00:00Z", Closed="2026-12-30: settled elsewhere"),
+        _card("E9", "", ""),  # open
+        _card("E10", "Done", "2026-12-30T03:00:00Z", kind="FYI"),
+        _card("E10.t", "Dismiss", "2026-12-30T03:00:00Z", kind="Task"),
+        _card("E11", "Approve", "yesterday, by phone"),  # not a time: passed on, not dropped
+    ]
+    board = Board({"B1": rows})
+    with bridges.operator(tmp_path):
+        _board_specs(tmp_path, room)
+        Memory({"a": [{"name": "Eli Park", "aliases": [],
+                       "facts": [_fact("L/1", "B1", kind="board", since=SINCE)]}]}).install(monkeypatch)  # fmt: skip
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                await desk.pass_on(conn, workspace.Spec.all(), google=board)
+                await desk.pass_on(conn, workspace.Spec.all(), google=board)
+                once = await _reports(conn, s)
+                rows[1]["Answer"] = "Ron first"
+                await desk.pass_on(conn, workspace.Spec.all(), google=board)
+                return once, await _reports(conn, s)
+
+        once, again = asyncio.run(go())
+    link = "\nhttps://docs.google.com/spreadsheets/d/B1/edit"
+    assert sorted(r["text"] for r in once) == sorted([
+        f'On "Q E1?", Eli Park decided on their board: Approved: Grant both read grants{link}',
+        f'On "Q E2?", Eli Park decided on their board: Brent first{link}',
+        f'On "Q E3?", Eli Park decided on their board: Ask Ron first{link}',
+        f'On "Q E4?", Eli Park decided on their board: Not mine: ask Ron.{link}',
+        f'On "Q E11?", Eli Park decided on their board: Approved.{link}',
+    ])  # fmt: skip
+    assert len(again) == len(once) + 1 and f"Ron first{link}" in again[-1]["text"]
+    assert {p for p, *_ in board.calls} == {"a"}
+    assert {(r, m) for _, r, m, _ in board.calls} == {
+        (("sheets", "spreadsheets"), "get"),
+        (desk.VALUES, "get"),
+    }
+    assert all(
+        p.get("valueRenderOption") == "UNFORMATTED_VALUE" for _, r, _, p in board.calls if r == desk.VALUES
+    )
+
+
+def test_a_board_answer_with_no_product_room_reaches_the_operator_session_and_another_clients_board_its_own_account(
+    fresh, tmp_path, monkeypatch
+):
+    """With no product room, the operator chat's session hears it; each client's board is read as that
+    client's account only."""
+    from core import db, intake, workspace
+    from tests import bridges
+    from tests.test_record import SPEC
+
+    board = Board({"B1": [_card("E1", "Approve", "2026-12-30T02:00:00Z")], "B2": []}, zone="UTC")
+    with bridges.operator(tmp_path):
+        _board_specs(tmp_path, "", second=True)
+        (tmp_path / "projects" / "o.toml").write_text(
+            SPEC.format(name="o", chats=f'"telegram:{bridges.OPERATOR_CHAT}"')
+        )
+        Memory({
+            "a": [{"name": "Eli Park", "aliases": [], "facts": [_fact("L/1", "B1", kind="board", since=SINCE)]}],
+            "c": [{"name": "Eli Park", "aliases": [], "facts": [_fact("L/2", "B2", kind="board", since=SINCE)]}],
+        }).install(monkeypatch)  # fmt: skip
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                await desk.pass_on(conn, workspace.Spec.all(), google=board)
+                return await _reports(conn, await intake.operator_session(conn))
+
+        heard = asyncio.run(go())
+    by = {p["spreadsheetId"]: who for who, r, _, p in board.calls if r == desk.VALUES}
+    assert by == {"B1": "a", "B2": "c"}
+    assert [r["text"].split("\n")[0] for r in heard] == [
+        'On "Q E1?", Eli Park decided on their board: Approved.'
+    ]
+
+
+def test_a_board_is_never_a_desk_keep_writes(fresh, tmp_path, monkeypatch):
+    """A board's canvas tab is also named Desk: a person with a board and a desk has only the desk
+    among `keep`'s desks, and the board only among `boards`."""
+    from core import db, workspace
+    from tests import bridges
+
+    with bridges.operator(tmp_path):
+        _board_specs(tmp_path, "-1001")
+        Memory({"a": [{"name": "Eli Park", "aliases": [], "facts": [
+            _fact("L/1", "B1", kind="board", since=SINCE), _fact("L/2", "S9", kind="desk")]}]}).install(monkeypatch)  # fmt: skip
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                specs = workspace.Spec.all()
+                return await desk.desks(conn, specs), await desk.boards(conn, specs)
+
+        desks, boards = asyncio.run(go())
+    assert [d[1] for d in desks] == ["S9"] and [b[1] for b in boards] == ["B1"]
+
+
+def test_board_times_read_as_utc():
+    from zoneinfo import ZoneInfo
+
+    bkk, utc = ZoneInfo("Asia/Bangkok"), ZoneInfo("UTC")
+    at = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+    assert desk._moment("2026-12-29 11:20 UTC", utc) == datetime(2026, 12, 29, 11, 20, tzinfo=UTC)
+    assert desk._moment("2026-12-29", utc) == datetime(2026, 12, 29, tzinfo=UTC)
+    assert desk._moment("2026-12-29T12:00:00.363Z", bkk) == at.replace(microsecond=0)
+    assert desk._moment("2026-12-29T12:00Z (approx.)", bkk) == at
+    assert desk._moment("46385.5", utc) == at and desk._moment("46385.5", bkk) == at.replace(hour=5)
+    assert desk._moment("yesterday", bkk) is None
