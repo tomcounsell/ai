@@ -44,31 +44,40 @@ there once the edit is made.
    fix the spec if they differ). Clone the repo to `~/src/<project>` with
    Valor's GitHub access on the Bald, and run `cargo fetch` to prove any
    private git dependencies resolve.
-2. **Tasks.** No open gato-os task is left in the Pirate's ledger before
-   the edit.
-   - dc9150c1b157 (clarify, waiting on its question): stop it on the
-     Pirate (`core stop`), then start it again on the Bald from the spec
-     (`core start --project`) with the same Brief, the same reporting
-     session for its chat, and its open question carried in, so it waits
-     on the same question. No new post to the client's people unless the
-     restarted task asks again. Record the old and new ids.
-   - 51a39bd81822 (build, running): let it run while step 1 is done. If it
-     has merged or ended by then, nothing carries. If it is still open,
-     stop it at a step boundary (between turns), bundle its branch from
-     the Pirate workspace unless the branch is already on GitHub, and
-     start it again on the Bald from that branch (`--branch`) with the
-     same Brief, reporting session and plan. Record both ids.
-   - Then remove both stopped workspaces on the Pirate with
-     `core workspace remove`.
+2. **Stops, just before the edit.** Run this right before step 3, so the
+   Pirate has no window to take a new gato-os message and start a task.
+   - dc9150c1b157 (clarify, waiting on its question): copy its question
+     verbatim, with who it asked and when, then stop it (`core stop`). It
+     is not restarted: a fresh task would re-run its clarify turn and could
+     post the question to the client's people again. Its question goes on
+     as a wait in step 4.
+   - 51a39bd81822 (build, running): if it has merged or ended, nothing
+     carries. If it is still open, stop it at a step boundary (between
+     turns), and record its branch, plan path and head. Bundle the branch
+     out of the Pirate workspace if it is not on GitHub. It is restarted
+     in step 4.
 3. **Chats.** Boot out the Bald's telegram and slack bridges. Set
    `machine = "Valor the Bald"` and fix the header comment. Check
    `intake.owned` on both Macs. Set the Bald's seen entries from the
    Pirate's (rollout step 5). Bootstrap the bridges again. Email follows
    the spec. Read, without posting, the Slack threads that got replies
-   during the pause.
-4. **Waits.** Run `valor-record waits` on the Pirate for the project's chat
-   sessions. Record each open wait in the Bald's session for that chat,
-   with its person, since-date and what it waits for.
+   during the pause. Then rerun `tasks.open_ids` on the Pirate: no
+   gato-os task. Remove the stopped workspaces with `core workspace
+   remove`.
+4. **Waits and the carried task, after the edit.** Find the Bald's session
+   for each chat with `intake.session_for`. If a chat has no session on
+   the Bald yet, use the Bald's operator session and name that in the
+   delivery.
+   - Run `valor-record waits` on the Pirate for the project's chat
+     sessions. Record each open wait on the Bald's session for that chat
+     (person, since-date, what it waits for), including dc9150c1b157's
+     question verbatim. When the client answers, the Bald's session starts
+     the work with the question and the answer in its request.
+   - If 51a39bd81822 was stopped, start it again on the Bald as a child of
+     the Bald's session for the chat it reported to (`core start --project
+     <spec> --branch <its branch> --parent <bald session id>`), with the
+     same Brief and plan, so that session's answer and steer reach it.
+     Record both ids.
 5. **Proof.** Valor starts one gato-os task on the Bald from the CLI
    (`core start --project`), not from any of the project's chats, so it
    reports to the operator session. Its instruction is read-only: run the
@@ -91,14 +100,15 @@ people. No pushes to the client repo beyond what its own tasks do.
   `message.received` for each chat, so no message is replayed or missed.
 - A message arriving after the edit is recorded only in the Bald's ledger.
 - Each wait from the Pirate shows in the Bald's `valor-record waits`.
-- The restarted clarify task's `core status` on the Bald shows it waiting,
-  with the same question. Its Pirate copy shows `stopped`.
-- After step 2, `tasks.open_ids` on the Pirate lists no gato-os task, so
+- dc9150c1b157 shows `stopped` on the Pirate, and its question shows as a
+  wait on the Bald's session in `valor-record waits`.
+- If 51a39bd81822 was carried, `tasks.reporting(<bald session>)` lists its
+  new id, and its `core status` on the Bald shows its branch.
+- After step 3's edit, `tasks.open_ids` on the Pirate lists no gato-os task, so
   nothing there can grow a gato-os `target/` again. The same holds at the
   end of the build.
 - The proof task posted nothing to any of the project's chats (its ledger
   has no send effect) and pushed nothing.
 - The fresh task's `status` shows its workspace on the Bald, and the
   suite's exit code and output are kept.
-- `df -h` on both Macs; the Pirate does not fall below its free space
-  after step 2 once 51a39bd81822 ends.
+- `df -h` on both Macs at the end.
