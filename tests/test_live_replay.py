@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 
 from core import call, credentials
-from core.settings import settings
+from core.settings import JEV_KEY, settings
 from tests import test_meet
 from tests.test_call import TOMS, Page, a_call_of
 
@@ -313,3 +313,50 @@ def test_a_recorded_call_replayed_into_todays_voice(dsn, team):
     print(f"\nreplay {n}: {json.dumps(out['measured'])}, re-asked {len(out['graded'].get('reasks', []))}")
     assert out["measured"]["turns"] > 0
 
+
+
+def test_a_recorded_group_call_replayed_whole_as_one_room(dsn, team, tmp_path):
+    """Call a2d4eca19d19 (2026-12-30): Valor spoke four times, none to him, and was asked to leave. Its
+    other side, everyone mixed, is played whole and in real time as one participant, as a room around one
+    microphone would come (Tom, 2026-12-30), into a real call with the real judgement (`call.addressed`):
+    Valor's runs of sound are counted (none of that call's lines was to him, so 0). With `VALOR_REPLAY`
+    holding only `rec16.raw`; times and counts only."""
+    from core.__main__ import port
+
+    folder = Path(os.environ["VALOR_REPLAY"])
+    stereo = np.fromfile(folder / "rec16.raw", np.int16).reshape(-1, 2)
+    key = credentials.op_read(settings.google_key_ref, settings.vault_env)
+    keys = tmp_path / "keys"
+    credentials.copy_keys(settings.vault_env, keys / "judgement-keys", [JEV_KEY])
+    credentials.store_keys(keys / "google-key", {call.GOOGLE_KEY: key})
+    t0 = time.monotonic()
+
+    def clock():
+        return time.monotonic() - t0
+
+    async def go():
+        page = Played(clock)
+        judge = port(str(keys / "judgement-keys"), str(keys / "google-key"))
+        _, the = await a_call_of(dsn, team, page, call.Gemini(key), judge=judge)
+
+        async def no_summary():
+            return None
+
+        the.summarise = no_summary
+        running = asyncio.create_task(the.run())
+        while not the.present:
+            await asyncio.sleep(0.1)
+        start, audio, chunk = clock(), stereo[:, 1].astype(np.float32) / 32768, RATE // 50
+        for i in range(0, len(audio), chunk):
+            the.hear(TOMS, audio[i : i + chunk], RATE)
+            await asyncio.sleep(max(0.0, start + (i + chunk) / RATE - clock()))
+        await asyncio.sleep(15)
+        the.leave("the replay is over")
+        await running
+        await judge.drain()
+        return page.timeline(), start
+
+    valor, start = asyncio.run(go())
+    spoke = [round(s - start, 1) for s, e in valor if e - s >= REPLY_S]
+    print(f"\ngroup replay: Valor's replies {len(spoke)} at {spoke} s into the recording")
+    assert spoke == []

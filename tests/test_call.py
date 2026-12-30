@@ -818,14 +818,19 @@ class Judge:
     """The judgement port as a call asks it `call.addressed`: the words in `to` are said to him, the
     rest not, those in `unsure` abstain; each answered `delay` s on, or `fail` raised."""
 
-    def __init__(self, to=(), unsure=(), delay=0.0, fail=None):
-        self.to, self.unsure, self.delay, self.fail = set(to), set(unsure), delay, fail
+    def __init__(self, to=(), unsure=(), delay=0.0, fail=None, stubborn=False):
+        self.to, self.unsure, self.delay, self.fail, self.stubborn = set(to), set(unsure), delay, fail, stubborn
         self.asked: list[dict[str, str]] = []
 
     async def judge(self, task, inputs, *, task_id, ref, dsn):
         assert task.site == "call.addressed"
         self.asked.append(dict(inputs))
-        await asyncio.sleep(self.delay)
+        try:
+            await asyncio.sleep(self.delay)
+        except asyncio.CancelledError:  # stubborn: finishing its record's write first, as the port's
+            if not self.stubborn:
+                raise
+            await asyncio.sleep(self.delay)
         if self.fail is not None:
             raise self.fail
         words = inputs["line"].partition(": ")[2]
@@ -885,6 +890,7 @@ def test_in_a_group_the_four_lines_live_answered_unaddressed_are_dropped_unheard
         ("Valor, can you hear us?", {"unsure": {"Valor, can you hear us?"}}, True),
         ("Valor, can you hear us?", {"fail": RuntimeError("down")}, True),
         ("Valor, can you hear us?", {"delay": 1.0}, True),  # later than `JUDGE_S`
+        ("Valor, can you hear us?", {"delay": 1.0, "stubborn": True, "to": ()}, True),  # not cancelled
     ],
 )
 def test_in_a_group_a_line_naming_him_sounds_unless_judged_not_to_him(dsn, team, quick, monkeypatch, words,
@@ -926,7 +932,7 @@ def test_in_a_group_only_the_answered_persons_next_line_follows_his_answer(dsn, 
         await finish(c)
         return c, await effects(dsn, c.the.id)
 
-    c, done_ = run(go())
+    _, done_ = run(go())
     follows = then == "the one answered"
     assert said_texts(done_) == ["Monday.", *(["Done Friday."] if follows else [])]
     assert len(judge.asked) == (2 if follows else 1)
@@ -975,7 +981,7 @@ def test_a_turn_the_call_asks_for_is_said_and_one_begun_on_new_words_is_judged(d
         await finish(c)
         return c, await effects(dsn, c.the.id)
 
-    c, done_ = run(go())
+    _, done_ = run(go())
     assert said_texts(done_) == ["The notes link is in the thread."]
     assert [a["line"] for a in judge.asked] == []  # unnamed in a group: dropped unjudged
 
@@ -995,7 +1001,7 @@ def test_one_participant_may_be_a_room_so_every_line_is_judged_by_its_words(dsn,
         await finish(c)
         return c, await effects(dsn, c.the.id)
 
-    c, done_ = run(go())
+    _, done_ = run(go())
     assert said_texts(done_) == ["Thursday."] and len(judge.asked) == 2
 
 

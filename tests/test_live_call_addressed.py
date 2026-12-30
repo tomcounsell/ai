@@ -119,5 +119,5 @@ def test_call_addressed_judges_lines_to_valor_from_talk_among_others_and_about_h
     # sounds), but for one: the room's unnamed follow-on to his answer was judged not to him 3 of 3 runs
     # (2026-12-30), the error away from talking over a room; there they name him.
     assert [n for n, c in enumerate(CASES) if c[2] is False and got[n] == "to_valor"] == []
-    missed = [CASES[n][0] for n, c in enumerate(CASES) if c[2] and got[n] == "not_to_valor"]
+    missed = [c[0] for n, c in enumerate(CASES) if c[2] and got[n] == "not_to_valor"]
     assert len(missed) <= 1, missed

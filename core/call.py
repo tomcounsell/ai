@@ -1941,12 +1941,16 @@ class Call:
         from core.judgement_tasks import CALL_ADDRESSED
 
         here = ", ".join(sorted(self.names.get(i, "someone") for i in self.present)) or "no one"
+        inputs = {"line": line, "before": before, "here": here}
+        # Not cancelled at `JUDGE_S`, which would wait on its record's write: left to finish on its own.
+        asking = asyncio.ensure_future(
+            self.judge.judge(CALL_ADDRESSED, inputs, task_id=self.id, ref={"turn_id": reply.id}, dsn=self.dsn)
+        )
+        self.metering.add(asking)
+        asking.add_done_callback(self.metering.discard)
+        await asyncio.wait({asking}, timeout=JUDGE_S)
         try:
-            j = await asyncio.wait_for(
-                self.judge.judge(CALL_ADDRESSED, {"line": line, "before": before, "here": here},
-                                 task_id=self.id, ref={"turn_id": reply.id}, dsn=self.dsn),  # fmt: skip
-                JUDGE_S,
-            )
+            j = asking.result()
             to = (j.payload.get("picked") or {}).get("to") if j.answered else None
         except Exception as exc:  # noqa: BLE001  unjudged, it may sound: a line that may be his leans answered
             _log(f"call {self.id}: turn {reply.id} not judged: {exc!r}")
