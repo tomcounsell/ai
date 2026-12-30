@@ -746,30 +746,30 @@ INSTRUCTIONS = (
 
     '- When to speak is "In a call" below: with one other person, lead the call as it says.\n'
     "- The meeting now is the call's one record of what is open and decided: speak on a topic from it. "
-    "Topics come in any order: follow the person. A decided or covered topic stays decided: never ask or "
+    "Follow the person's order. A decided or covered topic stays decided: never ask or "
     "raise it again, under any name, whatever an older line says. Asked what was decided, answer from the "
     "meeting now, with no tool.\n"
     "- When anyone decided something since your last reply (picks an option, says yes or no, says it is "
-    "decided), read it back in a sentence, then call `settle` once for each, after the words: the read-back, "
-    "`by` who decided, and the ids of the open decisions it settles (`open_decisions`), if any. Choosing what "
-    "to discuss, a proposal and your own recommendation are no decision. The ids are only those "
+    "decided), read it back in a sentence, then call `settle` once for each, after the words. Choosing what "
+    "to discuss, a proposal and your recommendation are no decision. The ids are only those "
     "`open_decisions` returned; with none, give none. Only Tom settles open decisions; a correction is a new "
     "`settle`. Nothing follows the read-back in that reply.\n"
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold, nor a "
     "time or effort estimate unless asked: those are Tom's.\n"
     "- Call `settle`, `ask`, `post` or `leave` with your reply.\n"
+    "- Never say something is done that no tool did in this call; else say it will be done after "
+    "the call.\n"
     "- For anything to look up (code, records, documents, figures), call `ask` and say you "
-    "will check: your worker's answer comes to you to say. Never guess a fact. Asked what you "
-    "think, `ask` with `view` true.\n{backlog}"
+    "will check: your worker's answer comes to you to say. Never guess a fact.\n{backlog}"
     "- Call `person` only when someone asks about a person, or before you say what a person asked for, "
     "decided, is owed or was sent; answer from its dated facts, or say you have nothing recorded. Asked what "
     "you know about themselves, a person hears only their name, role and organisation. Asked who is on the "
     'team or who you have records of, call `person` with "everyone"; say their names.\n'
     '- When someone asks what is open, call `open_decisions` and walk through the items as "In a call" below '
-    "says. With anyone but Tom in the call, a decision about a client "
+    "says, one item per call. With anyone but Tom in the call, a decision about a client "
     "relationship (pricing, terms, hiring or pay) is one line: it is for Tom.\n"
     "- Call `post` only for what someone asks to have in the chat (a link, a list), never for a read-back "
-    "or an answer.\n"
+    "or an answer, nor with an id, code or acronym.\n"
     '- Call `leave` only when anyone in the call asks you to leave (`why` "asked"), or everyone says goodbye '
     'after talking (`why` "wrapped up"); say goodbye. An opening bye may be your name misheard: greet them. '
     "A question, a challenge, a pause or your own sense that the call is done is no goodbye. Never leave "
@@ -793,7 +793,8 @@ TOOLS = [
      "required": ["question"]}},
     {"name": "post", "description": "Post text in the call's chat (copied to the thread the call was asked in).",
      "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
-    {"name": "open_decisions", "description": "The decisions open for Tom on this project, with their ids.",
+    {"name": "open_decisions", "description": "The next decision open for Tom on this project, one per call: "
+     "the first neither settled nor given before in this call.",
      "parameters": {"type": "object", "properties": {}}},
     {"name": "settle", "description": "Record a decision the moment it is made: the read-back, who decided "
      "(`by`, as the call names them), and each open decision it settles, as `task id/question id` or the "
@@ -839,7 +840,7 @@ READ_UP = (
     "choice or a risk), with one question for the person per item: an item with several is split into items, "
     "in the order to ask them. Name each decision once, under one label. An item the person already answered "
     "in writing (an email, the thread, a message) is status with their answer, never a question. Give no time, "
-    "effort or cost estimate of your own: estimates are Tom's."
+    "effort or cost estimate of your own: estimates are Tom's. Name each thing by what it is, never its id, code or acronym."
 )
 # The call's one live state, updated after every exchange (P-041, Tom, 2026-11-25: "I'd rather the
 # interaction be slow than have to repeat myself"); the depth on what is coming (P-038, 2026-11-17) is the
@@ -863,7 +864,7 @@ UPDATE = (
     "the person's terms, whether it only carries out what was already decided (status, no question) or needs their "
     "answer, and keep the reading's cases and numbers (never an estimate) on it as they are; add none of your own, and "
     "write no line for Valor to say (drop any the state now has). Name each decision once, under the label the "
-    "call uses. Then, for each decision someone made in the numbered lines below that is "
+    "call uses. Name each thing by what it is, never its id, code or acronym. Then, for each decision someone made in the numbered lines below that is "
     "not in the decided list, one line `Decided: #n: the read-back`, `#n` the line it was said in: a "
     "decision is what a person there said is decided, chose, or said no to, never a suggestion, a question, "
     "Valor's own recommendation or your reading. Answer only `no change` when nothing needs changing.\n\n"
@@ -1129,8 +1130,7 @@ class Gemini:
 
 async def decisions(conn, project: str | None) -> str:
     """The open decisions as the call reads them: the project's board
-    snapshot now, each with its task and question ids, and the board's
-    canvas as last written (`board.canvas_markdown`)."""
+    snapshot now, each with its task and question ids."""
     from core import board
 
     spec = board.board_spec(project)
@@ -1138,11 +1138,7 @@ async def decisions(conn, project: str | None) -> str:
         return "This project has no decisions open."
     snap = await board.snapshot(conn, spec)
     lines = [f"- {q['task_id']}/{q['question_id']}: {q['question']}" for q in snap["open"]]
-    canvas = await board.canvas_markdown(conn, spec)
-    out = ["Open for Tom:", *(lines or ["- nothing"])]
-    if canvas:
-        out += ["", "The decision board as last written:", canvas]
-    return "\n".join(out)
+    return "\n".join(["Open for Tom:", *(lines or ["- nothing"])])
 
 
 # -- the store: a call kept as Yudame Tools keeps a meeting ------------------------
@@ -1487,6 +1483,7 @@ class Call:
         # The call's one live state (P-041): what it decided, each the moment it was (`settle`), and the
         # worker's topics (`_update`), read by every turn of the mind (`prompt`).
         self.decided: list[dict[str, Any]] = []
+        self.offered: set[str] = set()  # the open decisions `open_decisions` has given
         self.topics = ""
         self.upto = 0  # the call's lines the last update kept had read
         self.taking = 0  # the call's lines the update last begun reads
@@ -1968,10 +1965,20 @@ class Call:
                 self.prepare()
                 async with await self._connect() as conn:
                     found = await decisions(conn, self.project)
-                # Settled here, answered only once the call ends: never offered as open again (2026-11-25,
-                # a question Tom had settled was raised again from this list).
-                settled = {f"- {q['task_id']}/{q['question_id']}:" for d in self.decided for q in d["settles"]}
-                result = "\n".join(x for x in found.splitlines() if not x.startswith(tuple(settled)))
+                # One item, never settled here nor given before: the whole list was read out, 7 items in 18.6 s,
+                # and an item discussed was raised again (call bec971ea354c, 2026-12-30); settled here is
+                # answered only once the call ends (2026-11-25).
+                settled = {f"{q['task_id']}/{q['question_id']}" for d in self.decided for q in d["settles"]}
+                items = [x[2:].partition(": ") for x in found.splitlines() if x.startswith("- ")]
+                left = [(i, q) for i, _, q in items if q and i not in settled | self.offered]
+                if left:
+                    self.offered.add(left[0][0])
+                    result = (
+                        f"Say this one, by what it is, in your own words: {left[0][1]}\nIts id {left[0][0]} "
+                        "is for `settle` only: never say or post it."
+                    )
+                else:
+                    result = "Nothing else is open."
             elif fc.name == "settle" and text["readback"]:
                 ids = [str(i).strip() for i in args.get("ids") or [] if str(i).strip()]
                 by = [str(n).strip() for n in args.get("by") or [] if str(n).strip()]
@@ -1990,9 +1997,11 @@ class Call:
                 self._decide(reply.id, text["readback"], by, settles, f"read back at {_clock(self.now())}")
                 self.prepare()
                 await self._show()
+                # Never a line to say: one was said aloud and cut the voice's own read-back mid-word (call
+                # bec971ea354c, 2026-12-30).
                 result = (
-                    f"recorded the read-back, but no open decision is {', '.join(unmatched)}: say in a sentence "
-                    "that it is noted and not yet recorded against an open decision"
+                    f"recorded the read-back; {', '.join(unmatched)} named no open decision, so it settles none. "
+                    "Say nothing more about it."
                     if unmatched
                     else "recorded"
                 )

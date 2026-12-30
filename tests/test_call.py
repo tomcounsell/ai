@@ -1398,7 +1398,10 @@ def test_a_settle_resolves_bare_ids_against_the_open_decisions_and_says_what_mat
     assert post["payload"]["settles"] == [{"task_id": "t1", "question_id": "q1"},
         {"task_id": "t2", "question_id": "q2"}, {"task_id": "t3", "question_id": "q3"}]  # fmt: skip
     ((name, result),) = c.gemini.results
-    assert name == "settle" and "no open decision is t4, zz" in result and "q4a" not in str(post)
+    assert name == "settle" and "t4, zz named no open decision" in result and "q4a" not in str(post)
+    # Nothing to say: a line it scripted was said aloud and cut the read-back (call bec971ea354c, 2026-12-30).
+    assert "Say nothing more about it." in result and "in a sentence" not in result and "say that" not in result
+    assert post["payload"]["text"].endswith("Rename it.")  # the read-back still posted
     assert [(d["decision"], d["by"]) for d in c.the.decided] == [("Rename it.", [TOM])]  # a 1:1: Tom decided
 
 
@@ -1423,7 +1426,39 @@ def test_a_question_settled_in_the_call_is_never_offered_as_open_again(dsn, team
         return c
 
     c = run(go())
-    assert c.gemini.results[-1] == ("open_decisions", "Open for Tom:\n- t2/q2: Drop IE?")
+    assert c.gemini.results[-1] == (
+        "open_decisions",
+        "Say this one, by what it is, in your own words: Drop IE?\n"
+        "Its id t2/q2 is for `settle` only: never say or post it.",
+    )
+
+
+def test_open_decisions_gives_one_item_per_call_never_one_given_before(dsn, team, quick, monkeypatch):
+    """The whole list was read out, 7 items in 18.6 s, and an item already
+    discussed was raised again (call bec971ea354c, 2026-12-30): each call
+    gives the next item only, then says nothing else is open."""
+
+    async def decisions(conn, project):
+        return "Open for Tom:\n- t1/q1: Ship Monday?\n- t2/q2: Drop IE?"
+
+    monkeypatch.setattr(call, "decisions", decisions)
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        for line in ("What's open?", "And next?", "Anything else?"):
+            c.gemini.minds += [[("open_decisions", {})], ["Next."]]
+            await says(c, TOMS, line)
+            await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    given = [r for n, r in c.gemini.results if n == "open_decisions"]
+    assert [g.split("\n")[0] for g in given] == [
+        "Say this one, by what it is, in your own words: Ship Monday?",
+        "Say this one, by what it is, in your own words: Drop IE?",
+        "Nothing else is open.",
+    ]
 
 
 def test_a_settle_with_no_ids_or_no_board_still_posts_its_readback_and_records_none(dsn, team, quick):
@@ -1450,7 +1485,7 @@ def test_a_settle_with_no_ids_or_no_board_still_posts_its_readback_and_records_n
         ("No to IE.", []),
     ]
     (first, (name, result)) = c.gemini.results  # a read-back matching nothing goes back to Live
-    assert first == ("settle", "recorded") and name == "settle" and "no open decision is q9" in result
+    assert first == ("settle", "recorded") and name == "settle" and "q9 named no open decision" in result
     assert said_texts(done_) == ["Keep it weekly.", "Noted."]
 
 
@@ -1477,7 +1512,7 @@ def test_each_tool_answers_what_the_mind_needs_to_say(dsn, team, quick):
     c, done_ = run(go())
     results = dict(c.gemini.results[:3])
     assert "needs a moment" in results["ask"] and results["post"] == "not done: post needs its arguments"
-    assert results["open_decisions"].startswith("Open for Tom:")
+    assert results["open_decisions"].startswith(("Say this one", "Nothing else is open."))
     assert c.gemini.results[3] == ("ask", "already asked; the answer: Tuesday.")
     assert c.gemini.results[4] == ("backlog", "not done: backlog needs its arguments")  # no Sheet
     assert not any("Tuesday" in p for p in c.page.posts)  # asked aloud: said, not posted
@@ -4172,7 +4207,7 @@ def test_a_stakeholder_is_asked_only_what_is_theirs_once_and_after_it_is_explain
     ]:
         assert line in flat and line in told
     # `open_decisions` walks the items by these lines, said once, in "In a call".
-    assert 'walk through the items as "In a call" below says.' in told
+    assert 'walk through the items as "In a call" below says, one item per call.' in told
     for prompt in (call.READ_UP, call.UPDATE):
         flat_prompt = " ".join(prompt.split())
         assert (
@@ -4553,3 +4588,19 @@ def test_the_call_is_told_to_speak_short_estimate_nothing_and_never_reopen_a_dis
         flat = " ".join(prompt.split())
         assert "already answered in writing" in flat and "estimate" in flat
     assert "never open again" in " ".join(call.UPDATE.split())
+
+
+# -- the 12-30 Zoom test call's defects (call bec971ea354c, 2026-12-30) ----------------------------
+
+
+def test_the_call_names_things_by_what_they_are_and_claims_done_only_what_a_tool_did():
+    """Item ids and acronyms from the notes were said aloud and a list of ids posted (Tom raised it twice);
+    "noted on the desk sheet" was said with no tool doing it."""
+    flat = " ".join(call.INSTRUCTIONS.split())
+    assert (
+        "Never say something is done that no tool did in this call; else say it will be done after "
+        "the call." in flat
+    )
+    assert "never for a read-back or an answer, nor with an id, code or acronym." in flat
+    for prompt in (call.READ_UP, call.UPDATE):
+        assert "Name each thing by what it is, never its id, code or acronym." in " ".join(prompt.split())

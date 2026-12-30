@@ -140,7 +140,9 @@ against a new Meet with a second device of Valor's account
   each decision as it is made (`settle`: the read-back, `by` who decided,
   in a 1:1 the other person when left out, and its ids as
   `open_decisions` gives them, or a bare question id, or a task id with
-  one open question; an id that matches none is said back to Live;
+  one open question; an id that matches none is reported to Live as
+  settling none, with nothing to say about it (one such line, said aloud,
+  cut Valor's own read-back mid-word, call bec971ea354c, 2026-12-30);
   the decision is in the state and Live's instruction before Live is
   answered, and written at once as a dated `decision` fact of the
   project citing the open decisions it settles, about who decided, and one
@@ -148,9 +150,11 @@ against a new Meet with a second device of Valor's account
   backlog Sheet where the project's spec names one in its rooms
   (`backlog`), look a person up (`person`, docs/memory.md, People), and
   leave. Each is done as Live calls it; an `ask` made twice is one worker
-  turn; a question the call has settled is left out of `open_decisions`
-  (it is answered only once the call ends, and the list raised one Tom had
-  settled, the live tests, 2026-11-25). A `settle` Live forgets is still
+  turn; `open_decisions` gives one open decision per call, the first
+  neither settled in the call nor given before, its id for `settle` only
+  (the whole list was read out, 7 items in 18.6 s, and a discussed item
+  raised again, call bec971ea354c, 2026-12-30; a settled question is
+  answered only once the call ends, 2026-11-25). A `settle` Live forgets is still
   recorded from the state's update (`Decided: #n`). A `leave` waits for the
   goodbye to be said, and a goodbye the person cut off does not leave
   (Valor left on "hold on, hold on", call 329141fe28bd, 2026-12-08).
