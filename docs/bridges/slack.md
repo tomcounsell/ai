@@ -491,7 +491,8 @@ by a new card below.", with nothing answered, and posts the top item with
 its project heading. A
 tap reaches the app over its own socket as an `interactive` envelope, acked
 at once, and counts only from one of Tom's ids. It is recorded
-(`core/desk_answer.py`), the card shows the answer with Undo for 10 seconds,
+(`core/desk_answer.py`) as the pair, the card's words and the button's label or
+Tom's words (`ledger.said`); the card reads "You answered: <label or words>" with Undo for 10 seconds,
 and the next item is posted. One card is open at a time; one whose item was
 answered elsewhere says so. The bridge reads the Sheet every 5 minutes for
 a first card, and logs the seconds from each tap to its record. Every

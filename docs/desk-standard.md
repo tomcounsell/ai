@@ -203,8 +203,16 @@ within each project; there is no cap on how many are in Now.
   March 3"); an Input card does not ask for a bare date or number.
 - **Every card can be dismissed, nothing is deleted.** A card with tasks is
   not closed until each task is done or dismissed (Status Waiting on tasks).
-- **An answer reaches the waiting task.** Valor reads S–Y by Key and acts on
-  it as the person's reply where the item came from.
+- **An answer reaches the waiting task.** Valor reads S–Y by Key and
+  delivers it where the item came from as the pair: the words the card
+  showed and the button, option or words the person gave, verbatim, with
+  who and when (`ledger.heard`). Only that pair is their decision, and it
+  covers only what those words state; work needing more is a gap, not an
+  approval, and is asked again (Tom, 2026-12-30).
+- **A re-ask shows it is one.** A wait note's `Again: <the gap> | <link to
+  the earlier ask>` line makes the row's Context start "Asked again: <the
+  gap> (earlier: <link>)" (`desk.again`), so each re-ask links the one
+  before.
 
 ## The canvas
 

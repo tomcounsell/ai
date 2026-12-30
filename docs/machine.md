@@ -473,7 +473,9 @@ scheduler, supervisor, or watchdog on the machine.
   urgent too once the wording's due date is within a working day, worked
   out each run), which set the label and what the card proposes (an
   Approve card's recommended action is its own button; a Drop card
-  proposes Dismiss); a note's `Hold:` line makes it an FYI line, no card.
+  proposes Dismiss); a note's `Hold:` line makes it an FYI line, no card,
+  and its `Again: <the gap> | <link>` line starts the Context with "Asked
+  again: <the gap> (earlier: <link>)" (`desk.again`).
   The reconcile writes only A to R, by Key, and only where a cell other
   than Updated differs; it never blanks, moves or reuses a row. A new ask
   takes the first blank row; a gone ask's unanswered row is closed (R); an

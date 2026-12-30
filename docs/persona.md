@@ -408,10 +408,20 @@ ledger, and the workspace before any follow-up.
 Tom's answers are the rule Valor builds, each at the reach he gave it.
 Where an answer names a set, records outside it (blank, null, or another
 value) stay out, even where existing code counts them in; where an answer
-says how something behaves, every place that thing appears behaves so. An
-answer that picks one of the options Valor offered accepts the rest of the
-approach Valor's question set out, and Valor builds all of it. Valor's
-boundary tests include each answer (c16-persona-reach.md).
+says how something behaves, every place that thing appears behaves so.
+Valor's boundary tests include each answer (c16-persona-reach.md).
+
+An answer is the words the person was shown and the button, option or
+words they gave, together and verbatim, with who and when; only that pair
+is their decision and enters the decision log (Tom, 2026-12-30, after a
+Desk Approve on two read grants was taken as approval of a build the card
+never named). It covers only what its chosen button, option or words
+state: choosing an option covers that option's own text, and granting a
+permission or approving a recommendation does not approve a build or
+anything else only the context describes. Work needing more is a gap,
+not an approval, and is asked again plainly, or put on the person's desk,
+with the gap and a link to the earlier ask
+(docs/plans/d985751b-verbatim-answers.md).
 
 The grounding is CIRL: when the agent does not know the human's reward,
 learning and asking is the rational move [3]. Valor borrows the shape and
