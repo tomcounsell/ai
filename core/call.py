@@ -1570,6 +1570,7 @@ class Call:
         self.reason = ""
         self.hard = False
         self.jobs: set[asyncio.Task] = set()
+        self.metering: set[asyncio.Task] = set()  # Live's usage being written (`_meter`), kept at the end
         self.recording: Recording | None = None
         self.staging: Path | None = None
         self.started_at = datetime.now(UTC)
@@ -1862,8 +1863,11 @@ class Call:
                     await self._tools(session, m.tool_call.function_calls or [])
                 if m.server_content is not None:
                     await self._content(m.server_content)
-                if m.usage_metadata is not None:
-                    await self._meter(settings.call_model, m.usage_metadata.model_dump(mode="json", exclude_none=True))
+                if m.usage_metadata is not None:  # written aside: the next message is not held for it
+                    usage = m.usage_metadata.model_dump(mode="json", exclude_none=True)
+                    job = asyncio.create_task(self._meter(settings.call_model, usage))
+                    self.metering.add(job)
+                    job.add_done_callback(self.metering.discard)
 
     async def _begin(self) -> Reply:
         """The reply Live has begun: what was heard before it is a line, and
@@ -1871,8 +1875,9 @@ class Call:
         if self.reply is None:
             # A typed line's turn is the chat's until a reply with words; speech since it is not.
             self.typed = self.typed and self.last_voice <= self.typed_at
+            say = list(self.say_told)  # as it began: one told while what was heard is written came after
             who = await self._close_stretch()
-            self.reply = Reply(ledger.new_id(), to=who, typed=self.typed, say=list(self.say_told))
+            self.reply = Reply(ledger.new_id(), to=who, typed=self.typed, say=say)
             self.replies[self.reply.id], self.answering = self.reply, who
             _log(f"call {self.id}: Live began turn {self.reply.id}, answering "
                  f"{self.names.get(who, 'someone') if who else 'no one'}")  # fmt: skip
@@ -2255,9 +2260,15 @@ class Call:
             await spending.charge(conn, self.id, call_id, cost, {"model": model, "usage": usage})
 
     async def _meter(self, model: str, usage: dict[str, Any]) -> None:
-        """The ears' or the voice's usage, as it comes."""
-        if (call_id := await self._open(ledger.new_id(), model, 0, 0)) is not None:
-            await self._charge(call_id, model, [usage])
+        """The voice's usage, as it comes, written beside the receive loop: awaited there, a slow
+        database held Live's next reply unread until the worker's answer was told, and the reply,
+        begun before it, was taken as giving it (the kernel's suite run on b74f3167c, 2026-12-29).
+        A database lost past `DB_WAIT_S` loses this charge; the lane's own writes end the call."""
+        try:
+            if (call_id := await self._open(ledger.new_id(), model, 0, 0)) is not None:
+                await self._charge(call_id, model, [usage])
+        except Exception as exc:  # noqa: BLE001  logged, as a lost charge
+            _log(f"call {self.id}: Live's usage was not charged: {exc!r}")
 
     # -- posting --
 
@@ -2744,9 +2755,9 @@ class Call:
     async def _connect(self) -> psycopg.AsyncConnection:
         """A connection, waiting out a database that refuses them for up to
         `DB_WAIT_S` (a restart of the server took 61 s, 2026-11-13). The
-        lane that waits stalls meanwhile (the transcriber's receive loop: no line is
-        recorded or spoken), by intent; a database down for longer ends the
-        call, as before."""
+        lane that waits stalls meanwhile (the receive loop, writing what was
+        heard: no line is recorded or spoken), by intent; a database down for
+        longer ends the call, as before. Live's usage waits beside it (`_meter`)."""
         waited = 0.0
         while True:
             try:
@@ -3063,7 +3074,11 @@ class Call:
         unanswered = [*self.asking, *self.dropped]
         while not self.questions.empty():
             unanswered.append(self.questions.get_nowait())
-        jobs = [*lanes, *self.jobs]
+        for lane in lanes:  # Live heard no more, so nothing is metered after its usage is kept
+            lane.cancel()
+        await asyncio.gather(*lanes, return_exceptions=True)
+        await asyncio.gather(*self.metering, return_exceptions=True)
+        jobs = list(self.jobs)
         for job in jobs:
             job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)

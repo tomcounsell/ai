@@ -1163,12 +1163,22 @@ def test_an_answer_asked_aloud_opens_the_next_reply_and_is_never_a_turn_of_its_o
     assert "have said" not in c.the.told[0] and "Say it only when asked" in c.the.told[0]
 
 
-def test_an_answer_that_comes_while_a_reply_is_under_way_is_still_said_at_the_next_pause(dsn, team, quick):
+def test_an_answer_that_comes_while_a_reply_is_under_way_is_still_said_at_the_next_pause(
+    dsn, team, quick, monkeypatch
+):
     """The live Meet test (2026-12-29): the worker's answer came while Live was saying "I'm still waiting
     on the data"; that reply, begun before Live was told the answer, was taken as giving it, and it was
-    never said. Only a reply begun after Live was told it gives it."""
+    never said. Only a reply begun after Live was told it gives it. Its usage still being written (the
+    kernel's suite run on b74f3167c: a slow database held the reply unread until the answer was told)."""
 
-    gate = asyncio.Event()
+    gate, metered = asyncio.Event(), asyncio.Event()
+    meter = call.Call._meter
+
+    async def slow_meter(self, model, usage):
+        await metered.wait()
+        await meter(self, model, usage)
+
+    monkeypatch.setattr(call.Call, "_meter", slow_meter)
 
     async def worker(question):
         await gate.wait()
@@ -1185,6 +1195,7 @@ def test_an_answer_that_comes_while_a_reply_is_under_way_is_still_said_at_the_ne
         gate.set()
         assert await until(lambda: c.the.say_next)
         await c.the._show()
+        metered.set()  # the reply under way is read once Live has been told the answer
         c.gemini.minds.append(["It is 0.4 percent."])
         await push(c.session, said(" on the data."), audio(0.3), done())
         assert await until(lambda: "It is 0.4 percent." in c.gemini.spoken, 6)
@@ -1691,6 +1702,66 @@ def test_each_live_turn_and_state_update_is_opened_then_charged_by_modality(dsn,
     assert all(not o["unpriced"] for o in opened.values())
     first = next(o for o in opened.values() if o["model"] == "gemini-live-1")
     assert first["holder"] is None or first["holder"].startswith("run:")
+
+
+def test_live_usage_that_comes_as_the_call_leaves_is_still_charged(dsn, team, quick, monkeypatch):
+    """Live's usage is written beside the receive loop (`_meter`); usage read as the call leaves, still
+    being written when the lanes stop, is charged before the call ends, and no write is left running."""
+    meter = call.Call._meter
+
+    async def slow_meter(self, model, usage):
+        await asyncio.sleep(0.3)
+        await meter(self, model, usage)
+
+    monkeypatch.setattr(call.Call, "_meter", slow_meter)
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        leave = c.page.leave
+
+        async def slow_leave():
+            await asyncio.sleep(0.2)
+            return await leave()
+
+        c.page.leave = slow_leave
+        c.the.leave("done")
+        c.session.inbox.put_nowait(done())  # read by the Live lane while the page leaves
+        await asyncio.wait_for(c.running, 15)
+        return await bridges.rows(dsn, c.the.id), c.the.metering
+
+    rows, metering = run(go())
+    opened = {r["payload"]["call_id"] for r in rows if r["type"] == "gateway.opened"
+              and r["payload"]["model"] == "gemini-live-1"}  # fmt: skip
+    charged = [r for r in rows if r["type"] == "gateway.charged" and r["payload"]["call_id"] in opened]
+    assert len(charged) == 1 and not metering
+
+
+def test_an_answer_told_while_what_was_heard_is_written_is_not_taken_as_given(dsn, team, quick):
+    """A reply begins with Live's first message of it: an answer Live is told while the line heard
+    before it is still being written (`_close_stretch`) came after, and is still to be said."""
+    answer = ("What is the error rate?", "0.4 percent.")
+
+    async def go():
+        c = await in_call(dsn, team, alone())
+        await push(c.session, heard("Hm."))
+        heard_ = c.the._heard
+
+        async def slow_heard(*a):
+            await asyncio.sleep(0.3)
+            await heard_(*a)
+
+        c.the._heard = slow_heard
+        await push(c.session, said("Right."))  # the reply begins; what was heard is being written
+        c.the.say_next.append(answer)
+        await c.the._show()
+        await push(c.session, audio(0.3), done())
+        await settle(c.the)
+        say_next, told = list(c.the.say_next), list(c.the.told)
+        await finish(c)
+        return say_next, told
+
+    say_next, told = run(go())
+    assert say_next == [answer] and not any(t.startswith("Your worker answered") for t in told)
 
 
 def test_gemini_prices_each_modality_its_output_by_either_name_and_an_unknown_model_at_the_top():

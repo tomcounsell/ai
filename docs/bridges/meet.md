@@ -227,6 +227,10 @@ against a new Meet with a second device of Valor's account
   locks are taken again (`db.Held`), and a stop or steer written meanwhile
   is caught up; if another process took the locks, or the kernel's sweep
   ended the call meanwhile, the call leaves and writes no second end.
+  Meanwhile the Live lane stalls on writing what was heard; Live's usage is
+  written beside it, so a slow write never holds Live's next reply unread,
+  and a usage write lost past `DB_WAIT_S` is logged; the lane's own write
+  ends the call. Usage still being written as the call ends is waited for.
 - **The page** (`bridges/meet/`): headless Chrome on the call profile
   (a plain Chrome left open on it is quit first; another call's ends this
   one, naming its pid), muted,
