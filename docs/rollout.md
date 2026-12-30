@@ -106,7 +106,8 @@ CUT=~/valor-retired/cutover-$(date +%F); mkdir -p $CUT
    `mail-keys` comes only this way: the mailbox's app password is in no
    vault a turn reads (2026-11-01), so `python -m bridges.email keys`
    reports it `kept` when `mail-keys` holds it.
-   **The routes to the other Macs** (a hand-on and the `watch` routine,
+   **The routes to the other Macs** (a hand-on, the `watch` routine and the
+   dashboard's Delegation page,
    `core/remote.py`: `ssh -o BatchMode=yes valor-the-<name>`, the user's
    `~/.ssh/known_hosts` and `id_ed25519`, no prompt). Every peer's host key
    goes into this Mac's `known_hosts` under its Tailscale name
