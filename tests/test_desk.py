@@ -30,6 +30,7 @@ class Google:
         )
         self.sheet, self.ids = sheet, {t: n for n, t in enumerate(self.tabs)}
         self.canvases: set[str] = set()  # the tabs that are a canvas, not a grid
+        self.hidden: set[int] = set()  # the ids of the tabs hidden
         self.description = description
         self.rules: list[dict] = []  # each data validation set
         self.writes: list[str] = []
@@ -83,7 +84,8 @@ class Google:
             if method == "get":
                 self.writes.append("sheets get")
                 return {"sheets": [{"properties": {"sheetId": self.ids[t], "title": t, "index": n,
-                                                   "sheetType": "OBJECT" if t in self.canvases else "GRID"}}
+                                                   "sheetType": "OBJECT" if t in self.canvases else "GRID",
+                                                   **({"hidden": True} if self.ids[t] in self.hidden else {})}}
                                    for n, t in enumerate(self.tabs)]}  # fmt: skip
             assert method == "batchUpdate"
             replies = []
@@ -103,6 +105,9 @@ class Google:
                         self.ids[p["title"]] = self.ids.pop(was)
                         if was in self.canvases:
                             self.canvases = self.canvases - {was} | {p["title"]}
+                    elif fields == "hidden":
+                        assert p["hidden"] is True  # nothing is shown again or deleted
+                        self.hidden.add(p["sheetId"])
                     else:
                         assert fields == "index" and p["index"] == 0
                         self.tabs = {was: self.tabs[was], **self.tabs}
@@ -1422,7 +1427,10 @@ def test_a_persons_desk_holds_only_what_was_written_for_them_and_an_answered_ite
     assert "fact:" not in by["Choose the hosting plan"]["Key"]  # the wait stands for the fact
     domain = by["Pick the domain for the shop"]
     assert (
-        domain["Answer here"] == desk.REPLY and domain["Priority"] == "3" and "Desk" not in domain["Context"]
+        # No route set: the card says to answer on it (Tom, 2026-12-30, the expectation for every desk).
+        domain["Answer here"] == "Answer on this card"
+        and domain["Priority"] == "3"
+        and "Desk" not in domain["Context"]
     )
     assert not any("budget" in c or "invoice" in c for r in jo_rows for c in r)
     # Tom's tab: his held question once, the cited one as its wait; none of Jo's.
@@ -2152,7 +2160,9 @@ def _canvas_sheet(tabs: dict[str, list], canvases: set[str]) -> Google:
 
 
 def _order(g: Google) -> list[tuple[str, str]]:
-    return [(t, "canvas" if t in g.canvases else "grid") for t in g.tabs]
+    """Each tab and its kind, a hidden one marked so."""
+    return [(t, ("canvas" if t in g.canvases else "grid") + (", hidden" if g.ids[t] in g.hidden else ""))
+            for t in g.tabs]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -2160,21 +2170,23 @@ def _order(g: Google) -> list[tuple[str, str]]:
     [
         # Before the standard: a canvas Gemini named "Cards" over the old grid "Desk"; the pass adds Items.
         ({"Cards": [], "Desk": []}, {"Cards"},
-         [("Desk", "canvas"), ("Items", "grid"), ("Desk (old)", "grid")]),
+         [("Desk", "canvas"), ("Items", "grid"), ("Desk (old)", "grid, hidden")]),
         # On the standard, the canvas behind its data.
         ({"Items": [list(desk.ITEMS_HEADER)], "Canvas 1": []}, {"Canvas 1"},
          [("Desk", "canvas"), ("Items", "grid")]),
-        # Moved by hand to the standard, old tabs kept: the canvas named Desk is the one, already first.
+        # Moved by hand to the standard, old tabs kept: the canvas named Desk is the one, already first;
+        # the old canvas and grid hidden, not deleted.
         ({"Desk": [], "Items": [list(desk.ITEMS_HEADER)], "Cards (old)": [], "Desk (old)": []},
          {"Desk", "Cards (old)"},
-         [("Desk", "canvas"), ("Items", "grid"), ("Cards (old)", "canvas"), ("Desk (old)", "grid")]),
+         [("Desk", "canvas"), ("Items", "grid"), ("Cards (old)", "canvas, hidden"), ("Desk (old)", "grid, hidden")]),
         # No canvas yet: nothing moved.
         ({"Desk": []}, set(), [("Items", "grid"), ("Desk", "grid")]),
     ],
 )  # fmt: skip
 def test_a_persons_desk_has_its_canvas_named_desk_and_first_on_every_pass(tabs, canvases, after):
     """Tom, #valor-dev, 2026-12-30: the canvas tab first on everyone's desk sheet, "when you set up and
-    adjust people's desk sheets", named better than "Cards"."""
+    adjust people's desk sheets", named better than "Cards"; and old tabs hidden, the expectation for
+    every desk (Tom, 2026-12-30)."""
     g = _canvas_sheet(tabs, canvases)
     run(desk.write_items(None, "S", JO, [], g))
     assert _order(g) == after

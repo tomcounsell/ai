@@ -2116,8 +2116,23 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "\"everyone's by default when you set up and adjust people's desk sheets\"",
         "a first name will do",
         "shared with `--email` if that address has no access yet",
+        # Tom, 2026-12-30 10:57 UTC: Ben's desk as it then worked is the expectation for every desk.
+        "\"that is the expectation for all stakeholder, desks and canvases\"",
+        "old tabs hidden, never deleted",
+        "the person an editor, shared with no Drive notification",
+        "**Never write rows onto a desk sheet by hand; add them to the record**",
+        "else \"Answer on this card\", the expectation",
     ):
         assert line in desk, line
+    standard = " ".join((REPO / "docs/desk-standard.md").read_text().split())
+    for line in (
+        "## The expectation for every desk",
+        "\"that is the expectation for all stakeholder, desks and canvases\"",
+        "every old tab hidden, never deleted (the watch hides each `(old)` tab)",
+        "a card with no thread to link says \"Answer on this card\"",
+        "**Never write rows onto a desk sheet by hand; add them to the record.**",
+    ):
+        assert line in standard, line
     conduct = " ".join((REPO / "persona" / "conduct.md").read_text().split())
     # The live-chat rule the ops role points at is the persona's own, unchanged.
     assert "A live chat asks one at a time, most load-bearing first" in conduct

@@ -522,8 +522,9 @@ def digest(text: str) -> str:
     return hashlib.sha256((WORDING + text).encode()).hexdigest()[:24]
 
 
-# Where someone answers a row with no link, unless their desk's `ANSWER` fact (its claim the text) says.
-REPLY = "Reply to Valor in our chat"
+# Where someone answers a row with no link, unless their desk's `ANSWER` fact (its claim the text) says:
+# on the card (Tom, 2026-12-30: "Answer on this card" is the expectation for every desk).
+REPLY = "Answer on this card"
 ANSWER = "desk-answer"
 
 
@@ -1335,8 +1336,11 @@ async def front(sheet: str, google: Google) -> None:
     when you set up and adjust people's desk sheets"): the tab that is not
     a grid titled `CANVAS`, else the only one not kept as `OLD` (Gemini
     names it itself). A grid tab holding the name (a desk's data from
-    before the standard) is renamed to `OLD` first. Nothing is sent when
-    it is right or there is no canvas."""
+    before the standard) is renamed to `OLD` first. Every `OLD` tab is
+    hidden, never deleted, so the person sees only Desk and Items (Tom,
+    2026-12-30: old tabs hidden is "the expectation for all stakeholder,
+    desks and canvases"). Nothing is sent when it is right or there is no
+    canvas."""
     got = await google(("sheets", "spreadsheets"), "get", {"spreadsheetId": sheet, "fields": "sheets.properties"}, None)  # fmt: skip
     tabs = [t["properties"] for t in got["sheets"]]
     canvases = [t for t in tabs if t.get("sheetType", "GRID") != "GRID"]
@@ -1349,6 +1353,10 @@ async def front(sheet: str, google: Google) -> None:
     if canvas["title"] != CANVAS:
         requests += [title(t, CANVAS + OLD) for t in tabs if t["title"] == CANVAS]
         requests.append(title(canvas, CANVAS))
+    hide = {t["sheetId"] for t in tabs if t["title"].endswith(OLD) and not t.get("hidden")}
+    if canvas["title"] != CANVAS:
+        hide |= {t["sheetId"] for t in tabs if t["title"] == CANVAS}
+    requests += [{"updateSheetProperties": {"properties": {"sheetId": n, "hidden": True}, "fields": "hidden"}} for n in sorted(hide)]  # fmt: skip
     if canvas.get("index", 0) != 0:
         requests.append({"updateSheetProperties": {"properties": {"sheetId": canvas["sheetId"], "index": 0}, "fields": "index"}})  # fmt: skip
     if requests:

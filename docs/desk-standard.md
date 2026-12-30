@@ -10,6 +10,29 @@ Tom's Desk and everyone else's are kept the same way (`core/desk.py`):
 the main Mac's watch reconciles Tom's, and each Mac's watch the desks of
 the people in its own projects.
 
+## The expectation for every desk
+
+Tom, 2026-12-30 10:57 UTC, of a client person's desk as it then worked:
+"that is the expectation for all stakeholder, desks and canvases". Every
+person's desk, Tom's included, is:
+
+- **On this standard, kept by the record:** the Items tab A to AC, rows
+  found by Key, the watch writing A to R only; the same mechanism as Tom's
+  Desk.
+- **A Gemini canvas** built from `desk-standard-prompt.txt` and checked
+  against its Checklist, named Desk and the first tab; every old tab
+  hidden, never deleted (the watch hides each `(old)` tab).
+- **Answered in place:** each card is answered on it (type and Send; Other,
+  Dismiss, Add a note, Not me), the answer read back into the record and
+  reported to the project's ops chat naming the person.
+- **Theirs to edit:** the person is an editor, shared with no Drive
+  notification, and a card with no thread to link says "Answer on this
+  card", never to reply by email or in a chat.
+
+**Never write rows onto a desk sheet by hand; add them to the record.**
+Eight rows typed onto a person's desk on 2026-12-30 were wiped by the next
+30-minute rewrite.
+
 **Rows come only from the record.** Valor appends a row for a wait or a
 held question (`question` fact) whose note or claim names the person
 (a `Desk:` line on someone else's desk), and nothing else. A row typed
@@ -201,15 +224,16 @@ and the cell each control writes.
    name, send, leaving out its "TOM'S DESK ONLY" section
    except on Tom's Desk.
 3. Gemini names the tab itself; rename it "Desk" and drag it first
-   (double-click the tab, or the Sheets API's `updateSheetProperties`). On
-   a desk the watch keeps (`core/desk.py` `front`), its next pass does both,
-   renaming a grid tab already called Desk to "Desk (old)".
+   (double-click the tab, or the Sheets API's `updateSheetProperties`), and
+   hide every old tab (never delete one). On a desk the watch keeps
+   (`core/desk.py` `front`), its next pass does all three, renaming a grid
+   tab already called Desk to "Desk (old)" and hiding each `(old)` tab.
 4. Check the result against the checklist; if anything differs, send the
    fix-up prompt with the differing lines.
 
 ## Checklist
 
-1. Tab named "Desk", the first tab; header reads "{{NAME}}'s desk" with the initial square
+1. Tab named "Desk", the first tab, every old tab hidden; header reads "{{NAME}}'s desk" with the initial square
    and the three chips (Needs, Do now, Decided), no Add button.
 2. Project and Label filters; "Card X of N"; one card shows, Previous/Next.
 3. One project's cards come together, Do now, Delegate, Schedule, Drop;

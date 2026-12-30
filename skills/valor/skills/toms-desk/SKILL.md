@@ -155,6 +155,19 @@ Key, and the watch never writes S to Y, so an answer stays on its row.
 
 ## Someone else's desk
 
+**The expectation for every desk** (Tom, 2026-12-30 10:57 UTC, of a
+client person's desk: "that is the expectation for all stakeholder, desks
+and canvases"): on the desk standard (Items A to AC, keyed rows, the watch
+writing A to R only); a Gemini canvas from the prompt, checked against its
+Checklist, named Desk and first, old tabs hidden, never deleted; each card
+answered in place (type and Send; Other, Dismiss, Add a note, Not me), the
+answer read back into the record and reported to the project's ops chat
+naming them; the person an editor, shared with no Drive notification; a
+card with no thread says "Answer on this card", never reply by email or
+chat. **Never write rows onto a desk sheet by hand; add them to the
+record**: eight rows typed onto a desk on 2026-12-30 were wiped by the
+next 30-minute rewrite.
+
 Anyone Valor works with can have a desk too (Tom, 2026-12-26): one Google
 Sheet per person per client, of what waits on them, so a chat message to
 them mentions only what is both urgent and important and the rest waits
@@ -167,7 +180,8 @@ they answer each card. Tom, #valor-dev, 2026-12-30: the canvas first on
 "everyone's by default when you set up and adjust people's desk sheets",
 named better than "Cards". The watch keeps it so on every pass: it names
 the canvas (whatever Gemini called it) Desk, a grid tab already called
-Desk becoming "Desk (old)", and moves it first, so leave that to it. It
+Desk becoming "Desk (old)", moves it first and hides each `(old)` tab,
+so leave that to it. It
 never holds another client's rows. Its rows come only from the record:
 a row typed onto the Sheet (by them, Tom, or another Claude) is never
 Valor's, so nothing is done with it; record the item instead.
@@ -222,8 +236,8 @@ Valor's, so nothing is done with it; record the item instead.
   made a writer; a writer keeps its role). Open the first desk for
   a client's person only once Tom has seen what one looks like.
 - **How they answer:** on the card. A row's Links shows its thread, else
-  their `--answer` text (e.g. "Answer on this card"), else "Reply to
-  Valor in our chat".
+  their `--answer` text, else "Answer on this card", the expectation; set
+  `--answer` only when Tom asks for another route.
   It is a `desk-answer` fact about them in each of the client's projects,
   and the watch keeps it on every rewrite. Run `desk open --answer` again
   on a live desk to change it; the folder is then unused.

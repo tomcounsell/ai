@@ -506,9 +506,9 @@ scheduler, supervisor, or watchdog on the machine.
   the desk standard (`docs/desk-standard.md`): an Items tab with a canvas
   over it, which each Mac's watch reconciles by Key for its own clients'
   desks, writing only A to R, as Tom's Desk is; each pass names the canvas
-  Desk and puts it first (Tom, #valor-dev, 2026-12-30). Links is a row's link, else
+  Desk, puts it first and hides each `(old)` tab (Tom, 2026-12-30). Links is a row's link, else
   how they answer (a `desk-answer` fact about them, set by `desk open
-  --answer`; "Reply to Valor in our chat" without one). Each answer on it
+  --answer`; "Answer on this card" without one). Each answer on it
   is delivered naming them; a choice, their words or Dismiss on a held
   question supersedes it with a `decision` fact citing the row, and Not
   yet or Hand to leaves it live.
