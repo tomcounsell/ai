@@ -1,7 +1,7 @@
 """Kernel command line: `python -m core <command>`.
 
 migrate [--db NAME]            create the roles, the database, the schema, and
-                               correction 1, then secure-login
+                               the seeded guards, then secure-login
 secure-login                   the kernel databases' password file, the kernel's,
                                the owner's, and memory's passwords, and the
                                pg_hba.conf rules; idempotent

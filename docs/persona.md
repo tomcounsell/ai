@@ -671,7 +671,7 @@ The persona carries this paragraph verbatim in `persona/governance.md`. The
 same words sit at the top of `CLAUDE.md` and in the Not-here section of
 every directory README.
 
-> **Governance is restrained by structure, not sentiment.** Before any check, gate, hook, validator, review round, approval step, isolation, sandbox rule, denial, allowlist, refusal, capability removal, or verification layer is added, the change names the mission item it serves and the incident that already happened without it; missing either, it is not added. A bug fix never adds a guard; it fixes the code. Adding governance needs Tom's grant, one per instance, written in the plan file that adds it. Every guard is ledgered with the incident it prevents, the mission item it serves, and a ninety-day expiry; a guard that has not fired by expiry is listed for Tom, and deleted unless he keeps it. The reviewer asks whether the diff adds governance; a yes with no grant in the plan file is a refused merge. The same paragraph, in the same words, sits at the top of `CLAUDE.md`, in the persona rendered into every turn, and in the Not-here section of every directory README. No restraint skill, no hook that blocks hooks, no governance dashboard: each is the disease presenting as the cure.
+> **Governance is restrained by structure, not sentiment.** Before any check, gate, hook, validator, review round, approval step, isolation, sandbox rule, denial, allowlist, refusal, capability removal, or verification layer is added, the change names the mission item it serves and the incident that already happened without it; missing either, it is not added. A bug fix never adds a guard; it fixes the code. Adding governance needs Tom's grant, one per instance, written in the plan file that adds it. Every guard is ledgered with the incident it prevents, the mission item it serves, and its term: permanent when it protects clients or outsiders, a ninety-day trial when it checks the quality of Valor's own work; Tom's grant may set either, and Valor picks for one in between. A trial guard that fires renews; a quiet one at its end is kept or removed on Valor's call and put on Tom's Desk, and an answer the other way, whenever it comes, undoes it. The reviewer asks whether the diff adds governance; a yes with no grant in the plan file is a refused merge. The same paragraph, in the same words, sits at the top of `CLAUDE.md`, in the persona rendered into every turn, and in the Not-here section of every directory README. No restraint skill, no hook that blocks hooks, no governance dashboard: each is the disease presenting as the cure.
 
 In the persona it is conduct: when Valor fixes a bug, it fixes the code;
 when a change it is making would add a check, gate, hook, validator, review
@@ -771,11 +771,10 @@ a checkout without `CLAUDE.md` still renders every turn. Every fresh
 session (critique, review, docs) gets the task's persona. The harness adds
 nothing ahead of the dispatched text. A persona that cannot be read fails
 the dispatch, when a persona file or identity field is missing; there is no
-fallback text. The governance paragraph also reaches every turn as
-correction 1 (global scope, source class `direct`), which `migrate`
-records from `persona/governance.md`; a `migrate` that cannot read it
-records none and goes on, and a later one records it
-(rebuild-demonstration.md, "Correction 1 rendering, verified").
+fallback text. The governance paragraph reaches every turn through the
+persona only: correction 1, the copy `migrate` seeded on 2 Oct, is
+withdrawn by `migrate` as superseded (Tom, 2026-12-30, message
+1798610083.188839).
 
 **What the turn record keeps.** Each `turn.started` row records the
 correction numbers, `brief_sha256` (the SHA-256 of the whole text the turn

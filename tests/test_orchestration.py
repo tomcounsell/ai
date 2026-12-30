@@ -90,10 +90,13 @@ def test_a_granted_change_to_a_guard_is_its_own_row_once(dsn):
         amended = [
             r[0] for r in conn.execute("SELECT payload FROM events WHERE type = 'guard.amended'").fetchall()
         ]
-    # The grant row is untouched: same expiry, no amendment inside it.
-    assert "amended" not in grant and grant["expires"] == "2027-01-14"
-    assert [(a["guard_id"], a["at"]) for a in amended] == [("web.agent_only", "2026-12-28")]
-    (web,) = amended
+    # The grant row is untouched: no amendment inside it.
+    assert "amended" not in grant
+    # The web agent's model change, then every guard's term (Tom, 2026-12-30), once each.
+    assert sorted((a["guard_id"], a["at"]) for a in amended) == sorted(
+        [("web.agent_only", "2026-12-28")] + [(g["guard_id"], guards.TERMS_AT) for g in guards.SEEDED]
+    )
+    (web,) = [a for a in amended if a["at"] == "2026-12-28"]
     assert "claude-sonnet-5-5" in web["change"] and "1798041512.183639" in web["note"]
     assert web["provenance"] == {
         "by": "tom",
@@ -115,10 +118,12 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
     by_id = {r[0]["guard_id"]: r[0] for r in rows}
     assert set(by_id) == {g["guard_id"] for g in guards.SEEDED}
     web = by_id["web.agent_only"]
-    assert (web["granted_at"], web["expires"], web["mission_items"]) == ("2026-10-16", "2027-01-14", [4])
+    # A permanent guard is seeded with no expiry.
+    assert (web["granted_at"], web["term"], web["mission_items"]) == ("2026-10-16", "permanent", [4])
+    assert all(("expires" in g) == (g["term"] == "trial") for g in by_id.values())
     assert "#3648" in web["incident"] and web["provenance"]["at"] == "2026-10-16"
     room = by_id["update.room"]
-    assert (room["granted_at"], room["expires"], room["mission_items"]) == ("2026-10-20", "2027-01-18", [1])
+    assert (room["granted_at"], room["term"], room["mission_items"]) == ("2026-10-20", "permanent", [1])
     assert room["source"] == room["provenance"]["via"] == "docs/plans/update.md, Grant"
     assert room["firing_record"] is False and room["provenance"]["at"] == "2026-10-20"
     restated = by_id["build.restated"]
@@ -127,22 +132,14 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
     )  # fmt: skip
     assert "d0ec204a0" in restated["incident"] and restated["provenance"]["at"] == "2026-10-30"
     listed = by_id["mail.listed_senders"]
-    assert (listed["granted_at"], listed["expires"], listed["mission_items"]) == (
-        "2026-12-04",
-        "2027-03-04",
-        [6],
-    )
+    assert (listed["granted_at"], listed["term"], listed["mission_items"]) == ("2026-12-04", "permanent", [6])
     assert "1796397849.410209" in listed["note"] and listed["firing_record"] is False
     sends = by_id["send.sessions_only"]
-    assert (sends["granted_at"], sends["expires"], sends["mission_items"]) == (
-        "2026-11-01",
-        "2027-01-30",
-        [6],
-    )
+    assert (sends["granted_at"], sends["term"], sends["mission_items"]) == ("2026-11-01", "permanent", [6])
     assert "Sentry routine" in sends["incident"] and "impersonating you" in sends["note"]
     assert sends["source"] == sends["provenance"]["via"] == "docs/plans/one-voice.md, Grant"
     mail = by_id["mail.sessions_only"]
-    assert (mail["granted_at"], mail["expires"], mail["mission_items"]) == ("2026-11-01", "2027-01-30", [6])
+    assert (mail["granted_at"], mail["term"], mail["mission_items"]) == ("2026-11-01", "permanent", [6])
     assert "gmail.modify" in mail["incident"] and '"Agreed"' in mail["note"]
     assert mail["firing_record"] is False
     assert mail["source"] == mail["provenance"]["via"] == "docs/plans/one-voice-mail.md, Grant"
@@ -155,6 +152,7 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
     own = ("web.agent_only", "update.room", "build.restated", "send.sessions_only", "mail.sessions_only",
            "nightly.hold", "mail.listed_senders", "grader.start", "grader.finish")  # fmt: skip
     assert all(by_id[g]["expires"] == guards.EXPIRES.isoformat() for g in by_id if g not in own)
+    assert "firing_record" not in hold  # its `watch.held` rows are its firings
 
 
 def test_a_turn_loads_valors_plugin_first_and_gives_every_subagent_the_workers_cut():

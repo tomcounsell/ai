@@ -1,5 +1,5 @@
 """Guards: every checkpoint that holds or redirects work, ledgered with the
-incident it prevents, the mission item it serves, and a ninety-day expiry.
+incident it prevents, the mission item it serves, and its term.
 
 The four granted with the pipeline on 2026-10-01, and the web guard granted on
 2026-10-16 (docs/plans/orchestration.md), the update room granted on
@@ -10,8 +10,15 @@ mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), a
 grader's start and finish reads granted on 2026-12-29
 (docs/plans/c1e44ed9-grader-first-slice.md), are seeded by `db.migrate` on the
 `guards` stream, once each. A granted change to one (the web agent's model,
-2026-12-28) is its own `guard.amended` row, once per guard and date. This module records; the expiry routine (`core/routines.py`) reads the
-rows and proposes the deletion of what is due.
+2026-12-28) is its own `guard.amended` row, once per guard and date.
+
+Each guard has a term (Tom, 2026-12-30, message 1798610083.188839;
+docs/plans/03b3580b-guard-terms.md): `permanent` when it protects clients or
+outsiders, with no expiry, or `trial` when it checks the quality of Valor's
+own work, ninety days that a firing renews. Each guard's term is its own
+`guard.amended` row, dated `TERMS_AT`. This module records; the expiry
+routine (`core/routines.py`) reads the rows and puts each quiet trial guard
+to the `valor` session, which decides it and puts it on Tom's Desk.
 """
 
 from datetime import date, timedelta
@@ -28,6 +35,16 @@ NOTE = (
     "(Tom's pipeline decision of 2026-10-01, docs/sdlc-state-machine.md, The pipeline Tom set.)"
 )
 
+PERMANENT, TRIAL = "permanent", "trial"
+TERMS_AT = "2026-12-30"
+TERMS_VIA = "docs/plans/03b3580b-guard-terms.md, Grant"
+TERMS_NOTE = (
+    'Tom, 2026-12-30, thread 1798041512.183639, message 1798610083.188839: "I like options 3, 4, 7, 8 if '
+    "they can be combined. and asking me is done by sending to my desk for me to decide on anytime later. "
+    "If i never act, the default is let you decide (option 7) with my answering later undo-ing your action "
+    'if needed."'
+)
+
 # The grader's two reads, one grant each (Tom's Desk, 2026-12-29).
 INCIDENT_GRADER = (
     "the 28 stories, task 48937c932e05: kinds 1 (called done, and it wasn't), 2 (one reading, no check) "
@@ -36,12 +53,13 @@ INCIDENT_GRADER = (
 NOTE_GRADER = (
     "Tom, Tom's Desk, 2026-12-29, card on the first client slice's two read grants: \"Approved: Grant both "
     "read grants for the [client] slice; grade client messages after they go; cover [client] plus Valor's "
-    "deliveries to Tom.\" Notes only; it never posts, blocks, holds or routes. A firing is a grader.noted row."
+    'deliveries to Tom." Notes only; it never posts, blocks, holds or routes. A firing is a grader.noted row.'
 )
 
 SEEDED: tuple[dict[str, Any], ...] = (
     {
         "guard_id": machine.GUARD_JUDGE,
+        "term": TRIAL,
         "name": "the request judge: a request judged thin goes to clarify",
         "incident": (
             "fabrikam #894 (task 32f800bce8a2: two feedback rounds for three decisions one message "
@@ -53,6 +71,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_BREADTH,
+        "term": TRIAL,
         "name": "the test-breadth check: a green suite with untested behaviors is gaps",
         "incident": (
             "every replay wrote fewer tests than its reference: #872 missed the archived-team guards, "
@@ -65,6 +84,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_CRITIQUE,
+        "term": TRIAL,
         "name": "the critique loop: a revise sends the plan back to plan",
         "incident": (
             "library project #633: the clarify arm built on a wrong premise nothing read before code existed, "
@@ -75,6 +95,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_REVIEW,
+        "term": TRIAL,
         "name": (
             "the review checkpoint: a join sends work to patch on review changes, a red test, or "
             "docs changes, within the plan's rounds; the round count is Tom's 2026-10-01 pipeline decision"
@@ -88,6 +109,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_RESTATED,
+        "term": TRIAL,
         "name": "the builder's restatement: a raising restatement adds the review round",
         "incident": (
             'd0ec204a0, subject ending "(Tom, team chat 2026-10-29; prompt only)", plan 15141b3ae '
@@ -108,6 +130,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "web.agent_only",
+        "term": PERMANENT,
         "name": (
             "the web agent: in a Claude Code turn, WebFetch and WebSearch run only inside the valor:web "
             "agent, a leaf any agent at any depth can start (skills/valor/hooks/web_only.py)"
@@ -150,6 +173,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "update.room",
+        "term": PERMANENT,
         "name": "/update binds only in Valor's engineering room (core/intake.py, the valor spec's update_chat)",
         "incident": "none; accepted by Tom 2026-10-20",
         "mission_items": [1],
@@ -169,6 +193,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "send.sessions_only",
+        "term": PERMANENT,
         "name": (
             "only a chat session's turn is offered or may request a send or canvas write; any other task "
             "reports to its session (core/__main__.py _performers, core/notices.py)"
@@ -193,6 +218,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "mail.sessions_only",
+        "term": PERMANENT,
         "name": (
             "Valor's Google sign-in for gws reads mail and cannot send it (gmail.readonly), and no "
             "mailbox password is in a vault a turn reads: mail as Valor leaves only as a chat session's "
@@ -217,6 +243,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "nightly.hold",
+        "term": TRIAL,
         "name": (
             "a Mac the watch finds broken, and the Mac watching it, skip the nightly Homebrew upgrade "
             "while the hold file stands (routines/watch, ~/.config/brew-nightly/hold-<host>); the "
@@ -235,12 +262,11 @@ SEEDED: tuple[dict[str, Any], ...] = (
             'tailscale access to help the others; "i\'m also trying to prevent getting me involved at all."'
         ),
         "via": "docs/plans/a4601299-db-self-recovery.md, Governance",
-        # Each hold the watch writes is a `watch.held` row on its objective,
-        # not a pipeline verdict row.
-        "firing_record": False,
+        # Each hold the watch writes, a `watch.held` row, is its firing (`routines.due`).
     },
     {
         "guard_id": "mail.listed_senders",
+        "term": PERMANENT,
         "name": (
             "the email bridge asks the server only for listed senders' mail, so an unlisted sender's is "
             "never fetched, recorded or read (bridges/email/imap.py search, core/intake.py listed_senders)"
@@ -264,6 +290,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "grader.start",
+        "term": TRIAL,
         "name": (
             "the grader's start read: once a graded turn has shown its reading, a read-only read of it "
             "against the request and Tom's corrections, a note through steering only (core/grader.py)"
@@ -278,6 +305,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "grader.finish",
+        "term": TRIAL,
         "name": (
             "the grader's finish read: after a graded chat sends, a read-only read of what it sent as its "
             "reader sees it, a note through steering only (core/grader.py)"
@@ -293,12 +321,34 @@ SEEDED: tuple[dict[str, Any], ...] = (
 )
 
 
+TERMS = {
+    PERMANENT: "permanent: it protects clients or outsiders, and has no expiry",
+    TRIAL: "trial: it checks the quality of Valor's own work; a firing renews its ninety days",
+}
+
+
+def term(guard_id: str) -> str | None:
+    """The checkout's term for a seeded guard; None for one it no longer holds."""
+    return next((g["term"] for g in SEEDED if g["guard_id"] == guard_id), None)
+
+
+def amendments(guard: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    """A seeded guard's granted changes: its own, then its term (Tom, 2026-12-30)."""
+    labelled = {"at": TERMS_AT, "term": guard["term"], "change": TERMS[guard["term"]], "note": TERMS_NOTE,
+                "via": TERMS_VIA}  # fmt: skip
+    return (*guard.get("amended", ()), labelled)
+
+
 def seeded_payload(guard: dict[str, Any]) -> dict[str, Any]:
     """A seeded guard's row: the pipeline's grant date, expiry, note and
-    provenance unless the entry carries its own."""
+    provenance unless the entry carries its own. A permanent guard has no
+    expiry."""
     entry = {k: v for k, v in guard.items() if k not in ("via", "amended")}
     granted = entry.setdefault("granted_at", GRANTED.isoformat())
-    entry.setdefault("expires", EXPIRES.isoformat())
+    if entry["term"] == PERMANENT:
+        entry.pop("expires", None)
+    else:
+        entry.setdefault("expires", EXPIRES.isoformat())
     entry.setdefault("note", NOTE)
     return {
         **entry,
@@ -323,7 +373,7 @@ def amended_payload(guard_id: str, change: dict[str, Any]) -> dict[str, Any]:
 
 
 def seed(conn) -> int:
-    """Seed the granted guards, and their granted changes (`amended`), that
+    """Seed the granted guards, and their granted changes (`amendments`), that
     the ledger does not hold yet, as the owner, synchronously. Returns how
     many rows were written."""
     from psycopg.types.json import Jsonb
@@ -342,7 +392,7 @@ def seed(conn) -> int:
                     (STREAM, Jsonb(seeded_payload(guard))),
                 )
                 written += 1
-            for change in guard.get("amended", ()):
+            for change in amendments(guard):
                 found = conn.execute(
                     "SELECT 1 FROM events WHERE type = 'guard.amended' AND payload->>'guard_id' = %s "
                     "AND payload->>'at' = %s",

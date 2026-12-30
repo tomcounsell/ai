@@ -82,7 +82,12 @@ def test_a_review_listing_and_a_ninety_day_listing_never_hide_each_other(fresh, 
             async with await db.connect(fresh) as conn:
                 for name in ("a", "d", "expiry"):
                     await registered_long_ago(conn, name)
-                found = {(i["kind"], i["id"]) for i in (await routines.due(conn, NOW))["items"]}
+                # Guards are tests/test_guard_terms.py's: their dates pass while this file stands still.
+                found = {
+                    (i["kind"], i["id"])
+                    for i in (await routines.due(conn, NOW))["items"]
+                    if i["kind"] != "guard"
+                }
                 assert found == {
                     ("routine", "a"), ("routine", "d"),
                     ("review", f"a@{PAST}"), ("review", f"d@{PAST}"), ("review", f"expiry@{PAST}"),
@@ -116,7 +121,8 @@ def test_the_expiry_run_puts_review_dates_to_the_valor_chat_once_and_only_where_
 
         async def reports(conn) -> list[dict]:
             rows = await (
-                await conn.execute("SELECT payload FROM events WHERE type = 'child.reported' AND payload->>'kind' = 'expiry'")
+                await conn.execute("SELECT payload FROM events WHERE type = 'child.reported' AND payload->>'kind' = 'expiry' "
+                "AND payload->>'about_key' NOT LIKE 'expiry:guard:%'")
             ).fetchall()  # fmt: skip
             return [r[0] for r in rows]
 

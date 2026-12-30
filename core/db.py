@@ -2,7 +2,7 @@
 
 The kernel connects as `valor_kernel`, which can read and append and never
 update or delete the ledger. Only `migrate` connects as the owner: it applies the schema, the verdict
-constraint, correction 1, and the seeded guards. Every
+constraint, the retirement of the seeded correction 1, and the seeded guards. Every
 connection string names the kernel's password file (`settings.pg_passfile`)
 and never a password; the credential itself is `core/credentials.py`'s.
 """
@@ -14,7 +14,7 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from core import corrections, guards, machine
+from core import corrections, guards, ledger, machine
 from core.settings import settings
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -111,8 +111,8 @@ def migrate(
     passfile: str | None = None,
 ) -> str:
     """Create the kernel and memory roles and the database if missing,
-    apply `schema` as the owner, record correction 1 if the ledger has
-    none, give the schema `memory` to memory's role, and refuse every
+    apply `schema` as the owner, withdraw the correction 1 an
+    earlier `migrate` seeded (`_retire_correction_one`), give the schema `memory` to memory's role, and refuse every
     effect still held for an approval (`_refuse_held`), all under
     `SCHEMA_LOCK`, held until the connection closes. `fresh`
     drops the database first; tests use it, since the ledger itself can
@@ -136,7 +136,7 @@ def migrate(
         conn.execute(schema.read_text())
         conn.commit()
         verdict_constraint(conn)
-        _seed_correction_one(conn)
+        _retire_correction_one(conn)
         guards.seed(conn)
         _refuse_held(conn)
         memory_schema(conn)
@@ -212,34 +212,29 @@ def verdict_constraint(
     return True
 
 
-def _seed_correction_one(conn: psycopg.Connection) -> None:
-    """Correction 1, the governance paragraph, global and direct, unless the
-    ledger already holds a correction numbered 1 or the persona's copy
-    cannot be read (`corrections.governance_paragraph`), which a later
-    `migrate` records."""
-    paragraph = corrections.governance_paragraph()
-    if paragraph is None:
-        return
+RETIRED_VIA = "Tom, 2026-12-30, message 1798610083.188839"
+
+
+def _retire_correction_one(conn: psycopg.Connection) -> None:
+    """Withdraw correction 1 once when `migrate` seeded it, the 2 Oct
+    governance paragraph (a tap; deleted by default), superseded by Tom's
+    pick of 2026-12-30 (docs/plans/03b3580b-guard-terms.md). A correction 1
+    Tom recorded himself is his and stays."""
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (corrections.STREAM,))
-        found = conn.execute(
-            "SELECT 1 FROM events WHERE task_id = %s AND type = 'correction.recorded' "
-            "AND payload->>'number' = '1'",
+        seeded = conn.execute(
+            "SELECT 1 FROM events c WHERE task_id = %s AND type = 'correction.recorded' "
+            "AND payload->>'number' = '1' AND payload->'provenance'->>'via' LIKE '%%seeded by migrate' "
+            "AND NOT EXISTS (SELECT 1 FROM events w WHERE w.task_id = c.task_id "
+            "AND w.type = 'correction.withdrawn' AND w.payload->>'number' = '1')",
             (corrections.STREAM,),
         ).fetchone()
-        if found is None:
+        if seeded is not None:
             conn.execute(
-                "INSERT INTO events (task_id, type, payload) VALUES (%s, 'correction.recorded', %s)",
+                "INSERT INTO events (task_id, type, payload) VALUES (%s, 'correction.withdrawn', %s)",
                 (
                     corrections.STREAM,
-                    Jsonb(
-                        corrections.payload(
-                            1,
-                            paragraph,
-                            by="tom",
-                            via="persona/governance.md, seeded by migrate",
-                        )
-                    ),
+                    Jsonb({"number": 1, "provenance": ledger.provenance("tom", RETIRED_VIA, False)}),
                 ),
             )
 

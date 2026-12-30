@@ -124,7 +124,7 @@ Mandatory, verified, and never a place to spend surplus energy.
   first-class, carry provenance, and reach every session and agent.
   Autonomy shrinks automatically on evidence and grows only by Tom's
   decision.
-- **Governance is restrained by structure, not sentiment.** Before any check, gate, hook, validator, review round, approval step, isolation, sandbox rule, denial, allowlist, refusal, capability removal, or verification layer is added, the change names the mission item it serves and the incident that already happened without it; missing either, it is not added. A bug fix never adds a guard; it fixes the code. Adding governance needs Tom's grant, one per instance, written in the plan file that adds it. Every guard is ledgered with the incident it prevents, the mission item it serves, and a ninety-day expiry; a guard that has not fired by expiry is listed for Tom, and deleted unless he keeps it. The reviewer asks whether the diff adds governance; a yes with no grant in the plan file is a refused merge. The same paragraph, in the same words, sits at the top of `CLAUDE.md`, in the persona rendered into every turn, and in the Not-here section of every directory README. No restraint skill, no hook that blocks hooks, no governance dashboard: each is the disease presenting as the cure.
+- **Governance is restrained by structure, not sentiment.** Before any check, gate, hook, validator, review round, approval step, isolation, sandbox rule, denial, allowlist, refusal, capability removal, or verification layer is added, the change names the mission item it serves and the incident that already happened without it; missing either, it is not added. A bug fix never adds a guard; it fixes the code. Adding governance needs Tom's grant, one per instance, written in the plan file that adds it. Every guard is ledgered with the incident it prevents, the mission item it serves, and its term: permanent when it protects clients or outsiders, a ninety-day trial when it checks the quality of Valor's own work; Tom's grant may set either, and Valor picks for one in between. A trial guard that fires renews; a quiet one at its end is kept or removed on Valor's call and put on Tom's Desk, and an answer the other way, whenever it comes, undoes it. The reviewer asks whether the diff adds governance; a yes with no grant in the plan file is a refused merge. The same paragraph, in the same words, sits at the top of `CLAUDE.md`, in the persona rendered into every turn, and in the Not-here section of every directory README. No restraint skill, no hook that blocks hooks, no governance dashboard: each is the disease presenting as the cure.
 - **Docs describe reality.** Enforced by a verifier reading the doc as
   the contract and by cheap judgement sweeps, never by the model grading its
   own narration.
@@ -167,13 +167,15 @@ directory's `README.md` describes code and adds none; `CLAUDE.md`, the persona, 
 rule and are read.
 
 A guard Tom grants is ledgered with three things: the incident, the mission
-item, and the expiry date ninety days out (`core/guards.py`). The first guard granted
+item, and its term (`core/guards.py`): permanent, or a ninety-day trial. The first guard granted
 under this constraint is the request judgement step described under
 [First evidence](#first-evidence-the-demonstration-and-the-baseline) below.
 It and the three other checkpoints of Tom's 2026-10-01 pipeline decision
 (the test-breadth check and the critique and review loops) are seeded as
-guards by `python -m core migrate`. At expiry the expiry routine lists a guard
-that has not fired for Tom, and it is deleted unless he keeps it.
+guards by `python -m core migrate`. All four are trials. At expiry the expiry routine puts a trial guard
+that has not fired to the `valor` session, which keeps or removes it and
+puts it on Tom's Desk; his answer the other way undoes it (Tom,
+2026-12-30, message 1798610083.188839).
 
 ## Evidence
 

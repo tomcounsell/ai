@@ -17,7 +17,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from core import db, memory, record, tasks, workspace
+from core import corrections, db, memory, record, tasks, workspace
 from core.gateway import Gateway
 from core.settings import settings
 from tests import bridges
@@ -218,7 +218,9 @@ def test_writes_are_keyed_a_rebuild_restores_them_and_they_make_no_record(world,
         {"op": "source", "channel": "git", "upto": "abc1234", "at": "2025-04-01"},
         {"op": "source", "channel": "telegram:-200", "ok": False, "at": "2025-04-02"},
     ]  # fmt: skip
-    run(dsn, memory.ingest)  # migrate's correction 1
+    # A correction's record, so memory's tables exist and the count below has company.
+    run(dsn, lambda conn: corrections.record(conn, "Say less.", by="tom", via="test"))
+    run(dsn, memory.ingest)
     first = write(dsn, "a", *batch[:2])
     count = rows(dsn)
     # The same batch again, whole: what was written resolves to the same

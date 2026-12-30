@@ -29,7 +29,6 @@ another client's Brief. Memory stops recalling that record outside its
 client once it ingests the correction (docs/memory.md).
 """
 
-from pathlib import Path
 from typing import Any
 
 from psycopg.rows import dict_row
@@ -39,22 +38,6 @@ from core import ledger
 STREAM = "corrections"
 SCOPES = ("global",)
 SOURCE_CLASSES = ("direct", "exemplar")
-
-# Correction 1 is the governance paragraph, which the persona carries in
-# `persona/governance.md` of the kernel's own checkout; a fresh `migrate`
-# records it from there (`core/db.py`).
-GOVERNANCE_SOURCE = Path(__file__).resolve().parent.parent / "persona" / "governance.md"
-
-
-def governance_paragraph() -> str | None:
-    """The governance paragraph from `GOVERNANCE_SOURCE`, or None when the
-    file is unreadable or holds no line starting `**Governance`: the persona
-    still carries it into every turn, so nothing waits on correction 1."""
-    try:
-        lines = GOVERNANCE_SOURCE.read_text().splitlines()
-    except OSError:
-        return None
-    return next((line for line in lines if line.startswith("**Governance")), None)
 
 
 def payload(

@@ -164,10 +164,11 @@ run and its period spending; a run stopped after its firing is listed
 The routines the kernel holds:
 
 - **expiry** (04:00 daily): `routines.due` folds the ledger and lists the
-  guards and routines past their ninety days, and the routines past their
-  `review` date. The list is the run's summary,
-  held in the record; the routines past their review date also go once to
-  the `valor` chat's session (Review date, below). The run starts no task
+  trial guards and routines past their ninety days, and the routines past
+  their `review` date. The list is the run's summary,
+  held in the record; each quiet trial guard (Guards, below) and the
+  routines past their review date (Review date, below) also go to the
+  `valor` chat's session. The run starts no task
   and deletes nothing. An expiry
   firing holds the session lock `routine:expiry` throughout.
 - **conditions** (05:00 daily, ceiling `propose`): checks each committed
@@ -552,9 +553,9 @@ one's entry is removed in the same commit.
 A routine whose job is to look for something wrong and raise it is a guard.
 It falls under the governance constraint, in full: it names the incident that
 already happened without it and the mission item it serves, it is added
-only with Tom's grant, it is ledgered with a
-ninety-day expiry, and it is listed for Tom if it has not fired by
-expiry. The reviewer reads a diff that adds such a routine for governance the same way
+only with Tom's grant, and it is ledgered with its term: a trial
+that is quiet at its end is kept or removed on Valor's call and put on
+Tom's Desk. The reviewer reads a diff that adds such a routine for governance the same way
 it reads any other diff.
 
 A verification run that tests Valor's own deliverables is a check under this
@@ -662,9 +663,10 @@ routine is itself a routine, and the ninety-day rule never lists it (its
 review date does, below). `routines.due`
 reads kernel-written rows only and lists:
 
-- a seeded guard unfired at its expiry, or fired only on background work; a
-  guard that fired on Tom's work, ninety days after its last firing and past
-  its expiry;
+- a seeded trial guard unfired at its expiry, or fired only on background
+  work; a trial guard that fired on Tom's work, ninety days after its last
+  firing and past its expiry (a `watch.held` row is the Homebrew hold's
+  firing, though the watch is a routine). A permanent guard is never listed;
 - a routine whose first registration is over ninety days old and whose runs
   in that window led to no use.
 
@@ -685,6 +687,14 @@ that project's first chat (`routines.review_report`), once per list; that
 session stops a routine of Valor's own that no longer serves its purpose
 (`python -m core stop <objective>` on each Mac), asks whoever requested any
 other, or commits a new `review` date with what showed it still serves.
+**Guards.** Each quiet trial guard goes on its own as an `expiry` report
+to that same session (`routines.guard_reports`), keyed by the guard, its
+expiry, and the ninety-day periods since, so it is reported once a period
+whatever else is listed, and a kept one again the next period. The session
+decides keep or remove on the evidence, carries it out at once, and puts it
+on Tom's Desk with the toms-desk skill; if Tom answers the other way, it
+undoes it (Tom, 2026-12-30, message 1798610083.188839).
+
 Scheduled jobs outside `routines/` (the backup, the nightly Homebrew job,
 the work vault's sync, a rhythm room's beats) state theirs where each is
 defined; nothing reads those on the day.
