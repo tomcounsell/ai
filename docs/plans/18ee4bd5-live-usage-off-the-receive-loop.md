@@ -29,25 +29,37 @@ passed 14 of 14 unslowed, including under 14 CPU burners.
 ## Fix (`core/call.py`)
 
 1. `_receive` no longer waits on the usage write. Each `_meter` runs as its
-   own task in a new `self.metering` set. At the end of the call, those tasks
-   are awaited, not cancelled, before `self.jobs` is cancelled, so no charge is
-   lost (as `test_each_live_turn_and_state_update_is_opened_then_charged_by_modality`
-   requires). A failed write is logged, as other lost writes in `call.py` are.
+   own task in a new `self.metering` set. At call end the order is: cancel and
+   gather the lanes (`live()` among them, so no usage message is read after
+   this); then await `self.metering`, so a usage write still running is kept
+   and lands before `end()`; then cancel and gather `self.jobs`. A `_meter`
+   that fails (its `_connect` past `DB_WAIT_S`) is logged, as other lost
+   writes in `call.py` are.
 2. `_begin` takes `say=list(self.say_told)` before it awaits `_close_stretch`
    (whose `_heard` writes to the database). The reply began with that first
    message, so an answer Live is told during that write was not before it.
    This is the same bug at a second await.
+3. `_connect`'s docstring: the receive loop no longer stalls on a usage
+   write, only on writing what was heard (`_heard`, in the same lane), and
+   a database down past `DB_WAIT_S` still ends the call through that write.
+   A usage write is the exception: it waits alone, and a failed one is logged
+   and lost. `docs/bridges/meet.md`'s database-restart paragraph (line ~224)
+   gets the same sentence; no other doc repeats the stall.
 
 No new check, gate or limit: no governance.
 
 ## Tests (`tests/test_call.py`)
 
 - The red test, made deterministic: `Call._meter` is monkeypatched to wait on
-  an event before writing. The test passes only if the reply begun before the
-  answer is read while the "I'll check." usage is still unwritten.
-- A turn's usage written while the call ends is still charged: `_meter` slowed
-  by 0.3 s, the call finishes at once, and both `gateway.charged` rows are
-  there.
+  an event before writing. The test sets that event before `finish(c)`, since
+  call end awaits the metering tasks. Without the fix, `_receive` blocks on
+  the event, the answer is never said, and `until(... spoken, 6)` returns
+  False, so the test fails on its assert without hanging the run.
+- Usage that comes as the call leaves is still charged: `_meter` slowed by
+  0.3 s; `leave()` is called, then a `done()` with usage is pushed while
+  `live()` is still receiving (during the posts join and page leave). The
+  `gateway.charged` row for it is there after `finish(c)`, and no task is
+  left pending.
 - `_begin` with a slow `_heard` (monkeypatched sleep), an answer arriving
   during it: the reply's `say` is empty and the answer is said at the next
   pause.
