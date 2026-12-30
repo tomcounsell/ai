@@ -39,9 +39,11 @@ ZOOM_URL = re.compile(
 )
 WEB_CLIENT = "https://app.zoom.us/wc/{number}/join"
 # Zoom's microphone is Chrome's fake one, playing this silence: Valor's
-# voice is summed into Zoom's node after it (`page.js` `stream`).
+# voice is summed into Zoom's node after it (`page.js` `stream`). No fake
+# camera (`device-count=0`): the bare flag's showed its test pattern as
+# Valor's video to everyone in the call (Tom, #valor-dev, 2026-12-30).
 SILENCE = Path(tempfile.gettempdir()) / "valor-zoom-silence.wav"
-ARGS = ("--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={SILENCE}")
+ARGS = ("--use-fake-device-for-media-stream=device-count=0", f"--use-file-for-fake-audio-capture={SILENCE}")
 JOIN_WAIT_S = 60
 # Zoom's answer to a join it takes for an automated one, to every guest
 # that tried from a fresh profile, now and then (3 of about 25, day 1,

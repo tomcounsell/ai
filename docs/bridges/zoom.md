@@ -34,7 +34,9 @@ Valor deaf and unable to post on Zoom.
   to every event made in its calendar.
 - **Chrome.** The account's call profile (`Account.profile`), headless, as
   Meet's, plus Chrome's fake microphone playing silence
-  (`--use-fake-device-for-media-stream`). No script runs before Zoom's own:
+  (`--use-fake-device-for-media-stream=device-count=0`: no fake camera, so
+  Valor's tile is his initials with the camera off; the bare flag's camera
+  sent Chrome's green test pattern as his video, 2026-12-30). No script runs before Zoom's own:
   the spike's broke Zoom's audio both ways (2026-12-02).
 - **Join.** "Join from browser" on a launch page, the name, "Join"; a
   screen the call handles (in, waiting room, not started, browser joins off,
@@ -177,7 +179,7 @@ voices (`VALOR_ZOOM_URL`). Four runs:
 On the Mac the project's spec names (`machine`), in this order:
 
 1. **The code.** `ssh valor-the-captain 'cd ~/src/ai && git log --oneline -1 &&
-   grep -q attendeesMap bridges/zoom/page.js && echo has-fix &&
+   grep -q attendeesMap bridges/zoom/page.js && grep -q device-count=0 bridges/zoom/__init__.py && echo has-fix &&
    launchctl print gui/$(id -u)/com.valor.kernel | grep state'`: main's
    head, holding this fix, and the kernel running.
 2. **The link.** The event's link as the invites routine reads it:
@@ -193,7 +195,9 @@ On the Mac the project's spec names (`machine`), in this order:
    VALOR_TEST_DB=valor_zoomtest VALOR_ZOOM_HOST_PROFILE="$HOME/Library/Application Support/valor/zoom-host"
    .venv/bin/python -m pytest -s -p no:cacheprovider tests/test_live_zoom.py`
    (the Captain's Postgres 18 is on 5433). It passes with its `live zoom:`
-   lines printed; then `dropdb -p 5433 valor_zoomtest`.
+   lines printed; then `dropdb -p 5433 valor_zoomtest`. Its `"video"` line
+   is all `[false, false]`, and the screenshot it prints shows Valor's tile
+   as his initials with the camera off, never a green test pattern.
 4. **The call profile's Google sign-in** (a Meet link still needs it):
    `cd ~/src/ai && .venv/bin/python -m core meet-sign-in` says signed in.
 5. **If the Zoom link comes late** (by chat or mail after the wake, or the

@@ -388,6 +388,28 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
     assert run(go()) == [0, 1, 2, 2, 2]
 
 
+def test_zooms_chrome_has_the_fake_microphone_and_no_camera(chrome):
+    """Valor's tile in Zoom is his name, never Chrome's fake-camera test pattern (Tom, #valor-dev,
+    2026-12-30): the Chrome a Zoom call runs has no camera at all, and its fake microphone still."""
+    from playwright.async_api import async_playwright
+
+    async def go():
+        async with async_playwright() as p:
+            browser, zp, _ = await zoom_page(p, chrome)
+            try:
+                return await zp.page.evaluate("""async () => {
+                    const kinds = (await navigator.mediaDevices.enumerateDevices()).map((d) => d.kind);
+                    let video;
+                    try { await navigator.mediaDevices.getUserMedia({video: true}); video = "camera"; }
+                    catch (e) { video = e.name; }
+                    const mic = await navigator.mediaDevices.getUserMedia({audio: true});
+                    return [kinds.includes("videoinput"), video, mic.getAudioTracks().length]; }""")
+            finally:
+                await browser.close()
+
+    assert run(go()) == [False, "NotFoundError", 1]
+
+
 def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_played(chrome):
     from playwright.async_api import async_playwright
 

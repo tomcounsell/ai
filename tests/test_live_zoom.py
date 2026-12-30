@@ -95,6 +95,23 @@ class Guest(Device):
         await self.page.ready()
         self.joined_at = time.time()
 
+    async def video(self, name: str) -> list[list[bool]]:
+        """Zoom's own camera fields for each person here named `name`, from
+        this guest's store: `bVideoConnect` (a camera to send) and `bVideoOn`
+        (sending it)."""
+        return await self.page.evaluate("""(name) => {
+            for (const el of document.querySelectorAll("#root, #root *")) {
+                const key = Object.keys(el).find((k) => k.startsWith("__reactFiber"));
+                for (let f = key && el[key]; f; f = f.return) {
+                    const p = f.memoizedProps, s = (p && p.store) || (p && p.value && p.value.store);
+                    if (!(s && s.getState && s.getState().attendeesList)) continue;
+                    const al = s.getState().attendeesList;
+                    const all = al.attendeesMap instanceof Map ? [...al.attendeesMap.values()] : al.attendeesList;
+                    return all.filter((u) => u.displayName === name).map((u) => [!!u.bVideoConnect, !!u.bVideoOn]);
+                }
+            }
+            return null; }""", name)
+
     async def know(self, *names: str) -> None:
         """The other guests by their names, so their sound is not Valor's."""
         people = (await self.page.state())["people"]
@@ -167,6 +184,11 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                             break
                         await asyncio.sleep(1)
                     seen["join_line"] = call.JOIN_LINE in seen["chat"]
+                    # Valor's tile is his name, never Chrome's fake-camera test pattern (Tom, #valor-dev,
+                    # 2026-12-30): no camera for Zoom to send, in Zoom's own fields, and the tile seen.
+                    seen["video"] = await a.video("Valor Engels")
+                    await a.page.page.screenshot(path=str(tmp_path / "valor-tile.png"))
+                    print(f"live zoom: Valor's tile, as a guest sees it: {tmp_path / 'valor-tile.png'}")
                     await asyncio.sleep(5)
                     gaps = seen["gaps"]
                     for i, text in enumerate(NAMED):
@@ -226,8 +248,9 @@ def test_valor_in_a_real_zoom_meeting(dsn, tmp_path, monkeypatch):
                       "says": says, "chat": seen["chat"],
                       "valor_bot_refusals": f"{sum(joins)} of {len(joins)}",
                       "guest_bot_refusals": f"{sum(refused)} of {len(refused)}",
-                      "reason": reason, "left_after_s": seen["left_after_s"], "report": report}, indent=1))  # fmt: skip
+                      "video": seen["video"], "reason": reason, "left_after_s": seen["left_after_s"], "report": report}, indent=1))  # fmt: skip
     assert seen["join_line"], "the join line never reached the guests' chat"
+    assert seen["video"] and all(v == [False, False] for v in seen["video"]), seen["video"]
     assert all(g < 30 for g in seen["gaps"].values()), seen["gaps"]
     d = sorted(g for k, g in seen["gaps"].items() if k.startswith("named") and g != float("inf"))
     print(f"live zoom: first sound after a named question, {len(d)} of {len(NAMED)} answered: median "
