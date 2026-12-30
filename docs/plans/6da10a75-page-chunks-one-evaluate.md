@@ -11,12 +11,13 @@ f97138c80 already moved the clock read into each evaluate. That removed the roun
 from the reading, but a round trip longer than a chunk still drains the queue.
 `page.js` is correct. In a call, Gemini sends chunks faster than real time.
 
-**Fix (test only).** One `page.evaluate` awaits `valorStream` three times in turn and
-returns each chunk's end (`remaining + currentTime`). No round trip falls between the
-chunks, so they can only be back to back if the page queues them that way. The asserts
-stay the same. The stop and fresh-turn steps are unchanged.
+**Fix (test only).** One `page.evaluate` queues the three chunks (`Promise.all`, each
+returning its end, `remaining + currentTime`), waits 300 ms in the page, and calls
+`valorStop()`. No round trip falls between the chunks or inside what `played` measures:
+a loaded round trip would also have pushed `played` to the full 0.6 s, past its
+`<= 0.5` bound (critique). The asserts stay the same. `fresh` stays its own evaluate.
 
-**Out of scope.** `page.js`, the other page tests, and the `played <= 0.5` bound (not observed red).
+**Out of scope.** `page.js` and the other page tests.
 
 **Tests.** The changed test passes alone, then 20 times under `-n 8` beside the suite's
 other Chrome tests, and the full suite stays green. As a check that it still tests

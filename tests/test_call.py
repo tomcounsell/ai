@@ -3669,12 +3669,15 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
                 "window.botOutputManager.audioContext.currentTime > 0.05"
             )  # in a call it runs
             stream = "([b, f]) => window.valorStream(b, 24000, f)"
-            # each chunk's end on the audio clock, read in its own evaluate: round trips don't count as gaps
-            clock = "window.botOutputManager.audioContext.currentTime"
-            end = f"([b, f]) => window.valorStream(b, 24000, f).then((a) => a + {clock})"
-            ends = [await page.evaluate(end, [chunk, i == 0]) for i in range(3)]
-            await asyncio.sleep(0.3)
-            played = await page.evaluate("window.valorStop()")
+            # Queued, waited on and stopped in one evaluate, each chunk's end read on the audio clock:
+            # a loaded suite's round trip outlasted a chunk, drained the queue and counted as a gap.
+            ends, played = await page.evaluate("""async (b) => {
+                const clock = () => window.botOutputManager.audioContext.currentTime;
+                const ends = await Promise.all([0, 1, 2].map(
+                    (i) => window.valorStream(b, 24000, i === 0).then((a) => a + clock())));
+                await new Promise((r) => setTimeout(r, 300));
+                return [ends, window.valorStop()];
+            }""", chunk)
             fresh = await page.evaluate(stream, [chunk, True])
             await browser.close()
             return ends, played, fresh
