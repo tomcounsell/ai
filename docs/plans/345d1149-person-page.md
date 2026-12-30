@@ -42,6 +42,12 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    `<channel>:<sender_id>`; only if not, `entity add` with that alias.
    Memory off or unreachable: that line, and the prompt goes on. Words in a
    message's text are never matched.
+   **Mid-turn too** (`mid_turn`, which is sync). At the turn's start the
+   session reads one alias-to-page map for the project's people, from the
+   cached files (no model call; for a person with no cached file, their
+   page facts' `entry` lines). `mid_turn` gets that map and adds the page,
+   or the no-page line, under each steered sender's chat lines, once per
+   person per turn, and not for someone whose page the prompt already gave.
 4. **Calls** (`core/call.py`). On a `call.participant` row, the joiner's
    page (exact name or alias) is written in a background task, never
    awaited in the participant loop, and kept on the call. `_context` adds
@@ -52,11 +58,14 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    shared store's other Macs' facts are neither counted nor handed. It
    prints per project the count of live `owed` and `ask` facts, and the
    count of those closed by a `moved`, `delivered` or `decision` fact. With
-   `--hand`, each project that has some steers one session: the open chat
-   session of the spec's first listed chat whose role is ops
-   (`intake.role`), else the operator chat's. The steer lists the facts
-   still live (so a re-run after a partial one hands only what is left)
-   and the project's senders of the last 30 days that match no person, by
+   `--hand`, each project that has some is delivered as the desk delivers
+   a held question (`core/desk.py`, `fact:` rows): to the session of the
+   project's product room (`_product_room`, `intake.chat_session`), else
+   the operator's (`intake.operator_session`), by `notices.request`. Its
+   `about_key` is `loops:<project>:<digest of the live fact ids handed>`,
+   so a re-run after a partial one is delivered again (`request` skips an
+   `about_key` already made), and it lists only the facts still live and
+   the project's senders of the last 30 days that match no person, by
    `<channel>:<sender_id>` and name. That session follows
    `skills/sdlc/roles/ops.md`. It aliases each sender to the person they
    are, if one exists. Each item that is done is superseded by `delivered`
@@ -97,14 +106,19 @@ of the new kinds from past chats; they fill as Valor works.
   nothing. A sender with no person gets the one line, naming the lookup
   and `entity alias` step before `entity add`. Memory off still
   gives a prompt.
+- Mid-turn: a steered message after `read_upto` from an aliased sender
+  gets the `<confidential>` page in the `mid_turn` text; their second
+  message in the same turn, or a sender the prompt already paged, does not
+  repeat it; an unmatched sender gets the no-page line.
 - A call: a participant joining puts their page in the context; an unknown
   name adds nothing; a page call that hangs does not hold the participant
   loop (the leave-when-alone check still fires).
 - `people loops`: two ledgers in the store, and the counts and hand-off
   cover only this Mac's; a superseded fact moves from live to closed;
-  `--hand` steers the first listed ops chat's session (the operator chat's
-  when it has none) with the live ids and the unmatched senders; a second
-  `--hand` after one fact is closed hands only the rest.
+  `--hand` requests the product room's session (the operator's when there
+  is none) with the live ids and the unmatched senders; a second `--hand`
+  after one fact is closed is delivered under a new `about_key` with only
+  the rest, and a second with nothing changed is not delivered again.
 - The ops.md wording test in `tests/test_kernel.py` changes with the text.
 
 ## Done means (Tom's bars, unchanged)
