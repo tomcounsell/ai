@@ -150,9 +150,16 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
         hold["source"] == hold["provenance"]["via"] == "docs/plans/a4601299-db-self-recovery.md, Governance"
     )
     own = ("web.agent_only", "update.room", "build.restated", "send.sessions_only", "mail.sessions_only",
-           "nightly.hold", "mail.listed_senders", "grader.start", "grader.finish")  # fmt: skip
+           "nightly.hold", "mail.listed_senders", "grader.start", "grader.finish", "answer.verbatim",
+           "answer.reach")  # fmt: skip
     assert all(by_id[g]["expires"] == guards.EXPIRES.isoformat() for g in by_id if g not in own)
     assert "firing_record" not in hold  # its `watch.held` rows are its firings
+    # Tom's grant of 2026-12-30 (DM thread 1798619625.579599, 08:47 UTC): both permanent, no expiry.
+    for g in ("answer.verbatim", "answer.reach"):
+        got = by_id[g]
+        assert (got["granted_at"], got["term"], got["mission_items"]) == ("2026-12-30", "permanent", [1])
+        assert "expires" not in got and "c1e44ed9e87d" in got["incident"] and "1798619625.579599" in got["note"]
+        assert got["source"] == got["provenance"]["via"] == "docs/plans/d985751b-verbatim-answers.md, Request and grant"
 
 
 def test_a_turn_loads_valors_plugin_first_and_gives_every_subagent_the_workers_cut():

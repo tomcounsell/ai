@@ -1766,6 +1766,21 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
     assert not any(r[NEEDED] in first for r in toms)
 
 
+def test_a_reask_names_its_gap_and_links_the_earlier_ask_first_in_its_context():
+    """Tom, 2026-12-30, 09:21 UTC: "looking forward to see if it causes thrashing of questioning". A note's
+    `Again:` line puts the gap and the earlier ask first in the row's Context, on any desk; with none, the
+    Context is as it was, and the line itself is not shown again."""
+    earlier = "https://yudame.slack.com/archives/D1/p1798619625579599"
+    note = f"Build the first slice now?\nThe grant covered two reads, not a build.\nAgain: the answer granted two reads, not a build | {earlier}\nRecommend: build it"
+    first, rest, recommend, *_ = desk._lines(note)
+    row = lambda n: desk._row("m", "a", "k", datetime(2026, 12, 30, tzinfo=UTC), first, rest, recommend, "", "", note=n)
+    context = desk.LAPTOP_HEADER.index("Context")
+    assert row(note)[context] == (f"Asked again: the answer granted two reads, not a build (earlier: {earlier})\n"
+                                  "The grant covered two reads, not a build.")  # fmt: skip
+    assert row("Build the first slice now?")[context] == "The grant covered two reads, not a build."
+    assert "Again:" not in rest
+
+
 def test_a_persons_card_is_input_unless_its_note_says_and_toms_untyped_card_is_still_approve_or_do():
     """Input is set on a person's rows (`asks`), never in `card`, which Tom's Desk shares."""
     note = "Pick the domain\nType: choose\nOptions: a.com | b.com\nRecommend: a.com\nDesk: Jo"

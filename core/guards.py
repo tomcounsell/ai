@@ -8,7 +8,8 @@ The four granted with the pipeline on 2026-10-01, and the web guard granted on
 granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
 mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), and the
 grader's start and finish reads granted on 2026-12-29
-(docs/plans/c1e44ed9-grader-first-slice.md), are seeded by `db.migrate` on the
+(docs/plans/c1e44ed9-grader-first-slice.md), and the verbatim answer and its reach granted on
+2026-12-30 (docs/plans/d985751b-verbatim-answers.md), are seeded by `db.migrate` on the
 `guards` stream, once each. A granted change to one (the web agent's model,
 2026-12-28) is its own `guard.amended` row, once per guard and date.
 
@@ -54,6 +55,19 @@ NOTE_GRADER = (
     "Tom, Tom's Desk, 2026-12-29, card on the first client slice's two read grants: \"Approved: Grant both "
     "read grants for the [client] slice; grade client messages after they go; cover [client] plus Valor's "
     'deliveries to Tom." Notes only; it never posts, blocks, holds or routes. A firing is a grader.noted row.'
+)
+
+# An answer is what the person read and gave, verbatim, and covers only that (Tom, 2026-12-30).
+INCIDENT_ANSWER = (
+    "2026-12-29: Tom tapped Approve on a Desk card whose recommendation granted two read permissions; it was "
+    "recorded as \"Approved: <the recommendation>\" and a session started task c1e44ed9e87d to build what the "
+    "card never named, which merged and went live"
+)
+NOTE_ANSWER = (
+    "Tom, Slack DM thread 1798619625.579599, 2026-12-30 08:47 UTC: \"What is sent back as an answer is Instead, "
+    "the exact words in and out of the human that decided at the time. And only what a human read and said "
+    "can be entered in the decision log. So, when a situation happens like this, the gap is identified and it "
+    'does not count as an approval"'
 )
 
 SEEDED: tuple[dict[str, Any], ...] = (
@@ -317,6 +331,40 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "expires": "2027-03-29",
         "note": NOTE_GRADER,
         "via": "docs/plans/c1e44ed9-grader-first-slice.md, Grants",
+    },
+    {
+        "guard_id": "answer.verbatim",
+        "term": PERMANENT,
+        "name": (
+            "a person's answer to a task, a task started from it and a decision fact are only the record of "
+            "what they read and gave, verbatim; a session's own words for them are refused "
+            "(tools/chat_tasks.py refuse, core/record.py decision)"
+        ),
+        "incident": INCIDENT_ANSWER,
+        "mission_items": [1],
+        "source": "docs/plans/d985751b-verbatim-answers.md, Request and grant",
+        "granted_at": "2026-12-30",
+        "note": NOTE_ANSWER,
+        "via": "docs/plans/d985751b-verbatim-answers.md, Request and grant",
+        # A refusal is the broker's answer to the act; permanent, so no expiry reads a firing.
+        "firing_record": False,
+    },
+    {
+        "guard_id": "answer.reach",
+        "term": PERMANENT,
+        "name": (
+            "work started or steered from an answer goes no further than its words; where it needs more, the "
+            "gap is named, is no approval, and is asked again or put on the person's desk (persona/conduct.md, "
+            "Reading the answer)"
+        ),
+        "incident": INCIDENT_ANSWER,
+        "mission_items": [1],
+        "source": "docs/plans/d985751b-verbatim-answers.md, Request and grant",
+        "granted_at": "2026-12-30",
+        "note": NOTE_ANSWER,
+        "via": "docs/plans/d985751b-verbatim-answers.md, Request and grant",
+        # A rule each session follows in its turn; a re-ask's `Again:` line on a desk shows each time it held.
+        "firing_record": False,
     },
 )
 

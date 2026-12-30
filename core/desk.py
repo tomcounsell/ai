@@ -330,7 +330,7 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
 
 # a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:`, `Important:`, and on a
 # person's desk `Type:` and `Options:` lines
-LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options")
+LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options", "again")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -411,12 +411,23 @@ def _row(machine: str, project: str, key: str, since, needed: str, context: str,
     urgent, important = _rated(rank, said, note, today or datetime.now(TZ).date())
     s = said or {}
     return [
-        _plain(needed), _plain(context)[:CELL], _plain(recommend), cmd, project,
+        _plain(needed), _plain("\n".join(x for x in (again(note), context) if x))[:CELL], _plain(recommend), cmd, project,
         since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}",
         "1" if urgent == "Yes" else "2" if important == "Yes" else "3", "", hold,
         s.get("type") or "", _plain(s.get("title")), _plain(s.get("options")), _plain(s.get("then")),
         urgent, important,
     ]  # fmt: skip
+
+
+def again(note: str | None) -> str:
+    """A re-ask's first Context line, from its note's `Again: <the gap> | <link to the earlier ask>`:
+    an answer that did not cover the work, asked again (Tom, 2026-12-30, 09:21 UTC: "looking forward to
+    see if it causes thrashing of questioning"), so every desk shows each re-ask and links the one before."""
+    got = _labelled(note, "again")
+    if not got:
+        return ""
+    gap, _, link = got[0].partition("|")
+    return f"Asked again: {gap.strip()}" + (f" (earlier: {link.strip()})" if link.strip() else "")
 
 
 def _mentions_tom(note: str | None) -> bool:

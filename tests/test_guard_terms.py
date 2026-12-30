@@ -24,6 +24,8 @@ PERMANENT = {
     "mail.listed_senders",
     "web.agent_only",
     "update.room",
+    "answer.verbatim",
+    "answer.reach",
 }
 TRIAL = {g["guard_id"] for g in guards.SEEDED} - PERMANENT
 AT = datetime(2027, 4, 1, tzinfo=UTC)  # past every trial guard's expiry
