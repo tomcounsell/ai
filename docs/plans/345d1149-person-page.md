@@ -22,7 +22,7 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    is the person's live facts of `PAGE` kinds only, written as a short
    markdown page by one one-shot call through the gateway (the call `desk`
    wording uses), with a 20 s timeout. It is cached at
-   `<state>/pages/<ledger>/<project-hash>/<entity key>.md`, with the digest
+   `<state>/pages/<project-hash>/<entity's ledger>-<entity key>.md`, with the digest
    of those facts on its first line. The cached file is read while the
    digest holds and rewritten when it changes. If the call fails or times
    out, the facts' `entry` lines are the page, and the file is not written,
@@ -31,8 +31,9 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
 3. **Addressed, not mentioned** (`core/session.py` `next_prompt`). For each
    sender of a `message.steered` row in this prompt's `chat_prompt` span
    (heard-only or not-addressed messages bring nothing), the person is
-   matched by exact alias, `<channel>:<sender_id>` first (an email address
-   for email), then `sender_name`. Each person once, their page goes in the
+   matched by exact alias, `<channel>:<sender_id>` first (for email
+   `email:<lowercased address>`, as intake stores the sender), then
+   `sender_name`. Each person once, their page goes in the
    prompt after the chat lines: `<confidential>` (for internal use only;
    never quoted, shown or mentioned to anyone) … `</confidential>`, then one
    line: record anything new you learned about how to work with them
@@ -87,7 +88,9 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
 
 ## Out of scope
 
-No separate Sheet or Doc. Nothing refuses `owed` or `ask` writes; the text
+Writes Valor starts unprompted (a wake's follow-up, a new email or DM)
+carry no page: Tom's bar names replies; the delivery names this path as
+not covered. No separate Sheet or Doc. Nothing refuses `owed` or `ask` writes; the text
 just stops asking for them. No mid-call page swap per speaker. No backfill
 of the new kinds from past chats; they fill as Valor works.
 
@@ -103,7 +106,8 @@ of the new kinds from past chats; they fill as Valor works.
   whose display name is "Ro" (matched only by alias `telegram:7`) gives
   the prompt Rowan's page in `<confidential>` with the reminder line. The same message naming Kim in
   its text brings nothing of Kim's. In a group, a heard-only sender brings
-  nothing. A sender with no person gets the one line, naming the lookup
+  nothing. An email sender aliased `email:<address>` gets their page. A
+  sender with no person gets the one line, naming the lookup
   and `entity alias` step before `entity add`. Memory off still
   gives a prompt.
 - Mid-turn: a steered message after `read_upto` from an aliased sender
@@ -126,4 +130,7 @@ of the new kinds from past chats; they fill as Valor works.
 A reply to a person is written with their page in context, on all four
 Macs. Naming someone else brings in nothing about them. Every live `owed`
 and `ask` fact has a task or wait in its place (or is closed as done),
-with the counts before and after, per Mac, reported to #valor-dev.
+with the counts before and after, per Mac, reported to #valor-dev. After
+each Mac's update, one real reply turn there whose prompt holds the
+`<confidential>` page (or the no-page line) is found and named beside
+that Mac's counts.
