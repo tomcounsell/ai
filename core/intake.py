@@ -1050,23 +1050,55 @@ async def _not_its_own(conn, task_id: str, p: dict[str, Any]) -> list[dict]:
 POST_CHARS = 500
 
 
+async def _post_text(conn, post: dict[str, Any]) -> str:
+    """The whole text of Valor's post `_replied` found: a notice's, or a send's as its effect held it."""
+    if "notice" in post:
+        return str(post["notice"].get("text") or "")
+    held = await (
+        await conn.execute(
+            "SELECT payload->'payload'->>'text' FROM events WHERE type IN ('effect.held', 'effect.intent') "
+            "AND payload->>'effect_id' = %s ORDER BY id LIMIT 1",
+            (post["send"].get("effect_id"),),
+        )
+    ).fetchone()
+    return (held and held[0]) or ""
+
+
+async def answer_of(conn, m: dict[str, Any], *, asked_post: str | None = None) -> dict[str, Any]:
+    """The pair (`ledger.said`) a person's message `m` (a `message.received`
+    payload) gives as their answer: the words of Valor's post it answers,
+    verbatim, and their words or reaction, verbatim, with who and when
+    (Tom, 2026-12-30, 08:47 UTC). The post is the one `_replied` binds a
+    reply to: a reaction's own post; a Slack thread reply's newest of
+    Valor's posts in the thread before it; else the post it replies to;
+    `asked_post` names it instead. Raises LookupError when it answers no
+    post of Valor's: nothing was shown, so there is no answer to record."""
+    reaction = m.get("kind") == "reaction"
+    probe = m
+    if asked_post is not None:
+        probe = {**m, "reply_to": asked_post, "topic_id": None, "thread": []}
+    elif reaction:
+        probe = {**m, "topic_id": None, "thread": []}  # the post reacted to, never its thread's newest
+    _, post = await _replied(conn, probe)
+    if post is None:
+        raise LookupError(
+            f"message {m.get('message_id')} answers no post of Valor's: name the post it answers (--asked-post)"
+        )
+    by = "Tom" if _from_operator(m) else (m.get("sender_name") or m.get("sender_id") or "someone")
+    return ledger.said(
+        await _post_text(conn, post), str(m.get("text") or ""), chose=False, reacted=reaction, by=by,
+        via=f"{m['channel']} {'reaction' if reaction else 'message'}", at=str(m.get("sent_at") or ""),
+        identity=f"{m['channel']}:{m['chat_id']}:{m.get('message_id')}",
+    )  # fmt: skip
+
+
 async def _replying_to(conn, task_id: str | None, post: dict[str, Any] | None) -> dict[str, Any] | None:
     """The post a reply is under, as its session reads it: its text, cut
     at `POST_CHARS`, and its task when that is no chat session. None when
     the reply resolves to no post of Valor's."""
     if task_id is None or post is None:
         return None
-    if "notice" in post:
-        text = str(post["notice"].get("text") or "")
-    else:
-        held = await (
-            await conn.execute(
-                "SELECT payload->'payload'->>'text' FROM events WHERE type IN ('effect.held', 'effect.intent') "
-                "AND payload->>'effect_id' = %s ORDER BY id LIMIT 1",
-                (post["send"].get("effect_id"),),
-            )
-        ).fetchone()
-        text = (held and held[0]) or ""
+    text = await _post_text(conn, post)
     if len(text) > POST_CHARS:
         text = text[: POST_CHARS - 3] + "..."
     try:

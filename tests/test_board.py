@@ -268,6 +268,19 @@ def answer_action(task, **payload):
     return broker.Action("task.answer", task, {"text": "Accepted: yes", "by": "tom", **payload})
 
 
+async def thumbed(dsn, task, chat, tom, text, ts) -> str:
+    """Valor's post `text` in `chat`, sent by `task`, and Tom's 👍 on it: the reaction's record number."""
+    from tests.test_kernel import posted
+
+    await posted(dsn, task, chat, ts, text)
+    bound = await say(dsn, chat, ":+1:", f"{ts}/+1", sender=tom, kind="reaction", reply_to=ts, topic_id=ts)
+    async with await db.connect(dsn) as conn:
+        row = await (await conn.execute(
+            "SELECT id FROM events WHERE type = 'message.received' AND payload->>'received_id' = %s",
+            (bound["received_id"],))).fetchone()  # fmt: skip
+    return str(row[0])
+
+
 def test_the_board_session_answers_its_projects_tasks_with_via_and_no_one_else_does(dsn, dm):
     from tools import chat_tasks
 
@@ -299,8 +312,14 @@ def test_the_board_session_answers_its_projects_tasks_with_via_and_no_one_else_d
                 await answer.refuse(conn, answer_action(idle)),
                 await answer.refuse(conn, answer_action(theirs)),
             ]
-            assert await answer.refuse(conn, answer_action(waiting)) is None
-        done = await answer.perform(answer_action(waiting, via="slack reaction :+1:"), ledger.new_id())
+            assert await answer.refuse(conn, answer_action(waiting, by="valor")) is None
+        # Tom's 👍 on the post asking it: the post, verbatim, and his reaction (Tom, 2026-12-30, 08:47 UTC).
+        post = "Ship on Friday? I recommend yes, since QA is done"
+        frm = await thumbed(dsn, here, chat, dm, post, at(60))
+        async with await db.connect(dsn) as conn:
+            assert "their own words" in await answer.refuse(conn, answer_action(waiting))
+        done = await answer.perform(answer_action(waiting, via="slack reaction :+1:", text=None, **{"from": frm}),
+                                    ledger.new_id())  # fmt: skip
         # A same-project chat that is not the board still answers only its own.
         async with await db.connect(dsn) as conn:
             fresh = await child_of(dsn, here)
@@ -311,7 +330,11 @@ def test_the_board_session_answers_its_projects_tasks_with_via_and_no_one_else_d
     done, refusals, rows = run(go())
     assert all(r and "does not report to this chat" in r for r in refusals)
     (answered,) = [r["payload"] for r in rows if r["type"] == "question.answered"]
-    assert answered["text"] == "Accepted: yes" and done["question_id"] == answered["question_id"]
+    assert answered["text"] == (
+        "Shown to Tom (slack reaction, 2026-10-27T03:00:00Z):\nShip on Friday? I recommend yes, since QA is done\n"
+        f"Tom reacted :+1:.\n{ledger.REACH}"
+    ) and done["question_id"] == answered["question_id"]
+    assert "Accepted" not in answered["text"] and answered["said"]["reacted"]
     assert (answered["provenance"]["by"], answered["provenance"]["via"]) == ("tom", "slack reaction :+1:")
 
 

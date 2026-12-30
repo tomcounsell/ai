@@ -1609,8 +1609,12 @@ def test_a_settle_posts_the_readback_with_its_settles_and_copies_it(dsn, team, q
 
     done_ = run(go())
     (post,) = [e for e in done_ if e["type"] == "meet.send_message" and e["payload"].get("settles")]
+    said = post["payload"].pop("said")
     assert post["payload"] == {"text": "Ship Monday; drop IE.", "settles": [
         {"task_id": "t1", "question_id": "q1"}, {"task_id": "t2", "question_id": "q2"}]}  # fmt: skip
+    # Beside it, what Tom said, as transcribed, for the session that answers the questions it settles.
+    assert said["gave"].endswith("Tom Counsell (spoke): Valor, ship Monday and drop IE.") and said["spoken"]
+    assert said["by"] == "Tom Counsell" and "Ship Monday; drop IE." not in ledger.heard(said)
     assert any(
         e["type"] == "slack.send_message" and e["payload"]["text"] == "Ship Monday; drop IE." for e in done_
     )
@@ -2635,21 +2639,18 @@ def test_a_failed_summary_is_named_in_the_report_and_no_other_is_written(dsn, te
     ]
     assert "Gemini could not summarise it (RuntimeError: quota; the call's files are kept in" in ended["text"]
     # No summary, no folder: what the call recorded is still reported, once, and no notes Doc is awaited.
-    assert ended["text"].count("- Ship the shed Monday (") == 1 and "`notes` report" not in ended["text"]
+    assert ended["text"].count("- Ship the shed Monday") == 1 and "`notes` report" not in ended["text"]
     assert "folder" not in next(r["payload"] for r in call_rows if r["type"] == "call.ended")
     assert "write no summary of your own" in ended["text"]
     assert "Its transcript, where any task given in the call is: `valor-record call" in ended["text"]
 
 
-def test_what_a_call_decided_becomes_dated_facts_of_its_project_and_the_report_says_to_carry_them(
-    dsn, team, quick
-):
-    """Tom, 2026-11-19: what a call settled lives with the project's other
-    PM data. Each decision in Gemini's summary is a `decision` fact of the
-    call's project, dated the call and citing it, about the deciders the
-    project knows as people; the end report lists them and says to carry
-    them; `call.ended` keeps the title and the notes the search reads.
-    With memory off, the report lists them as not recorded."""
+def test_a_decision_only_the_summary_names_is_no_fact_and_the_report_says_to_ask_again(dsn, team, quick):
+    """Tom, 2026-12-30, 08:47 UTC: "only what a human read and said can be
+    entered in the decision log". A decision in Gemini's summary that no
+    line of the call shows anyone saying is no `decision` fact: the end
+    report lists it as not recorded, to ask again if it matters;
+    `call.ended` keeps the title and the notes the search reads."""
     from core import memory, workspace
 
     notes = {"topic": "Launch plan", "sections": [{"heading": "The call", "points": [{"text": "Shipping is Monday.", "details": []}]}], "actions": [],
@@ -2681,23 +2682,10 @@ def test_what_a_call_decided_becomes_dated_facts_of_its_project_and_the_report_s
         c, text, kept, facts = run(go())
     finally:
         memory.reset()
-    day = c.the.started_at.strftime("%Y-%m-%d")
-    by_claim = {f["claim"]: f for f in facts}
-    # Every test project's repo is "unused", so other calls' decisions share the store.
-    assert {"Ship Monday (decided by Rowan Vale, Mara Ode)", "Drop the beta"} <= set(by_claim)
-    assert not [c for c in by_claim if not c.strip()]
-    ship = by_claim["Ship Monday (decided by Rowan Vale, Mara Ode)"]
-    assert (
-        ship["since"].startswith(day)
-        and ship["about"] == ["Rowan Vale"]
-        and by_claim["Drop the beta"]["about"] == []
-    )
-    assert (
-        ship["source"] == f"Meet call {CODE} {c.the.started_at.astimezone().strftime('%Y-%m-%d')}, "
-        "Launch plan - Logan, Tom, Valor"
-    )
-    assert "now facts of the project (kind decision): carry each that changes a backlog item" in text
-    assert f"- Ship Monday (fact {ship['fact']})" in text and "- Drop the beta (fact " in text
+    claims = {f["claim"] for f in facts}
+    assert not any(c.startswith(("Ship Monday", "Drop the beta")) for c in claims)  # the summary's words only
+    assert "Not recorded, since no line of the call shows who said it (the summary's words only): ask again" in text
+    assert "\n- Ship Monday\n- Drop the beta" in text and "(fact " not in text
     assert kept["title"] == "Launch plan - Logan, Tom, Valor"
     assert kept["notes"] == "Shipping is Monday.\nShip Monday\nDrop the beta"
 
@@ -2747,22 +2735,23 @@ def test_a_decision_settled_in_the_call_is_a_fact_before_it_ends_and_its_record_
         c, during, after, text, store = run(go())
     finally:
         memory.reset()
-    claim = "Paint the shed teal. (decided by Logan) (settles t1/q1)"
-    (fact,) = [f for f in during if f["claim"] == claim]
-    assert fact["about"] == ["Logan"]
+    # The fact is what Logan said, as transcribed, under what Valor said before it; never the read-back.
+    (fact,) = [f for f in during if "Logan (spoke): Let's paint the shed teal." in f["claim"]]
+    claim = fact["claim"]
+    assert claim.startswith("Shown to Logan (Meet call, as transcribed, ") and "Paint the shed teal." not in claim
+    assert claim.endswith(f"Logan said, as transcribed:\n{claim.split(chr(10) + 'Logan said, as transcribed:' + chr(10))[1]}")
+    assert claim.endswith(f"\n{ledger.REACH}\n(settles t1/q1)") and fact["about"] == ["Logan"]
     assert [f["claim"] for f in after].count(claim) == 1 and not [
         f for f in after if "goes teal" in f["claim"]
     ]
-    assert "Order the teal paint by Friday" in {f["claim"] for f in after}
+    assert not [f for f in after if "Order the teal paint" in f["claim"]]  # the summary's words alone
     assert c.gemini.recorded == ["1. Paint the shed teal."]
     (folder,) = store.iterdir()
     assert json.loads((folder / "summary.json").read_text())["decisions"] == [
         "Paint the shed teal.", "Order the teal paint by Friday"]  # fmt: skip
     assert "Paint the shed teal." in (folder / "notes.md").read_text()
-    assert (
-        f"- Paint the shed teal. (fact {fact['fact']})" in text
-        and "- Order the teal paint by Friday (fact " in text
-    )
+    assert f"- Paint the shed teal. (fact {fact['fact']})" in text
+    assert "ask again if it matters:\n- Order the teal paint by Friday" in text
     assert "The shed goes teal" not in text
 
 
@@ -2802,7 +2791,8 @@ def test_a_decision_whose_fact_failed_in_the_call_is_written_at_its_end(dsn, tea
         c, text = run(go())
     finally:
         memory.reset()
-    assert calls == [["Fix the gate hinge first. (decided by Tom Counsell)"]] * 2
+    assert len(calls) == 2 and calls[0] == calls[1] and len(calls[0]) == 1
+    assert "Tom Counsell said, as transcribed:\n[0:00] Tom Counsell (spoke): Valor, fix the gate hinge first." in calls[0][0]
     assert (
         c.the.decided[0]["fact"] and f"- Fix the gate hinge first. (fact {c.the.decided[0]['fact']})" in text
     )
@@ -3070,7 +3060,8 @@ def test_with_memory_off_the_report_lists_what_the_call_decided_as_not_recorded(
         return ended["text"]
 
     off = run(go())
-    assert "Decided in the call, not recorded as facts (memory is off on this Mac); record each with" in off
+    # The summary's decisions alone: none is a fact, memory on or off; each is to ask again.
+    assert "no line of the call shows who said it (the summary's words only): ask again" in off
     assert "- Ship Monday\n- Drop the beta" in off
 
 

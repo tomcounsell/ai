@@ -532,8 +532,16 @@ async def waiting(dsn, team, text) -> tuple[str, str]:
     return task, await ask(dsn, task, text)
 
 
-async def readback(dsn, session_id, text, settles, *, done=True) -> None:
-    await held(dsn, session_id, "meet.send_message", {"text": text, "settles": settles}, done=done)
+def transcribed(text) -> dict:
+    """A read-back's pair (`Call._pair`): Valor's line and Tom's, as the call transcribed them."""
+    return ledger.said("[10:01] Valor (spoke): Ship Friday?", f"[10:02] Tom (spoke): {text}", chose=False, spoken=True,
+                       by="Tom", via="meet call, as transcribed", at="10:02")  # fmt: skip
+
+
+async def readback(dsn, session_id, text, settles, *, done=True, said=True) -> str:
+    """A read-back posted in the call with what Tom said under it (`said`); its effect's id."""
+    payload = {"text": text, "settles": settles, **({"said": transcribed(text)} if said else {})}
+    return await held(dsn, session_id, "meet.send_message", payload, done=done)
 
 
 async def ask_again(dsn, task, text) -> str:
@@ -575,9 +583,9 @@ async def no_confirm_sent(dsn) -> bool:
     return dm is None or not [r for r in await reports(dsn, dm) if r.get("kind") == "call"]
 
 
-def by_meet_call(brief, dsn, task, q, text):
+def by_meet_call(brief, dsn, task, q, frm):
     action = broker.Action(
-        "task.answer", task, {"text": text, "by": "tom", "via": "meet call", "question_id": q}
+        "task.answer", task, {"from": frm, "by": "tom", "via": "meet call", "question_id": q}
     )
     return chat_tasks.TaskAnswer(brief, dsn).perform(action, ledger.new_id())
 
@@ -609,19 +617,24 @@ def test_what_tom_settles_in_a_call_counts_with_no_thumbs_up_and_the_asking_sess
             got = await ended(dsn, brief)
             unconfirmed = await no_confirm_sent(dsn)
             for c in got["settles"]:
-                await by_meet_call(brief, dsn, c["task_id"], c["question_id"], c["text"])
+                await by_meet_call(brief, dsn, c["task_id"], c["question_id"], c["from"])
             return qs, got, unconfirmed
 
     qs, got, unconfirmed = run(go())
     said = {(c["task_id"], c["question_id"]): c["text"] for c in got["settles"]}
+    assert all(c["from"].startswith(f"call:{c['from'].split(':')[1].split('/')[0]}/") for c in got["settles"])
     assert said == {qs[0]: "Correction: ship Monday.", qs[1]: "Ship Friday, freeze the API, drop IE.",
                     qs[2]: "Ship Friday, freeze the API, drop IE."}  # fmt: skip
     text = got["text"]
     assert "act answer" in text and "--by tom" in text and '"meet call"' in text and "notice" in text
+    assert "--from <its call record>" in text and "--text" not in text  # never the read-back as his words
     assert "with no 👍 asked" in text and "confirm" not in text.lower() and unconfirmed
     for t, _ in qs[:3]:
         (a,) = answers(dsn, t)
         assert (a["provenance"]["by"], a["provenance"]["via"]) == ("tom", "meet call")
+        # What he said, as transcribed, under what Valor said; the read-back is not his words.
+        assert a["text"] == ledger.heard(a["said"]) and "[10:02] Tom (spoke): " in a["text"]
+        assert a["text"].startswith("Shown to Tom (meet call, as transcribed, 10:02):\n[10:01] Valor (spoke): Ship Friday?")
     assert answers(dsn, qs[3][0]) == []
 
 
@@ -633,22 +646,23 @@ def test_another_sessions_answer_a_stale_id_and_a_question_replaced_since_the_ca
             brief, session_id = await a_call(dsn, team)
             await append(dsn, session_id, ("call.participant", {"id": "d1", "name": TOM}))
             task, q1 = await waiting(dsn, team, "Ship Friday?")
-            await readback(dsn, session_id, "Ship Friday.", [{"task_id": task, "question_id": q1}])
+            effect = await readback(dsn, session_id, "Ship Friday.", [{"task_id": task, "question_id": q1}])
+            frm = f"call:{session_id}/{effect}"
             await end(dsn, session_id)
             async with await db.connect(dsn) as conn:
                 stranger = await tasks.brief(conn, session_id)  # a session the report did not go to
-            good = broker.Action("task.answer", task, {"text": "Ship Friday.", "by": "tom", "via": "meet call",
+            good = broker.Action("task.answer", task, {"from": frm, "by": "tom", "via": "meet call",
                                                        "question_id": q1})  # fmt: skip
             async with await db.connect(dsn) as conn:
                 refused_elsewhere = await chat_tasks.TaskAnswer(stranger, dsn).refuse(conn, good)
                 refused_here = await chat_tasks.TaskAnswer(brief, dsn).refuse(conn, good)
             with pytest.raises(LookupError):
-                await by_meet_call(brief, dsn, task, "not-it", "Ship Friday.")
+                await by_meet_call(brief, dsn, task, "not-it", frm)
             async with await db.connect(dsn) as conn:
                 await session.answer(conn, task, "yes", by="tom", via="chat")
             q2 = await ask_again(dsn, task, "Which region?")
             with pytest.raises(LookupError):
-                await by_meet_call(brief, dsn, task, q1, "Ship Friday.")
+                await by_meet_call(brief, dsn, task, q1, frm)
             return task, q2, refused_elsewhere, refused_here
 
     task, q2, refused_elsewhere, refused_here = run(go())
@@ -850,12 +864,14 @@ def test_tom_settles_whatever_name_he_joined_under(dsn, team, tmp_path):
             brief, session_id = await a_call(dsn, team)
             await append(dsn, session_id, ("call.participant", {"id": "d1", "name": "Tom C"}))
             task, q = await waiting(dsn, team, "Ship Friday?")
-            await readback(dsn, session_id, "Ship Friday.", [{"task_id": task, "question_id": q}])
+            effect = await readback(dsn, session_id, "Ship Friday.", [{"task_id": task, "question_id": q}])
             await end(dsn, session_id)
-            return task, q, await ended(dsn, brief)
+            return task, q, effect, session_id, await ended(dsn, brief)
 
-    task, q, got = run(go())
-    assert got["settles"] == [{"task_id": task, "question_id": q, "text": "Ship Friday."}]
+    task, q, effect, session_id, got = run(go())
+    assert got["settles"] == [
+        {"task_id": task, "question_id": q, "text": "Ship Friday.", "from": f"call:{session_id}/{effect}"}
+    ]
 
 
 # -- the profile's lock (the Charlie, 2026-11-03) ------------------------------

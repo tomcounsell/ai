@@ -402,7 +402,7 @@ def test_the_command_hands_on_by_record_number_and_messages_shows_it_was_handed_
         ["act", "steer", "t1", "--in", DEV, "--from", "1", "--by", "v"],
     ):
         assert valor_record.main(wrong) == 2
-    assert "act steer takes TASK --text, or --in CHAT --from RECORD" in capsys.readouterr().err
+    assert "act steer takes TASK --text or --from RECORD, or --in CHAT --from RECORD" in capsys.readouterr().err
 
 
 def test_a_hand_on_into_a_channel_a_workspaces_channel_entry_takes_arrives_as_that_channel(dsn, macs, peers):

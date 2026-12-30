@@ -461,6 +461,7 @@ async def _settle(
     settles in a call (INSTRUCTIONS), so each is answered `--by tom`."""
     held = {r["payload"]["effect_id"]: r["payload"] for r in rows if r["type"] == "effect.held"}
     readbacks: dict[tuple[str, str], str] = {}
+    effects: dict[tuple[str, str], str] = {}
     for r in rows:
         p = r["payload"]
         action = held.get(p.get("effect_id")) or {}
@@ -470,21 +471,26 @@ async def _settle(
             or action.get("action_type") != "meet.send_message"
         ):
             continue
+        if not (action.get("payload") or {}).get("said"):
+            continue  # no line of Tom's under it: nothing he said to record
         for q in (action.get("payload") or {}).get("settles") or []:
             readbacks[(q["task_id"], q["question_id"])] = action["payload"]["text"]
+            effects[(q["task_id"], q["question_id"])] = p["effect_id"]
     if not readbacks:
         return [], []
-    settles = [{"task_id": t, "question_id": q, "text": text} for (t, q), text in readbacks.items()]
+    settles = [{"task_id": t, "question_id": q, "text": text, "from": f"call:{session_id}/{effects[(t, q)]}"}
+               for (t, q), text in readbacks.items()]  # fmt: skip
     via = f"{platform((await marker(conn, session_id) or {}).get('url') or '').lower()} call"
     head = (
         "Tom settled these in the call; each counts as said, with no 👍 asked. Answer each now with "
-        f'`valor-record act answer TASK --text "<its read-back>" --by tom --via "{via}" --question-id Q`, '
-        "carry it out, and post the read-backs in the thread the call was asked in as one notice of what is "
-        "now being done, asking nothing:"
+        f'`valor-record act answer TASK --from <its call record> --by tom --via "{via}" --question-id Q`, which '
+        "records what Valor said and Tom said, as transcribed; it covers only those words. Carry it out as far "
+        "as they go, and post the read-backs in the thread the call was asked in as one notice of what is now "
+        "being done, asking nothing:"
     )
     return [
         head,
-        *(f"- task {c['task_id']}, question {c['question_id']}: {c['text']}" for c in settles),
+        *(f"- task {c['task_id']}, question {c['question_id']}, record {c['from']}: {c['text']}" for c in settles),
     ], settles
 
 
@@ -1388,6 +1394,7 @@ class Post:
     text: str
     copy: bool
     settles: list[dict[str, str]] = field(default_factory=list)
+    said: dict[str, Any] | None = None  # a read-back's pair (`Call._pair`), posted beside its settles
     # A worker's answer, (question, answer): typed, kept for the turns once the whole post is in the chat
     # (`Call.told`); asked aloud, never posted there, said (`Call.say_next`).
     answer: tuple[str, str] | None = None
@@ -2111,11 +2118,15 @@ class Call:
                 # names none of them again.
                 start = next((i + 1 for i in range(len(self.lines) - 1, -1, -1) if "] Valor (" in self.lines[i]), 0)
                 firsts = {n.split()[0].lower() for n in by if n.split()}
-                self.cited.update(
+                theirs = [
                     n for n in range(start + 1, len(self.lines) + 1)
-                    if (who := SPEAKER.match(self.lines[n - 1])) and who[2].split()[0].lower() in firsts
-                )  # fmt: skip
-                self._decide(reply.id, text["readback"], by, settles, f"read back at {_clock(self.now())}")
+                    if (who := SPEAKER.match(self.lines[n - 1])) and who[2] != "Valor"
+                    and (not firsts or who[2].split()[0].lower() in firsts)
+                ]  # fmt: skip
+                if not by:  # no one named: those whose lines it was read back from
+                    by = list(dict.fromkeys(SPEAKER.match(self.lines[n - 1])[2] for n in theirs))
+                self.cited.update(theirs)
+                self._decide(reply.id, text["readback"], by, settles, f"read back at {_clock(self.now())}", theirs)
                 self.prepare()
                 await self._show()
                 # Never a line to say: one was said aloud and cut the voice's own read-back mid-word (call
@@ -2136,15 +2147,38 @@ class Call:
             with contextlib.suppress(Exception):  # a dropped session: the receiver's to resume
                 await session.send_tool_response(function_responses=out)
 
-    def _decide(self, turn: str | None, readback: str, by: list[str], settles: list, said: str) -> None:
+    def _decide(
+        self, turn: str | None, readback: str, by: list[str], settles: list, said: str, lines: list[int]
+    ) -> None:
         """A decision of the call: in the state at once, a fact of the
-        project (`_record`), and its read-back posted."""
+        project (`_record`) holding its pair (`heard`), and its read-back
+        posted with the pair, for the session answering its questions."""
         day = self.started_at.astimezone().strftime("%Y-%m-%d")
+        pair = self._pair(lines, by)
         decision = {"decision": readback, "by": by, "at": _clock(self.now()), "settles": settles,
-                    "source": f"{self.kind} call {self.info['code']} {day}, {said}"}  # fmt: skip
+                    "source": f"{self.kind} call {self.info['code']} {day}, {said}", "said": pair}  # fmt: skip
         self.decided.append(decision)
         self._spawn(self._record(decision))
-        self.posts.put_nowait(Post(turn, readback, True, settles))
+        self.posts.put_nowait(Post(turn, readback, True, settles, said=pair))
+
+    def _pair(self, lines: list[int], by: list[str]) -> dict[str, Any] | None:
+        """What a decision was made on, as transcribed (Tom, 2026-12-30, 08:47 UTC: "only what a human read
+        and said can be entered in the decision log"): Valor's lines just before the deciders' first line
+        (`lines`, numbered from 1), verbatim, then the deciders' lines, verbatim; never the read-back.
+        None when no decider's line was heard."""
+        lines = sorted(n for n in lines if 0 < n <= len(self.lines))
+        if not lines:
+            return None
+        n, valor = lines[0] - 1, []
+        while n > 0 and "] Valor (" not in self.lines[n - 1]:
+            n -= 1
+        while n > 0 and "] Valor (" in self.lines[n - 1]:
+            valor.insert(0, self.lines[n - 1])
+            n -= 1
+        return ledger.said(
+            "\n".join(valor), "\n".join(self.lines[i - 1] for i in lines), chose=False, spoken=True,
+            by=", ".join(by) or "someone", via=f"{self.kind} call, as transcribed", at=_clock(self.now()),
+        )  # fmt: skip
 
     async def _leave_after(self, reply: Reply, reason: str) -> None:
         """Leave once the reply that said goodbye is said out: one the person
@@ -2446,7 +2480,8 @@ class Call:
             if len(self.present) == 1:
                 self._spawn(self._answer_when_quiet(post.answer))
         for i, part in enumerate(bridge.split_text("meet", post.text) if not post.aloud else []):
-            payload = {"text": part, **({"settles": post.settles} if post.settles and i == 0 else {})}
+            payload = {"text": part, **({"settles": post.settles} if post.settles and i == 0 else {}),
+                       **({"said": post.said} if post.settles and post.said and i == 0 else {})}  # fmt: skip
             out = await self._effect("meet.send_message", payload, f"meet/{turn}/{i}/post")
             (done if out.kind == "done" else failed).append(part)
         if failed and post.answer:
@@ -2638,7 +2673,7 @@ class Call:
             if who is None or who[2] == "Valor" or n in self.cited:
                 continue
             self.cited.add(n)
-            self._decide(None, readback.strip(), [who[2]], [], f"said at {who[1]}")
+            self._decide(None, readback.strip(), [who[2]], [], f"said at {who[1]}", [n])
             _log(f"call {self.id}: a decision said at {who[1]} is in the state at {_clock(self.now())}")
         topics = DECIDED.sub("", got.strip()).strip()
         if topics and "no change" not in topics.lower()[:40]:
@@ -3135,11 +3170,11 @@ class Call:
             if spec is None:
                 raise memory.Unavailable("the call has no project spec")
             writes = []
-            for d in todo:
+            for d in (d for d in todo if d.get("said")):
                 by = [n.strip() for n in d.get("by") or [] if n.strip()]
                 settles = ", ".join(f"{q['task_id']}/{q['question_id']}" for q in d.get("settles") or [])
-                claim = d["decision"] + (f" (decided by {', '.join(by)})" if by else "")
-                claim += f" (settles {settles})" if settles else ""
+                # The pair as transcribed, never the read-back or the summary's words (Tom, 2026-12-30).
+                claim = ledger.heard(d["said"]) + (f"\n(settles {settles})" if settles else "")
                 writes.append({"op": "fact", "kind": "decision", "claim": claim, "source": d.get("source") or source,
                                "since": self.started_at.isoformat(), "about": await memory.known(conn, spec, by)})  # fmt: skip
             names = (
@@ -3149,17 +3184,24 @@ class Call:
             )
         except (memory.Unavailable, memory.Refused) as exc:
             _log(f"call {self.id}: its decisions are not recorded as facts: {exc}")
-            head = f"Decided in the call, not recorded as facts ({exc}); record each with `valor-record fact add --kind decision`:"
+            head = (f"Decided in the call, not recorded as facts ({exc}); record each with `valor-record fact add "
+                    "--kind decision --about NAME --answer call:<call task>/<its read-back's effect>`:")  # fmt: skip
             done = [f"- {d['decision']} (fact {d['fact']})" for d in decided if d.get("fact")]
             return [head, *(f"- {d['decision']}" for d in todo), *done]
-        for n, d in enumerate(todo, 1):
+        for n, d in enumerate((d for d in todo if d.get("said")), 1):
             d["fact"] = names[str(n)]
         head = (
             "Decided in the call, now facts of the project (kind decision): carry each that changes a backlog "
             "item or an open question to where it lives (its Sheet row, the task waiting on it); an open "
             "question Tom settled is answered as the lines on his read-backs say:"
         )
-        return [head, *(f"- {d['decision']} (fact {d['fact']})" for d in decided)]
+        unheard = [d for d in decided if not d.get("fact")]
+        return [
+            head, *(f"- {d['decision']} (fact {d['fact']})" for d in decided if d.get("fact")),
+            *(["Not recorded, since no line of the call shows who said it (the summary's words only): ask "
+               "again if it matters:"] if unheard else []),
+            *(f"- {d['decision']}" for d in unheard),
+        ]  # fmt: skip
 
     def _title(self, topic: str | None) -> str:
         """The call's topic, then the first names of those in it, Valor's last."""

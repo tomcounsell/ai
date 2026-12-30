@@ -89,6 +89,36 @@ class _ChatTask:
             raise ValueError(f"task {task_id} does not report to this chat")
         return b
 
+    async def said(self, conn, payload: dict) -> dict | None:
+        """The pair the action's `from` names (`ledger.said`): a message or a
+        reaction of this project's, with the words of Valor's post it answers
+        (`intake.answer_of`), or a call's read-back post, `call:<call task>/<effect>`,
+        with the transcript lines it was read back from. None without `from`.
+        Raises `broker.Failed` naming what is missing."""
+        frm = str(payload.get("from") or "").lstrip("#")
+        if not frm:
+            return None
+        if frm.startswith("call:"):
+            call_id, _, effect = frm.removeprefix("call:").partition("/")
+            row = await (
+                await conn.execute(
+                    "SELECT payload->'payload'->'said' FROM events WHERE task_id = %s AND type = 'effect.held' "
+                    "AND payload->>'effect_id' = %s",
+                    (call_id, effect),
+                )
+            ).fetchone()
+            if not row or not row[0]:
+                raise broker.Failed(f"no read-back {frm} with its transcript lines in the call's record")
+            return row[0]
+        spec = await record.spec_of(conn, self.session)
+        found = await record.messages(conn, spec, await record.reach(conn, spec), {"record": frm})
+        if not found:
+            raise broker.Failed(f"no record #{frm} in project {spec.name}'s messages")
+        try:
+            return await intake.answer_of(conn, found[0]["message"], asked_post=payload.get("asked_post") or None)
+        except LookupError as exc:
+            raise broker.Failed(str(exc)) from None
+
     async def refuse(self, conn, action) -> str | None:
         if self.action_type == "task.start":
             return (
@@ -102,6 +132,17 @@ class _ChatTask:
             return str(exc)
         if self.action_type == "task.steer" and call.is_call(child) and await _ended(conn, action.target):
             return "the call has ended"
+        # A person's answer is the record of what they read and gave, never a session's words for it
+        # (answer.verbatim; Tom, 2026-12-30, Slack DM thread 1798619625.579599, 08:47 UTC).
+        answering = self.action_type == "task.answer" or (
+            self.action_type == "task.steer"
+            and machine.fold(await ledger.read(conn, action.target)).state is State.WAITING
+        )
+        if answering and not action.payload.get("from") and str(action.payload.get("by") or "valor") != "valor":
+            return (
+                f"{action.payload.get('by')}'s answer is their own words: answer --from RECORD (their message, "
+                "reaction or the call's read-back), which records what they read and gave; --text is Valor's own answer"
+            )
         return None
 
 
@@ -114,6 +155,11 @@ class TaskStart(_ChatTask):
             parent, chat = self.session, self.chat
             if action.payload.get("in"):
                 parent, chat = await self._sibling(conn, str(action.payload["in"]))
+            context = str(action.payload.get("context") or "").strip()
+            if (pair := await self.said(conn, action.payload)) is not None:
+                # Started from a person's answer: it goes no further than their words (answer.reach).
+                context = "\n\n".join(x for x in (context, f"Decided by {pair['by']}, verbatim; this task goes no "
+                                                     f"further than these words:\n{ledger.heard(pair)}") if x)  # fmt: skip
             child = await tasks.start_child(
                 conn,
                 parent,
@@ -121,7 +167,7 @@ class TaskStart(_ChatTask):
                 by=str(action.payload.get("by") or "valor"),
                 via="chat",
                 instruction=str(action.payload["instruction"]).strip(),
-                context=str(action.payload.get("context") or "").strip() or None,
+                context=context or None,
                 model=model,
                 harness_name=seat,
                 effort=EFFORT.get("frontier"),
@@ -185,17 +231,22 @@ class TaskAnswer(_ChatTask):
     async def perform(self, action, key: str) -> dict:
         async with await db.connect(self.dsn) as conn:
             await self._child(conn, action.target)
+            pair = await self.said(conn, action.payload)
             question = await session.answer(
-                conn, action.target, str(action.payload.get("text") or ""),
-                by=str(action.payload.get("by") or "valor"), via=str(action.payload.get("via") or "chat"),
-                question_id=action.payload.get("question_id") or None,
+                conn, action.target, ledger.heard(pair) if pair else str(action.payload.get("text") or ""),
+                by=_by(pair, action.payload), via=str(action.payload.get("via") or "chat"),
+                question_id=action.payload.get("question_id") or None, said=pair,
             )  # fmt: skip
         return {"task_id": action.target, "question_id": question}
 
     async def lookup(self, action, key: str) -> dict | None:
         async with await db.connect(self.dsn) as conn:
             rows = await ledger.read(conn, action.target)
-        text = str(action.payload.get("text") or "").strip()
+            try:
+                pair = await self.said(conn, action.payload)
+            except broker.Failed:
+                return None
+        text = ledger.heard(pair) if pair else str(action.payload.get("text") or "").strip()
         for r in rows:
             if r["type"] == "question.answered" and r["payload"].get("text") == text:
                 return {"task_id": action.target, "question_id": r["payload"].get("question_id")}
@@ -212,10 +263,13 @@ class TaskSteer(_ChatTask):
             await self._child(conn, action.target)
             await tasks.lock_tree(conn, action.target)
             await ledger.lock(conn, f"task:{action.target}")
-            by, text = str(action.payload.get("by") or "valor"), str(action.payload.get("text") or "")
+            pair = await self.said(conn, action.payload)
+            by = _by(pair, action.payload)
+            text = str(action.payload.get("text") or "") or (ledger.heard(pair) if pair else "")
             state = machine.fold(await ledger.read(conn, action.target)).state
             if state is State.WAITING:
-                question = await session.answer(conn, action.target, text, by=by, via="chat", effect_key=key)
+                question = await session.answer(conn, action.target, ledger.heard(pair) if pair else text, by=by,
+                                                via="chat", effect_key=key, said=pair)  # fmt: skip
                 return {"task_id": action.target, "question_id": question}
             if state in (State.MERGED, State.ENDED):
                 feedback = await session.feedback(
@@ -224,6 +278,7 @@ class TaskSteer(_ChatTask):
                 return {"task_id": action.target, "feedback_id": feedback}
             await ledger.append(conn, action.target, "message.steered", {
                 "text": text, "effect_key": key, "provenance": ledger.provenance(by, "chat", False),
+                **({"said": pair} if pair else {}),
             })  # fmt: skip
         return {"task_id": action.target}
 
@@ -405,6 +460,13 @@ class TaskUsed(_ChatTask):
             ):
                 return {"task_id": action.target, "used_id": r["payload"]["used_id"]}
         return None
+
+
+def _by(pair: dict | None, payload: dict) -> str:
+    """Who answered: the pair's person (Tom as `tom`), else the action's `by`."""
+    if pair is None:
+        return str(payload.get("by") or "valor")
+    return "tom" if pair["by"] == "Tom" else pair["by"]
 
 
 async def _ended(conn, task_id: str) -> bool:

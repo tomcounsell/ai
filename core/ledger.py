@@ -40,6 +40,8 @@ def said(
     gave: str,
     *,
     chose: bool,
+    reacted: bool = False,
+    spoken: bool = False,
     by: str,
     via: str,
     at: datetime | str | None = None,
@@ -51,13 +53,13 @@ def said(
 ) -> dict[str, Any]:
     """The record of one answer: the words `shown` to the person, verbatim,
     and the words or the button they `gave`, verbatim (`chose`: a button or
-    option, else words they wrote; `note`, words written beside a button), who, how and when, the fields the
+    option; `reacted`, a reaction on the post; `spoken`, lines a call transcribed; else words they wrote; `note`, words written beside a button), who, how and when, the fields the
     card `cut` (at `cut_at` characters), and the answer's `identity` (one
     answer reaching by two paths is the same one). Nothing a session wrote
     goes in it."""
     when = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if isinstance(at, datetime) else str(at or "")
     return {
-        "shown": shown, "gave": gave, "chose": chose, "by": by, "via": via, "at": when, "link": link,
+        "shown": shown, "gave": gave, "chose": chose, "reacted": reacted, "spoken": spoken, "by": by, "via": via, "at": when, "link": link,
         "cut": list(cut), "cut_at": cut_at, "identity": identity, "note": note,
     }  # fmt: skip
 
@@ -69,7 +71,14 @@ def heard(s: dict[str, Any]) -> str:
     lines = [f"Shown to {s['by']}" + (f" ({where})" if where else "") + ":", s["shown"].strip() or "(nothing)"]
     lines += [CUT.format(field=f, n=s.get("cut_at") or 0) for f in s.get("cut") or ()]
     gave = s["gave"].strip()
-    lines += [f'{s["by"]} chose the button "{gave}".'] if s["chose"] else [f"{s['by']} wrote:", gave]
+    if s.get("reacted"):
+        lines.append(f"{s['by']} reacted {gave}.")
+    elif s.get("spoken"):
+        lines += [f"{s['by']} said, as transcribed:", gave]
+    elif s["chose"]:
+        lines.append(f'{s["by"]} chose the button "{gave}".')
+    else:
+        lines += [f"{s['by']} wrote:", gave]
     if (s.get("note") or "").strip():
         lines += [f"{s['by']} also wrote:", s["note"].strip()]
     if s.get("link"):

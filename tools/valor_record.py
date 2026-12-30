@@ -21,9 +21,10 @@ valor-record entity add NAME --kind K [--alias A]...
 valor-record entity alias ENTITY ALIAS
 valor-record link A B --kind K [--source CITE]
 valor-record source CHANNEL [--failed] [--upto CURSOR]
-valor-record act start --instruction TEXT --by WHO --context TEXT [--project P] [--in CHAT] [--key K]
-valor-record act answer TASK --text TEXT --by WHO [--via HOW] [--question-id Q] [--key K]
-valor-record act steer TASK --text TEXT --by WHO [--key K]
+valor-record act start --instruction TEXT --by WHO --context TEXT [--from RECORD [--asked-post TS]] [--project P] [--in CHAT] [--key K]
+valor-record act answer TASK --from RECORD [--asked-post TS] --by WHO [--via HOW] [--question-id Q] [--key K]
+valor-record act answer TASK --text TEXT --by valor [--via HOW] [--question-id Q] [--key K]
+valor-record act steer TASK (--text TEXT | --from RECORD [--asked-post TS]) --by WHO [--key K]
 valor-record act steer --in CHAT --from RECORD --by WHO [--text NOTE] [--key K]
 valor-record act stop TASK --why TEXT --by WHO [--via HOW] [--key K]
 valor-record act used TASK --pointer WHERE --by WHO [--via HOW] [--key K]
@@ -235,8 +236,9 @@ NOT_KNOWN = (
 def act_request(args: argparse.Namespace) -> dict:
     """The `act` body for the gateway: `task.<verb>`'s target and payload,
     as the chat_tasks performers read them, and the request's key."""
-    names = {"start": ("instruction", "by", "context", "project", "in"), "answer": ("text", "by", "via", "question_id"),
-             "steer": ("text", "by", "in", "from"), "stop": ("why", "by", "via"),
+    names = {"start": ("instruction", "by", "context", "project", "in", "from", "asked_post"),
+             "answer": ("text", "by", "via", "question_id", "from", "asked_post"),
+             "steer": ("text", "by", "in", "from", "asked_post"), "stop": ("why", "by", "via"),
              "used": ("pointer", "by", "via")}[args.op]  # fmt: skip
     attr = {"in": "into", "from": "record"}
     payload = {n: getattr(args, attr.get(n, n), None) for n in names}
@@ -350,6 +352,14 @@ def main(argv: list[str] | None = None) -> int:
     ops = []
     for op in ("start", "answer", "steer", "stop", "used"):
         o = acts.add_parser(op)
+        if op in ("start", "answer", "steer"):
+            o.add_argument("--asked-post", help="with --from: the post of Valor's it answers, when not the one replied to")
+        if op in ("start", "answer"):
+            o.add_argument(
+                "--from", dest="record",
+                help="the record of the person's answer (a message, a reaction, call:<call task>/<effect>): "
+                "its words and the words of Valor's post it answers go verbatim",
+            )  # fmt: skip
         if op == "start":
             o.add_argument("--instruction", required=True, help="the request as written, with what it needs")
             o.add_argument(
@@ -362,11 +372,15 @@ def main(argv: list[str] | None = None) -> int:
             o.add_argument("--text", help="the words; with --in, your own note beside the message")
             o.add_argument("--in", dest="into", help="hand a message to this chat's session, any project's")
             o.add_argument(
-                "--from", dest="record", help="with --in: the message's record number, as messages prints it"
-            )
+                "--from", dest="record",
+                help="with --in: the message handed on; with TASK: the record of the person's answer, as for act answer",
+            )  # fmt: skip
         elif op == "used":
             o.add_argument("task", help="the delivered task's id")
             o.add_argument("--pointer", required=True, help="what shows it was used: a message, the artifact")
+        elif op == "answer":
+            o.add_argument("task", help="the task's id")
+            o.add_argument("--text", help="Valor's own answer (--by valor); a person's answer is --from")
         else:
             o.add_argument("task", help="the task's id")
             o.add_argument("--why" if op == "stop" else "--text", required=True)
@@ -383,9 +397,12 @@ def main(argv: list[str] | None = None) -> int:
     if (
         args.verb == "act"
         and args.op == "steer"
-        and not ((args.into and args.record and not args.task) or (args.task and args.text and not args.into))
+        and not ((args.into and args.record and not args.task) or (args.task and (args.text or args.record) and not args.into))
     ):
-        print("valor-record: act steer takes TASK --text, or --in CHAT --from RECORD", file=sys.stderr)
+        print("valor-record: act steer takes TASK --text or --from RECORD, or --in CHAT --from RECORD", file=sys.stderr)
+        return 2
+    if args.verb == "act" and args.op == "answer" and not (args.text or args.record):
+        print("valor-record: act answer takes --from RECORD (a person's answer) or --text (Valor's own)", file=sys.stderr)
         return 2
 
     base = os.environ.get("VALOR_RECORD_URL")
