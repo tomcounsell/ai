@@ -9,40 +9,50 @@ so depth and type must be rebuilt by matching calls.
 
 ## What is built
 
-1. **`transcripts.agents(t, copied)`** in `core/transcripts.py`. It runs in a
-   worker thread after `copy()`, once the turn's processes are reaped, on
-   the same session directory, opened the same way (`workspace.open_turn_dir`
-   / `open_turn_file`, no link followed). It reads only what Claude Code
-   writes:
-   - each `subagents/agent-<id>.meta.json`: `agentType`, `spawnDepth`,
-     `model`, `toolUseId`, `finished`;
-   - in every session file (the main one and each agent's), the assistant
-     rows' `message.id`, `message.model`, `message.usage`, `timestamp`, and
-     the ids of the `tool_use` blocks. No text, no tool input, no tool
-     result, no description.
-
-   The parent of a subagent is the file whose assistant row holds the
-   `tool_use` with its meta's `toolUseId` (`main` or `agent-<id>`).
-   `parent_step` is the 1-based step of the parent at that row. A step is
-   one distinct `message.id`, since Claude Code writes one row per content
-   block with the same usage. Each step's usage is counted once.
-   Steps, tokens and the start and end times count only the part of each file
-   that is new in this turn: past the `offset` that `copy()` records for it
-   (the whole file when its prefix changed). A subagent file with nothing new
-   is not in this turn's tree. Parents are looked up across the whole file,
-   so a subagent continued from an earlier turn still finds its parent.
-2. **The record.** `turn.ended` gains `agents`, a list ordered by start:
-   `{id, parent, depth, type, model, started, ended, steps, tokens:
-   {input, cache_write, cache_read, output}, usd_micros, parent_step,
-   finished}`. The first entry is `main` (depth 0, its steps this turn).
-   Claude Code reports tokens per call but no cost per subagent, so
-   `usd_micros` prices each step's usage with `spending.cost` at
-   `spending.charge_prices(model)`, the gateway's own formula. The
-   metered total stays `metered_usd_micros`. Only Claude Code turns with a
-   transcript get `agents`. When reading fails, the row gets `no_agents`
-   with the reason, and `turn.ended` is written as before (the same rule
-   `copy()` follows). `_ended`'s first fallback keeps `agents`; the bare
-   fallback drops it, as it drops everything else.
+1. **`transcripts.agents(t, copied)`** in `core/transcripts.py`, run in a
+   worker thread after `copy()` on the same session directory, opened the
+   same way (`workspace.open_turn_dir` / `open_turn_file`, no link
+   followed). It reads only what Claude Code writes, and only the part of
+   each file new this turn: past the `offset` `copy()` recorded for it
+   (whole when its prefix changed). From each new row it keeps `timestamp`;
+   from assistant rows also `message.id`, `message.model`, `message.usage`
+   and the ids of `tool_use` blocks. Rows are decoded in memory; nothing
+   of `content`, tool input, tool result, `description` or `name` is kept.
+   - **Meta.** One function, `transcripts.agent_meta(m)`, maps an
+     `agent-<id>.meta.json` to `{type, depth, finished, tool_use_id}`;
+     `runs.subagents()` uses it too (keeping its glob and `description`
+     for the live page), so the file has one parser.
+   - **Steps.** A step is one distinct `message.id` whose model is not
+     `<synthetic>` (rows Claude Code writes itself, not API calls); its
+     usage counts once. `model` is the agent's own steps' `message.model`
+     (the last one), the meta's `model` only when it has no step.
+   - **Times.** `started`/`ended`: the first and last new row's
+     `timestamp`, of any type.
+   - **Parent.** The file whose new assistant row holds the `tool_use` with
+     the meta's `tool_use_id` (`main` or `agent-<id>`); `parent_step` is
+     that row's step counted within this turn, as `steps` is. A subagent
+     continued from an earlier turn takes `parent`, `parent_step` and
+     `started_in` (that turn's id) from the task's earlier `agents`
+     record; with none (a session older than this feature), a byte search
+     of the files for the `tool_use_id` names the parent and
+     `parent_step` is null. Nothing re-parses old parts of a file.
+   - **Gaps.** An agent file with no meta, or a meta it cannot read, keeps
+     its entry with `type`/`depth` null (`parent` from a `tool_use` match
+     where one exists) and is named under `agents_skipped` with why, as
+     `copy()` lists `skipped`. A subagent file with nothing new is not in
+     this turn's tree.
+2. **The record.** `turn.ended` gains `agents`, ordered by start: `{id,
+   parent, depth, type, model, started, ended, steps, tokens: {input,
+   cache_write, cache_read, output}, usd_micros, parent_step, finished}`
+   (`started_in` when continued). The first entry is `main` (depth 0, this
+   turn's steps). Claude Code reports tokens per call but no cost per
+   subagent, so `usd_micros` prices each step with `spending.cost` at
+   `spending.charge_prices(model)`, the gateway's formula; the metered
+   total stays `metered_usd_micros`. Only Claude Code turns with a
+   transcript get `agents`. `no_agents` with the reason only when the
+   session directory cannot be read or the reader raises; `turn.ended` is
+   written either way. `_ended`'s first fallback keeps `agents`; the bare
+   one drops it, as it drops everything else.
 3. **Readers.**
    - `valor-record task` prints a `turn.ended` row without `agents` on its
      JSON line, then one indented line per agent: `└ agent-a1b2 valor:web
@@ -79,15 +89,21 @@ content would keep it for good. So: critique 2, review 1.
   and A starts C at its step 1. The fixture files are in Claude Code's
   shapes, built from a real session. `agents` gives each agent's parent,
   depth, type, model, parent_step, steps (repeated `message.id` rows count
-  once), tokens and start and end.
-- No content: the fixture's prompts, outputs, tool inputs and descriptions
-  carry marker strings, and none appears anywhere in the serialized
-  `agents`.
-- A second turn of the same session counts only rows past the last copy's
-  offset. A subagent untouched this turn is absent. One continued this turn
-  keeps its parent.
-- A missing meta file and an unreadable file each give `no_agents` with the
-  reason, and `turn.ended` is still written. A Codex turn has no `agents`.
+  once), tokens, and `started` from a first row that is not an assistant's.
+- No content: prompts, outputs, tool inputs, descriptions and names carry
+  marker strings; none appears anywhere in the serialized row.
+- `<synthetic>` rows add no step, model or cost; a meta with no `model`
+  takes the agent's rows' model.
+- A second turn of the same session counts only rows past the offset, and
+  `parent_step` counts within it. An untouched subagent is absent. A
+  continued one whose spawning row is before the offset takes its parent
+  from the earlier record, and, with no earlier record, from the byte
+  search with `parent_step` null.
+- An agent file with no meta stays in the tree with nulls and is listed in
+  `agents_skipped`; the others keep everything. An unreadable session
+  directory gives `no_agents` and `turn.ended` is still written. A Codex
+  turn has no `agents`.
+- `runs.subagents()` still shows type, depth, finished and description.
 - `usd_micros` equals `spending.cost` of the summed usage at the model's
   price.
 - `valor-record task` prints the tree lines and leaves `agents` out of the
