@@ -150,8 +150,11 @@ against a new Meet with a second device of Valor's account
   backlog Sheet where the project's spec names one in its rooms
   (`backlog`), look a person up (`person`, docs/memory.md, People), and
   leave. Each is done as Live calls it; an `ask` made twice is one worker
-  turn; `open_decisions` gives one open decision per call, the first
-  neither settled in the call nor given before, its id for `settle` only
+  turn; `open_decisions` gives how many are open and one open decision
+  per call, the first neither settled in the call nor given before, its id
+  for `settle` only; asked what there is to discuss, Live says the count and
+  asks whether to start with the most important or where they would start,
+  never the list (Tom, 2026-12-30)
   (the whole list was read out, 7 items in 18.6 s, and a discussed item
   raised again, call bec971ea354c, 2026-12-30; a settled question is
   answered only once the call ends, 2026-11-25). A `settle` Live forgets is still

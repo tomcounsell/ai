@@ -1972,10 +1972,14 @@ class Call:
                 items = [x[2:].partition(": ") for x in found.splitlines() if x.startswith("- ")]
                 left = [(i, q) for i, _, q in items if q and i not in settled | self.offered]
                 if left:
+                    # Tom, 2026-12-30: "I've got 12 things to discuss. Should we start with the most important
+                    # or do you already know where we should start?"
                     self.offered.add(left[0][0])
                     result = (
-                        f"Say this one, by what it is, in your own words: {left[0][1]}\nIts id {left[0][0]} "
-                        "is for `settle` only: never say or post it."
+                        f"{len(left)} open. Asked what there is to discuss, say only that count and ask whether to "
+                        "start with the most important or whether they know where to start; never read the list. "
+                        f"Next, by what it is, in your own words: {left[0][1]}\nIts id {left[0][0]} is for "
+                        "`settle` only: never say or post it."
                     )
                 else:
                     result = "Nothing else is open."
