@@ -55,7 +55,8 @@ to the client's product room (`core/desk.py` `pass_on`).
   formula results do not count; seen 2026-12-30: bound to 12 rows, a 13th
   missing), so both tabs carry a filler column added past Z, `AA1:
   =ARRAYFORMULA(ROW(A1:A1000)>0)`, outside the `A1:Z` the watch reads, and
-  the canvas is bound to `A1:F1000` and `A1:I1000`.
+  the canvas is bound to `A1:AA1000` of each (its columns A to F and A to I
+  read, the filler ignored).
 
 ## Items columns
 
@@ -213,7 +214,8 @@ and the cell each control writes.
 2. Project and Label filters; "Card X of N"; one card shows, Previous/Next.
 3. One project's cards come together, Do now, Delegate, Schedule, Drop;
    the project whose own first card ranks highest comes first; Records, FYI
-   and Tasks never show as cards.
+   and Tasks never show as cards. On Tom's Desk this holds after the Copy
+   cards, which come first (line 11), so a project may show twice there.
 4. Above the card, the project's name and "X of N in this project"; the
    card shows the label chip in its colour, the Type chip, waiting days,
    Question, Context box, link chips, Copy box when there is one.

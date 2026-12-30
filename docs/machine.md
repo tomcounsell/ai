@@ -418,7 +418,10 @@ scheduler, supervisor, or watchdog on the machine.
   Gemini from `docs/desk-standard-prompt.txt` (`skills/valor/skills/toms-desk`):
   one card at a time, one project at a time (the project whose own first
   card ranks highest first; within it Do now, Delegate, Schedule, Drop),
-  filtered by project and label, answered with one tap on the card. Its
+  filtered by project and label, answered with one tap on the card. On
+  Tom's Desk it opens on the "At your computer" tab, shown read-only above
+  the filters, and puts the Copy cards first, so a project may show twice
+  (the prompt's "TOM'S DESK ONLY" section). Its
   "At Valor's Macs" tab is what needs someone at one of the Macs. Its
   "At your computer" tab (Tom, 2026-12-30) lists what waits on Tom at a
   computer, for Yudame Tools' menu bar to read: each open card with a
