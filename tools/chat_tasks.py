@@ -90,34 +90,17 @@ class _ChatTask:
         return b
 
     async def said(self, conn, payload: dict) -> dict | None:
-        """The pair the action's `from` names (`ledger.said`): a message or a
-        reaction of this project's, with the words of Valor's post it answers
-        (`intake.answer_of`), or a call's read-back post, `call:<call task>/<effect>`,
-        with the transcript lines it was read back from. None without `from`.
-        Raises `broker.Failed` naming what is missing."""
-        frm = str(payload.get("from") or "").lstrip("#")
-        if not frm:
+        """The pair the action's `from` names (`record.answer_pair`, the one
+        resolver); None without `from`. Raises `broker.Failed` naming what
+        is missing."""
+        if not str(payload.get("from") or "").strip():
             return None
-        if frm.startswith("call:"):
-            call_id, _, effect = frm.removeprefix("call:").partition("/")
-            row = await (
-                await conn.execute(
-                    "SELECT payload->'payload'->'said' FROM events WHERE task_id = %s AND type = 'effect.held' "
-                    "AND payload->>'effect_id' = %s",
-                    (call_id, effect),
-                )
-            ).fetchone()
-            if not row or not row[0]:
-                raise broker.Failed(f"no read-back {frm} with its transcript lines in the call's record")
-            return row[0]
         spec = await record.spec_of(conn, self.session)
-        found = await record.messages(conn, spec, await record.reach(conn, spec), {"record": frm})
-        if not found:
-            raise broker.Failed(f"no record #{frm} in project {spec.name}'s messages")
         try:
-            return await intake.answer_of(conn, found[0]["message"], asked_post=payload.get("asked_post") or None)
-        except LookupError as exc:
+            pair, _ = await record.answer_pair(conn, spec, payload["from"], payload.get("asked_post") or None)
+        except record.NotFound as exc:
             raise broker.Failed(str(exc)) from None
+        return pair
 
     async def refuse(self, conn, action) -> str | None:
         if self.action_type == "task.start":

@@ -1193,6 +1193,8 @@ def read_decided(folder: Path) -> dict[str, dict[str, str]]:
     return got if isinstance(got, dict) else {}
 
 
+# How a session names a desk answer's pair to start, steer, answer or record from (`record.answer_pair`).
+FROM = "Its record, for --from or --answer: report:{about}"
 UNPLACED = (
     "Its ask was gone before it reached it (answered elsewhere, or the wait ended), so act on it or tell Tom."
 )
@@ -1231,11 +1233,12 @@ async def deliver(
         # row's words, only tells one answer from another. An answer saved before the pair was kept
         # (a decisions file of 2026-12-30) is said as it was.
         said = ledger.heard(pair) if pair else f'On "{d.get("needed") or full}", {by or "Tom"} decided: {text}'
+        heard, said = said, said + (f"\n{FROM.format(about=about)}" if pair else "")  # a report names its record
         hearer = None
         if mac == settings.machine and key.startswith("q:"):
             _, task_id, qid = key.split(":", 2)
             try:
-                await session.answer(conn, task_id, said if pair else text, by="tom", via=VIA, question_id=qid,
+                await session.answer(conn, task_id, heard if pair else text, by="tom", via=VIA, question_id=qid,
                                      said=pair or None)  # fmt: skip
                 continue
             except LookupError:
@@ -1252,7 +1255,7 @@ async def deliver(
                 room and await intake.chat_session(conn, channel, chat_id)
             ) or await intake.operator_session(conn)
             if hearer is not None:
-                await notices.request(conn, hearer, kind="desk", about_key=about, text=said, session=hearer)
+                await notices.request(conn, hearer, kind="desk", about_key=about, text=said, session=hearer, said=pair)
             continue
         elif mac == settings.machine and key.startswith("post:"):
             waits = await _post_waits(conn) if waits is None else waits
@@ -1260,7 +1263,7 @@ async def deliver(
             cut = _until(d.get("since"))
             takers = sorted({s for s, at in waits.get(key, ()) if cut is None or at <= cut})
             for s in takers:
-                await notices.request(conn, s, kind="desk", about_key=about, text=said, session=s)
+                await notices.request(conn, s, kind="desk", about_key=about, text=said, session=s, said=pair)
             # Taken, now or by an earlier run reading the same file (a gone row's Decision is
             # saved the run it is blanked, its time maybe written again): never reported as gone.
             last = (await _decided(conn)).get(full)
@@ -1270,7 +1273,7 @@ async def deliver(
             hearer = await intake.chat_session(conn, channel, chat_id)
         hearer = hearer or await intake.operator_session(conn)
         if hearer is not None:
-            await notices.request(conn, hearer, kind="desk", about_key=about, text=f"{said}\n{UNPLACED}",
+            await notices.request(conn, hearer, kind="desk", about_key=about, text=f"{said}\n{UNPLACED}", said=pair,
                                   session=hearer)  # fmt: skip
 
 
@@ -1575,9 +1578,9 @@ async def pass_on(conn, specs: list | None = None, google: Callable[[str], Googl
         for r in new if hearer else ():
             at, words = r["Answered at"].strip(), answer_words(r)
             pair = said_of(r, who, via="their board")
-            text = f"{ledger.heard(pair)}\nhttps://docs.google.com/spreadsheets/d/{sheet}/edit"
             about = f"desk-board:{sheet}:{base(r['Key'])}:{digest(words + chr(10) + at)}"
-            await notices.request(conn, hearer, kind="desk", about_key=about, text=text, session=hearer)
+            text = f"{ledger.heard(pair)}\nhttps://docs.google.com/spreadsheets/d/{sheet}/edit\n{FROM.format(about=about)}"
+            await notices.request(conn, hearer, kind="desk", about_key=about, text=text, session=hearer, said=pair)
 
 
 def _group(project: str) -> list:

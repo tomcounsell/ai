@@ -288,29 +288,42 @@ async def people(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], q
         raise NotFound(str(exc)) from None
 
 
-async def decision(conn, spec: workspace.Spec, answer: Any) -> tuple[str, str | None]:
-    """A decision fact's claim: the pair (`ledger.heard`) of the answer it
-    names, never a session's words for it (answer.verbatim; Tom,
-    2026-12-30, Slack DM thread 1798619625.579599, 08:47 UTC: "only what a
-    human read and said can be entered in the decision log"). `answer` is
-    a message or reaction of the project's (its record number), a
-    `question.answered` or `desk.answered` row (`<ledger>/<id>` or its id),
-    or a call's read-back, `call:<call task>/<effect>`. Also the row it
-    names, to confirm the fact by; None for a call's."""
-    from core import intake, ledger
+async def answer_pair(
+    conn, spec: workspace.Spec, answer: Any, asked_post: str | None = None
+) -> tuple[dict[str, Any], str | None]:
+    """The one resolver from a record to the pair a person's answer is
+    (`ledger.said`), for a decision fact's `--answer` and an act's `--from`
+    alike (answer.verbatim; Tom, 2026-12-30, Slack DM thread
+    1798619625.579599, 08:47 UTC: "only what a human read and said can be
+    entered in the decision log"). `answer` is a message or reaction of
+    the project's (its record number; `asked_post` names the post it
+    answers), a `question.answered` or `desk.answered` row (`<ledger>/<id>`
+    or its id), a desk report, `report:<about key>` as the report names
+    it, or a call's read-back, `call:<call task>/<effect>`. Also the row it
+    names, to confirm a fact by; None for a call's or a report's."""
+    from core import intake
 
     text = str(answer or "").strip().lstrip("#")
     if not text:
-        raise NotFound("a decision is a person's answer: --answer ROW (their message, reaction, answer row or "
-                       "call:<call task>/<effect>), whose words go in it verbatim; it takes no claim of yours")  # fmt: skip
-    if text.startswith("call:"):
-        call_id, _, effect = text.removeprefix("call:").partition("/")
-        got = await (await conn.execute(
-            "SELECT payload->'payload'->'said' FROM events WHERE task_id = %s AND type = 'effect.held' "
-            "AND payload->>'effect_id' = %s", (call_id, effect))).fetchone()  # fmt: skip
-        if call_id not in await reach(conn, spec) or not got or not got[0]:
-            raise NotFound(f"no read-back {text} with its transcript lines in this project's calls")
-        return ledger.heard(got[0]), None
+        raise NotFound("a decision is a person's answer: --answer ROW (their message, reaction, answer row, "
+                       "report:<key> or call:<call task>/<effect>), whose words go in it verbatim; it takes no "
+                       "claim of yours")  # fmt: skip
+    if text.startswith(("call:", "report:")):
+        call = text.startswith("call:")
+        if call:
+            owner, _, effect = text.removeprefix("call:").partition("/")
+            sql = ("SELECT task_id, payload->'payload'->'said' FROM events WHERE task_id = %s AND "
+                   "type = 'effect.held' AND payload->>'effect_id' = %s")  # fmt: skip
+            args: tuple = (owner, effect)
+        else:
+            sql = ("SELECT task_id, payload->'said' FROM events WHERE type = 'child.reported' AND "
+                   "payload->>'about_key' = %s ORDER BY id DESC LIMIT 1")  # fmt: skip
+            args = (text.removeprefix("report:"),)
+        got = await (await conn.execute(sql, args)).fetchone()
+        if not got or not got[1] or got[0] not in await reach(conn, spec):
+            what = "read-back with its transcript lines in this project's calls" if call else "desk report with its pair here"
+            raise NotFound(f"no {what}: {text}")
+        return got[1], None
     row_id = text.rpartition("/")[2]
     if not row_id.isdigit():
         raise NotFound(f"{text!r} names no record: give its number, as messages or the task's record prints it")
@@ -322,14 +335,23 @@ async def decision(conn, spec: workspace.Spec, answer: Any) -> tuple[str, str | 
         if not await messages(conn, spec, await reach(conn, spec), {"record": row_id}):
             raise NotFound(f"record #{row_id} is not one of this project's messages")
         try:
-            return ledger.heard(await intake.answer_of(conn, payload)), row_id
+            return await intake.answer_of(conn, payload, asked_post=asked_post), row_id
         except LookupError as exc:
             raise NotFound(str(exc)) from None
     if kind in ("question.answered", "desk.answered") and payload.get("said"):
         if kind == "question.answered" and task_id not in await reach(conn, spec):
             raise NotFound(f"record #{row_id} answers a task outside this project")
-        return ledger.heard(payload["said"]), row_id
+        return payload["said"], row_id
     raise NotFound(f"record #{row_id} is a {kind} with no person's words and what they read: name their answer")
+
+
+async def decision(conn, spec: workspace.Spec, answer: Any) -> tuple[str, str | None]:
+    """A decision fact's claim: the pair of the answer it names, as read (`ledger.heard`), and the row
+    to confirm it by (`answer_pair`)."""
+    from core import ledger
+
+    pair, row = await answer_pair(conn, spec, answer)
+    return ledger.heard(pair), row
 
 
 async def facts_write(conn, spec: workspace.Spec, task_id: str, body: Any) -> dict[str, Any]:

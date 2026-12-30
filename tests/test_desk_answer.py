@@ -16,7 +16,7 @@ from aiohttp import web
 
 from bridges.slack import cards as slack_cards
 from bridges.slack.wire import Refused, SlackWire
-from core import db, desk, desk_answer, gws, ledger, remote, tasks
+from core import broker, db, desk, desk_answer, gws, ledger, remote, tasks
 from core.settings import settings
 from tests import bridges
 from tests.ports import listen
@@ -147,14 +147,29 @@ def test_a_waiting_session_hears_the_answer_and_the_watch_reading_it_off_the_she
                 decided = await desk.reconcile_items({settings.machine: asked}, g)
                 await desk.deliver(conn, decided, set(), True)
                 heard = [r["payload"] for r in await ledger.read(conn, s) if r["type"] == "child.reported"]
-                return decided, heard, await desk.asks(conn)
+                left = await desk.asks(conn)
+            # The incident's own path: work started from a Desk answer names its report, and its Brief
+            # holds the pair verbatim and goes no further (the one resolver, `record.answer_pair`).
+            from tools import chat_tasks
 
-        decided, heard, left = run(go())
+            async with await db.connect(fresh) as conn:
+                start = chat_tasks.TaskStart(await tasks.brief(conn, s), fresh)
+            got = await start.perform(broker.Action("task.start", "work", {
+                "instruction": "Shorten the pages", "by": "tom", "from": f"report:{heard[0]['about_key']}"}), "k1")  # fmt: skip
+            async with await db.connect(fresh) as conn:
+                brief = await tasks.brief(conn, got["task_id"])
+            return decided, heard, left, brief
+
+        decided, heard, left, brief = run(go())
+    assert brief.context.startswith("Decided by Tom, verbatim; this task goes no further than these words:\nShown to Tom")
+    assert brief.context.endswith("Tom wrote:\nyes, but shorter\n" + ledger.REACH)
     assert [d["decision"] for d in decided.values()] == ["yes, but shorter"]
     assert len(heard) == 1  # once, by the tap and by the Sheet
     text = heard[0]["text"]
     assert text.startswith("Shown to Tom (Tom's Desk, Slack card, ")
+    text, named = text.rsplit("\n", 1)
     assert text.endswith("\nTom: long pages?\n\nValor recommends: yes\nTom wrote:\nyes, but shorter\n" + ledger.REACH)
+    assert named == f"Its record, for --from or --answer: report:{heard[0]['about_key']}" and heard[0]["said"]
     assert left == []
 
 

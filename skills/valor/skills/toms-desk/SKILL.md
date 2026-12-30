@@ -130,7 +130,9 @@ Keep the wake set while the item is open, and drop it once it is settled.
   of his decision is that pair and nothing else; the task's answer and
   any decision fact hold it as is. Treat it as his reply in the thread:
   act on it as far as its words go, say in the thread what you did, and
-  set that wake no more.
+  set that wake no more. Its last line, "Its record, for --from or
+  --answer: report:<key>", is what you start, steer or record a decision
+  from, so the work carries his words verbatim.
 - **The gap is not approved.** When the work you would start from it
   needs more than the card's words cover (a build, when the card granted
   a permission; the rest of a proposal the context only described), name

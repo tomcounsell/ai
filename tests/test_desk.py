@@ -1748,6 +1748,8 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
     texts = sorted(r["text"] for r in heard)
     assert len(texts) == 7 and not any("Typed by hand" in t for t in texts)
     domain = next(t for t in texts if "\nPick the domain" in t)
+    assert f"{ledger.REACH}\nIts record, for --from or --answer: report:desk:" in domain
+    domain = domain.replace(domain[domain.index("\nIts record"):domain.index("\nRecorded as")], "")
     assert domain.endswith(f'{JO} chose the button "acme.shop".\n{ledger.REACH}\nRecorded as decision fact L/1, '
                            "superseding question Q/1: the record is done, so act on the decision and do not "
                            "supersede it again.")  # fmt: skip
@@ -1854,7 +1856,7 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
         key = f"{settings.machine}:fact:a:T/1"
     assert [r[desk.ASK_KEY] for r in rows] == [key]
     assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
-    assert [r["text"].split("\n", 1)[1] for r in heard] == [
+    assert [r["text"].split("\n", 1)[1].rsplit("\n", 1)[0] for r in heard] == [
         "Decide the launch price\n\nDecide the launch price\n\nButtons: Done (Proposed) | Not yet | Other | Dismiss\n"
         f"Tom wrote:\n40 a month\n{ledger.REACH}"  # what the canvas showed him
     ]
@@ -2103,6 +2105,10 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
         box = "Your answer: a text box, or Other | Dismiss" if kind == "Input" else f"Buttons: {buttons}Other | Dismiss"
         return f"Shown to Eli Park (their board, {at}):\nT E{n}\n\nQ E{n}?\n\n{box}\n{gave}\n{ledger.REACH}{link}"
 
+    # Each report names its record, for the session to act --from (`record.answer_pair`).
+    assert all(r["text"].rsplit("\n", 1)[1].startswith("Its record, for --from or --answer: report:desk-board:B1:")
+               and r["text"].rsplit("\n", 1)[1].endswith(r["about_key"]) for r in once)  # fmt: skip
+    once = [{**r, "text": r["text"].rsplit("\n", 1)[0]} for r in once]
     assert sorted(r["text"] for r in once) == sorted([
         pair(1, "2026-12-30T02:00:00.123Z", "Grant both read grants"),  # the button's words, never "Approved: ..."
         pair(2, "2026-12-29T12:00Z", "Brent first"),

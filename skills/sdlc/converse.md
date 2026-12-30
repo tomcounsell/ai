@@ -61,8 +61,9 @@ come before the act it reports.
   "<chat | slack reaction :+1: | meet call>"] [--question-id <id>]`
   answers that task's open question, or only that one, with a person's
   answer: `<record>` is their message or reaction (as `messages` numbers
-  it) or a call's read-back (`call:<call task>/<effect>`, as the call's
-  report names it). What is recorded is the words of your post it
+  it), a desk answer (`report:<key>`, as its "From Tom's Desk" report's
+  last line names it), or a call's read-back (`call:<call task>/<effect>`,
+  as the call's report names it). What is recorded is the words of your post it
   answers, verbatim, and theirs, verbatim, with who and when (Tom,
   2026-12-30: "only what a human read and said can be entered in the
   decision log"); `--asked-post <ts>` names the post when it is not the

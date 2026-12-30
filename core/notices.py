@@ -76,10 +76,13 @@ SHIPPED_WINDOW = timedelta(days=1)
 
 
 async def request(
-    conn, task_id: str, *, kind: str, about_key: str, text: str, session: str | None = None, ops: bool = False
+    conn, task_id: str, *, kind: str, about_key: str, text: str, session: str | None = None, ops: bool = False,
+    said: dict[str, Any] | None = None,
 ) -> str | None:
     """One report, on the session that hears it; its `about_key`, or None
-    when the reporter already made it."""
+    when the reporter already made it. `said` is the pair a desk answer is
+    (`ledger.said`), kept on the row so the session can act `--from
+    report:<about_key>`."""
     if await _made(conn, task_id, about_key):
         return None
     hearer = session or await hears(conn, task_id, kind, opening=True)
@@ -100,6 +103,8 @@ async def request(
         payload["stream"] = True
     if ops:
         payload["ops"] = True
+    if said:
+        payload["said"] = said
     if hearer is None or (
         b is not None and kind in RESULTS and b.parent_id != hearer and await _routine_result(conn, task_id)
     ):
