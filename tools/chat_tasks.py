@@ -119,11 +119,6 @@ class _ChatTask:
         except LookupError as exc:
             raise broker.Failed(str(exc)) from None
 
-    async def said_of_record(self, frm: str, asked_post: str | None = None) -> dict | None:
-        """`said` for the record `frm`, on its own connection."""
-        async with await db.connect(self.dsn) as conn:
-            return await self.said(conn, {"from": frm, "asked_post": asked_post})
-
     async def refuse(self, conn, action) -> str | None:
         if self.action_type == "task.start":
             return (

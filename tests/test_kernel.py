@@ -896,7 +896,9 @@ def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never
         with pytest.raises(broker.Failed, match="answers no post of Valor's"):
             await answering.perform(broker.Action("task.answer", waiting, {
                 "from": await record_of(dsn, under_none["received_id"]), "by": "tom"}), "a0")  # fmt: skip
-        named = await answering.said_of_record(await record_of(dsn, under_none["received_id"]), at(20))
+        async with await db.connect(dsn) as conn:
+            named = await answering.said(conn, {"from": await record_of(dsn, under_none["received_id"]),
+                                                "asked_post": at(20)})  # fmt: skip
         action = broker.Action("task.answer", waiting, {"from": frm, "by": "tom", "text": "Ship it Friday."})
         await answering.perform(action, "a1")
         found = await answering.lookup(action, "a1")
@@ -1675,7 +1677,7 @@ def test_a_chat_session_gets_the_converse_channel_and_only_stop_counts(dsn, team
     assert "one at a time in a live chat" in text and "One batch from a task" in text
     flat = " ".join(text.split())
     assert (
-        "Otherwise raise only the rest in the chat" in flat and "pass one `valor-record act answer`" in flat
+        "Otherwise raise only the rest in the chat" in flat and "pass one `valor-record act answer --from <their reply's record> --by <them>`" in flat
     )
     assert "only the items left for Tom" in flat and "one line naming where it was asked" in flat
     # A chat session sets a wake on each question: silence is never go on a real question,

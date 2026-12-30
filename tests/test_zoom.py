@@ -754,7 +754,7 @@ def test_a_zoom_calls_decisions_are_sourced_to_the_zoom_call(dsn, team, quick):
         _, the, _ = await zoom_call(dsn, team, page)
         running = asyncio.create_task(the.run())
         assert await until(lambda: call.JOIN_LINE in page.posts, 15)
-        the._decide(None, "Ship on Friday.", ["Logan"], [], "Logan")
+        the._decide(None, "Ship on Friday.", ["Logan"], [], "Logan", [])
         await settle(the)
         the.leave("done")
         await asyncio.wait_for(running, 15)
