@@ -628,8 +628,7 @@ async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
         await cur.execute(
             "SELECT task_id, payload->>'guard_id' AS guard_id, at FROM events "
             "WHERE type = ANY(%s) AND payload->>'guard_id' IS NOT NULL ORDER BY id",
-            # A guard fires in a verdict row, or the grader's in its note (`core/grader.py`).
-            ([*machine.VERDICT_ROWS, "grader.noted"],),
+            (list(machine.VERDICT_ROWS),),
         )
         verdicts = await cur.fetchall()
     background: dict[str, bool] = {}

@@ -123,8 +123,8 @@ QUIET = (
     # answered (`core/judgement.py`): it may land after the step that asked
     # has failed, and is a record for comparison, never a step.
     "judgement.shadowed",
-    # The grader's reads, notes and their receipts (`core/grader.py`): advice
-    # beside the work, which wakes no session and steps no task.
+    # The grader's reads, notes and receipts, 2026-12-29 to 2026-12-30, until
+    # it was taken out (Tom, 2026-12-30); their rows stay in the ledger.
     "grader.read",
     "grader.noted",
     "grader.taken",

@@ -40,17 +40,15 @@ the next turn, before any code moves.
    instead of `grader.noted`; `len(TRIAL) == 6`. `tests/test_orchestration.py`: the two
    ids out of `own`. `docs/plans/03b3580b-guard-terms.md` Build 1: the two ids out of the
    trial list.
-4. **Old ledger rows.** `grader.read`/`grader.noted` carry `quiet: true` and stay quiet
-   without the `QUIET` entries; `grader.taken` does not. Before dropping its entry, count
-   on each Mac's ledger (over ssh) the tasks whose latest non-quiet row is
-   `grader.taken`. None: drop all three. Any: keep `"grader.taken"` in `QUIET` with a
-   one-line comment naming the removed grader's old rows (a data fact, not code).
+4. **Old ledger rows.** `grader.read`, `grader.noted` and `grader.taken` stay in `QUIET`
+   with one comment that their rows stay in the ledger, as retired types already do
+   (`notice.*`), so no old row becomes a task's latest row.
 5. **The 15 Jan review** lived only in the plan file and the two spec comments, both
    gone. The builder searches the backlog Sheet, Tom's Desk and `valor-record waits`
    for a grader review item and drops any it finds, naming it in the delivery.
 6. `git grep -n -i -E 'grader|graded'` on the result matches only the unrelated "graded
    blind" lines (`core/guards.py` web guard note, `docs/plans/efb15a3a-*`), this plan,
-   and, if item 4 kept it, the one `QUIET` line.
+   and the `QUIET` lines of item 4.
 
 Out of scope: anything else from the grader proposal (memory recall included); the
 vault's 28 stories and replay files; every other guard, the advisor and the review step.

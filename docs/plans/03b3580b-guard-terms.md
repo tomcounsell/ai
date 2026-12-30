@@ -24,7 +24,7 @@ Everything else in the paragraph is unchanged. Replaced verbatim in `CLAUDE.md`,
 
 1. **Terms in `core/guards.py`.** Each `SEEDED` entry gets `"term": "permanent" | "trial"`:
    permanent: `send.sessions_only`, `mail.sessions_only`, `mail.listed_senders`, `web.agent_only`, and `update.room` (Valor's pick: it keeps a stranger from restarting the kernel and cancelling people's running work);
-   trial: `judge`, `breadth`, `critique`, `review`, `restated`, `grader.start`, `grader.finish`, and `nightly.hold` (Valor's pick: it protects Valor's own Macs, and its holds are countable, item 3).
+   trial: `judge`, `breadth`, `critique`, `review`, `restated`, and `nightly.hold` (Valor's pick: it protects Valor's own Macs, and its holds are countable, item 3).
    `seed()` writes one `guard.amended` row per guard carrying its term (`at` 2026-12-30, this plan as `via`), through the existing once-per-guard-and-date amended path. A new seed of a permanent guard carries no `expires`.
 2. **`routines.due` skips permanent guards** (term read from the checkout, before `expires` is parsed). Trial guards keep today's fold (option 4: a firing in ninety days renews). Dates stay day-granular UTC as now; no new boundary logic.
 3. **The Homebrew hold's catches count.** `watch.held` rows are added to the firing fold as `nightly.hold` firings (exempt from the background filter, since the watch is a routine). With item 1 this leaves no trial guard that cannot show a catch.

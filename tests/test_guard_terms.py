@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 
-from core import corrections, db, grader, guards, routines, tasks
+from core import corrections, db, guards, ledger, machine, routines, tasks
 from core.settings import settings
 from tests import bridges
 
@@ -37,7 +37,7 @@ def test_every_guard_has_its_term_by_what_is_at_stake():
         **{g: "permanent" for g in PERMANENT},
         **{g: "trial" for g in TRIAL},
     }
-    assert len(TRIAL) == 8 and "nightly.hold" in TRIAL and "build.restated" in TRIAL
+    assert len(TRIAL) == 6 and "nightly.hold" in TRIAL and "build.restated" in TRIAL
 
 
 async def guard_ids(conn, now) -> set[str]:
@@ -63,21 +63,55 @@ def test_a_permanent_guard_never_falls_due_and_a_trial_one_renews_when_it_fires(
             )
             await at(
                 conn,
-                "grader.noted",
-                {"guard_id": grader.GUARDS["start"], "read": "start"},
+                "critique.decided",
+                {"guard_id": machine.GUARD_CRITIQUE, "verdict": "sound"},
                 AT - timedelta(days=10),
                 task,
             )
             # The Homebrew hold's hold, a hundred days ago, is a firing too long ago...
             await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, AT - timedelta(days=100))
-            assert await guard_ids(conn, AT) == TRIAL - {"grader.start"}
+            assert await guard_ids(conn, AT) == TRIAL - {machine.GUARD_CRITIQUE}
             # ...and ten days ago renews it, though the watch is a routine.
             await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, AT - timedelta(days=10))
-            assert await guard_ids(conn, AT) == TRIAL - {"grader.start", "nightly.hold"}
+            assert await guard_ids(conn, AT) == TRIAL - {machine.GUARD_CRITIQUE, "nightly.hold"}
             listed = {i["id"]: i for i in (await routines.due(conn, AT + timedelta(days=95)))["items"]}
             assert listed["nightly.hold"]["last_firing"] == (AT - timedelta(days=10)).date().isoformat()
 
     asyncio.run(go())
+
+
+def test_the_grader_guards_taken_out_never_fall_due_though_the_ledger_holds_their_rows(fresh):
+    """Tom, 2026-12-30, message 1798619501.978789: grader.start and
+    grader.finish are withdrawn by leaving the seed; their old rows stay."""
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            assert not {"grader.start", "grader.finish"} & {g["guard_id"] for g in guards.SEEDED}
+            for guard_id in ("grader.start", "grader.finish"):
+                await at(
+                    conn, "guard.granted",
+                    {"guard_id": guard_id, "term": "trial", "granted_at": "2026-12-29", "expires": "2027-03-29"},
+                    datetime(2026, 12, 30, tzinfo=UTC), guards.STREAM,
+                )  # fmt: skip
+            task = await tasks.start(
+                conn, tasks.Brief(instruction="chat", chat={"channel": "slack", "chat_id": "T/C"})
+            )
+            await at(
+                conn,
+                "grader.noted",
+                {"guard_id": "grader.start", "quiet": True},
+                AT - timedelta(days=200),
+                task,
+            )
+            for now in (AT, AT + timedelta(days=3650)):
+                assert await guard_ids(conn, now) == TRIAL
+
+    asyncio.run(go())
+
+
+def test_old_grader_rows_are_quiet():
+    for kind in ("grader.read", "grader.noted", "grader.taken"):
+        assert ledger.quiet({"type": kind, "payload": {}})
 
 
 def test_each_quiet_trial_guard_reaches_the_valor_session_once_a_period(fresh, tmp_path):

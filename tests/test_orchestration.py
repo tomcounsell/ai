@@ -150,7 +150,7 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
         hold["source"] == hold["provenance"]["via"] == "docs/plans/a4601299-db-self-recovery.md, Governance"
     )
     own = ("web.agent_only", "update.room", "build.restated", "send.sessions_only", "mail.sessions_only",
-           "nightly.hold", "mail.listed_senders", "grader.start", "grader.finish", "answer.verbatim",
+           "nightly.hold", "mail.listed_senders", "answer.verbatim",
            "answer.reach")  # fmt: skip
     assert all(by_id[g]["expires"] == guards.EXPIRES.isoformat() for g in by_id if g not in own)
     assert "firing_record" not in hold  # its `watch.held` rows are its firings

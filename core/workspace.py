@@ -73,8 +73,6 @@ from core.settings import settings
 
 KINDS = ("python-uv", "django", "node", "plain")
 SERVICES = ("postgres", "redis")
-# `Spec.graded`: the grader's reads (`core/grader.py`).
-GRADER_READS = ("start", "finish", "deliveries")
 # `Spec.audit_day`: Python's weekday order (`date.weekday()`), then none.
 AUDIT_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "off")
 HOME = Path.home()
@@ -183,12 +181,6 @@ class Spec:
     summary, the prefix and its digits link to the URL plus the digits
     (`call.linked`).
 
-    `graded` maps some of its chats (or `*`, every one) to the grader's reads
-    there (`core/grader.py`, Tom's grants of 2026-12-29): `start`, the read
-    once a turn has shown its reading; `finish`, the read of each message
-    the chat sends, after it goes; `deliveries`, the finish read only on a
-    send relaying a task's report. A task is graded by its chat's entry.
-
     `audit_day` is the weekday (`monday`..`sunday`, the UTC date, from 12:00 UTC)
     the weekly security and dependency reviews look at its repository, or
     `off` for none (a notes vault, say); absent is `wednesday` (Tom,
@@ -229,7 +221,6 @@ class Spec:
     tools: dict[str, dict[str, str]] = field(default_factory=dict)
     plugins: tuple[str, ...] = ()
     audit_day: str = "wednesday"
-    graded: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Spec:
@@ -386,11 +377,6 @@ class Spec:
                 raise Refused(f"tools names {name!r}, which is no tools/<name>/mcp.json")
         plugins = raw.get("plugins") or ()
         plugins = (plugins,) if isinstance(plugins, str) else plugins
-        graded = raw.get("graded") or {}
-        if not isinstance(graded, dict) or not all(
-            isinstance(v, list) and set(v) <= set(GRADER_READS) for v in graded.values()
-        ):
-            raise Refused(f"graded maps a chat (or *) to a list of reads, each one of {', '.join(GRADER_READS)}")
         audit_day = raw.get("audit_day", "wednesday")
         if audit_day not in AUDIT_DAYS:
             raise Refused(f"audit_day is one of {', '.join(AUDIT_DAYS)}")
@@ -430,7 +416,6 @@ class Spec:
             tools={k: dict(v) for k, v in tools.items()},
             plugins=tuple(os.path.expanduser(p) for p in plugins),
             audit_day=audit_day,
-            graded={k: tuple(v) for k, v in graded.items()},
         )
 
     def takes(self, chat: str, kind: str | None = None) -> str | None:

@@ -49,12 +49,7 @@ one file into the turn's inbox (`<work_dir>/<task>/steer/<turn>`, named to
 the turn as `VALOR_STEER`), and, once the turn has ended, writes a
 `message.delivered` row for each message the turn's main agent took, from
 the inbox's receipts (`taken.jsonl`). A message the turn never took, or
-took in a turn that did not finish, opens the next turn. A grader note
-(`grader.noted`, `core/grader.py`) the turn is owed (`advising`) goes the
-same way as `<id>.advice.md`, woken by its own row, and the main agent's
-receipt for it is written as `grader.taken`, never `message.delivered`.
-`beside`, when given, runs alongside the harness (the grader's start
-read, `grader.start_watch`) and is cancelled when the turn ends.
+took in a turn that did not finish, opens the next turn.
 
 A turn with its own Claude Code config directory names its session
 (`TurnCommand.transcript`); once its processes are reaped, its transcript
@@ -73,7 +68,7 @@ import platform
 import signal
 import sys
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -137,8 +132,6 @@ async def run_turn(
     compaction: bool = False,
     read_upto: int | None = None,
     steering: Steering | None = None,
-    advising: Steering | None = None,
-    beside: Callable[[str, TurnCommand], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     """Run one turn of the task to its end or its stop, in `state` (the
     state machine's state the turn works in, recorded on `turn.started`;
@@ -170,9 +163,8 @@ async def run_turn(
     try:
         async with held:
             ended = await _run_turn(
-                gateway, task_id, build, dsn, state, fresh, offered, tmpdirs, compaction, read_upto, steering,
-                advising, beside,
-            )  # fmt: skip
+                gateway, task_id, build, dsn, state, fresh, offered, tmpdirs, compaction, read_upto, steering
+            )
     finally:
         for tmpdir in tmpdirs:
             with contextlib.suppress(OSError):
@@ -208,8 +200,7 @@ def kernel_commit() -> str | None:
 
 
 async def _run_turn(
-    gateway, task_id, build, dsn, state, fresh, offered, tmpdirs, compaction, read_upto, steering,
-    advising=None, beside=None,
+    gateway, task_id, build, dsn, state, fresh, offered, tmpdirs, compaction, read_upto, steering
 ) -> dict[str, Any]:
     turn_id = ledger.new_id()
     dsn = dsn or gateway.dsn
@@ -270,8 +261,8 @@ async def _run_turn(
             raise
         if command.tmpdir:
             tmpdirs.append(command.tmpdir)
-        inbox = inbox_path(task_id, turn_id) if (steering or advising) and command.steerable else None
-        owed = Owed(steering, advising)
+        inbox = inbox_path(task_id, turn_id) if steering and command.steerable else None
+        written: set[int] = set()
         out_path, err_path = output_paths(task_id, turn_id)
         proc = pumped = None
         waiters: list[asyncio.Future] = []
@@ -290,7 +281,7 @@ async def _run_turn(
                     tmpdirs.append(str(inbox))
                     await listener.execute(f"LISTEN {EVENTS_CHANNEL}")
                     await asyncio.to_thread(_clear, str(inbox), True)
-                    await _deliver(dsn, task_id, owed, inbox)
+                    await _deliver(dsn, task_id, steering, inbox, written)
                     env[STEER_ENV] = str(inbox)
                 proc = await asyncio.create_subprocess_exec(
                     *command.argv,
@@ -310,10 +301,8 @@ async def _run_turn(
                 if inbox is not None:
                     wake.set()  # a steer recorded before the loop listened
                     waiters.append(
-                        asyncio.create_task(_delivering(dsn, task_id, owed, inbox, wake))
+                        asyncio.create_task(_delivering(dsn, task_id, steering, inbox, written, wake))
                     )
-                if beside is not None:
-                    waiters.append(asyncio.create_task(beside(turn_id, command)))
                 done, _ = await asyncio.wait({finished, stopped}, return_when=asyncio.FIRST_COMPLETED)
                 for waiter in waiters[2:]:
                     waiter.cancel()
@@ -363,48 +352,33 @@ async def _run_turn(
         async with conn.transaction():
             if reaped:
                 await ledger.append(conn, task_id, "turn.reaped", {"turn_id": turn_id, "processes": reaped})
-            taken = _taken(inbox) if inbox is not None else set()
-            for steered_id in sorted(taken & owed.written):
+            for steered_id in sorted(_taken(inbox) & written) if inbox is not None else ():
                 await ledger.append(
                     conn, task_id, "message.delivered", {"steered_id": steered_id, "turn_id": turn_id}
                 )
-            for note_id in sorted(taken & owed.advised):
-                await ledger.append(conn, task_id, "grader.taken", {"note_id": note_id, "turn_id": turn_id})
             ended = await _ended(conn, task_id, ended)
     return ended
 
 
-@dataclass
-class Owed:
-    """What a running turn is owed mid-turn and what has been written to its
-    inbox: steers (`<id>.md`) and grader notes (`<id>.advice.md`)."""
-
-    steering: Steering | None
-    advising: Steering | None
-    written: set[int] = field(default_factory=set)
-    advised: set[int] = field(default_factory=set)
-
-
-async def _deliver(dsn, task_id: str, owed: Owed, inbox: Path) -> None:
-    """Write each message and note the turn is owed and has not been given
-    into its inbox, one file each, whole."""
+async def _deliver(dsn, task_id: str, steering: Steering, inbox: Path, written: set[int]) -> None:
+    """Write each message the turn is owed and has not been given into its
+    inbox, one file each, whole: `<steered id>.md`."""
     async with await db.connect(dsn) as conn:
         rows = await ledger.read(conn, task_id)
-    for owing, done, suffix in ((owed.steering, owed.written, ".md"), (owed.advising, owed.advised, ".advice.md")):
-        for item_id, text in owing(rows) if owing is not None else ():
-            if item_id not in done:
-                part = inbox / f".{item_id}.part"
-                part.write_text(text)
-                os.replace(part, inbox / f"{item_id}{suffix}")
-                done.add(item_id)
+    for steered_id, text in steering(rows):
+        if steered_id not in written:
+            part = inbox / f".{steered_id}.part"
+            part.write_text(text)
+            os.replace(part, inbox / f"{steered_id}.md")
+            written.add(steered_id)
 
 
-async def _delivering(dsn, task_id, owed: Owed, inbox: Path, wake) -> None:
+async def _delivering(dsn, task_id, steering: Steering, inbox: Path, written: set[int], wake) -> None:
     while True:
         await wake.wait()
         wake.clear()
         try:
-            await _deliver(dsn, task_id, owed, inbox)
+            await _deliver(dsn, task_id, steering, inbox, written)
         except psycopg.OperationalError:
             # The database is down: tried again once it answers (`_heard` wakes it).
             await asyncio.sleep(db.RELISTEN_S)
@@ -513,7 +487,7 @@ async def _cut_short(gateway, task_id, turn_id, dsn, proc, pumped, waiters, exc:
 
 async def _heard(listener, task_id: str, wake: asyncio.Event, dsn: str | None = None) -> None:
     """The turn's one notify loop: returns on the task's stop; a
-    `message.steered` or `grader.noted` row of the task wakes its delivery. A listening
+    `message.steered` row of the task wakes its delivery. A listening
     session the database dropped (a restart of the server,
     `core/health.py`) is listened again on a new one, waiting for the
     database for as long as it is down, and a stop or a steer written
@@ -533,7 +507,7 @@ async def _heard(listener, task_id: str, wake: asyncio.Event, dsn: str | None = 
                         row = json.loads(note.payload)
                     except ValueError:
                         continue
-                    if row.get("task_id") == task_id and row.get("type") in ("message.steered", "grader.noted"):
+                    if row.get("task_id") == task_id and row.get("type") == "message.steered":
                         wake.set()
             except psycopg.OperationalError:
                 pass

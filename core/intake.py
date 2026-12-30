@@ -477,16 +477,6 @@ def role(channel: str, chat_id: str, project: str | None = None, kind: str | Non
     )
 
 
-def graded(channel: str, chat_id: str, kind: str | None = None) -> frozenset[str]:
-    """The grader's reads in the chat (`core/grader.py`): its `graded` entry
-    in a spec this machine owns, else that spec's `*` entry, else none."""
-    taken = _taking(channel, chat_id, kind=kind)
-    if taken is None:
-        return frozenset()
-    reads = taken[1].graded.get(taken[0], taken[1].graded.get("*", ()))
-    return frozenset(reads)
-
-
 def owned(channel: str) -> list[str]:
     """Every id this machine's bridge on `channel` receives."""
     ids: list[str] = []
