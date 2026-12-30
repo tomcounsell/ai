@@ -7,7 +7,7 @@ the two read grants. Removing the two guards is his instruction; commits name it
 
 ## Done before this plan (vault, not the repo)
 
-The two `graded` lines and their comments are out of the vault's Solace and Valor specs
+The two `graded` lines and their comments are out of the vault's client and Valor specs
 (backups beside them in `projects/backups/*.2026-12-30-pre-grader-off`; both specs parse).
 With no `graded` entry, `intake.graded` returns nothing, so no read starts on any Mac from
 the next turn, before any code moves.
