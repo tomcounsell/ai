@@ -28,34 +28,58 @@ So a database blip during a chat outage turns the 60 s to 900 s backoff
 into a retry on every wake, and `STEP_TRIES` ends the session within
 seconds. That is the failure the test's docstring says must not happen.
 
-## Fix (`core/serve.py`, `Kernel._step`)
+## Fix
 
-Before the post-step read, record the step's own rows as seen:
-`self.seen[task_id] = max([latest, *written])`. The read that follows then
-sets it exactly as now (from `latest`, up to the first row another writer
-added). If the read raises, the step's own rows stay seen, so neither the
-park nor its clearing steps the task again before `retry_due`, a wake, or
-another writer's row. The one cost: if another writer's row came in below
-the step's last row and the read then failed, that row waits for the
-task's next row, retry or wake, not the next tick. That is acceptable for
-a read that failed. It adds no new check or guard: it moves an existing
-assignment earlier, so it is a bug fix and not governance.
+Only the branch that walks the step's rows (a status other than `moved`,
+`idle` or `parked`) changes. For those three, a failed read leaves `seen`
+as it is today, so a moved step whose read raises is still stepped again
+in its new state.
+
+- `core/ledger.py`: `WRITTEN` collects each written row's id, type and
+  payload (a dict from id to `{"type", "payload"}`), not just the id. Its
+  only reader is `Kernel._step`.
+- `core/serve.py`, `Kernel._step`: before the post-step read, and only in
+  that branch, set `seen` from the written rows alone. Walk them in id
+  order above `latest`, skip quiet rows (`ledger.quiet`), and stop at a
+  `child.reported` row. A chat's own report waits for a turn. The task's
+  chat kind is not known before the read, so the walk stops there for
+  every task. Then the read and the existing loop run unchanged. When the
+  read works, they set `seen` exactly as now, from `latest`. When it
+  raises, the step's own rows stay seen. Neither the park nor its clearing
+  then steps the task before `retry_due`, a wake, or another writer's row.
+- The one cost: if another writer's row lands between the step's own rows
+  and the read then fails, that row waits for the task's next row, retry
+  or wake. That is acceptable for a read that failed.
+
+This moves an existing assignment earlier and adds no check or guard, so
+it is a bug fix and not governance.
 
 ## Tests (`tests/test_serve.py`)
 
-- New, beside the red test: a chat session whose turn fails, and whose
-  kernel read after the step raises once (a `tasks.brief` the step's tail
-  calls, monkeypatched to raise one time), is stepped once in 6 ticks, has
-  one `step.failed` and no `task.ended`. Without the fix it fails `2 == 1`
-  (seen in the reproduction).
-- The same with `serve_tick_s` small enough that `parked` clears between
-  ticks (the `op` fixture's 0.2 s, with a sleep past it between ticks): still
-  one call. This covers the production path where the clear, not a new row,
-  unparks the task.
-- Unchanged and still green: the red test itself, `test_a_retry_due_keeps_the_place_its_last_row_gave`,
-  and the rest of `tests/test_serve.py`, `tests/test_usage_limit.py` and
-  `tests/test_judgement.py` (the retry readers). Then the full suite under
-  `-n auto`.
+To inject a failed read, wrap `serve.tasks.brief` so that it raises once,
+on its first call after the runner has run. The runner sets a flag, so the
+calls `_ready` and `router.step` make before it are not touched. The call
+that raises is the one in `_step`'s tail.
+
+- A chat session whose turn fails, with that read raising once, is
+  stepped once in 6 ticks. It has one `step.failed` and no `task.ended`.
+  Without the fix it fails `2 == 1`, as the reproduction showed.
+- The same, with a sleep past `serve_tick_s` between ticks, so
+  `Kernel.tick` clears `parked`. It is still stepped once. The `op`
+  fixture sets `serve_tick_s=0.2` on the shared settings object that
+  `serve` reads (`bridges.configure` sets it in place, `tests/bridges.py:51`);
+  `tick` clears `parked` once `serve_tick_s` has passed since `parked_at`.
+  The builder confirms both still hold when writing the test.
+- Boundary: a runner that writes a row moving the task to a new state and
+  returns `moved`, with that read raising once, is stepped again in its
+  new state within a few ticks.
+- Boundary: a chat runner that writes its own `child.reported` and then
+  fails, with that read raising once, is stepped again for the report: it
+  is not left seen.
+- Unchanged and still green: the red test,
+  `test_a_retry_due_keeps_the_place_its_last_row_gave`, the rest of
+  `tests/test_serve.py`, `tests/test_usage_limit.py` and
+  `tests/test_judgement.py`. Then the full suite under `-n auto`.
 
 ## Out of scope
 
@@ -64,4 +88,4 @@ assignment earlier, so it is a bug fix and not governance.
 - Any retry or timeout around `db.connect`.
 - Repeat-until-green test helpers.
 
-This plan file is removed in the fix commit, since a bug fix is a commit with its test.
+The fix commit removes this plan file: a bug fix is a commit with its test.
