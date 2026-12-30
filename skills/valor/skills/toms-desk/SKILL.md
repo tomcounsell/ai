@@ -19,7 +19,11 @@ these tabs:
   Key, in columns A to R only; Tom's answer is in S to Y. No row is ever
   deleted or moved.
 - **At Valor's Macs**: steps that need Tom at one of the Macs (a sudo line,
-  a privacy grant, a login). Not on the canvas.
+  a privacy grant, a login).
+- **At your computer**: what waits on him at a computer (cards with a
+  command, and the open Macs steps), rewritten by the watch. Yudame Tools'
+  menu-bar icon counts it, and a click opens the canvas, which shows it
+  first, read-only, then the cards with a command, then the rest.
 
 ## Putting an item on the desk
 
@@ -144,7 +148,8 @@ and writes the data tabs: a card's edit writes its row's cell.
   (valor@yuda.me), in the Gemini side panel.
 
 **To regenerate it**, follow "Making a desk" in `docs/desk-standard.md`
-with `docs/desk-standard-prompt.txt`, `{{NAME}}` Tom, and check it against
+with `docs/desk-standard-prompt.txt`, `{{NAME}}` Tom, its "TOM'S DESK
+ONLY" section kept (only Tom's desk has it), and check it against
 the standard's checklist. Every write the canvas makes finds its row by
 Key, and the watch never writes S to Y, so an answer stays on its row.
 

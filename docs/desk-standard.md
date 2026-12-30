@@ -45,6 +45,17 @@ to the client's product room (`core/desk.py` `pass_on`).
   or the Mac), Link (the thread, the row's Context link, else the Sheet;
   a Slack link may be the bare `https://slack.com/archives/<C>/p<ts>`
   form), Since (`YYYY-MM-DD`); oldest first. Nobody types rows here.
+  Tom's canvas shows it as written, read-only, at the top ("At your
+  computer (N)", N the icon's count), each Macs row with its Step and
+  Command from the Macs tab by Key; and on his canvas the cards with a Copy
+  come first, so a project may show twice there (Tom, 2026-12-30: the icon
+  "start[s] with the items … I can only run locally"). The prompt's "TOM'S
+  DESK ONLY" section does both; it is left out of anyone else's desk.
+  Gemini binds a tab to the rows holding values when it binds (blank
+  formula results do not count; seen 2026-12-30: bound to 12 rows, a 13th
+  missing), so both tabs carry a filler column added past Z, `AA1:
+  =ARRAYFORMULA(ROW(A1:A1000)>0)`, outside the `A1:Z` the watch reads, and
+  the canvas is bound to `A1:F1000` and `A1:I1000`.
 
 ## Items columns
 
@@ -186,7 +197,8 @@ and the cell each control writes.
    them as an editor (the canvas writes need edit access).
 2. Open it in that account's browser, Insert > Create a canvas, paste
    `desk-standard-prompt.txt` with `{{NAME}}` replaced by the person's first
-   name, send.
+   name, send, leaving out its "TOM'S DESK ONLY" section
+   except on Tom's Desk.
 3. Gemini names the tab itself; rename it "Desk" and drag it first
    (double-click the tab, or the Sheets API's `updateSheetProperties`). On
    a desk the watch keeps (`core/desk.py` `front`), its next pass does both,
@@ -217,6 +229,10 @@ and the cell each control writes.
 9. Empty states read as in the prompt.
 10. A row appended at the bottom of Items appears without a rebuild; with
     rows sorted under the open canvas, an answer still lands on its Key's row.
+11. Tom's Desk only: "At your computer (N)" above the filters lists that
+    tab's rows key for key in its order, with a Macs row's Step and Command;
+    the first card is one with a Copy, chipped "At your computer"; the panel
+    writes nothing.
 
 ## Fix-up prompt
 

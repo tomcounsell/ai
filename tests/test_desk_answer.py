@@ -1006,6 +1006,24 @@ def test_the_canvas_takes_one_project_at_a_time_and_hides_an_empty_recommendatio
     assert "An empty field is left out with its label and box" in prompt
 
 
+def test_toms_canvas_shows_the_at_your_computer_tab_as_written_and_puts_copy_cards_first():
+    """The icon and Tom's canvas show one list: the tab `publish_computer` writes, read as is."""
+    from pathlib import Path
+
+    prompt = (Path(__file__).parents[1] / "docs/desk-standard-prompt.txt").read_text()
+    block = prompt[prompt.index("TOM'S DESK ONLY") : prompt.index("LAYOUT, top to bottom.")]
+    columns = ", ".join(f"{c} {h}" for c, h in zip("ABCDEF", desk.COMPUTER_HEADER, strict=True))
+    assert f'"{desk.COMPUTER}": every row from row 2 down' in block
+    assert f"Columns, by header: {columns}." in block
+    assert "never filter, re-sort, add to or count them any other way" in block
+    assert f'"{desk.MACS}": columns found by their header names ({", ".join(desk.HEADER)})' in block
+    assert "by Key, for its Step and Command" in block
+    assert "read-only: the canvas never writes to either" in block and "Nothing in the panel writes" in block
+    assert "cards whose Copy (P) has text come first" in block
+    assert "a project may show in the Copy group and again after it" in block
+    assert "Cards of one Project (O) always come together" in prompt  # the rule for everyone else
+
+
 # -- starting over --------------------------------------------------------------------------
 
 
