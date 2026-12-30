@@ -21,7 +21,9 @@ person's desk, Tom's included, is:
   Desk.
 - **A Gemini canvas** built from `desk-standard-prompt.txt` and checked
   against its Checklist, named Desk and the first tab; every old tab
-  hidden, never deleted (the watch hides each `(old)` tab).
+  hidden, never deleted (the watch hides each `(old)` tab). Sheets still
+  shows a canvas tab marked hidden (seen 2026-12-30, on every desk), so an
+  old canvas tab is also moved last, after Items.
 - **Answered in place:** each card is answered on it (type and Send; Other,
   Dismiss, Add a note, Not me), the answer read back into the record and
   reported to the project's ops chat naming the person.
