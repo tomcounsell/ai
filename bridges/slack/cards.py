@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bridges.slack.wire import SlackWire, WireError
+from core import desk as core_desk
 
 log = logging.getLogger("valor.slack")
 
@@ -83,14 +84,10 @@ def blocks(
     the item, its thread (its `Link`, else the first link of its Links), then its
     buttons, or what came of it (`said`). An empty field
     is left out (Tom, 2026-12-29: "better to just leave the whole line out")."""
-    parts: list[dict[str, Any]] = [
-        {"type": "text", "text": _cut(item["Question"]), "style": {"bold": True}},
-    ]
-    context = "\n".join(_cut(line) for line in item["Context"].splitlines() if line.strip())
-    if context:
-        parts.append({"type": "text", "text": f"\n{_cut_lines(context)}"})
-    if item["Proposed"].strip():
-        parts.append({"type": "text", "text": f"\n\nValor recommends: {_cut(item['Proposed'])}"})
+    parts: list[dict[str, Any]] = []
+    for name, text in core_desk.shown_parts(item):  # the words an answer to it is recorded against
+        lead = "" if not parts else "\n" if name == "Context" else "\n\n"
+        parts.append({"type": "text", "text": lead + _field(name, text), **({"style": {"bold": True}} if name == "Question" else {})})
     if (url := item.get("Link") or _thread(item["Links"])).startswith("http"):
         parts += [
             {"type": "text", "text": "\n"},
@@ -114,6 +111,22 @@ def blocks(
         ),
         *([_hint()] if choices is BUTTONS else []),
     ]
+
+
+def _field(name: str, text: str) -> str:
+    """One shown field as the card shows it: the Context line by line, each field at most `CUT`."""
+    if name != "Context":
+        return _cut(text)
+    return _cut_lines("\n".join(_cut(line) for line in text.splitlines() if line.strip()))
+
+
+def cut(item: dict[str, str]) -> tuple[str, ...]:
+    """The shown fields the card cut, for the tap's record to say so."""
+    def whole(name: str, text: str) -> str:
+        lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+        return "\n".join(lines) if name == "Context" else " ".join(text.split())
+
+    return tuple(n for n, t in core_desk.shown_parts(item) if _field(n, t) != whole(n, t))
 
 
 def _thread(links: str) -> str:
@@ -314,9 +327,11 @@ class Cards:
         async with self._lock, self.kernel.conn() as conn:
             card = await desk.card(conn, where["ts"])
             try:
+                item = (card or {}).get("item") or {}
                 got = await desk.record_desk_answer(
-                    conn, where["key"], choice, note, source="slack", seen=where["seen"]
-                )
+                    conn, where["key"], choice, note, source="slack", seen=where["seen"],
+                    cut=cut(item) if item else (), cut_at=CUT,
+                )  # fmt: skip
             except desk.Changed as e:
                 await self._mark(conn, wire, card | {"item": e.item}, "")
                 return
@@ -341,7 +356,7 @@ class Cards:
             card, a = await desk.card(conn, where["ts"]), await desk.standing(conn, where["key"])
             # Taken back, or answered again since and not yet passed on: that tap's own wait marks it.
             if not card["open"] and a is not None and (a["passed"] or a["choice"] == "later"):
-                await self._mark(conn, wire, card, f"You answered: {a['text']}")
+                await self._mark(conn, wire, card, f"You answered: {desk.gave(a)}")
 
     async def _undo(self, wire: SlackWire, where: dict[str, str]) -> None:
         """The answer taken back: its card open again, in place of the one

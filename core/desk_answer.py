@@ -71,7 +71,7 @@ class Passed(LookupError):
 @dataclass(frozen=True)
 class Recorded:
     new: bool  # False: the same answer was already there
-    words: str
+    words: str  # what Tom gave: the button's label, or his words
     next: Item | None  # the next open item
 
 
@@ -90,6 +90,21 @@ def cells(choice: str, item: Item, note: str | None) -> tuple[str, str]:
         first = next((o.strip() for o in item["Options"].split("|") if o.strip()), "")
         return item["Proposed"].strip() or first or "Approve", ""
     return ("Not yet", "") if choice == "no" else ("", "")
+
+
+LABELS = {"approve": "Approve", "no": "No", "later": "Later"}  # the buttons' labels (`cards.BUTTONS`)
+
+
+def pair(choice: str, item: Item, note: str | None, *, cut: tuple[str, ...] = (), cut_at: int = 0) -> dict[str, Any]:
+    """The tap's record (`ledger.said`): the card's words (`desk.shown`),
+    uncut, the fields the card `cut`, and the button's label or Tom's words."""
+    s, t = cells(choice, item, note)
+    written = item | {"Answer": s, "Note": t, "Hand to": ""}
+    return ledger.said(
+        desk.shown(item), (note or "").strip() if choice == "note" else LABELS[choice], chose=choice != "note",
+        by="Tom", via=f"{desk.VIA}, Slack card", at=datetime.now(UTC), cut=cut, cut_at=cut_at,
+        identity=desk.identity(written),
+    )  # fmt: skip
 
 
 def words(choice: str, item: Item, note: str | None) -> str:
@@ -256,12 +271,17 @@ async def record_desk_answer(
     *,
     source: str,
     seen: str | None = None,
+    cut: tuple[str, ...] = (),
+    cut_at: int = 0,
     google: desk.Google = desk.own,
 ) -> Recorded:
     """Tom's answer to the open item `key`, from the front end `source`.
     The same choice again is a no-op; another choice replaces one not yet
-    passed on. `seen` is the `face` of the item he read. Raises `Gone`,
-    `Changed` or `Passed`, with nothing recorded."""
+    passed on. `seen` is the `face` of the item he read; `cut`, the fields
+    its card cut at `cut_at` characters. Its row holds the pair (`said`),
+    its `text` the pair as read (`ledger.heard`), its `words` the row's
+    words, which tell one answer from another. Raises `Gone`, `Changed` or
+    `Passed`, with nothing recorded."""
     if choice not in CHOICES:
         raise ValueError(f"a choice is one of {', '.join(CHOICES)}")
     if choice == "note" and not (note or "").strip():
@@ -274,19 +294,21 @@ async def record_desk_answer(
         was = latest.get(key)
         standing = was if was and (item is None or _answers(was, item)) else None
         if standing and standing["choice"] == choice:
-            return Recorded(False, standing["text"], next(iter(_open(items, latest)), None))
+            return Recorded(False, gave(standing), next(iter(_open(items, latest)), None))
         if standing and standing["passed"]:
             raise Passed(key)
         if item is None or desk.answered(item) or item["Closed"].strip():
             raise Gone(key)
         if seen is not None and seen != face(item):
             raise Changed(item)
-        said = words(choice, item, note)
+        said = pair(choice, item, note, cut=cut, cut_at=cut_at)
         cell, noted = cells(choice, item, note)
         answer = {
             "key": key,
             "choice": choice,
-            "text": said,
+            "text": ledger.heard(said),
+            "words": words(choice, item, note),
+            "said": said,
             "by": "tom",
             "source": source,
             "needed": item["Question"],
@@ -296,7 +318,12 @@ async def record_desk_answer(
         }
         await ledger.append(conn, STREAM, "desk.answered", answer)
         latest = await _latest(conn)
-    return Recorded(True, said, next(iter(_open(items, latest)), None))
+    return Recorded(True, said["gave"], next(iter(_open(items, latest)), None))
+
+
+def gave(a: dict[str, Any]) -> str:
+    """What Tom gave on a recorded answer; one recorded before the pair was kept, its words."""
+    return (a.get("said") or {}).get("gave") or a.get("words") or a["text"]
 
 
 async def standing(conn, key: str) -> dict[str, Any] | None:
@@ -355,10 +382,12 @@ async def _pass_on(conn, a: dict[str, Any], google: desk.Google, ssh) -> dict[st
     key = a["key"]
     mac, _, rest = key.partition(":")
     if mac == settings.machine or not rest.startswith(("q:", "post:", "fact:")):
-        decided = {"needed": a["needed"], "since": a["since"], "decision": a["text"]}
+        decided = {"needed": a["needed"], "since": a["since"], "decision": a.get("words") or a["text"],
+                   **({"said": a["said"]} if a.get("said") else {})}  # fmt: skip
         await desk.deliver(conn, {key: decided}, set(), True)
         return {"sheet": "handed" in a or await _write(conn, a, google), "reached": True}
-    sent = {k: a[k] for k in ("key", "choice", "text", "by", "source", "needed", "since", "answer", "note")}
+    sent = {k: a[k] for k in ("key", "choice", "text", "by", "source", "needed", "since", "answer", "note",
+                              "words", "said") if k in a}  # fmt: skip
     sent["handed"] = f"{settings.machine}:{a['id']}"
     status, out = await ssh(remote.host(mac), f"{remote.KERNEL} desk answered", json.dumps(sent).encode())
     written = await _write(conn, a, google)

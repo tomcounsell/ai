@@ -1446,8 +1446,11 @@ async def answer(
     role_played: bool = False,
     effect_key: str | None = None,
     question_id: str | None = None,
+    said: dict[str, Any] | None = None,
 ) -> str:
-    """Record the answer to the task's open question. `by` names who wrote
+    """Record the answer to the task's open question. `said` is the pair
+    it came from (`ledger.said`: what the person read and gave, verbatim),
+    kept on the row; `text` is then its `ledger.heard`. `by` names who wrote
     it and `role_played` says whether they stood in for Tom; `effect_key`
     names the chat session's `task.steer` that gave it. With `question_id`
     (a call's read-back, `core/call.py`) it answers only that question:
@@ -1476,6 +1479,7 @@ async def answer(
                 "text": text,
                 "provenance": ledger.provenance(by, via, role_played),
                 **({"effect_key": effect_key} if effect_key else {}),
+                **({"said": said} if said else {}),
             },
         )
     return f.open_question

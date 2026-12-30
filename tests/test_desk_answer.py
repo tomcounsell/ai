@@ -104,10 +104,15 @@ def test_an_answer_is_logged_written_on_its_row_passed_on_once_and_the_next_item
 
     with bridges.operator(tmp_path):
         first, again, after, logged, left = run(go())
-    assert first.new and first.words == "Approved: ship it" and first.next["Key"] == "m-test:q:t3:q1"
+    assert first.new and first.words == "Approve" and first.next["Key"] == "m-test:q:t3:q1"
     assert not again.new and again.next == first.next and not after.new
     assert len(logged) == 1
     assert (logged[0]["by"], logged[0]["source"], logged[0]["choice"]) == ("tom", "slack", "approve")
+    # The pair: the card's words, verbatim, and the button Tom chose; nothing in between.
+    said = logged[0]["said"]
+    assert (said["shown"], said["gave"], said["chose"], said["by"]) == (
+        "Approve the copy\n\nValor recommends: ship it", "Approve", True, "Tom")
+    assert logged[0]["text"] == ledger.heard(said) and logged[0]["words"] == "Approved: ship it"
     assert decision(g) == "Approved: ship it" and decision(g, 3) == ""
     first_row = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
     assert (first_row["Answer"], first_row["Answered by"], first_row["Answered where"]) == (
@@ -146,7 +151,10 @@ def test_a_waiting_session_hears_the_answer_and_the_watch_reading_it_off_the_she
 
         decided, heard, left = run(go())
     assert [d["decision"] for d in decided.values()] == ["yes, but shorter"]
-    assert [h["text"] for h in heard] == ['On "Tom: long pages?", Tom decided: yes, but shorter']  # once
+    assert len(heard) == 1  # once, by the tap and by the Sheet
+    text = heard[0]["text"]
+    assert text.startswith("Shown to Tom (Tom's Desk, Slack card, ")
+    assert text.endswith("\nTom: long pages?\n\nValor recommends: yes\nTom wrote:\nyes, but shorter\n" + ledger.REACH)
     assert left == []
 
 
@@ -374,7 +382,7 @@ def test_a_tap_shows_the_answer_with_undo_posts_the_next_and_then_passes_it_on(
         second = asyncio.create_task(cards.tap(w, tapped))  # Slack, or Tom, twice
         while len(w.shown) < 2:
             await asyncio.sleep(0.01)
-        assert set(w.buttons(A)) == {"undo"} and "You answered: Approved: ship it" in w.said(A)
+        assert set(w.buttons(A)) == {"undo"} and "You answered: Approve" in w.said(A)
         assert set(w.buttons(B)) == ALL and w.shown[B][0] == "Second" and delivered == []
         await asyncio.gather(first, second)
 
@@ -424,13 +432,13 @@ def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_und
             await asyncio.sleep(0.01)
         assert not first.done()
         await first  # the approve's wait ends while the no can still be taken back
-        assert set(w.buttons(A)) == {"undo"} and "You answered: Not yet." in w.said(A)
+        assert set(w.buttons(A)) == {"undo"} and "You answered: No" in w.said(A)
         assert "Approved" not in w.said(A) and delivered == []
         await second
 
     with bridges.operator(tmp_path):
         run(go())
-    assert w.buttons(A) == {} and "You answered: Not yet." in w.said(A)
+    assert w.buttons(A) == {} and "You answered: No" in w.said(A)
     assert [d["m-test:q:t1:q1"]["decision"] for d in delivered] == ["Not yet."]
 
 
@@ -749,6 +757,7 @@ def test_an_answer_tapped_on_the_canvas_while_the_watch_rewrites_its_row_is_kept
             "needed": "Reworded",
             "since": "2026-12-28 10:00:00",
             "decision": "Approved: ship it",
+            "said": desk.said_of(dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1])) | {"row": "2"}),
             "row": "2",
             "answer": "ship it",
             "hand": "",
@@ -1059,7 +1068,7 @@ def test_starting_over_retires_each_card_still_waiting_and_posts_the_top_one_wit
     with bridges.operator(tmp_path):
         before, after, answered, pending = run(go())
     assert before == after == ["m-test:q:t2:q1", "m-test:q:t3:q1"] and pending is None
-    assert "You answered: Approved" in w.said(A)
+    assert "You answered: Approve" in w.said(A)
     for ts in (B, C):
         assert w.shown[ts][0] == slack_cards.REPLACED and w.buttons(ts) == {}
         assert [b["type"] for b in w.shown[ts][1]] == ["section"]

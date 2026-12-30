@@ -28,6 +28,55 @@ def provenance(by: str, via: str, role_played: bool) -> dict[str, Any]:
     return {"by": by, "via": via, "role_played": role_played, "at": datetime.now(UTC).isoformat()}
 
 
+# One answer, by every path (Tom, Slack DM thread 1798619625.579599, 2026-12-30, 08:47 UTC: "the exact
+# words in and out of the human that decided at the time. And only what a human read and said can be
+# entered in the decision log"; docs/plans/d985751b-verbatim-answers.md).
+REACH = "Only these words are decided; anything more is not approved: ask again."
+CUT = "The card cut {field} at {n} characters; the rest was behind Open the thread."
+
+
+def said(
+    shown: str,
+    gave: str,
+    *,
+    chose: bool,
+    by: str,
+    via: str,
+    at: datetime | str | None = None,
+    link: str = "",
+    cut: tuple[str, ...] | list[str] = (),
+    cut_at: int = 0,
+    identity: str = "",
+    note: str = "",
+) -> dict[str, Any]:
+    """The record of one answer: the words `shown` to the person, verbatim,
+    and the words or the button they `gave`, verbatim (`chose`: a button or
+    option, else words they wrote; `note`, words written beside a button), who, how and when, the fields the
+    card `cut` (at `cut_at` characters), and the answer's `identity` (one
+    answer reaching by two paths is the same one). Nothing a session wrote
+    goes in it."""
+    when = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if isinstance(at, datetime) else str(at or "")
+    return {
+        "shown": shown, "gave": gave, "chose": chose, "by": by, "via": via, "at": when, "link": link,
+        "cut": list(cut), "cut_at": cut_at, "identity": identity, "note": note,
+    }  # fmt: skip
+
+
+def heard(s: dict[str, Any]) -> str:
+    """An answer as what waits on it reads it, and as the decision log
+    holds it: the pair, verbatim, then that only these words are decided."""
+    where = ", ".join(x for x in (s.get("via"), s.get("at")) if x)
+    lines = [f"Shown to {s['by']}" + (f" ({where})" if where else "") + ":", s["shown"].strip() or "(nothing)"]
+    lines += [CUT.format(field=f, n=s.get("cut_at") or 0) for f in s.get("cut") or ()]
+    gave = s["gave"].strip()
+    lines += [f'{s["by"]} chose the button "{gave}".'] if s["chose"] else [f"{s['by']} wrote:", gave]
+    if (s.get("note") or "").strip():
+        lines += [f"{s['by']} also wrote:", s["note"].strip()]
+    if s.get("link"):
+        lines.append(s["link"])
+    return "\n".join([*lines, REACH])
+
+
 def new_id() -> str:
     return uuid.uuid4().hex[:12]
 

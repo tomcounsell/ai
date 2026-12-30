@@ -992,6 +992,62 @@ def answer_words(item: dict[str, str]) -> str:
     return "\n".join(x for x in (text, note and f"Note: {note}") if x)
 
 
+SHOWN = (("Question", ""), ("Context", ""), ("Proposed", "Valor recommends: "))
+
+
+def shown_parts(item: dict[str, str]) -> list[tuple[str, str]]:
+    """What the person reads on an item, by field, as the card and the canvas
+    both show it: its Question, its Context and Valor's recommendation; an
+    empty field is left out. The card draws from these (`cards.blocks`)."""
+    return [(f, f"{lead}{item[f].strip()}") for f, lead in SHOWN if item.get(f, "").strip()]
+
+
+def shown(item: dict[str, str]) -> str:
+    """`shown_parts` as one text, uncut: the words an answer is to."""
+    return "\n\n".join(t for _, t in shown_parts(item))
+
+
+def identity(item: dict[str, str]) -> str:
+    """One answer, whichever path brings it (a tap, the Sheet, another Mac):
+    its ask, its wait and its words on the row (`answer_words`)."""
+    return digest(f"{base(item['Key'])}\n{item['Asked since']}\n{answer_words(item)}")
+
+
+def given(item: dict[str, str]) -> tuple[str, bool, str]:
+    """What the person gave on an answered row, verbatim, whether it was a
+    button, and a Note written beside a button: a tap in Slack (Answered where `Slack`) is its button's label,
+    Approve or No; an option of the row's is that option; Other is their
+    Note; Hand to is their words for it."""
+    a, note, to = item["Answer"].strip(), item["Note"].strip(), item["Hand to"].strip()
+    slack = item.get("Answered where", "").strip().lower() == "slack"
+    if to:
+        return "\n".join(x for x in (f"Not mine: ask {to}.", note) if x), False, ""
+    if a == "Other" or not a:
+        return note, False, ""
+    if slack and a == item["Proposed"].strip():
+        label = "Approve"
+    elif slack and a == "Not yet":
+        label = "No"
+    else:
+        label = a
+    return label, True, note
+
+
+def said_of(item: dict[str, str], by: str | None = None, via: str = "") -> dict[str, Any]:
+    """An answered row's record (`ledger.said`): the words its person read
+    on it and what they gave, by `by` (else its Answered by, else Tom)."""
+    from core import ledger
+
+    gave, chose, note = given(item)
+    where = item.get("Answered where", "").strip()
+    where = {"slack": "Slack card", "desk": "canvas"}.get(where.lower(), where)
+    return ledger.said(
+        shown(item), gave, chose=chose, by=by or item.get("Answered by", "").strip() or "Tom",
+        via=via or (f"{VIA}, {where}" if where else VIA), at=item.get("Answered at", "").strip(),
+        identity=identity(item), note=note,
+    )  # fmt: skip
+
+
 def answer(item: dict[str, str]) -> tuple[str, dict[str, str]]:
     """The one record of an answered row, by every path (the reconcile,
     Slack, another Mac): its ask's key and what `deliver` takes."""
@@ -999,6 +1055,7 @@ def answer(item: dict[str, str]) -> tuple[str, dict[str, str]]:
         "needed": item["Question"],
         "since": item["Asked since"],
         "decision": answer_words(item),
+        "said": said_of(item),
     }
 
 
@@ -1122,11 +1179,14 @@ async def deliver(
     session, else the operator chat's (`notices.request` makes each report once).
     `by` is whose desk it is (None: Tom's); a person's answer on a held
     question is closed in the record here (`_close`) and the report says so."""
-    from core import intake, notices, session
+    from core import intake, ledger, notices, session
 
     waits: dict[str, list[tuple[str, datetime]]] | None = None
     for full, d in decided.items():
         full, text = base(full), str(d.get("decision") or "").strip()
+        pair = d.get("said")
+        if pair and by:  # a person's desk: theirs, not Tom's
+            pair = {**pair, "by": by, "via": pair["via"].replace(VIA, f"{by}'s desk", 1)}
         mac, _, key = full.partition(":")
         if not text or (mac != settings.machine and (mac in macs or not mine)):
             continue
@@ -1134,22 +1194,26 @@ async def deliver(
         # the thread is another, even worded the same; the same file read again is not).
         wait = f"{d.get('needed') or ''}\n{d.get('since') or ''}"
         about = f"desk:{full}:{digest(wait + chr(10) + text)}"
-        said = f'On "{d.get("needed") or full}", {by or "Tom"} decided: {text}'
+        # The pair, verbatim, is what reaches the waiting work (Tom, 2026-12-30, 08:47 UTC); `text`, the
+        # row's words, only tells one answer from another. An answer saved before the pair was kept
+        # (a decisions file of 2026-12-30) is said as it was.
+        said = ledger.heard(pair) if pair else f'On "{d.get("needed") or full}", {by or "Tom"} decided: {text}'
         hearer = None
         if mac == settings.machine and key.startswith("q:"):
             _, task_id, qid = key.split(":", 2)
             try:
-                await session.answer(conn, task_id, text, by="tom", via=VIA, question_id=qid)
+                await session.answer(conn, task_id, said if pair else text, by="tom", via=VIA, question_id=qid,
+                                     said=pair or None)  # fmt: skip
                 continue
             except LookupError:
-                if await _answered(conn, task_id, qid, text):
+                if await _answered(conn, task_id, qid, text, pair):
                     continue
             hearer = await notices.hears(conn, task_id, "question")
         elif mac == settings.machine and key.startswith("fact:"):
             # A held question: to the session that keeps the project's backlog, which supersedes the fact.
             room = _product_room(key.split(":", 2)[1])
             if by is not None:
-                said = "\n".join(x for x in (said, await _close(conn, key, by, d)) if x)
+                said = "\n".join(x for x in (said, await _close(conn, key, by, d | {"said": pair} if pair else d)) if x)
             channel, _, chat_id = (room or "").partition(":")
             hearer = (
                 room and await intake.chat_session(conn, channel, chat_id)
@@ -1191,12 +1255,16 @@ async def _close(conn, key: str, who: str, d: dict[str, str]) -> str:
     live = await _recall(memory.facts_read(conn, spec, {"kind": "question"}))
     if live is None or not any(f["fact"] == name for f in live["facts"]):
         return ""
+    from core import ledger
+
     needed = d.get("needed") or name
-    claim = (
-        f'{who} dismissed "{needed}"'
-        if d.get("answer") == "Dismiss"
-        else f'On "{needed}", {who} decided: {d.get("decision")}'
-    )
+    # Only what the person read and gave is their decision (Tom, 2026-12-30, 08:47 UTC).
+    if d.get("said"):
+        claim = ledger.heard({**d["said"], "by": who})
+    elif d.get("answer") == "Dismiss":
+        claim = f'{who} dismissed "{needed}"'
+    else:
+        claim = f'On "{needed}", {who} decided: {d.get("decision")}'
     got = await memory.fact_write(conn, spec, [{
         "op": "supersede", "old": name, "kind": "decision", "claim": claim, "about": [who],
         "since": datetime.now(UTC).isoformat(timespec="seconds"), "source": d.get("link") or "",
@@ -1217,12 +1285,14 @@ def _product_room(project: str) -> str | None:
         return None
 
 
-async def _answered(conn, task_id: str, question_id: str, text: str) -> bool:
-    """Whether this Decision answered that question already."""
+async def _answered(conn, task_id: str, question_id: str, text: str, pair: dict[str, Any] | None = None) -> bool:
+    """Whether this Decision answered that question already: by its pair's
+    identity, whichever path brought it, else by its words."""
+    same = {"said": {"identity": pair["identity"]}} if pair and pair.get("identity") else {"text": text}
     got = await (
         await conn.execute(
             "SELECT 1 FROM events WHERE task_id = %s AND type = 'question.answered' AND payload @> %s LIMIT 1",
-            (task_id, Jsonb({"question_id": question_id, "text": text, "provenance": {"via": VIA}})),
+            (task_id, Jsonb({"question_id": question_id, "provenance": {"via": VIA}} | same)),
         )
     ).fetchone()
     return got is not None
@@ -1445,7 +1515,7 @@ async def pass_on(conn, specs: list | None = None, google: Callable[[str], Googl
     before the board was read; a time that is not one is passed on."""
     from zoneinfo import ZoneInfo
 
-    from core import intake, notices, workspace
+    from core import intake, ledger, notices, workspace
 
     for who, sheet, group, since in await boards(conn, workspace.Spec.here() if specs is None else specs):
         g = google(group[0].name)
@@ -1471,8 +1541,8 @@ async def pass_on(conn, specs: list | None = None, google: Callable[[str], Googl
         ) or await intake.operator_session(conn)
         for r in new if hearer else ():
             at, words = r["Answered at"].strip(), answer_words(r)
-            text = (f'On "{r["Question"] or r["Title"]}", {who} decided on their board: {words}\n'
-                    f"https://docs.google.com/spreadsheets/d/{sheet}/edit")  # fmt: skip
+            pair = said_of(r, who, via="their board")
+            text = f"{ledger.heard(pair)}\nhttps://docs.google.com/spreadsheets/d/{sheet}/edit"
             about = f"desk-board:{sheet}:{base(r['Key'])}:{digest(words + chr(10) + at)}"
             await notices.request(conn, hearer, kind="desk", about_key=about, text=text, session=hearer)
 

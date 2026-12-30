@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from core import desk, gws, restart
+from core import desk, gws, ledger, restart
 
 TODAY, LATER = date(2026, 12, 14), date(2026, 12, 18)
 CHROME = "Google Chrome is not open: at the Mac, open Google Chrome"
@@ -249,8 +249,9 @@ def ask(
 
 
 def tab(macs, g, today=TODAY):
-    """One reconcile of the Items tab, as the watch does."""
-    return run(desk.reconcile_items(macs, g, today))
+    """One reconcile of the Items tab, as the watch does; each answer's pair
+    (`said`, asserted where it is the point) left out."""
+    return {k: {f: v for f, v in d.items() if f != "said"} for k, d in run(desk.reconcile_items(macs, g, today)).items()}
 
 
 def items(g) -> list[dict[str, str]]:
@@ -1739,17 +1740,22 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
     assert closed["Q/1"]["source"] == link("Pick the domain") and closed["Q/7"]["source"] == link(
         "Book the van"
     )
-    assert closed["Q/3"]["claim"] == f'On "Name the printer", {JO} decided: Ink & Co'
-    assert closed["Q/7"]["claim"] == f'{JO} dismissed "Book the van"'
+    # Each claim and report is the pair: what Jo read on the card, verbatim, then what Jo gave.
+    printer = closed["Q/3"]["claim"]
+    assert printer.startswith(f"Shown to {JO} ({JO}'s desk, canvas, ") and "\nName the printer" in printer
+    assert printer.endswith(f"\n{JO} wrote:\nInk & Co\n{ledger.REACH}") and " decided:" not in printer
+    assert f'\n{JO} chose the button "Dismiss".\n' in closed["Q/7"]["claim"]
     texts = sorted(r["text"] for r in heard)
     assert len(texts) == 7 and not any("Typed by hand" in t for t in texts)
-    domain = next(t for t in texts if t.startswith('On "Pick the domain"'))
-    assert domain == (f'On "Pick the domain", {JO} decided: acme.shop\nRecorded as decision fact L/1, superseding '
-                      "question Q/1: the record is done, so act on the decision and do not supersede it again.")  # fmt: skip
+    domain = next(t for t in texts if "\nPick the domain" in t)
+    assert domain.endswith(f'{JO} chose the button "acme.shop".\n{ledger.REACH}\nRecorded as decision fact L/1, '
+                           "superseding question Q/1: the record is done, so act on the decision and do not "
+                           "supersede it again.")  # fmt: skip
     assert sum("Recorded as decision fact" in t for t in texts) == 4
-    assert f'On "Approve the logo", {JO} decided: The blue one' in texts
-    assert f'On "Send the budget", {JO} decided: Not yet.' in texts
-    assert f'On "Sign the order", {JO} decided: Not mine: ask Kim.' in texts
+    gave = lambda q, g: any(f"\n{q}" in t and g in t for t in texts)
+    assert gave("Approve the logo", f'{JO} chose the button "The blue one".')
+    assert gave("Send the budget", f'{JO} chose the button "Not yet".')
+    assert gave("Sign the order", f"{JO} wrote:\nNot mine: ask Kim.")
     assert again == (heard, written)
     assert sorted(r[NEEDED] for r in left) == [
         "Approve the logo",
@@ -1833,7 +1839,10 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
         key = f"{settings.machine}:fact:a:T/1"
     assert [r[desk.ASK_KEY] for r in rows] == [key]
     assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
-    assert [r["text"] for r in heard] == ['On "Decide the launch price", Tom decided: 40 a month']
+    assert [r["text"].split("\n", 1)[1] for r in heard] == [
+        f"Decide the launch price\n\nValor recommends: Done\nTom wrote:\n40 a month\n{ledger.REACH}"
+    ]
+    assert heard[0]["text"].startswith("Shown to Tom (Tom's Desk, canvas, ")
     assert after == []
 
 
@@ -2069,14 +2078,20 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
 
         once, again = asyncio.run(go())
     link = "\nhttps://docs.google.com/spreadsheets/d/B1/edit"
+
+    def pair(n, at, gave):
+        """What Eli read on card n and gave on it, verbatim: a button's label, or their words."""
+        gave = f'Eli Park chose the button "{gave}".' if not gave.startswith("wrote:") else f"Eli Park {gave}"
+        return f"Shown to Eli Park (their board, {at}):\nQ E{n}?\n{gave}\n{ledger.REACH}{link}"
+
     assert sorted(r["text"] for r in once) == sorted([
-        f'On "Q E1?", Eli Park decided on their board: Approved: Grant both read grants{link}',
-        f'On "Q E2?", Eli Park decided on their board: Brent first{link}',
-        f'On "Q E3?", Eli Park decided on their board: Ask Ron first{link}',
-        f'On "Q E4?", Eli Park decided on their board: Not mine: ask Ron.{link}',
-        f'On "Q E11?", Eli Park decided on their board: Approved.{link}',
+        pair(1, "2026-12-30T02:00:00.123Z", "Grant both read grants"),  # the button's words, never "Approved: ..."
+        pair(2, "2026-12-29T12:00Z", "Brent first"),
+        pair(3, "46385.8", "wrote:\nAsk Ron first"),
+        pair(4, "2026-12-30T01:00:00Z", "wrote:\nNot mine: ask Ron."),
+        pair(11, "yesterday, by phone", "Approve"),
     ])  # fmt: skip
-    assert len(again) == len(once) + 1 and f"Ron first{link}" in again[-1]["text"]
+    assert len(again) == len(once) + 1 and '"Ron first".' in again[-1]["text"]
     assert {p for p, *_ in board.calls} == {"a"}  # the client's first project, its account
     assert {(r, m) for _, r, m, _ in board.calls} == {
         (("sheets", "spreadsheets"), "get"),
@@ -2115,8 +2130,8 @@ def test_a_board_answer_with_no_product_room_reaches_the_operator_session_and_an
         heard = asyncio.run(go())
     by = {p["spreadsheetId"]: who for who, r, _, p in board.calls if r == desk.VALUES}
     assert by == {"B1": "a", "B2": "c"}
-    assert [r["text"].split("\n")[0] for r in heard] == [
-        'On "Q E1?", Eli Park decided on their board: Approved.'
+    assert [r["text"].split("\n")[:3] for r in heard] == [
+        ["Shown to Eli Park (their board, 2026-12-30T02:00:00Z):", "Q E1?", 'Eli Park chose the button "Approve".']
     ]
 
 
