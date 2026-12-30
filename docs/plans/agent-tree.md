@@ -73,7 +73,7 @@ Every turn's end writes through this path, and its rows are kept forever.
 A bug that raised there would leave turns unended, and a field that held
 content would keep it for good. So: critique 2, review 1.
 
-## Tests (`tests/test_transcripts.py`, `tests/test_record.py`)
+## Tests (beside the transcript tests in `tests/test_kernel.py`; `tests/test_record.py`)
 
 - A turn with nested subagents: main starts A at step 2 and B at step 3,
   and A starts C at its step 1. The fixture files are in Claude Code's
