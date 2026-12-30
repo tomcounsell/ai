@@ -272,10 +272,11 @@ The routines the kernel holds:
   (`desk_answer.publish_computer`) when it differs; each Mac delivers its own to
   what waits on them first in its next run (a question's answer, or a
   "From Tom's Desk" report to the sessions waiting in that thread). Then
-  each Mac rewrites the desk Sheet of each person among its projects, one
-  per person per client, from the waits and held questions written for
-  them (`desk.keep`, as the project's Google account, only when it
-  differs; [machine.md](machine.md), A person's desk). An
+  each Mac reconciles the Items tab of each person's desk Sheet among its
+  projects, one per person per client, by Key in A to R only, from the
+  waits and held questions written for them, and delivers the answers they
+  gave on its cards naming them (`desk.keep`, as the project's Google
+  account; [machine.md](machine.md), A person's desk). An
   ask not yet worded as Tom's row costs one light-seat call, on a run task
   of the watch's objective through a gateway started only then; the
   wording is kept in that file, so each ask is worded once, and again only when the prompt changes or something new is said in its thread. `watch.needs` records each Mac's list when it changes
