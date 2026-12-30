@@ -14,6 +14,7 @@ valor-record person NAME_OR_DESCRIPTION [--json]
 valor-record desk rows NAME [--json]
 valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT] [--json]
 valor-record fact add CLAIM --kind K --source CITE --since DATE [--source-at DATE] [--about ENTITY]...
+valor-record fact add --kind decision --answer ROW --since DATE --about NAME   (a person's decision: their answer's record)
              [--reported R --evidence E --why-differs W]
 valor-record fact supersede FACT CLAIM --reason R (and add's options)
 valor-record fact confirm FACT --answer LEDGER_ROW [--by WHO]
@@ -204,7 +205,8 @@ def fact_write(args: argparse.Namespace) -> dict | None:
     if args.verb == "fact":
         w = {"op": "fact" if args.op == "add" else "supersede", "claim": args.claim, "kind": args.kind,
              "source": args.source, "since": args.since, "source_at": args.source_at, "about": args.about,
-             "reported": args.reported, "evidence": args.evidence, "why_differs": args.why_differs}  # fmt: skip
+             "reported": args.reported, "evidence": args.evidence, "why_differs": args.why_differs,
+             "answer": args.answer}  # fmt: skip
         if args.op == "supersede":
             w.update(old=args.old, reason=args.reason)
         return {k: v for k, v in w.items() if v is not None}
@@ -312,11 +314,13 @@ def main(argv: list[str] | None = None) -> int:
         if op == "supersede":
             f.add_argument("old", help="the fact it supersedes")
             f.add_argument("--reason", required=True)
-        f.add_argument("claim")
+        f.add_argument("claim", nargs="?", help="the claim; none for a decision, which is its --answer's words")
         f.add_argument("--kind", required=True, help="free text: pricing, customer, release, decision...")
+        f.add_argument("--source", help="commit:<sha>, telegram:<chat>/<message>, a ledger row; a decision's is its --answer")
         f.add_argument(
-            "--source", required=True, help="commit:<sha>, telegram:<chat>/<message>, a ledger row"
-        )
+            "--answer", help="a decision's record: the person's message or reaction, a question.answered or "
+            "desk.answered row, or call:<call task>/<effect>; its claim is what they read and gave, verbatim",
+        )  # fmt: skip
         f.add_argument("--since", required=True, help="when it became true")
         f.add_argument("--source-at", help="the source's date, if not --since")
         f.add_argument("--about", action="append", help="an entity it is about (repeatable)")

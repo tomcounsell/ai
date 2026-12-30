@@ -375,6 +375,38 @@ def test_a_turn_writes_and_reads_its_projects_facts_and_the_command_line_writes_
         asyncio.run(record.answer(dsn, started(dsn, "b"), "facts", {"history": names["p1"]}))
 
 
+def test_a_decision_fact_is_the_persons_answer_verbatim_and_a_claim_of_the_sessions_is_refused(world, monkeypatch):
+    """Tom, 2026-12-30, Slack DM thread 1798619625.579599, 08:47 UTC: "only
+    what a human read and said can be entered in the decision log". A
+    decision fact names the answer it is (`--answer`): its claim is that
+    answer's pair, verbatim, and it is confirmed by that row. A decision
+    typed as a claim, or naming no answer, is refused; another kind is not."""
+    from core import ledger
+
+    dsn = world
+    monkeypatch.setenv("VALOR_RECORD_URL", "")
+    task = started(dsn, "a")
+    pair = ledger.said("Grant both read grants for the slice?\n\nValor recommends: grant both", "Approve",
+                       chose=True, by="Tom", via="Tom's Desk, Slack card", at="2026-12-29 14:20 UTC")  # fmt: skip
+    row = run(dsn, lambda conn: ledger.append(conn, task, "question.answered",
+                                              {"question_id": "q1", "text": ledger.heard(pair), "said": pair}))  # fmt: skip
+    out = valor(
+        dsn, task,
+        ["entity", "add", "Tom", "--kind", "person"],
+        ["fact", "add", "--kind", "decision", "--answer", str(row), "--since", "2026-12-29", "--about", "Tom"],
+        ["fact", "add", "Tom approved building the slice", "--kind", "decision", "--source", "s", "--since", "2026-12-29"],
+        ["fact", "add", "Tom leads", "--kind", "role", "--source", "s", "--since", "2026-12-29"],
+        ["facts", "--kind", "decision"],
+    )  # fmt: skip
+    (_, (rc, name), (typed, refused), (other, _), (_, listed), _) = out
+    assert rc == 0 and name.strip()
+    assert typed == 1 and "a decision is a person's answer: --answer ROW" in refused
+    assert other == 0  # a fact of another kind keeps its claim
+    assert ", confirmed by " in listed and f"/{row}" in listed  # by the answer it is
+    assert "  > Shown to Tom (Tom's Desk, Slack card, 2026-12-29 14:20 UTC):" in listed
+    assert 'Tom chose the button "Approve".' in listed and "approved building" not in listed
+
+
 def db_name(dsn: str) -> str:
     return psycopg.conninfo.conninfo_to_dict(dsn)["dbname"]
 

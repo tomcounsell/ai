@@ -288,6 +288,50 @@ async def people(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], q
         raise NotFound(str(exc)) from None
 
 
+async def decision(conn, spec: workspace.Spec, answer: Any) -> tuple[str, str | None]:
+    """A decision fact's claim: the pair (`ledger.heard`) of the answer it
+    names, never a session's words for it (answer.verbatim; Tom,
+    2026-12-30, Slack DM thread 1798619625.579599, 08:47 UTC: "only what a
+    human read and said can be entered in the decision log"). `answer` is
+    a message or reaction of the project's (its record number), a
+    `question.answered` or `desk.answered` row (`<ledger>/<id>` or its id),
+    or a call's read-back, `call:<call task>/<effect>`. Also the row it
+    names, to confirm the fact by; None for a call's."""
+    from core import intake, ledger
+
+    text = str(answer or "").strip().lstrip("#")
+    if not text:
+        raise NotFound("a decision is a person's answer: --answer ROW (their message, reaction, answer row or "
+                       "call:<call task>/<effect>), whose words go in it verbatim; it takes no claim of yours")  # fmt: skip
+    if text.startswith("call:"):
+        call_id, _, effect = text.removeprefix("call:").partition("/")
+        got = await (await conn.execute(
+            "SELECT payload->'payload'->'said' FROM events WHERE task_id = %s AND type = 'effect.held' "
+            "AND payload->>'effect_id' = %s", (call_id, effect))).fetchone()  # fmt: skip
+        if call_id not in await reach(conn, spec) or not got or not got[0]:
+            raise NotFound(f"no read-back {text} with its transcript lines in this project's calls")
+        return ledger.heard(got[0]), None
+    row_id = text.rpartition("/")[2]
+    if not row_id.isdigit():
+        raise NotFound(f"{text!r} names no record: give its number, as messages or the task's record prints it")
+    got = await (await conn.execute("SELECT task_id, type, payload FROM events WHERE id = %s", (int(row_id),))).fetchone()  # fmt: skip
+    if got is None:
+        raise NotFound(f"no record #{row_id}")
+    task_id, kind, payload = got
+    if kind == "message.received":
+        if not await messages(conn, spec, await reach(conn, spec), {"record": row_id}):
+            raise NotFound(f"record #{row_id} is not one of this project's messages")
+        try:
+            return ledger.heard(await intake.answer_of(conn, payload)), row_id
+        except LookupError as exc:
+            raise NotFound(str(exc)) from None
+    if kind in ("question.answered", "desk.answered") and payload.get("said"):
+        if kind == "question.answered" and task_id not in await reach(conn, spec):
+            raise NotFound(f"record #{row_id} answers a task outside this project")
+        return ledger.heard(payload["said"]), row_id
+    raise NotFound(f"record #{row_id} is a {kind} with no person's words and what they read: name their answer")
+
+
 async def facts_write(conn, spec: workspace.Spec, task_id: str, body: Any) -> dict[str, Any]:
     """Append the turn's `writes` to the project's facts; each one's name,
     by label or position."""
@@ -296,8 +340,22 @@ async def facts_write(conn, spec: workspace.Spec, task_id: str, body: Any) -> di
     writes = body.get("writes") if isinstance(body, dict) else None
     if not isinstance(writes, list) or not all(isinstance(w, dict) for w in writes):
         raise NotFound('POST facts takes {"writes": [...]}')
+    confirms = []
+    for n, w in enumerate(writes, 1):
+        if w.get("op") in ("fact", "supersede") and str(w.get("kind") or "").strip().lower() == "decision":
+            w["claim"], row = await decision(conn, spec, w.get("answer"))
+            w.setdefault("source", row or str(w.get("answer")))
+            if row:
+                confirms.append((n, row))
+        if w.get("op") != "confirm":
+            w.pop("answer", None)
     try:
-        return {"names": await memory.fact_write(conn, spec, writes, via=f"valor-record, task {task_id}")}
+        names = await memory.fact_write(conn, spec, writes, via=f"valor-record, task {task_id}")
+        if confirms:  # written confirmed by the answer it is (`fact confirm`)
+            await memory.fact_write(conn, spec, [{"op": "confirm", "fact": names[str(n)], "answer": row,
+                                                  "by": "valor"} for n, row in confirms],
+                                    via=f"valor-record, task {task_id}")  # fmt: skip
+        return {"names": names}
     except memory.Refused as exc:
         raise NotFound(f"{exc} (written before it: {json.dumps(exc.names)})") from None
     except memory.Unavailable as exc:
