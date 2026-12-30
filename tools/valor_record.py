@@ -251,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     d_open.add_argument(
         "--folder", required=True, help="the client's product folder, beside its backlog Sheet"
     )
-    d_open.add_argument("--email", help="theirs, to share it with as a commenter")
+    d_open.add_argument("--email", help="theirs, to share it with as a writer (the canvas writes need edit access)")
     d_open.add_argument("--answer", help="how they answer Valor, for a row with no link; on a live desk too")
     fact = sub.add_parser("fact", help="add, supersede or confirm a fact").add_subparsers(
         dest="op", required=True

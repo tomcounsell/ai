@@ -746,6 +746,9 @@ def test_an_answer_tapped_on_the_canvas_while_the_watch_rewrites_its_row_is_kept
             "needed": "Reworded",
             "since": "2026-12-28 10:00:00",
             "decision": "Approved: ship it",
+            "row": "2",
+            "answer": "ship it",
+            "hand": "",
         }
     assert g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Question")] == "Reworded"  # answered: the record
 
@@ -956,7 +959,9 @@ def test_a_cards_thread_link_is_the_workspaces_own_from_whichever_workspace_know
         await cards.tap(w, press(w, A, "approve"))  # A redrawn with the answer and Undo; B posted
         assert w.link(A) == own and w.link(B) == dm  # no workspace gave B's: shown as it is
         assert other.asked == w.asked == [("C7", "1797564900.000100"), ("D9", "1797564847.985189")]
-        assert g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Links")] == f"Thread: {reply}"  # the Sheet unchanged
+        assert (
+            g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Links")] == f"Thread: {reply}"
+        )  # the Sheet unchanged
 
     with bridges.operator(tmp_path):
         run(go())

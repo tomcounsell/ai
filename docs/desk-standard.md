@@ -6,6 +6,20 @@ person or each lead of a team (one Sheet each, each holding only their own
 rows). Started from a client executive's decision board, with Tom's Desk's
 one-card-at-a-time view, filters and delivery of answers (Tom, #valor-product,
 2026-12-28). The canvas is rebuilt with `desk-standard-prompt.txt`.
+Tom's Desk and everyone else's are kept the same way (`core/desk.py`):
+the main Mac's watch reconciles Tom's, and each Mac's watch the desks of
+the people in its own projects.
+
+**Rows come only from the record.** Valor appends a row for a wait or a
+held question (`question` fact) whose note or claim names the person
+(a `Desk:` line on someone else's desk), and nothing else. A row typed
+onto Items, by a person or by another Claude, has a Key that is no Mac's:
+Valor never rewrites it, closes it or delivers its answer. To put an item
+on a desk, record it (2026-12-30: eight rows written straight onto a
+desk's old grid were wiped by the next rewrite). On someone else's desk a
+row with no `Type:` line is an Input card, and a recommendation on an
+Input card is in its Context.
+
 Feedback from anyone using a desk is a row on Valor's backlog Sheet; the
 standard and its prompt change together in one commit, and each desk's
 canvas takes the change by the fix-up prompt (Tom, 2026-12-29: "plan to

@@ -49,7 +49,8 @@ Items tab (`desk.reconcile_items`) and lists what waits at his computer
 nothing before it, and saves the answers Tom gave on its cards for every
 Mac; each Mac delivers its own (`desk.deliver`) first in its next
 run, so the ask it answers is gone from that run's list. Then each Mac
-rewrites the desk Sheet of each person among its projects (`desk.keep`).
+reconciles the Items tab of each person's desk among its projects by Key
+and delivers the answers they gave on it (`desk.keep`).
 An ask not yet worded as Tom's row is worded by
 one call on the light seat (`desk.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its

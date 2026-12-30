@@ -117,6 +117,8 @@ session, accepted). Step 8 confirms that it is over.
 - Restoring the 8 rows written by hand (task 5619e324f421 does it as facts).
 - Moving any other person's desk.
 - Formatting the Items tab.
+- One client's projects on two Macs: both would reconcile one person's Sheet
+  and could take the same blank row. No client is placed that way today.
 - `_decided` is keyed by machine and row key, not by desk. If one post
   thread waits on both Tom and a person, the person's answer takes Tom's
   row too. This edge case is not handled here.

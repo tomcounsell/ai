@@ -155,23 +155,38 @@ Sheet per person per client, of what waits on them, so a chat message to
 them mentions only what is both urgent and important and the rest waits
 there ("I have 8 things to run by you at some point; they're on your desk
 sheet", with the link). It is the same mechanism as Tom's Items tab, built
-from the same waits and held questions; the watch rewrites it every 30
-minutes. It has one tab, read-only for them: Needed, Context,
-Recommendation, Priority, Waiting since, and Answer here (where they
-reply). It never holds another client's rows.
+from the same waits and held questions, on the same desk standard
+(`docs/desk-standard.md`): an Items tab the watch reconciles by Key every
+30 minutes, and a Desk canvas over it where they answer each card. It
+never holds another client's rows. Its rows come only from the record:
+a row typed onto the Sheet (by them, Tom, or another Claude) is never
+Valor's, so nothing is done with it; record the item instead.
 
 - **An item goes on it only by a `Desk: <name>` line**, their name or an
   alias from their dossier, because they read it. On a post wait, it is a
   line of the wake note; on a held question, a line of the `question`
   fact's claim. Write the rest of that note or claim for them: first line
   what they must decide or do, then the context, `Recommend:` and
-  `Urgent:`/`Important:` as for Tom's card (its Priority column is 1 for
-  Do now and Delegate, 2 for Schedule, 3 for Drop), with no internal names or private notes.
+  `Urgent:`/`Important:` as for Tom's card, with no internal names or
+  private notes. The card is Input (they type the answer; your
+  `Recommend:` shows in its context) unless you add `Type: Approve`,
+  `Choose` or `Do`, with `Options: A | B` for Choose.
   A held question with no `Desk:` line stays private.
 - **One item, one row.** When you ask a held question in the chat and set
   a wake on that post, add `Fact: <the fact's name>` to the wake note, so
   the post's row stands for the fact. The same works for Tom's held
   questions, which are on his Items tab without a `Desk:` line.
+- **Their answer** reaches you as a report "From Tom's Desk: On "<the
+  card>", <Name> decided: <text>" (the words as for Tom's, above), to the
+  session waiting in a post's thread, or for a held question to the
+  project's product room session. A choice, their words, Other with a note,
+  or Dismiss on a held question is already in the record: the report's
+  "Recorded as decision fact <n>, superseding question <m>" line says so.
+  Act on the decision and do not supersede the question again. "Not yet."
+  or "Not mine: ask <name>." leaves the question live: ask it again later
+  by superseding it with a new date (a fresh card), or put it to the person
+  named. Not yet and Dismiss have no button on an Input card; they come
+  only when typed.
 - **Answered drops off.** A post's row goes with its wake; a question's
   once its fact is superseded by the `decision` fact.
 - **Send it only once its canvas matches.** No desk Sheet, and no link
@@ -186,12 +201,14 @@ reply). It never holds another client's rows.
 - **Open it:** `valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`
   (their email from their dossier) makes "<Name>'s desk" in FOLDER (the client's
   product folder, next to its backlog Sheet: the `product-sheet` skill) as
-  the project's Google account, shares it with them as a commenter, and
-  records it, printing its link; run again, it returns the same Sheet. Open the first desk for
+  the project's Google account with its Items tab, shares it with them as
+  a writer (the canvas writes need it; Drive sends no email), and
+  records it, printing its link; then build its canvas (`docs/desk-standard.md`,
+  Making a desk, steps 2 to 4) before anyone sees it; run again, it returns the same Sheet. Open the first desk for
   a client's person only once Tom has seen what one looks like.
-- **How they answer:** Answer here is a row's link, else "Reply to Valor
-  in our chat". For someone with no chat with Valor, give `--answer` the
-  way they do reply (e.g. "Reply by email to valor@yuda.me, Tom in Cc").
+- **How they answer:** on the card. A row's Links shows its thread, else
+  their `--answer` text (e.g. "Answer on this card"), else "Reply to
+  Valor in our chat".
   It is a `desk-answer` fact about them in each of the client's projects,
   and the watch keeps it on every rewrite. Run `desk open --answer` again
   on a live desk to change it; the folder is then unused.

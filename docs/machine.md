@@ -497,14 +497,17 @@ scheduler, supervisor, or watchdog on the machine.
 - **A person's desk** (`core/desk.py`, Tom, 2026-12-26): the same rows for
   anyone else Valor works with, one Sheet per person per client (a `desk`
   fact about them holds its id, in each of the client's projects), owned by
-  the project's Google account and shared with them as a commenter. Only a
+  the project's Google account and shared with them as a writer. Only a
   post wait whose note has a `Desk: <name>` line, or a held question whose
-  claim does, is on it. One tab, Needed, Context, Recommendation, Priority,
-  Waiting since, Answer here, most urgent first; Answer here is a row's
-  link, else how they answer Valor (a `desk-answer` fact about them, set
-  by `desk open --answer`; "Reply to Valor in our chat" without one).
-  Each Mac's watch rewrites its own clients' desks when they differ,
-  formatted to read (column widths, wrap, a bold frozen header).
+  claim does, is on it, an Input card unless a `Type:` line says. It is on
+  the desk standard (`docs/desk-standard.md`): an Items tab with a canvas
+  over it, which each Mac's watch reconciles by Key for its own clients'
+  desks, writing only A to R, as Tom's Desk is. Links is a row's link, else
+  how they answer (a `desk-answer` fact about them, set by `desk open
+  --answer`; "Reply to Valor in our chat" without one). Each answer on it
+  is delivered naming them; a choice, their words or Dismiss on a held
+  question supersedes it with a `decision` fact citing the row, and Not
+  yet or Hand to leaves it live.
   `valor-record desk rows` prints one, `desk open` makes or finds it
   (the `toms-desk` skill), through the kernel's record, since a turn
   cannot reach Postgres.

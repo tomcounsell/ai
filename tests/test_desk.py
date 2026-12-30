@@ -22,9 +22,15 @@ NEEDED, LINK, HOLD = map(desk.LAPTOP_HEADER.index, ("Needed", "Answer here", "Ho
 class Google:
     """The Sheet (header and rows) and the event's description; each write."""
 
-    def __init__(self, rows=(), description=SETUP):
-        self.tabs = {desk.MACS: [desk.HEADER, *map(list, rows)], desk.ITEMS: [list(desk.ITEMS_HEADER)]}
+    def __init__(self, rows=(), description=SETUP, sheet=desk.SHEET, tabs=None):
+        self.tabs = (
+            {desk.MACS: [desk.HEADER, *map(list, rows)], desk.ITEMS: [list(desk.ITEMS_HEADER)]}
+            if tabs is None
+            else tabs
+        )
+        self.sheet, self.ids = sheet, {t: n for n, t in enumerate(self.tabs)}
         self.description = description
+        self.rules: list[dict] = []  # each data validation set
         self.writes: list[str] = []
         self.cells: list[str] = []  # each cell a batch update wrote
 
@@ -38,7 +44,7 @@ class Google:
 
     async def __call__(self, resource, method, params, body):
         if resource == desk.VALUES and method == "batchUpdate":
-            assert params["spreadsheetId"] == desk.SHEET and body["valueInputOption"] == "RAW"
+            assert params["spreadsheetId"] == self.sheet and body["valueInputOption"] == "RAW"
             for d in body["data"]:
                 tab, _, cells = d["range"].partition("!")
                 first, last = cells.split(":")
@@ -53,7 +59,7 @@ class Google:
                 grid[n] = row
                 self.cells.extend(f"{chr(65 + c)}{n + 1}" for c in range(at, end))
         elif resource == desk.VALUES:
-            assert params["spreadsheetId"] == desk.SHEET
+            assert params["spreadsheetId"] == self.sheet
             tab, _, cells = params["range"].partition("!")
             tab = tab.strip("'")
             if method == "get":
@@ -65,13 +71,33 @@ class Google:
                 while got and not any(got[-1]):
                     got.pop()
                 return {"values": got} if got else {}
-            assert method == "update" and params["valueInputOption"] == "RAW" and cells == "A1"
+            assert method == "update" and cells == "A1"
+            assert params["valueInputOption"] == (
+                "USER_ENTERED" if body["values"][0][-1].startswith("=") else "RAW"
+            )
             # An update from A1 writes its rows over the old; rows below them stay.
             self.tabs[tab] = body["values"] + self.tabs[tab][len(body["values"]) :]
         elif resource == ("sheets", "spreadsheets"):
-            assert method == "batchUpdate" and params["spreadsheetId"] == desk.SHEET
+            assert params["spreadsheetId"] == self.sheet
+            if method == "get":
+                self.writes.append("sheets get")
+                return {"sheets": [{"properties": {"sheetId": self.ids[t], "title": t}} for t in self.tabs]}
+            assert method == "batchUpdate"
+            replies = []
             for r in body["requests"]:
-                self.tabs[r["addSheet"]["properties"]["title"]] = []
+                if "addSheet" in r:
+                    title = r["addSheet"]["properties"]["title"]
+                    self.tabs = {title: [], **self.tabs} if r["addSheet"]["properties"].get("index") == 0 else {
+                        **self.tabs, title: []}  # fmt: skip
+                    self.ids[title] = 100 + len(self.ids)
+                    replies.append({"addSheet": {"properties": {"sheetId": self.ids[title], "title": title}}})
+                elif "deleteSheet" in r:
+                    gone = next(t for t, n in self.ids.items() if n == r["deleteSheet"]["sheetId"])
+                    del self.tabs[gone], self.ids[gone]
+                else:
+                    self.rules.append(r["setDataValidation"])
+            self.writes.append(f"{resource[0]} {method}")
+            return {"replies": replies}
         else:
             assert resource == desk.EVENTS and params["eventId"] == restart.EVENT
             if method == "get":
@@ -299,7 +325,8 @@ def test_an_answered_row_is_never_rewritten_and_a_later_wait_is_a_new_row_answer
     tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00")]}, g)
     answer(g, 1, "yes")
     g.cells.clear()
-    first = {"needed": "Decide: x", "since": "2026-12-18 10:00", "decision": "Approved: yes"}
+    first = {"needed": "Decide: x", "since": "2026-12-18 10:00", "decision": "Approved: yes", "row": "2",
+             "answer": "yes", "hand": ""}  # fmt: skip
     # Its ask still live, reworded, its time rewritten to the second: no rewrite, no new row.
     assert tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 10:00:07", "Decide: w")]}, g) == {
         key: first
@@ -311,7 +338,14 @@ def test_an_answered_row_is_never_rewritten_and_a_later_wait_is_a_new_row_answer
     # Answered too: the latest wait's answer, under its ask's key.
     answer(g, 2, "Not yet")
     assert tab({"Valor the Alpha": [ask("Valor the Alpha", 1, "2026-12-18 11:30:00")]}, g) == {
-        key: {"needed": "Decide: x", "since": "2026-12-18 11:30:00", "decision": "Not yet."}
+        key: {
+            "needed": "Decide: x",
+            "since": "2026-12-18 11:30:00",
+            "decision": "Not yet.",
+            "row": "3",
+            "answer": "Not yet",
+            "hand": "",
+        }
     }
     assert len(items(g)) == 2
     # Tom sorts the tab, `#2` above its ask's first row: `#2` is still the latest wait, no `#3`.
@@ -1252,42 +1286,35 @@ class Memory:
                     d["facts"].append(
                         _fact(f"L/{len(self.written)}", w["claim"], w["kind"], w["source"], w["since"])
                     )
-        return {}
+        return {"1": f"L/{len(self.written)}"}
 
 
 class Sheets:
-    """Google as the person-desk code calls it: Sheets made in Drive, their tabs, shares, and the
-    account (project) each call ran as."""
+    """Google as the person-desk code calls it: Sheets made in Drive (each a `Google` with no Macs
+    tab), their shares, and the account (project) each call ran as."""
 
     def __init__(self):
-        self.tabs: dict[str, list[list[str]]] = {}
+        self.sheets: dict[str, Google] = {}
         self.shared: list[dict] = []
         self.made: list[dict] = []
         self.calls: list[tuple[str, str]] = []
-        self.formats: dict[str, list[dict]] = {}  # each Sheet's batchUpdate bodies, in order
+
+    def tab(self, sheet: str) -> list[dict[str, str]]:
+        """A Sheet's Items rows with a Key, by header."""
+        return [i | {"row": str(n)} for n, i in enumerate(items(self.sheets[sheet]), start=2) if i["Key"]]
 
     def __call__(self, project):
         async def call(resource, method, params, body=None):
             self.calls.append((project, f"{resource[-1]} {method}"))
             if resource == ("drive", "files"):
                 self.made.append(body)
-                self.tabs[f"S{len(self.made)}"] = []
-                return {"id": f"S{len(self.made)}"}
+                sheet = f"S{len(self.made)}"
+                self.sheets[sheet] = Google(sheet=sheet, tabs={"Sheet1": []})
+                return {"id": sheet}
             if resource == ("drive", "permissions"):
-                self.shared.append({**body, "fileId": params["fileId"]})
+                self.shared.append({**body, **params})
                 return {}
-            if resource == ("sheets", "spreadsheets") and method == "get":
-                return {"sheets": [{"properties": {"sheetId": 0, "title": "Sheet2"}},
-                                   {"properties": {"sheetId": 7, "title": desk.PERSON_TAB}}]}  # fmt: skip
-            if resource == ("sheets", "spreadsheets"):
-                self.formats.setdefault(params["spreadsheetId"], []).append(body)
-                return {}
-            assert params["range"].startswith(f"'{desk.PERSON_TAB}'!A1")
-            if method == "get":
-                got = [r for r in self.tabs[params["spreadsheetId"]] if any(r)]
-                return {"values": got} if got else {}
-            self.tabs[params["spreadsheetId"]] = body["values"]
-            return {}
+            return await self.sheets[params["spreadsheetId"]](resource, method, params, body)
 
         return call
 
@@ -1429,16 +1456,16 @@ def test_one_desk_per_person_per_client_as_its_google_account_and_none_of_anothe
     assert first == again == "S1" and len(sheets.made) == 1
     assert sheets.made[0] == {"name": f"{JO}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet",
                               "parents": ["FOLDER"]}  # fmt: skip
-    assert sheets.shared == [
-        {"role": "commenter", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1"}
-    ]
+    assert sheets.shared == [  # a writer, for the canvas's writes; no email from Drive
+        {"role": "writer", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1",
+         "sendNotificationEmail": False, "supportsAllDrives": True}
+    ]  # fmt: skip
     assert sorted(s for s, _ in mem.written) == ["a", "b"]  # recorded in each of the client's projects
     assert [(who, sheet, sorted(s.name for s in group), reply) for who, sheet, group, reply in found] == [
         (JO, "S1", ["a", "b"], desk.REPLY)
     ]
-    tab = sheets.tabs["S1"]
-    assert tab[0] == desk.PERSON_HEADER
-    assert sorted(r[0] for r in tab[1:]) == ["Approve the a copy", "Approve the b copy"]
+    assert list(sheets.sheets["S1"].tabs) == [desk.ITEMS]  # Items first, the blank tab gone
+    assert sorted(i["Question"] for i in sheets.tab("S1")) == ["Approve the a copy", "Approve the b copy"]
     # Kept as the project's own Google account, never Valor's.
     assert envs and all(
         e.get("GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "").endswith("gws-ops@acme.example") for e in envs
@@ -1501,59 +1528,12 @@ def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres
     assert [r["Needed"] for r in shown] == ["Approve the a copy"]  # never the other client's
     link = "https://docs.google.com/spreadsheets/d/S1/edit"
     assert out.out.splitlines()[-2:] == [link, link] and len(sheets.made) == 1
-    assert sheets.shared == [
-        {"role": "commenter", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1"}
-    ]
-    assert [r[0] for r in sheets.tabs["S1"][1:]] == ["Approve the a copy"]
+    assert sheets.shared == [  # a writer, for the canvas's writes; no email from Drive
+        {"role": "writer", "type": "user", "emailAddress": "jo@acme.example", "fileId": "S1",
+         "sendNotificationEmail": False, "supportsAllDrives": True}
+    ]  # fmt: skip
+    assert [i["Question"] for i in sheets.tab("S1")] == ["Approve the a copy"]
     assert "no dossier for 'Nobody'" in out.err
-
-
-def test_a_desk_is_written_sorted_most_urgent_first_and_only_when_it_changed():
-    sheets = Sheets()
-    sheets.tabs["S"] = []
-    row = lambda need, rank, since: [need, "", "", "", "a", since, "", f"m:{need}", rank]
-    rows = [row("later", "3", "2026-12-01 00:00:00"), row("now", "1", "2026-12-20 00:00:00"),
-            row("soon", "2", "2026-12-02 00:00:00")]  # fmt: skip
-    assert run(desk.write_desk("S", rows, sheets("a")))
-    assert [r[0] for r in sheets.tabs["S"][1:]] == ["now", "soon", "later"]
-    assert sheets.tabs["S"][1][4] == "2026-12-20"  # the day only: the time would be Tom's zone
-    assert not run(desk.write_desk("S", rows, sheets("a")))
-    assert run(desk.write_desk("S", rows[1:], sheets("a")))
-    assert [r[0] for r in sheets.tabs["S"] if any(r)][1:] == ["now", "soon"]
-    assert len(sheets.formats["S"]) == 2  # formatted on each write, not on the pass that changed nothing
-
-
-def test_a_desk_is_formatted_to_read_on_its_own_tab_after_its_values():
-    """Tom, 2026-12-29, of a desk's text clipped in narrow columns: does it render properly? Each write
-    sets the widths, wrap and top-align, a bold grey frozen header, and fits each row to its text,
-    on the tab named `Desk` whatever its id."""
-    sheets = Sheets()
-    sheets.tabs["S"] = []
-    run(desk.write_desk("S", [["Pick a domain", "", "", "", "a", "2026-12-01 00:00:00", "", "m:1", "2"]],
-                        sheets("a")))  # fmt: skip
-    assert sheets.calls[-3:] == [
-        ("a", "values update"),
-        ("a", "spreadsheets get"),
-        ("a", "spreadsheets batchUpdate"),
-    ]
-    reqs = sheets.formats["S"][0]["requests"]
-    widths = [r["updateDimensionProperties"] for r in reqs if "updateDimensionProperties" in r]
-    assert [(w["range"]["startIndex"], w["properties"]["pixelSize"]) for w in widths] == [
-        (0, 260), (1, 420), (2, 300), (3, 95), (4, 95), (5, 220)]  # fmt: skip
-    cells = [r["repeatCell"] for r in reqs if "repeatCell" in r]
-    assert cells[0]["cell"]["userEnteredFormat"] == {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}
-    assert cells[1]["range"]["endRowIndex"] == 1 and cells[1]["cell"]["userEnteredFormat"]["textFormat"] == {
-        "bold": True
-    }
-    frozen = next(r["updateSheetProperties"] for r in reqs if "updateSheetProperties" in r)
-    assert frozen["properties"]["gridProperties"] == {"frozenRowCount": 1}
-    assert (
-        "autoResizeDimensions" in reqs[-1]
-        and reqs[-1]["autoResizeDimensions"]["dimensions"]["dimension"] == "ROWS"
-    )
-    assert {r[k]["range" if k != "autoResizeDimensions" else "dimensions"]["sheetId"]
-            for r in reqs for k in r if k != "updateSheetProperties"} == {7}  # fmt: skip
-    assert frozen["properties"]["sheetId"] == 7
 
 
 def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_each_project(
@@ -1607,9 +1587,153 @@ def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_e
         "supersede",
     ]
     assert [reply for *_, reply in after] == [later]
-    by = {r[0]: r[5] for r in sheets.tabs["S1"][1:] if any(r)}
-    assert by == {"Pick the domain": later, "Approve the logo": "https://t.me/c/1/90"}
-    assert {r[NEEDED]: r[LINK] for r in shown} == by
+    by = {i["Question"]: i["Links"] for i in sheets.tab("S1")}
+    assert by == {"Pick the domain": later, "Approve the logo": "Thread: https://t.me/c/1/90"}
+    assert {r[NEEDED]: r[LINK] for r in shown} == {
+        "Pick the domain": later,
+        "Approve the logo": "https://t.me/c/1/90",
+    }
+
+
+CARD = "Answer on this card"
+
+
+def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_reaches_the_record(
+    fresh, tmp_path, monkeypatch
+):
+    """Tom, 2026-12-30: a client's person and he "act directly on the cards on the canvas". A person's
+    desk is the desk standard's Items tab, made when missing and reconciled by Key in A to R only, so
+    what they write (S to Y) stays; each answer is delivered naming them. A choice, their words, Other
+    with a note, or Dismiss closes the held question with a `decision` fact citing the row, named in
+    the report to the product room; Not yet and Hand to only report, the question still theirs. A row
+    typed onto the tab is never Valor's: not rewritten, not delivered."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import SPEC, session_brief
+
+    room = "-1001234567890"
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    claims = {"Q/1": "Pick the domain\nRecommend: acme.com", "Q/2": "Choose the plan\nType: Choose\nOptions: Basic | Pro",
+              "Q/3": "Name the printer", "Q/4": "Send the budget", "Q/5": "Sign the order", "Q/6": "Check the copy",
+              "Q/7": "Book the van"}  # fmt: skip
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "a.toml").write_text(SPEC.format(name="a", chats=f'"telegram:{room}"')
+                                                      + f'client = "acme"\nproduct_room = "telegram:{room}"\n')  # fmt: skip
+        jo = {"name": JO, "aliases": ["Jo"], "facts": [
+            *(_fact(n, f"{c}\nDesk: Jo") for n, c in claims.items()),
+            _fact("D/1", "S1", kind="desk"), _fact("R/1", CARD, kind=desk.ANSWER)]}  # fmt: skip
+        mem = Memory({"a": [jo]}).install(monkeypatch)
+        sheets = Sheets()
+        sheets.sheets["S1"] = g = Google(sheet="S1", tabs={"Desk": []})  # the canvas of the old grid
+
+        async def go():
+            from core import workspace
+
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s"))
+                await _sent_wait(conn, s, room, "90", "Approve the logo\nDesk: Jo")
+                keep = lambda: desk.keep(conn, workspace.Spec.all(), google=sheets)
+                await keep()
+                first = {i["Question"]: i for i in sheets.tab("S1")}
+                row = {q: int(i["row"]) - 1 for q, i in first.items()}
+                g.tabs[desk.ITEMS].append(["typed", *[""] * 7, "Typed by hand"])  # a row no Mac wrote
+                answer(g, len(g.tabs[desk.ITEMS]) - 1, "Done", at=at)
+                for q, (choice, note, to) in {
+                    "Pick the domain": ("acme.shop", "", ""), "Choose the plan": ("Pro", "", ""),
+                    "Name the printer": ("Other", "Ink & Co", ""), "Send the budget": ("Not yet", "", ""),
+                    "Sign the order": ("", "", "Kim"), "Book the van": ("Dismiss", "", ""),
+                    "Approve the logo": ("The blue one", "", ""),
+                }.items():  # fmt: skip
+                    answer(g, row[q], choice, note, to, at)
+                g.tabs[desk.ITEMS][row["Check the copy"]][desk.ITEMS_HEADER.index("Note")] = "Ask Sam too"
+                next(f for f in jo["facts"] if f["fact"] == "Q/6")["claim"] = "Check the new copy\nDesk: Jo"
+                before = [list(r) for r in g.tabs[desk.ITEMS]]
+                await keep()
+                heard = await _reports(conn, s)
+                written = list(mem.written)
+                await keep()  # read again: nothing more
+                again = await _reports(conn, s), list(mem.written)
+                return (
+                    first,
+                    before,
+                    heard,
+                    written,
+                    again,
+                    await desk.asks(conn, person="Jo"),
+                    await desk.asks(conn),
+                )
+
+        first, before, heard, written, again, left, toms = asyncio.run(go())
+        tab = g.ids[desk.ITEMS]
+    # The tab, as the standard makes it: first, its header with the formulas, validation on D, E, G, U.
+    assert next(iter(g.tabs)) == desk.ITEMS
+    assert g.tabs[desk.ITEMS][0] == [*desk.ITEMS_HEADER[:25], *desk.FORMULAS]
+    assert [desk.ITEMS_HEADER[r["range"]["startColumnIndex"]] for r in g.rules] == [
+        "Urgent",
+        "Important",
+        "Type",
+        "Done",
+    ]
+    assert len(first) == 8 and all(":fact:a:Q/" in i["Key"] or ":post:" in i["Key"] for i in first.values())
+    assert (
+        first["Pick the domain"]["Type"] == "Input"
+        and first["Pick the domain"]["Context"] == "Recommendation: acme.com"
+    )
+    assert (first["Choose the plan"]["Type"], first["Choose the plan"]["Options"]) == (
+        "Choose",
+        "Basic | Pro",
+    )
+    assert first["Name the printer"]["Links"] == CARD
+    # What they wrote stays: answered rows untouched, an unanswered one rewritten in A to R only.
+    after = g.tabs[desk.ITEMS]
+    s_y = slice(desk.WRITES, desk.WRITES + 7)
+    assert [r[s_y] for r in after] == [r[s_y] for r in before]
+    changed = [n for n, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
+    assert [after[n][desk.ITEMS_HEADER.index("Question")] for n in changed] == ["Check the new copy"]
+    assert after[-1] == before[-1]  # the typed row
+    # The record: four questions closed, each by a decision fact citing its row; two still theirs.
+    link = lambda q: f"https://docs.google.com/spreadsheets/d/S1/edit#gid={tab}&range=A{int(first[q]['row'])}"
+    closed = {w["old"]: w for _, w in written if w["op"] == "supersede"}
+    assert set(closed) == {"Q/1", "Q/2", "Q/3", "Q/7"}
+    assert {w["kind"] for w in closed.values()} == {"decision"} and closed["Q/1"]["about"] == [JO]
+    assert closed["Q/1"]["source"] == link("Pick the domain") and closed["Q/7"]["source"] == link(
+        "Book the van"
+    )
+    assert closed["Q/3"]["claim"] == f'On "Name the printer", {JO} decided: Ink & Co'
+    assert closed["Q/7"]["claim"] == f'{JO} dismissed "Book the van"'
+    texts = sorted(r["text"] for r in heard)
+    assert len(texts) == 7 and not any("Typed by hand" in t for t in texts)
+    domain = next(t for t in texts if t.startswith('On "Pick the domain"'))
+    assert domain == (f'On "Pick the domain", {JO} decided: acme.shop\nRecorded as decision fact L/1, superseding '
+                      "question Q/1: the record is done, so act on the decision and do not supersede it again.")  # fmt: skip
+    assert sum("Recorded as decision fact" in t for t in texts) == 4
+    assert f'On "Approve the logo", {JO} decided: The blue one' in texts
+    assert f'On "Send the budget", {JO} decided: Not yet.' in texts
+    assert f'On "Sign the order", {JO} decided: Not mine: ask Kim.' in texts
+    assert again == (heard, written)
+    assert sorted(r[NEEDED] for r in left) == [
+        "Approve the logo",
+        "Check the new copy",
+        "Send the budget",
+        "Sign the order",
+    ]
+    assert not any(r[NEEDED] in first for r in toms)
+
+
+def test_a_persons_card_is_input_unless_its_note_says_and_toms_untyped_card_is_still_approve_or_do():
+    """Input is set on a person's rows (`asks`), never in `card`, which Tom's Desk shares."""
+    note = "Pick the domain\nType: choose\nOptions: a.com | b.com\nRecommend: a.com\nDesk: Jo"
+    first, rest, recommend, *_ = desk._lines(note)
+    assert (first, rest) == ("Pick the domain", "")
+    row = lambda: desk._row("m", "a", "k", datetime(2026, 12, 20, tzinfo=UTC), first, rest, recommend, "", "")
+    typed = desk.card(desk._typed(row(), note), TODAY)
+    assert (typed[desk.KIND], typed[10], typed[11]) == ("Choose", "a.com | b.com", "a.com")
+    plain = desk.card(desk._typed(row(), "Pick the domain"), TODAY)
+    assert (plain[desk.KIND], plain[9], plain[10]) == ("Input", "Recommendation: a.com", "")
+    toms = desk.card(row(), TODAY)
+    assert (toms[desk.KIND], toms[10], toms[9]) == ("Approve", "a.com | Not yet", "")
+    assert desk.card(desk._row("m", "a", "k", datetime(2026, 12, 20, tzinfo=UTC), "Do it", "", "", "", ""),
+                     TODAY)[desk.KIND] == "Do"  # fmt: skip
 
 
 def test_with_memory_unreachable_waits_still_make_rows_and_no_desk_is_kept(fresh, tmp_path, monkeypatch):

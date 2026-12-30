@@ -53,8 +53,14 @@ A person's desk (Tom, 2026-12-26: "keep a sheet of items on someone's
 'desk' like you do for me"): the same `asks` for anyone else, one Sheet per
 person per client (`clients`), its id a `desk` fact about them, owned by
 the project's Google account (`account`) and shared with them; only what
-was written for them (a `Desk:` line) is on it, and `keep` rewrites each
-when it differs. Read-only for them: no canvas, no Decision.
+was written for them (a `Desk:` line) is on it, an Input card unless its
+line says (`_typed`). It is on the desk standard as Tom's is (Tom,
+2026-12-30: they "act directly on the cards on the canvas"): an Items tab
+(`items_tab`) that `keep` reconciles by Key, A to R only, with a canvas
+over it, and each answer they give is delivered naming them; on a held
+question it is closed in the record (`_close`). Its rows come only from
+the record: one typed onto the tab is no Mac's, never rewritten or
+delivered.
 
 A client's board: a desk-standard Sheet a client's person answers on its
 own canvas (docs/desk-standard.md), its id a `board` fact about them, its
@@ -322,8 +328,9 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
     return first, "\n".join(rest), said["recommend"], said["command"], said["priority"]
 
 
-# a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:` and `Important:` lines
-LABELS = ("desk", "fact", "hold", "urgent", "important")
+# a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:`, `Important:`, and on a
+# person's desk `Type:` and `Options:` lines
+LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -561,7 +568,8 @@ async def asks(
     line naming them (their name or an alias), and a `question` fact about
     them whose claim has one, each its own lines unworded (`_lines`), its
     Answer here the post's link or the fact's http source, else `reply`
-    (how they answer Valor: `desks`):
+    (how they answer Valor: `desks`), an Input card unless a `Type:` line
+    says (`_typed`), a fact's row there while the fact is live:
     opted in, since they read it, so no note or private fact written
     before reaches them."""
     from core import board, record, workspace
@@ -590,8 +598,9 @@ async def asks(
                     continue
                 first, rest, recommend, cmd, rank = _lines(w["note"])
                 key = post_key(w)
-                found[key] = _row(settings.machine, spec.name, key, w["since"], first, rest, recommend, cmd,
-                                  w.get("link") or reply, rank, note=w["note"] or "", today=today)  # fmt: skip
+                found[key] = _typed(_row(settings.machine, spec.name, key, w["since"], first, rest, recommend,
+                                         cmd, w.get("link") or reply, rank, note=w["note"] or "", today=today),
+                                    w["note"])  # fmt: skip
                 continue
             if w["kind"] == "question":
                 r = w["relayed"]
@@ -678,7 +687,9 @@ async def asks(
             if person is not None and not _for(f["claim"], names):
                 continue
             key = f"fact:{spec.name}:{name}"
-            if f"{settings.machine}:{key}" in decided:
+            # Tom's held question goes once his decision is delivered; a person's while its fact is
+            # live, so one they deferred or handed on stays as its answered row.
+            if person is None and f"{settings.machine}:{key}" in decided:
                 continue
             seen.add(name)
             first, rest, recommend, cmd, rank = _lines(f["claim"])
@@ -701,7 +712,21 @@ async def asks(
                 where = _where(spec.product_room or "", spec.rooms.get(spec.product_room or ""))
             found[key] = _row(settings.machine, spec.name, key, when, first, rest, recommend, cmd,
                               where, rank, "; ".join(_labelled(f["claim"], "hold")), said, f["claim"], today)  # fmt: skip
+            if person is not None:
+                _typed(found[key], f["claim"])
     return sorted(found.values(), key=lambda r: r[SINCE])
+
+
+TYPE, OPTIONS = map(LAPTOP_HEADER.index, ("Type", "Options"))
+
+
+def _typed(row: list[str], text: str | None) -> list[str]:
+    """A person's row as its card type: its note's or claim's `Type:` and
+    `Options:` lines, else Input, so they answer in their own words."""
+    types = {c.lower(): c for c in CARDS}
+    row[TYPE] = next((types[t.lower()] for t in _labelled(text, "type") if t.lower() in types), "Input")
+    row[OPTIONS] = _plain(" | ".join(_labelled(text, "options")))
+    return row
 
 
 async def _dossier(conn, spec, person: str | None) -> dict[str, Any] | None:
@@ -876,10 +901,15 @@ def _buttons(a: dict[str, str], quadrant: str) -> tuple[str, str, str]:
 def card(r: list[str], today: date) -> list[str]:
     """An ask row (`LAPTOP_HEADER`) as its Items row, A to R. A row from a
     Mac before the ratings is rated from its Priority. A row on hold is an
-    FYI line, so it is no card anywhere."""
+    FYI line, so it is no card anywhere. An Input card has no button for
+    the recommendation, so it is in the Context, word for word."""
     a = dict(zip(LAPTOP_HEADER, [*r, *[""] * (len(LAPTOP_HEADER) - len(r))], strict=True))
     urgent, important = (a["Urgent"], a["Important"]) if a["Urgent"] else RATED[priority(a["Priority"])]
     kind, options, proposed = _buttons(a, label(urgent, important))
+    if kind == "Input" and a["Recommendation"].strip():
+        a["Context"] = "\n\n".join(
+            x for x in (a["Context"], f"Recommendation: {a['Recommendation'].strip()}") if x
+        )
     title = a["Title"] or _sentence(a["Needed"])[:60]
     if a["Hold"].strip():
         kind, title, urgent, important = "FYI", f"On hold: {title} ({a['Hold'].strip()})", "", ""
@@ -952,9 +982,9 @@ async def read_items(
 
 
 async def reconcile_items(
-    macs: dict[str, list[list[str]]], google: Google = own, today: date | None = None
+    macs: dict[str, list[list[str]]], google: Google = own, today: date | None = None, sheet: str = SHEET
 ) -> dict[str, dict[str, str]]:
-    """The Items tab to `macs`, each Mac's asks, in A to R only: the person's
+    """The Items tab of `sheet` (Tom's Desk, or a person's) to `macs`, each Mac's asks, in A to R only: the person's
     S to Y and the formulas are never written, and no row is blanked, moved
     or reused, so every write finds its row by Key. A live ask's row (the
     latest of `<key>`, `<key>#2`, ...) is rewritten in place while it is
@@ -964,9 +994,10 @@ async def reconcile_items(
     passed Mac's gone ask, unanswered, is closed (R); a Mac not passed
     keeps its rows. Returns the answers to deliver, by their ask's key:
     each answered card row not closed whose ask is live or was answered
-    within `KEPT` days, the latest wait's where two are."""
+    within `KEPT` days, the latest wait's where two are, with its sheet
+    `row` and its Answer and Hand to as written (`answer`, `hand`)."""
     today = today or datetime.now(UTC).date()
-    rows = await read_items(google)
+    rows = await read_items(google, sheet)
     wanted = {r[ASK_KEY]: card(r, today) for asked in macs.values() for r in asked}
     # Each ask's latest wait is its highest `#n`, wherever its row sits (Tom may sort the tab).
     latest: dict[str, dict[str, str]] = {}
@@ -999,7 +1030,7 @@ async def reconcile_items(
             n, end = end, end + 1
         data.append({"range": f"'{ITEMS}'!A{n}:R{n}", "values": [c]})
     if data:
-        await google(VALUES, "batchUpdate", {"spreadsheetId": SHEET},
+        await google(VALUES, "batchUpdate", {"spreadsheetId": sheet},
                      {"valueInputOption": "RAW", "data": data})  # fmt: skip
     decided: dict[str, dict[str, str]] = {}
     for r in rows:
@@ -1007,7 +1038,7 @@ async def reconcile_items(
             continue
         key, d = answer(r)
         if (key in wanted or _recent(r["Answered at"], today)) and d["since"] >= decided.get(key, d)["since"]:
-            decided[key] = d
+            decided[key] = d | {"row": r["row"], "answer": r["Answer"].strip(), "hand": r["Hand to"].strip()}
     return decided
 
 
@@ -1036,7 +1067,9 @@ UNPLACED = (
 )
 
 
-async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine: bool) -> None:
+async def deliver(
+    conn, decided: dict[str, dict[str, str]], macs: set[str], mine: bool, by: str | None = None
+) -> None:
     """This Mac's answers (by their ask's key: a `#n` row's is its ask's) to
     what waits on them, each once: a question
     row's is its task's answer (by Tom, via Tom's Desk); a post row's is a
@@ -1045,7 +1078,9 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
     project's product room session, else the operator chat's (`asks` then
     drops it). One with nothing left to take it, and on the main
     Mac (`mine`) a row of no Mac in `macs`, is a `desk` report to its chat's
-    session, else the operator chat's (`notices.request` makes each report once)."""
+    session, else the operator chat's (`notices.request` makes each report once).
+    `by` is whose desk it is (None: Tom's); a person's answer on a held
+    question is closed in the record here (`_close`) and the report says so."""
     from core import intake, notices, session
 
     waits: dict[str, list[tuple[str, datetime]]] | None = None
@@ -1058,7 +1093,7 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
         # the thread is another, even worded the same; the same file read again is not).
         wait = f"{d.get('needed') or ''}\n{d.get('since') or ''}"
         about = f"desk:{full}:{digest(wait + chr(10) + text)}"
-        said = f'On "{d.get("needed") or full}", Tom decided: {text}'
+        said = f'On "{d.get("needed") or full}", {by or "Tom"} decided: {text}'
         hearer = None
         if mac == settings.machine and key.startswith("q:"):
             _, task_id, qid = key.split(":", 2)
@@ -1072,6 +1107,8 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
         elif mac == settings.machine and key.startswith("fact:"):
             # A held question: to the session that keeps the project's backlog, which supersedes the fact.
             room = _product_room(key.split(":", 2)[1])
+            if by is not None:
+                said = "\n".join(x for x in (said, await _close(conn, key, by, d)) if x)
             channel, _, chat_id = (room or "").partition(":")
             hearer = (
                 room and await intake.chat_session(conn, channel, chat_id)
@@ -1097,6 +1134,37 @@ async def deliver(conn, decided: dict[str, dict[str, str]], macs: set[str], mine
         if hearer is not None:
             await notices.request(conn, hearer, kind="desk", about_key=about, text=f"{said}\n{UNPLACED}",
                                   session=hearer)  # fmt: skip
+
+
+async def _close(conn, key: str, who: str, d: dict[str, str]) -> str:
+    """A person's answer on their desk to a held question (`fact:<project>:<fact>`) in the record:
+    the question, while live, superseded by a `decision` fact about them citing its row (`link`),
+    unless the answer is Not yet or handed on, which leave it theirs to ask again or hand on. The
+    report's line naming that fact, or nothing."""
+    from core import memory, workspace
+
+    _, project, name = key.split(":", 2)
+    if d.get("answer") in ("", "Not yet") or d.get("hand"):
+        return ""
+    spec = workspace.Spec.load(project)
+    live = await _recall(memory.facts_read(conn, spec, {"kind": "question"}))
+    if live is None or not any(f["fact"] == name for f in live["facts"]):
+        return ""
+    needed = d.get("needed") or name
+    claim = (
+        f'{who} dismissed "{needed}"'
+        if d.get("answer") == "Dismiss"
+        else f'On "{needed}", {who} decided: {d.get("decision")}'
+    )
+    got = await memory.fact_write(conn, spec, [{
+        "op": "supersede", "old": name, "kind": "decision", "claim": claim, "about": [who],
+        "since": datetime.now(UTC).isoformat(timespec="seconds"), "source": d.get("link") or "",
+        "reason": f"{who} answered it on their desk"}], via="the desk")  # fmt: skip
+    made = next(iter(got.values()), "")
+    return (
+        f"Recorded as decision fact {made}, superseding question {name}: the record is done, "
+        "so act on the decision and do not supersede it again."
+    )
 
 
 def _product_room(project: str) -> str | None:
@@ -1137,10 +1205,6 @@ async def _post_waits(conn) -> dict[str, list[tuple[str, datetime]]]:
 
 # -- A person's desk ------------------------------------------------------------------------
 
-PERSON_TAB = "Desk"
-PERSON_HEADER = ["Needed", "Context", "Recommendation", "Priority", "Waiting since", "Answer here"]
-SHOWN = [LAPTOP_HEADER.index(h) for h in PERSON_HEADER]
-
 
 def clients(specs: list) -> list[list]:
     """`specs` grouped by client (a spec with none is its own): a desk
@@ -1179,52 +1243,74 @@ async def desks(conn, specs: list) -> list[tuple[str, str, list, str]]:
     return [(*d, said.get(k, ("", REPLY))[1]) for k, d in found.items()]
 
 
-WIDTHS = (260, 420, 300, 95, 95, 220)  # px, `PERSON_HEADER`'s columns: wide enough to read, wrapped
+# docs/desk-standard.md's Z1 to AC1: one formula each, in the header row, over whole columns
+FORMULAS = [
+    '=ARRAYFORMULA(IF(ROW(A:A)=1,"Label",IF(A:A="","",IF((G:G="Record")+(G:G="FYI")+(G:G="Task"),"",IF(D:D="Yes",IF(E:E="No","Delegate","Do now"),IF(E:E="No","Drop","Schedule"))))))',
+    '=ARRAYFORMULA(IF(ROW(A:A)=1,"Section",IF(A:A="","",IF(G:G="FYI","FYI",IF((Z:Z="Do now")+(Z:Z="Delegate"),"Now",IF(Z:Z="Schedule","Coming next",IF(Z:Z="Drop","Bench","")))))))',
+    '=ARRAYFORMULA(IF(ROW(A:A)=1,"Status",IF(A:A="","",IF(G:G="FYI","FYI",IF(R:R<>"","Closed",IF(S:S="Dismiss","Dismissed",IF(G:G="Task",IF(U:U=TRUE,"Done","Open"),IF(S:S<>"",IF(AC:AC>0,"Waiting on tasks","Answered"),IF(V:V<>"","Handed","Open")))))))))',
+    '=ARRAYFORMULA(IF(ROW(A:A)=1,"Open tasks",IF(A:A="","",IF(G:G="Task","",COUNTIFS(B:B,A:A,G:G,"Task",U:U,"<>TRUE",S:S,"<>Dismiss")))))',
+]  # fmt: skip
+TYPES = ("Approve", "Choose", "Do", "Input", "Record", "FYI", "Task")
+GRID = 1000  # the tab's rows: the canvas binds to the grid as it is when built
 
 
-async def write_desk(sheet: str, rows: list[list[str]], google: Google) -> bool:
-    """A desk's tab to `rows` (`asks`' rows), shown as `PERSON_HEADER`,
-    most urgent first then oldest, each waiting since its day (the time is
-    Tom's zone, not theirs); written only when it differs, then formatted
-    to read: `WIDTHS`, wrapped and top-aligned, a bold grey frozen header,
-    each row as tall as its text. Whether it wrote."""
-    shown = [
-        [*r[:4], r[4][:10], r[5]]
-        for r in sorted(([r[i] for i in SHOWN] for r in rows), key=lambda r: (r[3], r[4]))
-    ]
-    got, current = await _table(PERSON_TAB, PERSON_HEADER, google, sheet)
-    if current and [r for r in got if any(r)] == shown:
-        return False
-    await _put(PERSON_TAB, PERSON_HEADER, shown, len(got), google, sheet)
-    tabs = await google(
+async def items_tab(sheet: str, google: Google) -> int:
+    """`sheet`'s Items tab id, the tab made first as the standard has it
+    when there is none: its header with Z1 to AC1's formulas, D and E
+    Yes/No, G a type, U a checkbox, row 1 frozen, `GRID` rows."""
+    got = await google(
         ("sheets", "spreadsheets"), "get", {"spreadsheetId": sheet, "fields": "sheets.properties"}, None
     )
-    tab = next(t["properties"]["sheetId"] for t in tabs["sheets"] if t["properties"]["title"] == PERSON_TAB)
-    cols = {"sheetId": tab, "startColumnIndex": 0, "endColumnIndex": len(PERSON_HEADER)}
+    tab = next((t["properties"]["sheetId"] for t in got["sheets"] if t["properties"]["title"] == ITEMS), None)
+    if tab is not None:
+        return tab
+    made = await google(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": [{"addSheet": {
+        "properties": {"title": ITEMS, "index": 0, "gridProperties": {
+            "rowCount": GRID, "columnCount": len(ITEMS_HEADER), "frozenRowCount": 1}}}}]})  # fmt: skip
+    tab = made["replies"][0]["addSheet"]["properties"]["sheetId"]
+    await google(VALUES, "update", {"spreadsheetId": sheet, "range": f"'{ITEMS}'!A1", "valueInputOption": "USER_ENTERED"},
+                 {"values": [[*ITEMS_HEADER[: -len(FORMULAS)], *FORMULAS]]})  # fmt: skip
+
+    def rule(col: str, condition: dict) -> dict:
+        n = ITEMS_HEADER.index(col)
+        return {"setDataValidation": {"range": {"sheetId": tab, "startRowIndex": 1, "endRowIndex": GRID,
+                                                "startColumnIndex": n, "endColumnIndex": n + 1},
+                                      "rule": {"condition": condition, "strict": True}}}  # fmt: skip
+
+    def listed(values) -> dict:
+        return {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": v} for v in values]}
+
     await google(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": [
-        *({"updateDimensionProperties": {
-            "range": {"sheetId": tab, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
-            "properties": {"pixelSize": w}, "fields": "pixelSize"}} for i, w in enumerate(WIDTHS)),
-        {"repeatCell": {"range": cols, "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
-                        "fields": "userEnteredFormat(wrapStrategy,verticalAlignment)"}},
-        {"repeatCell": {"range": {**cols, "startRowIndex": 0, "endRowIndex": 1}, "cell": {"userEnteredFormat": {
-            "textFormat": {"bold": True}, "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}}},
-            "fields": "userEnteredFormat(textFormat.bold,backgroundColor)"}},
-        {"updateSheetProperties": {"properties": {"sheetId": tab, "gridProperties": {"frozenRowCount": 1}},
-                                   "fields": "gridProperties.frozenRowCount"}},
-        {"autoResizeDimensions": {"dimensions": {"sheetId": tab, "dimension": "ROWS", "startIndex": 0,
-                                                 "endIndex": 1 + max(len(got), len(shown))}}},
-    ]})  # fmt: skip
-    return True
+        rule("Urgent", listed(("Yes", "No"))), rule("Important", listed(("Yes", "No"))),
+        rule("Type", listed(TYPES)), rule("Done", {"type": "BOOLEAN"})]})  # fmt: skip
+    return tab
+
+
+def row_link(sheet: str, tab: int, row: str) -> str:
+    return f"https://docs.google.com/spreadsheets/d/{sheet}/edit#gid={tab}&range=A{row}"
+
+
+async def write_items(conn, sheet: str, who: str, rows: list[list[str]], google: Google) -> None:
+    """A person's desk to `rows` (`asks`' rows) the way Tom's Desk is kept:
+    its Items tab (`items_tab`) reconciled by Key, A to R only
+    (`reconcile_items`), and each answer on it delivered naming them, its
+    row's link carried for the record (`deliver`)."""
+    tab = await items_tab(sheet, google)
+    decided = await reconcile_items({settings.machine: rows}, google, sheet=sheet)
+    for d in decided.values():
+        d["link"] = row_link(sheet, tab, d["row"])
+    await deliver(conn, decided, set(), False, by=who)
 
 
 async def keep(conn, specs: list | None = None, google: Callable[[str], Google] = account) -> None:
     """Every desk of `specs` (default this Mac's) to what waits on its
-    person now, as its client's project's Google account (`google`)."""
+    person now (`write_items`), as its client's project's Google account (`google`)."""
     from core import workspace
 
     for who, sheet, group, reply in await desks(conn, workspace.Spec.here() if specs is None else specs):
-        await write_desk(sheet, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name))
+        await write_items(
+            conn, sheet, who, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name)
+        )
 
 
 async def boards(conn, specs: list) -> list[tuple[str, str, list, datetime]]:
@@ -1342,7 +1428,8 @@ async def open_desk(
 ) -> str:  # fmt: skip
     """`person`'s desk Sheet across `project`'s client: the live one, else
     a new "<Name>'s desk" in `folder` as the project's Google account,
-    shared with `email` as a commenter, recorded as a `desk` fact about
+    its Items tab first (`items_tab`), shared with `email` as a writer (the
+    canvas writes need edit access) with no email from Drive, recorded as a `desk` fact about
     them in each of the client's projects they are in, and filled. Its id.
     `answer` is how they answer Valor (the Answer here of a row with no
     link, `REPLY` unless given): an `ANSWER` fact about them in each of
@@ -1374,15 +1461,16 @@ async def open_desk(
     made = await g(("drive", "files"), "create", {"supportsAllDrives": True}, {
         "name": f"{name}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet", "parents": [folder]})  # fmt: skip
     sheet = made["id"]
-    await g(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": [
-        {"updateSheetProperties": {"properties": {"sheetId": 0, "title": PERSON_TAB}, "fields": "title"}}]})  # fmt: skip
+    await items_tab(sheet, g)
+    await g(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet},
+            {"requests": [{"deleteSheet": {"sheetId": 0}}]})  # fmt: skip
     if email:
         await g(("drive", "permissions"), "create",
                 {"fileId": sheet, "sendNotificationEmail": False, "supportsAllDrives": True},
-                {"role": "commenter", "type": "user", "emailAddress": email})  # fmt: skip
+                {"role": "writer", "type": "user", "emailAddress": email})  # fmt: skip
     for s, d in held:
         await memory.fact_write(conn, s, [{
             "op": "fact", "kind": "desk", "claim": sheet, "about": [d["name"]], "since": today.isoformat(),
             "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="valor-record desk open")  # fmt: skip
-    await write_desk(sheet, await asks(conn, person=name, specs=group, reply=answer or REPLY), g)
+    await write_items(conn, sheet, name, await asks(conn, person=name, specs=group, reply=answer or REPLY), g)
     return sheet
