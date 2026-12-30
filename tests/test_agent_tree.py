@@ -260,3 +260,42 @@ def test_the_record_prints_a_short_tree_per_turn_and_the_modal_sums_it(fresh, tm
     turn = runs.turns(rows)[-1]
     subs = [a for a in p["agents"] if a["id"] != "main"]
     assert turn["agents"] == {"subagents": 3, "deepest": 2, "usd_micros": sum(a["usd_micros"] for a in subs)}
+
+
+def test_a_claude_code_turn_ends_with_its_tree_and_a_codex_turn_with_none(fresh, tmp_path):
+    """Through `runs.run_turn`: the files are in place when the turn ends."""
+    import os
+    import sys
+
+    from tests import bridges
+    from tests.bridges import configure
+
+    s = Session(tmp_path)
+    first_turn(s)
+
+    def build(layout):
+        t = s.t if layout == "claude_code" else transcripts.Transcript(str(s.anchor), "claude", SID, "codex")
+        return lambda url, brief, turn_id, news="", subagent="": runs.TurnCommand(
+            argv=[sys.executable, "-c", "pass"], env={"PATH": os.environ["PATH"]},
+            cwd=str(tmp_path), harness="h", parse=lambda out: {"session_id": SID}, transcript=t,
+        )  # fmt: skip
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            task = await tasks.start(conn, tasks.Brief(instruction="end"))
+        gateway = await bridges.gateway(fresh)
+        try:
+            with configure(work_dir=str(tmp_path / "work")):
+                claude = await runs.run_turn(gateway, task, build("claude_code"), dsn=fresh)
+                codex = await runs.run_turn(gateway, task, build("codex"), dsn=fresh)
+        finally:
+            await gateway.close()
+        async with await db.connect(fresh) as conn:
+            rows = [r["payload"] for r in await ledger.read(conn, task) if r["type"] == "turn.ended"]
+        return claude, codex, rows
+
+    claude, codex, rows = asyncio.run(go())
+    assert [a["id"] for a in claude["agents"]] == ["main", "A", "B", "C"] and rows[0]["agents"] == claude[
+        "agents"
+    ]
+    assert not {"agents", "no_agents"} & set(codex) and "agents" not in rows[1]
