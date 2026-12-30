@@ -13,11 +13,13 @@ opening post, now that every Claude Code turn records its agent tree on
    `turn.started`/`turn.ended` rows through `runs.turns`-style folding, from
    one `events` query by type and time. It returns metadata only, every
    field named: per task a local key (an index, not its id), parent key,
-   project, kind (`ui.kind`'s chat / routine / task, moved to core), created;
-   per turn its task key, start, end, metered cost, tokens (the tree's,
-   else the result's `usage`), and its `agents` stripped to `parent, depth,
-   type, steps, tokens, usd_micros, parent_step, started, ended`; and
-   `tree_since`, the first `turn.ended` here that carries `agents`.
+   project, kind (`chat`, `routine` or `task`, classified here from the
+   task document's `chat` and `routine` fields; `ui.kind` stays as it is),
+   created; per turn its task key, start, end, metered cost, and the raw
+   `turn.ended` payload's `agents` list stripped to `id, parent, depth,
+   type, steps, tokens, usd_micros, parent_step, started, ended`. It does
+   not reuse `runs.turns`, whose `agents` is `tree()`'s three-number
+   summary. Also `tree_since`, the first `turn.ended` here carrying `agents`.
    `summary(all_facts, filters)` computes:
    - **Depth.** Per turn, the deepest subagent. Per request (a task started
      from a chat, or a root task with its child tasks), the longest chain
@@ -31,22 +33,30 @@ opening post, now that every Claude Code turn records its agent tree on
    - **Delegation both ways.** Subagents per turn and child tasks per request.
    - **Tokens and cost.** Main versus subagents (from the tree), and each
      request tree's metered total.
-   - **Filters.** Window, Mac, kind, project, and agent type (subagent stats
-     of that type only). The step split shows only subagents started at or
-     before their parent's step 10 (`parent_step`), or only those started
-     after it. Each filter is a query parameter.
+   - **The tenth step.** On each subagent's own recorded `steps`: subagents
+     that end at or before step 10 vs those that pass it (count, tokens,
+     cost); and the children a subagent starts (parent not `main`) at its
+     own step ≤ 10 vs > 10 (`parent_step`).
+   - **Filters.** Window, Mac, kind, project, agent type (subagent stats of
+     that type only), and the step split (`steps` ≤ 10 or > 10). Each is a
+     query parameter.
 2. **All four Macs.** `gather(conn, since, until, ssh=remote.ssh)` returns
    this Mac's `facts` and, in parallel, each other Mac's. The Macs are the
    project specs' `machine` values (`workspace.Spec.all()`, iCloud-synced to
-   every Mac). Each Mac is read live over the existing route (`core/remote.py`,
+   every Mac): `spec.machine or settings.default_machine` over every spec,
+   less `settings.machine`; today the 19 specs name all four Macs. Each Mac
+   is read live over the existing route (`core/remote.py`,
    as `desk_answer` does) with `python -m core delegation --since --until`,
    which prints that Mac's `facts` as JSON. No copy is kept, so there is no
-   second store and no new routine. A Mac that does not answer within 20 s, or
-   that fails, is named on the page with its reason, and the stats say which
+   second store and no new routine. `remote.ssh` gains a `timeout` parameter
+   (default its 300 s) on its existing kill path, and the page passes 20 s,
+   so a hung peer's ssh is killed, not orphaned. A Mac that times out or
+   fails is named on the page with its reason, and the stats say which
    Macs they cover.
 3. **`/delegation` in `ui/app.py`**, a nav entry "Delegation":
    - **Window.** Defaults to the last 30 days, with a preset link for
-     1 Nov–29 Dec and a GET form of two dates. The module docstring's "no
+     1 Nov–29 Dec and a GET form of two dates, read as UTC days, the end
+     day inclusive (until = the next day's 00:00, exclusive). The module docstring's "no
      forms" becomes "no form that changes anything".
    - **Filters.** Chip links for Mac, kind, project, agent type and the
      step split.
@@ -60,21 +70,24 @@ opening post, now that every Claude Code turn records its agent tree on
      tree recording went live (each Mac's `tree_since`), that earlier runs
      show tasks only, and that there is no backfill. It also says "All four
      Macs: …", or which Macs were not reached.
-4. **Docs.** ui/README.md (Scope), docs/data.md's readers line for
+4. **Docs.** ui/README.md (Scope, and Imports: `core/` read models and
+   `core.remote` for the peers' read), docs/data.md's readers line for
    `turn.ended`, and core/README.md for the new module and command.
 
 ## Readings taken (stated in the delivery)
 
 - **Request:** a task a chat started (or a root task), together with its
   subtree.
-- **"Before/after a subagent's tenth step":** whether a subagent was started
-  by its parent at step ≤ 10 or > 10. Tokens are recorded per agent, not
-  per step, so cost before and after step 10 can't be split. The page says so.
+- **"Before/after a subagent's tenth step"** (where the memory notes would
+  start): a subagent's own steps. Those that stay within 10 steps vs those
+  that pass step 10, and what subagents start before vs after their own
+  step 10. Tokens are recorded per agent, not per step, so one agent's
+  cost can't be cut at step 10; the page says so.
 
 ## Out of scope
 
 Backfill. Codex and pi turns have no tree, so they count as tasks only.
-Cut-short turns have no tree either. No new routine, store, check or gate.
+Cut-short turns have no tree either. No move of `ui.kind`. No new routine, store, check or gate.
 No content of any kind, and no task ids, cross Macs.
 
 ## Tests (`tests/test_delegation.py`, `tests/test_ui.py`)
@@ -84,12 +97,16 @@ No content of any kind, and no task ids, cross Macs.
   per-request depth, breadth, concurrency, shape (median/p90/max) and
   no-delegation share.
 - **Filters.** Each one gives its own subset: kind, project, agent type,
-  the step split (parent_step 10 vs 11), and Mac.
-- **Window bounds.** A turn just outside the window is excluded. The
+  and Mac. The step split: a subagent with 10 steps counts as within, one
+  with 11 as past; a child under a subagent at `parent_step` 10 counts as
+  before, at 11 as after; a child of `main` counts in neither.
+- **Window bounds.** With the 1 Nov–29 Dec preset, a turn at 29 Dec 23:59
+  UTC is included and one at 30 Dec 00:00 is excluded. The
   1 Nov–29 Dec preset with pre-tree turns gives task stats and an empty
   subagent part, and the page carries the "subagent data starts …" text.
 - **Peers.** With a fake ssh, one peer's facts are merged and one failing
-  peer is named as not reached. Planted prompt and output strings in a
+  peer is named as not reached. A real `remote.ssh` on a command slower
+  than its timeout returns `NO_ROUTE` and leaves no process running. Planted prompt and output strings in a
   turn's rows appear nowhere in `facts` or its JSON.
 - **The command.** `python -m core delegation` prints the facts as JSON.
 - **The page.** It renders under its filters, escapes values, and shows
