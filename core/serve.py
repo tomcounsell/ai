@@ -102,6 +102,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import sys
 import time
 import traceback
@@ -162,6 +163,12 @@ PROVISION_TRIES = 3
 RECLAIM_AFTER_S = 2 * 3600.0
 IDLE_RECLAIM_AFTER_S = 5 * 86400.0
 RECLAIM_EVERY_S = 600.0
+# Under this many GB free on the home volume, each pass also removes the
+# cargo `target/` of open tasks running nothing here, least recently active
+# first, until it is back over (`Kernel.clear_targets`): on 2026-12-30 seven
+# open tasks of one Rust project held 3 to 6 GB each between stages and
+# filled the Pirate, whose Postgres then crash-looped.
+LOW_DISK_GB = 20.0
 PROVISION_BACKOFF_S = 60.0
 HARNESS = {State.PLAN, State.CRITIQUE, State.BUILD, State.CHECKS, State.PATCH}
 # Started whenever ready, outside `max_turns`: a question to Tom (clarify)
@@ -813,8 +820,41 @@ class Kernel:
                 continue
             if why:
                 _log(f"task {task_id}: removed its {why} workspace")
+        if free_gb() < LOW_DISK_GB:
+            await self.clear_targets(conn)
         if gone := await git.threaded(workspace.chrome_clones):
             _log(f"removed {len(gone)} copies of Chrome.app its launches left")
+
+    async def clear_targets(self, conn) -> None:
+        """Remove the cargo `target/` of each task with a workspace and no
+        job or services here, the one with the oldest latest row (other than
+        a quiet one) first, until `LOW_DISK_GB` are free
+        (`workspace.clear_target`). Its next build compiles from scratch."""
+
+        def busy(task_id: str) -> bool:
+            return task_id in self.jobs or task_id in self.services
+
+        found = []
+        for (task_id,) in await (await conn.execute(RECLAIMABLE)).fetchall():
+            b = await tasks.brief(conn, task_id)
+            if busy(task_id) or not b.mirror or not (Path(b.mirror).parent / "target").is_dir():
+                continue
+            rows = await ledger.read(conn, task_id)
+            last = max((r["at"] for r in rows if not ledger.quiet(r)), default=None)
+            found.append((last is not None, last, task_id))
+        for *_, task_id in sorted(found):
+            if free_gb() >= LOW_DISK_GB:
+                break
+            try:
+                size = await workspace.clear_target(
+                    conn, task_id, busy=lambda t=task_id: busy(t), by="kernel", via="serve"
+                )
+            except Exception as exc:  # noqa: BLE001  one task's removal fails alone; tried on the next pass
+                _log(f"task {task_id}: cargo target removal failed: {exc!r}")
+                sentry_sdk.capture_exception(exc)
+                continue
+            if size is not None:
+                _log(f"task {task_id}: removed its cargo target ({size / 1e9:.1f} GB), disk low")
 
     async def react(self, conn) -> None:
         """A job of its own for each message's next reaction not already
@@ -1427,6 +1467,11 @@ class Kernel:
         await asyncio.gather(*jobs, return_exceptions=True)
         for task_id in list(self.services):
             await self.settle(task_id)
+
+
+def free_gb() -> float:
+    """GB free on the home volume, where task folders are."""
+    return shutil.disk_usage(Path.home()).free / 1e9
 
 
 def _log(text: str) -> None:

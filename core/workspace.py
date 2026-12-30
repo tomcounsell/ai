@@ -2246,6 +2246,43 @@ async def reclaim(conn, task_id: str, *, by: str, via: str, before=None, idle=No
     return why
 
 
+async def clear_target(conn, task_id: str, *, busy, by: str, via: str) -> int | None:
+    """Remove the task's cargo `target/` (`harness_env`) under the task's
+    lock, its workspace otherwise kept, and write `workspace.target_cleared`
+    with the bytes it held; None, removing nothing, when the workspace is
+    gone, holds no `target/`, or `busy()` (the kernel's: a job or services
+    of the task) says it is in use. The directory is renamed aside before
+    anything awaits, so a job started meanwhile builds into a new one."""
+    from core import ledger, tasks
+
+    b = await tasks.brief(conn, task_id)
+    if not b.mirror:
+        return None
+    target = Path(b.mirror).parent / "target"
+    async with conn.transaction():
+        await ledger.lock(conn, f"task:{task_id}")
+        rows = await ledger.read(conn, task_id)
+        made = [r["type"] for r in rows if r["type"] in ("workspace.provisioned", "workspace.removed")]
+        if not made or made[-1] == "workspace.removed" or busy() or not target.is_dir():
+            return None
+        aside = target.with_name(f".rm-target-{secrets.token_hex(4)}")
+        os.rename(target, aside)
+        size = await git.threaded(_size_and_remove, aside)
+        await ledger.append(conn, task_id, "workspace.target_cleared", {"path": str(target), "bytes": size,
+                            "provenance": ledger.provenance(by, via, False)})  # fmt: skip
+    return size
+
+
+def _size_and_remove(path: Path) -> int:
+    size = 0
+    for top, _dirs, files in os.walk(path):
+        for name in files:
+            with contextlib.suppress(OSError):
+                size += os.lstat(os.path.join(top, name)).st_blocks * 512
+    rmtree(path)
+    return size
+
+
 # An untracked file larger than this stays out of what `keep` keeps: the
 # shared cache never prunes (`_cache`), so what goes in stays for good.
 KEEP_MAX_BYTES = 10 * 1024 * 1024

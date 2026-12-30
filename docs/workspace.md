@@ -22,7 +22,13 @@ its own, filled a Mac's disk; a check's fresh checkout built yet another. So eve
 a task has cargo build into the task's one `target/` (`CARGO_TARGET_DIR`), with incremental builds
 off (`CARGO_INCREMENTAL=0`; 6 GB of a 13 GB target). A task runs one job at a time, so its builds
 never overlap, and no task runs another's binaries. nextest keeps its reports in each checkout's own
-`target/nextest/`. A spec's `[env]` can set either. The directory goes with the task's folder.
+`target/nextest/`. A spec's `[env]` can set either. The directory goes with the task's folder. When the
+home volume has under 20 GB free (`serve.LOW_DISK_GB`), each reclaim pass also removes the
+`target/` of every task with a workspace and no job or services on the Mac, least recently active
+first (by its latest non-quiet row), until it is back over, writing `workspace.target_cleared` (a
+quiet row) with the bytes freed; that task's next build compiles from scratch. A build that is
+running is never cleared, so several at once can still fill a disk between passes (2026-12-30:
+seven open tasks of one Rust project held 3 to 6 GB each between stages and filled the Pirate).
 
 | Part | What it is |
 |---|---|

@@ -73,6 +73,9 @@ QUIET = (
     "grader.read",
     "grader.noted",
     "grader.taken",
+    # A low disk's removal of an open task's cargo output (`Kernel.reclaim`):
+    # housekeeping, never a step or activity that keeps a workspace.
+    "workspace.target_cleared",
 )
 
 # Judgement sites whose rows sit beside a task's work without moving it:

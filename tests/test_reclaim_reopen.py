@@ -332,3 +332,109 @@ def test_a_workspace_whose_keep_fails_stays_and_the_others_still_go(dsn, tmp_pat
         return bad_ws.exists(), good_ws.exists()
 
     assert run(go()) == (True, False)
+
+
+def _with_target(ws: pathlib.Path, size: int = 4096) -> pathlib.Path:
+    """The task folder's cargo `target/`, holding one file of `size` bytes."""
+    target = ws.parent / "target"
+    (target / "debug").mkdir(parents=True)
+    (target / "debug" / "app").write_bytes(b"x" * size)
+    return target
+
+
+def _disk(monkeypatch, free: list[float]):
+    """`serve.free_gb` reads each of `free` in turn, then stays at the last."""
+    monkeypatch.setattr(serve, "free_gb", lambda: free.pop(0) if len(free) > 1 else free[0])
+
+
+def test_a_low_disk_clears_the_cargo_target_of_an_open_task_running_nothing(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, ws = await finished(dsn, tmp_path, State.BUILD)
+        target = _with_target(ws)
+        _disk(monkeypatch, [5.0])
+        async with await db.connect(dsn) as conn:
+            await sweep_at(dsn, conn, await last_at(conn, task) + timedelta(minutes=1), monkeypatch)
+            rows = await ledger.read(conn, task)
+        return target.exists(), ws.exists(), rows[-1], [p.name for p in ws.parent.iterdir()]
+
+    present, kept, row, names = run(go())
+    assert not present and kept
+    assert row["type"] == "workspace.target_cleared" and row["payload"]["bytes"] >= 4096
+    assert ledger.quiet(row)
+    assert not [n for n in names if n.startswith(".rm-target-")]
+
+
+def test_a_task_with_a_job_or_services_here_keeps_its_target_on_a_low_disk(dsn, tmp_path, monkeypatch):
+    async def go():
+        working, a = await finished(dsn, tmp_path / "a", State.BUILD)
+        serving, b = await finished(dsn, tmp_path / "b", State.CLARIFY)
+        targets = [_with_target(a), _with_target(b)]
+        _disk(monkeypatch, [5.0])
+        async with await db.connect(dsn) as conn:
+            kernel = serve.Kernel(None, {}, None, dsn)
+            kernel.jobs[working] = asyncio.get_running_loop().create_future()
+            kernel.services[serving] = Services()
+            await sweep_at(
+                dsn, conn, await last_at(conn, working) + timedelta(minutes=1), monkeypatch, kernel
+            )
+            kernel.jobs.pop(working).cancel()
+        return [t.exists() for t in targets]
+
+    assert run(go()) == [True, True]
+
+
+def test_a_job_starting_before_the_lock_is_taken_keeps_the_target(dsn, tmp_path):
+    async def go():
+        task, ws = await finished(dsn, tmp_path, State.BUILD)
+        target = _with_target(ws)
+        async with await db.connect(dsn) as conn:
+            size = await workspace.clear_target(conn, task, busy=lambda: True, by="kernel", via="serve")
+        return size, target.exists()
+
+    assert run(go()) == (None, True)
+
+
+def test_enough_free_disk_clears_no_target(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, ws = await finished(dsn, tmp_path, State.BUILD)
+        target = _with_target(ws)
+        _disk(monkeypatch, [serve.LOW_DISK_GB + 1])
+        async with await db.connect(dsn) as conn:
+            await sweep_at(dsn, conn, await last_at(conn, task) + timedelta(minutes=1), monkeypatch)
+        return target.exists()
+
+    assert run(go())
+
+
+def test_targets_go_least_recently_active_first_until_the_disk_is_back_over(dsn, tmp_path, monkeypatch):
+    """Ordered by each task's latest row other than a quiet one, neither by
+    when the task began nor by its target's own time: the first-made task,
+    steered since, goes last, and the target made last goes first."""
+
+    async def go():
+        steered, a = await finished(dsn, tmp_path / "a", State.BUILD)
+        _, b = await finished(dsn, tmp_path / "b", State.BUILD)
+        _, c = await finished(dsn, tmp_path / "c", State.BUILD)
+        async with await db.connect(dsn) as conn:
+            await ledger.append(conn, steered, "message.steered",
+                                {"text": "go", "provenance": ledger.provenance("valor", "act", False)})  # fmt: skip
+            ta, tc, tb = _with_target(a), _with_target(c), _with_target(b)
+            # Low until b's and c's are gone (other tests' tasks in the same
+            # record, older still, may go before them).
+            monkeypatch.setattr(serve, "free_gb", lambda: 5.0 if tb.exists() or tc.exists()
+                                else serve.LOW_DISK_GB + 1)  # fmt: skip
+            await sweep_at(dsn, conn, await last_at(conn, steered) + timedelta(minutes=1), monkeypatch)
+        return ta.exists(), tb.exists(), tc.exists()
+
+    assert run(go()) == (True, False, False)
+
+
+def test_a_task_with_no_target_gets_no_row_on_a_low_disk(dsn, tmp_path, monkeypatch):
+    async def go():
+        task, _ = await finished(dsn, tmp_path, State.BUILD)
+        _disk(monkeypatch, [5.0])
+        async with await db.connect(dsn) as conn:
+            await sweep_at(dsn, conn, await last_at(conn, task) + timedelta(minutes=1), monkeypatch)
+            return [r["type"] for r in await ledger.read(conn, task)]
+
+    assert "workspace.target_cleared" not in run(go())
