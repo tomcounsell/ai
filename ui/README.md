@@ -5,6 +5,7 @@ The read-only dashboard.
 ## Scope
 
 - Views over `core/` read models: tasks grouped as Needs you, Active and Recent with children under their root, what is alive (`/live`: lock connections, open turns with their processes and subagents, recently ended turns), metered spending, the ledger (a task page shows its newest 300 rows with payloads cut to 2000 characters; `?all=1` every row, `python -m core ledger ID` them whole), the attention log, and each routine with its last run and period spending.
+- Delegation (`/delegation`): over a window of UTC days (by default the last 30; a link for 1 Nov–29 Dec; a GET form of two dates), subagents per turn from each `turn.ended` `agents` and child tasks per request (a task started from a chat, or a root that is not a chat session, with every task below it): depth, breadth, most running at once, the share with no delegation and the median, p90 and max, the tenth-step split on each subagent's own steps, tokens and cost, by agent type and by project, with Mac, kind, project, agent type and steps as filters (`core/delegation.py`). It reads every Mac the project specs name, live over ssh (`python -m core delegation`, 20 s each), says which Macs it shows and which were not reached, and says that subagent data starts on the day each Mac began recording trees, earlier runs showing tasks only.
 - What came after a task's merges: the index's counts (merges, feedback after, used, reworked by), and on the task page an After merge table (head, time, feedback, used marks, paths, later merges sharing code or only docs, revert and on-branch) and a Used list of deliveries marked with no merge.
 - The old dashboard's dark theme and header on every page: "Valor System", the page buttons, and Services (the kernel and each installed bridge, green with uptime or red when not connected; `rollout.services`).
 - Children and older routine runs collapse under a ▶ count toggle (CSS only). A click on a task row opens its metadata in a modal (`/task/ID/modal`). Ids are never printed; a row carries its task as `data-task`. `static/style.css` holds the theme; `static/app.js`, the one script, opens the modal and reloads `/live` while none is open.
@@ -15,7 +16,7 @@ Governed by [docs/tech-stack.md](../docs/tech-stack.md) (Surfaces) and [docs/mis
 
 ## Imports
 
-- May import: `core/` read models only.
+- May import: `core/` read models only; `core/delegation.py`'s `gather` reads the other Macs' over `core/remote.py`.
 - Imported by: nothing.
 
 ## Effect classes

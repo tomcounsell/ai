@@ -39,6 +39,13 @@ receive [--lookup]             record the message on stdin (JSON) in this Mac's
                                ledger, in the kernel job's environment: a hand-on
                                from another Mac's session; --lookup prints the
                                received id of the one it names, or null
+delegation --since ISO --until ISO
+                               this Mac's delegation record (task and turn
+                               metadata, each turn's agent tree, no content)
+                               for turns started in the window, as one JSON
+                               line, in the kernel job's environment; the
+                               dashboard's Delegation page reads every Mac's
+                               over ssh (core/delegation.py)
 health [--fix]                 this Mac's database probe, services and free disk,
                                as JSON, in the kernel job's environment; --fix
                                restarts a curably failing database and starts
@@ -1341,6 +1348,21 @@ def _realign() -> None:
     print(json.dumps({"kept": kept, "update": asyncio.run(go())}))
 
 
+def _delegation(since: str, until: str) -> None:
+    """`python -m core delegation` (`core/delegation.py`), in the kernel job's environment."""
+    from datetime import datetime
+
+    from core import delegation
+
+    _kernel_env()
+
+    async def go() -> dict:
+        async with await db.connect() as conn:
+            return await delegation.facts(conn, datetime.fromisoformat(since), datetime.fromisoformat(until))
+
+    print(json.dumps(asyncio.run(go())))
+
+
 def _health(fix: bool) -> None:
     """`python -m core health [--fix]` (`core/health.py`), in the kernel job's environment."""
     from core import health
@@ -1469,6 +1491,8 @@ def _sync(args) -> bool:
             print(f"{name}: {what}")
     elif args.command == "health":
         _health(args.fix)
+    elif args.command == "delegation":
+        _delegation(args.since, args.until)
     elif args.command == "receive":
         _receive(args.lookup)
     elif args.command == "realign":
@@ -1692,6 +1716,9 @@ def main() -> None:
     sub.add_parser("backup").add_argument("--plist", action="store_true")
     sub.add_parser("serve").add_argument("--plist", action="store_true")
     sub.add_parser("health").add_argument("--fix", action="store_true")
+    delegation_cmd = sub.add_parser("delegation")
+    delegation_cmd.add_argument("--since", required=True)
+    delegation_cmd.add_argument("--until", required=True)
     sub.add_parser("receive").add_argument("--lookup", action="store_true")
     sub.add_parser("realign")
     sub.add_parser("review-relay")

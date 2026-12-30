@@ -1,5 +1,6 @@
 """The status page: server-rendered HTML over `core/` read models, with
-one script (`static/app.js`: the task modal) and no forms. Every route
+one script (`static/app.js`: the task modal) and no form that changes
+anything (the Delegation page's window is a GET form). Every route
 answers GET only. Every value that came from the ledger is escaped. The
 database session is read-only (`default_transaction_read_only`), so
 nothing here can write a row.
@@ -11,6 +12,9 @@ nothing here can write a row.
                        each running turn, its processes and subagents
     /routines          each routine: last run, period spending, runs
     /attention         the attention log, newest first
+    /delegation        delegation aggregated over a window, every Mac's
+                       record read live (`core/delegation.py`), the
+                       splits as filters
     /task/ID           one task: what came after each merge, its status,
                        and its newest ledger rows, payloads cut
                        (`?all=1`: every row)
@@ -26,14 +30,14 @@ import html
 import json
 import time
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import psycopg
 from aiohttp import web
 
-from core import ledger, outcomes, rollout, routines, runs, tasks
+from core import delegation, ledger, outcomes, rollout, routines, runs, tasks
 from core.settings import settings
 
 # A task in one of these states has nothing left to run.
@@ -88,7 +92,13 @@ def task_link(task_id: str, text: str) -> str:
     return f'<a class=what href="/task/{esc(task_id)}">{esc(text)}</a>'
 
 
-NAV = (("/", "Tasks"), ("/live", "Live"), ("/routines", "Routines"), ("/attention", "Attention"))
+NAV = (
+    ("/", "Tasks"),
+    ("/live", "Live"),
+    ("/routines", "Routines"),
+    ("/attention", "Attention"),
+    ("/delegation", "Delegation"),
+)
 
 
 def health(services: list[dict[str, Any]]) -> str:
@@ -179,7 +189,9 @@ def project_tag(name: str | None) -> str:
 def where(t: dict[str, Any]) -> str:
     """The muted line under a task, as HTML: project (in its own colour) · kind · harness and model."""
     harness = f"{t['harness_name'] or ''} {t['model'] or ''}".strip()
-    return " · ".join(p for p in (project_tag(t["project"]), esc(kind(t["chat"], t["routine"])), esc(harness)) if p)
+    return " · ".join(
+        p for p in (project_tag(t["project"]), esc(kind(t["chat"], t["routine"])), esc(harness)) if p
+    )
 
 
 def badge(state: str) -> str:
@@ -454,7 +466,10 @@ async def task_page(conn, request: web.Request) -> web.Response:
         + "</h2>"
         + table(
             ["#row", "at", "type", "payload"],
-            [[esc(r["id"]), when(r["at"]), esc(r["type"]), f"<pre>{payload(r['payload'])}</pre>"] for r in shown],
+            [
+                [esc(r["id"]), when(r["at"]), esc(r["type"]), f"<pre>{payload(r['payload'])}</pre>"]
+                for r in shown
+            ],
         )
     )
     return await layout(conn, first_line(b.instruction, 80), body)
@@ -464,7 +479,9 @@ def payload(value: Any) -> str:
     """A ledger payload, escaped and cut to `PAYLOAD_SHOWN` characters."""
     text = json.dumps(value, default=str, sort_keys=True)
     more = len(text) - PAYLOAD_SHOWN
-    return esc(text[:PAYLOAD_SHOWN]) + (f"<span class=muted> … {more} more characters</span>" if more > 0 else "")
+    return esc(text[:PAYLOAD_SHOWN]) + (
+        f"<span class=muted> … {more} more characters</span>" if more > 0 else ""
+    )
 
 
 def facts(pairs: list[tuple[str, str]]) -> str:
@@ -636,6 +653,228 @@ async def routines_page(conn, request: web.Request) -> web.Response:
     return await layout(conn, "Routines", body)
 
 
+# The Delegation page's default window, and its named one (Tom's 08:36 post:
+# "1 November to 29 December, the period your 28 stories were searched from").
+WINDOW_DAYS = 30
+NAMED_WINDOW = ("2026-11-01", "2026-12-29")
+FILTERS = ("mac", "kind", "project", "type", "steps")
+STEPS = {"within": f"within {delegation.TENTH} steps", "past": f"past step {delegation.TENTH}"}
+
+
+def window(query) -> tuple[date, date]:
+    """The page's window as UTC days, both inclusive: `since` and `until`
+    (YYYY-MM-DD), by default the last `WINDOW_DAYS` days to today."""
+    today = datetime.now(UTC).date()
+    try:
+        until = date.fromisoformat(query.get("until") or today.isoformat())
+        since = date.fromisoformat(
+            query.get("since") or (until - timedelta(days=WINDOW_DAYS - 1)).isoformat()
+        )
+    except ValueError:
+        until, since = today, today - timedelta(days=WINDOW_DAYS - 1)
+    return since, until
+
+
+def bounds(since: date, until: date) -> tuple[datetime, datetime]:
+    """[since 00:00 UTC, the day after until 00:00 UTC)."""
+    return datetime(since.year, since.month, since.day, tzinfo=UTC), datetime(
+        until.year, until.month, until.day, tzinfo=UTC
+    ) + timedelta(days=1)
+
+
+def bars(counts: dict[int, int], what: str) -> str:
+    """One series of counts per value as plain SVG columns, each labelled with
+    its count and its value, its tooltip saying both."""
+    if not counts:
+        return "<p class=empty>None in this window.</p>"
+    keys = list(range(min(counts), max(counts) + 1))
+    top = max(counts.values())
+    w, h, pad = min(56, max(28, 300 // len(keys))), 120, 18
+    cols = ""
+    for i, k in enumerate(keys):
+        n = counts.get(k, 0)
+        bh = round((h - pad) * n / top) if n else 0
+        x = i * w
+        cols += (
+            f"<g><title>{esc(f'{what} {k}: {n}')}</title>"
+            f"<rect x={x} y=0 width={w} height={h + 20} fill=transparent />"
+            + (f"<rect x={x + 3} y={h - bh} width={w - 6} height={bh} rx=2 class=bar />" if n else "")
+            + f"<text x={x + w / 2} y={h - bh - 4} class=v>{n}</text>"
+            f"<text x={x + w / 2} y={h + 14} class=k>{k}</text></g>"
+        )
+    width = w * len(keys)
+    return (
+        f"<svg class=bars viewBox='0 0 {width} {h + 34}' width={width} height={h + 34} role=img "
+        f"aria-label='{esc(what)}'>{cols}<line x1=0 x2={width} y1={h} y2={h} class=axis />"
+        f"<text x={width / 2} y={h + 30} class=k>{esc(what)}</text></svg>"
+    )
+
+
+def share(value: float | None) -> str:
+    return "" if value is None else f"{value:.0%}"
+
+
+def num(value: Any) -> str:
+    return "" if value is None else esc(f"{value:,}")
+
+
+def tokens_text(n: int) -> str:
+    for unit, size in (("B", 10**9), ("M", 10**6), ("K", 10**3)):
+        if n >= size:
+            return f"{n / size:.1f}{unit}"
+    return str(n)
+
+
+def tile(label: str, value: str, note: str = "") -> str:
+    return f"<div class=tile><span>{esc(label)}</span><b>{value}</b><small>{esc(note)}</small></div>"
+
+
+def shape_rows(shapes: dict[str, dict[str, Any]], names: dict[str, str]) -> list[list[str]]:
+    return [
+        [esc(names[k]), num(v["n"]), share(v["none"]), num(v["median"]), num(v["p90"]), num(v["max"])]
+        for k, v in shapes.items()
+    ]
+
+
+async def delegation_page(conn, request: web.Request) -> web.Response:
+    q = request.query
+    since, until = window(q)
+    read = await delegation.gather(conn, *bounds(since, until))
+    chosen = {k: q.get(k) or None for k in FILTERS}
+    s = delegation.summary(read["macs"], **chosen)
+
+    def link(text: str, **change: str | None) -> str:
+        params = {"since": since.isoformat(), "until": until.isoformat(), **chosen, **change}
+        href = "/delegation?" + "&amp;".join(
+            f"{k}={html.escape(v, quote=True)}" for k, v in params.items() if v
+        )
+        on = all(chosen.get(k) == v for k, v in change.items()) if change else False
+        return f"<a href='{href}' class=chip{' aria-current=true' if on else ''}>{esc(text)}</a>"
+
+    def chips(name: str, values: list[tuple[str, str]]) -> str:
+        return (
+            f"<div><span class=muted>{name}</span> "
+            + link("all", **{name: None})
+            + "".join(link(label, **{name: v}) for v, label in values)
+            + "</div>"
+        )
+
+    hidden = "".join(f"<input type=hidden name={k} value='{esc(v)}'>" for k, v in chosen.items() if v)
+    named = f"/delegation?since={NAMED_WINDOW[0]}&amp;until={NAMED_WINDOW[1]}"
+    filters = (
+        f"<form class=filters method=get action=/delegation>{hidden}"
+        f"<label>from <input type=date name=since value={since.isoformat()}></label>"
+        f"<label>to <input type=date name=until value={until.isoformat()}></label>"
+        f"<button>Show</button> <a class=chip href=/delegation>last {WINDOW_DAYS} days</a>"
+        f" <a class=chip href='{named}'>1 Nov – 29 Dec</a></form>"
+        "<div class=filters>"
+        + chips("mac", [(m, m) for m in s["options"]["mac"]])
+        + chips("kind", [(k, k) for k in ("chat", "task", "routine")])
+        + chips("project", [(p, p) for p in s["options"]["project"]])
+        + chips("type", [(t, t) for t in s["options"]["type"]])
+        + chips("steps", list(STEPS.items()))
+        + "</div>"
+    )
+
+    macs = [m["machine"] for m in read["macs"]]
+    reached = (
+        f"Showing this Mac only: {macs[0]}, the only Mac the project specs name."
+        if not read["unreached"] and len(macs) == 1
+        else f"Showing all {len(macs)} Macs: {', '.join(macs)}."
+        if not read["unreached"]
+        else f"Showing {len(macs)} of {len(macs) + len(read['unreached'])} Macs: {', '.join(macs)}. Not reached: "
+        + "; ".join(f"{u['machine']} ({u['why']})" for u in read["unreached"])
+        + "."
+    )
+    began = ", ".join(
+        f"{m} on {datetime.fromisoformat(t).strftime('%-d %b %Y %H:%M')} UTC" if t else f"{m} not yet"
+        for m, t in s["tree_since"].items()
+    )
+    notes = (
+        f"<p class=note>{esc(reached)} Each Mac keeps its own record; this page reads each one live, every time it loads, and keeps no copy.</p>"
+        f"<p class=note>Subagent data starts on the day each Mac began recording each turn's agent tree ({esc(began)}). "
+        "Earlier runs show tasks only: their child tasks, turns, cost and tokens, with no subagents. "
+        "Older runs are not filled in. Codex turns and turns cut short record no tree either.</p>"
+    )
+    u = s["usd_micros"]
+    tiles = "<div class=tiles>" + "".join([
+        tile("turns", num(s["turns"]), f"{s['treed_turns']:,} with an agent tree"),
+        tile("turns with no subagent", share(s["turn"]["subagents"]["none"]), "of turns with a tree"),
+        tile("subagents per turn", f"{num(s['turn']['subagents']['median'])} · {num(s['turn']['subagents']['p90'])} · {num(s['turn']['subagents']['max'])}", "median · p90 · max"),
+        tile("depth per turn", f"{num(s['turn']['depth']['median'])} · {num(s['turn']['depth']['p90'])} · {num(s['turn']['depth']['max'])}", "median · p90 · max"),
+        tile("requests", num(s["requests"]), f"{s['from_chat']:,} started from a chat"),
+        tile("requests with no delegation", share(s["request_none"]), "no child task, no subagent"),
+        tile("depth per request", f"{num(s['request']['depth']['median'])} · {num(s['request']['depth']['p90'])} · {num(s['request']['depth']['max'])}", "median · p90 · max"),
+        tile("metered cost", usd(u["metered"]), f"subagents ≈ {usd(u['subagents'])} estimated"),
+    ]) + "</div>"  # fmt: skip
+    charts = (
+        "<div class=charts>"
+        f"<figure><h3>Turns by depth</h3>{bars(s['turn_depths'], 'deepest subagent')}</figure>"
+        f"<figure><h3>Turns by breadth</h3>{bars(s['turn_breadths'], 'most children of one agent')}</figure>"
+        f"<figure><h3>Requests by depth</h3>{bars(s['request_depths'], 'longest chain below the top')}</figure>"
+        "</div>"
+    )
+    shape_head = ["", "#n", "#none", "#median", "#p90", "#max"]
+    shapes = (
+        "<h3>Shape per turn <small class=muted>turns with a tree</small></h3>"
+        + table(shape_head, shape_rows(s["turn"], {
+            "subagents": "subagents", "depth": "depth (longest chain below main)",
+            "breadth": "breadth (most direct children of one agent)", "at_once": "most subagents running at once"}))
+        + "<h3>Shape per request <small class=muted>a task started from a chat or with no parent, with every task below it</small></h3>"
+        + table(shape_head, shape_rows(s["request"], {
+            "tasks": "tasks", "depth": "depth (task levels plus subagents)",
+            "breadth": "breadth (most child tasks of one task)", "at_once": "most child tasks running at once"}))
+    )  # fmt: skip
+    t = s["tenth"]
+    by_sub = t["started_by_subagent"]
+    unknown = f", {by_sub['unknown']:,} at a step not known" if by_sub["unknown"] else ""
+    tenth = (
+        "<h3>The tenth step</h3>"
+        + table(
+            ["subagents", "#count", "#tokens", "#cost (est.)"],
+            [[esc(STEPS[k]), num(t[k]["subagents"]), esc(tokens_text(t[k]["tokens"])), usd(t[k]["usd_micros"])]
+             for k in STEPS],
+        )
+        + f"<p class=note>Children a subagent started: {by_sub['before']:,} at or before its own step {delegation.TENTH}, "
+        f"{by_sub['after']:,} after it{unknown}. "
+        "Tokens and cost are recorded per agent, not per step, so one subagent's cost is not split at its tenth step.</p>"
+    )  # fmt: skip
+    tk = s["tokens"]
+    tokens_table = "<h3>Tokens</h3>" + table(
+        ["", "#input", "#cache write", "#cache read", "#output"],
+        [[esc(label), *(esc(tokens_text(tk[side][k])) for k in delegation.TOKENS)]
+         for side, label in (("main", "main agents"), ("subagents", "subagents"), ("untreed", "turns with no tree"))],
+    )  # fmt: skip
+    types = "<h3>By agent type</h3>" + (
+        table(
+            ["type", "#subagents", "#median steps", "#max steps", "#deepest", "#tokens", "#cost (est.)"],
+            [[esc(k), num(v["subagents"]), num(v["steps"]["median"]), num(v["steps"]["max"]), num(v["deepest"]),
+              esc(tokens_text(v["tokens"])), usd(v["usd_micros"])] for k, v in s["by_type"].items()],
+        )
+        if s["by_type"]
+        else "<p class=empty>No subagent in this window.</p>"
+    )  # fmt: skip
+    projects = "<h3>By project</h3>" + table(
+        ["project", "#turns", "#with a tree", "#subagents", "#deepest", "#requests", "#child tasks", "#metered"],
+        [[project_tag(k) if k else "<span class=muted>none</span>", num(v.get("turns", 0)), num(v.get("treed", 0)),
+          num(v.get("subagents", 0)), num(v.get("deepest", 0)), num(v.get("requests", 0)),
+          num(v.get("child_tasks", 0)), usd(v.get("usd_micros", 0))] for k, v in s["by_project"].items()],
+    )  # fmt: skip
+    body = (
+        f"<h2>Delegation <small>{since.strftime('%-d %b')} – {until.strftime('%-d %b %Y')}, UTC</small></h2>"
+        + notes
+        + filters
+        + tiles
+        + charts
+        + shapes
+        + tenth
+        + tokens_table
+        + types
+        + projects
+    )
+    return await layout(conn, "Delegation", body)
+
+
 def make_app(dsn: str | None = None) -> web.Application:
     """The application. Each request opens its own read-only session."""
     dsn = dsn or settings.dsn()
@@ -657,6 +896,7 @@ def make_app(dsn: str | None = None) -> web.Application:
         ("/task/{task_id}", task_page),
         ("/task/{task_id}/modal", task_modal),
         ("/attention", attention_page),
+        ("/delegation", delegation_page),
     ):
         app.router.add_get(path, view(page), allow_head=False)
     app.router.add_static("/static", Path(__file__).parent / "static")

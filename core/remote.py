@@ -21,17 +21,19 @@ def host(machine: str) -> str:
     return "-".join(machine.lower().split())
 
 
-async def ssh(host: str, command: str, stdin: bytes | None = None) -> tuple[int, str]:
+async def ssh(host: str, command: str, stdin: bytes | None = None, timeout: float = 300) -> tuple[int, str]:
     """Run `command` on `host`, with `stdin` when given: its exit status and
-    output; `NO_ROUTE` with ssh's own message when it could not connect."""
+    output; `NO_ROUTE` with ssh's own message when it could not connect, or
+    when it did not return in `timeout` seconds (then ssh is killed and reaped)."""
     proc = await asyncio.create_subprocess_exec(
         *SSH, host, command,
         stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
     )  # fmt: skip
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(stdin), 300)
+        out, _ = await asyncio.wait_for(proc.communicate(stdin), timeout)
     except TimeoutError:
         proc.kill()
-        return NO_ROUTE, "ssh did not return in 300 s"
+        await proc.wait()
+        return NO_ROUTE, f"ssh did not return in {timeout:g} s"
     return proc.returncode or 0, out.decode(errors="replace")

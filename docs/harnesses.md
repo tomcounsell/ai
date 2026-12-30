@@ -474,7 +474,8 @@ starting call is kept with nulls and named in `agents_skipped`. An
 unreadable session gives `no_agents`. Nothing of a prompt, an output, a
 tool's input or result, or a description is kept. `valor-record task`
 prints the tree under each `turn.ended` row; the dashboard's task modal
-shows each turn's subagent count, depth and cost.
+shows each turn's subagent count, depth and cost, and its Delegation page
+aggregates the trees of every Mac over a window (`core/delegation.py`).
 
 ## Metering through the gateway
 
