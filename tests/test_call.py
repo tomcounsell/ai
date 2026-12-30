@@ -367,6 +367,16 @@ async def a_call_of(
         gemini.updater = preparer
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
                     worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"))  # fmt: skip
+    update, the.updating = the._update, 0
+
+    async def counted_update():  # `settle` waits for a state update running
+        the.updating += 1
+        try:
+            await update()
+        finally:
+            the.updating -= 1
+
+    the._update = counted_update
     return brief, the
 
 
@@ -385,16 +395,24 @@ async def in_call(dsn, team, page=None, gemini=None, **kw):
 
 
 async def settle(the, s=3.0):
-    """Until every message pushed to Live is handled, every job is done, and every post is sent."""
+    """Until every message pushed to Live is handled, every job and usage write is done, every post is
+    sent, and no state update is due or running. Before Live's usage was written beside the receive loop
+    (task 18ee4bd5), its awaited write gave an update asked by a turn the time to begin."""
 
     def live_idle():
         return the.session is None or (the.session.inbox.empty() and not the.session.handling)
 
+    def idle():
+        return (
+            live_idle() and the.posts.empty() and not the.asking and not the.due.is_set()
+            and not getattr(the, "updating", 0) and not [j for j in [*the.jobs, *the.metering] if not j.done()]
+        )  # fmt: skip
+
     for _ in range(int(s / 0.02)):
         await asyncio.sleep(0.02)
-        if live_idle() and the.posts.empty() and not [j for j in the.jobs if not j.done()] and not the.asking:
+        if idle():
             await asyncio.sleep(0.05)
-            if the.posts.empty() and not the.jobs:
+            if idle():
                 return
     raise AssertionError("the call never settled")
 
