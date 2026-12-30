@@ -419,7 +419,13 @@ scheduler, supervisor, or watchdog on the machine.
   one card at a time, one project at a time (the project whose own first
   card ranks highest first; within it Do now, Delegate, Schedule, Drop),
   filtered by project and label, answered with one tap on the card. Its
-  "At Valor's Macs" tab is what needs someone at one of the Macs.
+  "At Valor's Macs" tab is what needs someone at one of the Macs. Its
+  "At your computer" tab (Tom, 2026-12-30) lists what waits on Tom at a
+  computer, for Yudame Tools' menu bar to read: each open card with a
+  Copy (`desk.at_computer`; such a card never goes to his Slack DM) and
+  each open Macs row, rewritten by the main Mac's watch after the Items
+  reconcile, only when it differs (`desk_answer.publish_computer`,
+  layout in [desk-standard.md](desk-standard.md)).
   Columns: Mac, Step, Command (to copy), Why, Status (`to do`, `done`),
   Added, Done, Context (a thread's permalink), Key. The watch's rows (key
   `<Mac>:<need>`) are added

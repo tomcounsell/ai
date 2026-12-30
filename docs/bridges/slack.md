@@ -474,7 +474,12 @@ own first card ranks highest first; within it Do now, Delegate, Schedule,
 Drop, then Order, then age), and a card that opens a project's run, or
 follows no earlier card, carries the project's name as its heading. A card
 leaves out an empty recommendation, context or link rather than print a
-filler line. Its "Open the thread" link is the first link in the row's Links, except
+filler line. An item with a Copy waits at Tom's computer and has no card
+(`desk.at_computer`, Tom, 2026-12-30; [plan](../plans/d4c7b143-at-your-computer.md)):
+it is never offered, not again after Later, and a card posted before its
+current Items row gained a Copy says "This one needs your computer, so it
+waits for you there, on your desk Sheet." (`AT_COMPUTER`), here and on a
+restart. Its "Open the thread" link is the first link in the row's Links, except
 that a bare `https://slack.com/archives/<C>/p<ts>` link (which opens a
 browser) is swapped for the workspace's own link from `chat.getPermalink`,
 which the Slack app opens in place ([plan](../plans/desk-card-links.md)):

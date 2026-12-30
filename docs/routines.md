@@ -267,7 +267,9 @@ The routines the kernel holds:
   `~/Desktop/Valor/asks/<Mac>.json`, and the main Mac puts every Mac's on
   the Items tab as rated cards, by Key in columns A to R only, a row closed
   once its ask is gone and never blanked or moved, and saves the answers
-  Tom gave on its cards to `~/Desktop/Valor/asks/desk/decisions.json`; each Mac delivers its own to
+  Tom gave on its cards to `~/Desktop/Valor/asks/desk/decisions.json`, and
+  rewrites the "At your computer" tab from the Items and Macs tabs
+  (`desk_answer.publish_computer`) when it differs; each Mac delivers its own to
   what waits on them first in its next run (a question's answer, or a
   "From Tom's Desk" report to the sessions waiting in that thread). Then
   each Mac rewrites the desk Sheet of each person among its projects, one
