@@ -233,7 +233,7 @@ class TaskAnswer(_ChatTask):
             await self._child(conn, action.target)
             pair = await self.said(conn, action.payload)
             question = await session.answer(
-                conn, action.target, ledger.heard(pair) if pair else str(action.payload.get("text") or ""),
+                conn, action.target, _text(pair, action.payload),
                 by=_by(pair, action.payload), via=str(action.payload.get("via") or "chat"),
                 question_id=action.payload.get("question_id") or None, said=pair,
             )  # fmt: skip
@@ -246,7 +246,7 @@ class TaskAnswer(_ChatTask):
                 pair = await self.said(conn, action.payload)
             except broker.Failed:
                 return None
-        text = ledger.heard(pair) if pair else str(action.payload.get("text") or "").strip()
+        text = _text(pair, action.payload).strip()
         for r in rows:
             if r["type"] == "question.answered" and r["payload"].get("text") == text:
                 return {"task_id": action.target, "question_id": r["payload"].get("question_id")}
@@ -460,6 +460,19 @@ class TaskUsed(_ChatTask):
             ):
                 return {"task_id": action.target, "used_id": r["payload"]["used_id"]}
         return None
+
+
+OWN = "Valor's own answers to the rest, not {by}'s:"
+
+
+def _text(pair: dict | None, payload: dict) -> str:
+    """An answer's text: the pair, verbatim (`ledger.heard`), then any of
+    Valor's own answers to the items the person left (`text`), marked as
+    Valor's; without a pair, Valor's text alone."""
+    own = str(payload.get("text") or "").strip()
+    if pair is None:
+        return own
+    return "\n\n".join(x for x in (ledger.heard(pair), own and f"{OWN.format(by=pair['by'])}\n{own}") if x)
 
 
 def _by(pair: dict | None, payload: dict) -> str:

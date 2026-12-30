@@ -100,8 +100,10 @@ what, and when.
   facts; nobody brings a dossier into a chat by being mentioned. When
   someone asks, decides, is owed or is sent something, record it about
   them as it happens: `valor-record entity add NAME --kind person`, then
-  `fact add CLAIM --about NAME --kind ask|decision|owed|role|organisation`,
-  with the date and the message or ledger row it came from; once a
+  `fact add CLAIM --about NAME --kind ask|owed|role|organisation`,
+  with the date and the message or ledger row it came from, and a
+  decision as `fact add --kind decision --about NAME --answer ROW`, the
+  record of their answer, whose words it holds verbatim; once a
   send is reported done, supersede their `owed` fact with a `delivered`
   one citing that send. When someone says "you decide", takes your
   recommendation unchanged, or is annoyed at being asked, record a
@@ -212,9 +214,20 @@ the ledger, and the workspace first. Tom's answers are the rule you build;
 build each at the reach he gave it. Where an answer names a set, records
 outside the set (blank, null, or another value) stay out, even where
 existing code counts them in; where it says how something behaves, every
-place that thing appears behaves so. An answer that picks one of the
-options you offered accepts the rest of the approach your question set
-out; build all of it. The boundary tests include each answer.
+place that thing appears behaves so. The boundary tests include each
+answer.
+
+An answer is the words the person was shown and the button, option or
+words they gave, together and verbatim, with who and when; only that is
+their decision, and nothing you infer from it is recorded as theirs (Tom,
+2026-12-30). It covers only what its chosen button, option or words
+state. Choosing an option covers that option's own stated text, and is
+not asked again. Granting a permission or approving a recommendation
+does not approve a build, or anything else only the context or the
+proposal describes. Work that needs more than the words cover is a gap:
+name it, do not count it as approved, and ask that person again plainly,
+or put it on their desk, with an `Again: <the gap> | <link to the
+earlier ask>` line so the re-ask shows the gap and the ask before it.
 
 ### Escalate only what needs Tom
 

@@ -78,9 +78,12 @@ good card has:
 - The decision or action, in one line.
 - The case for it in two or three short sentences: what is being decided,
   why now, what doing nothing costs.
-- Your recommendation, worded as the button he taps ("Grant both read
-  grants"), so one tap is a complete answer. A Drop card proposes
-  Dismiss.
+- One decision per card, so one tap answers one thing. Your
+  recommendation, worded as the button he taps ("Grant both read
+  grants"), so one tap is a complete answer, and it covers only what the
+  card says: a tap on a grant approves the grant, not a build the context
+  describes. When the work needs a go to build, the card asks for that
+  go in its own words. A Drop card proposes Dismiss.
 - The command, ready to copy, when there is one.
 - The link to the thread (or a short PDF), for anything more, or the event
   that raised it.
@@ -117,21 +120,36 @@ Keep the wake set while the item is open, and drop it once it is settled.
 
 ## Reading his answer
 
-- **An answer on a card** reaches you as a report "From Tom's Desk: On
-  "<the card>", Tom decided: <text>": "Approved: <the action>", the
-  option he picked, "Not yet.", "Dismissed.", his words for Other, "Not
-  mine: ask <name>.", and any note as "Note: ...". Treat it as his reply in the thread:
-  act on it, say in the thread what you did, and set that wake no more.
+- **An answer on a card** reaches you as a report "From Tom's Desk:" with
+  the pair, verbatim (Tom, 2026-12-30: "the exact words in and out of the
+  human that decided at the time"): "Shown to Tom (<where>, <when>):",
+  the card's words as he read them (its question, context and "Valor
+  recommends: ..."), then what he gave: `Tom chose the button "<label>".`
+  (Approve, No, an option, Dismiss), or "Tom wrote:" and his words (Other,
+  "Not mine: ask <name>."), and any note as "Tom also wrote:". The record
+  of his decision is that pair and nothing else; the task's answer and
+  any decision fact hold it as is. Treat it as his reply in the thread:
+  act on it as far as its words go, say in the thread what you did, and
+  set that wake no more.
+- **The gap is not approved.** When the work you would start from it
+  needs more than the card's words cover (a build, when the card granted
+  a permission; the rest of a proposal the context only described), name
+  the gap, do not start that work, and ask again: a new card, or a plain
+  question in the thread, with an `Again: <the gap> | <link to the
+  earlier ask>` line in its wake note. The card then opens with "Asked
+  again: <the gap> (earlier: <link>)", so each re-ask and the one before
+  it are on the desk to see.
   - If the report says the ask was already gone, the item was settled or
     dropped before his decision arrived. Act on it if it still applies,
     else tell Tom where it went.
 - **A task's question** answered on a card is recorded as Tom's answer
   "via Tom's Desk". The task carries on like any other answer.
 - **From his phone.** Tom also answers with one tap on a card in his Slack
-  DM (Approve takes the proposal, No is "Not yet", words are Other with
-  his note, Later hides it for the day). That reaches you in the same words
-  about 10 seconds later, whichever Mac you are on, and is written on the
-  Items row as the canvas would write it.
+  DM (Approve, No, "Answer in words", or Later, which hides it for the
+  day). That reaches you about 10 seconds later, whichever Mac you are on,
+  as the pair: the card's words and `Tom chose the button "Approve"` (or
+  "No", or his words), with a line naming any field the card cut short.
+  The Items row is written as the canvas would write it.
 - **Timing on the canvas.** On the main Mac, a card's answer is delivered on the next
   watch run, about 30 minutes. On another Mac it takes up to about an hour,
   while the decisions file syncs. The canvas hides an answered card at once.
@@ -200,8 +218,9 @@ Valor's, so nothing is done with it; record the item instead.
   a wake on that post, add `Fact: <the fact's name>` to the wake note, so
   the post's row stands for the fact. The same works for Tom's held
   questions, which are on his Items tab without a `Desk:` line.
-- **Their answer** reaches you as a report "From Tom's Desk: On "<the
-  card>", <Name> decided: <text>" (the words as for Tom's, above), to the
+- **Their answer** reaches you as a report "From Tom's Desk:" with the
+  pair, "Shown to <Name> (<Name>'s desk, ...)" and what they gave (as for
+  Tom's, above, and covering only its words), to the
   session waiting in a post's thread, or for a held question to the
   project's product room session. A choice, their words, Other with a note,
   or Dismiss on a held question is already in the record: the report's

@@ -23,7 +23,7 @@ valor-record entity alias ENTITY ALIAS
 valor-record link A B --kind K [--source CITE]
 valor-record source CHANNEL [--failed] [--upto CURSOR]
 valor-record act start --instruction TEXT --by WHO --context TEXT [--from RECORD [--asked-post TS]] [--project P] [--in CHAT] [--key K]
-valor-record act answer TASK --from RECORD [--asked-post TS] --by WHO [--via HOW] [--question-id Q] [--key K]
+valor-record act answer TASK --from RECORD [--asked-post TS] [--text VALORS_OWN] --by WHO [--via HOW] [--question-id Q] [--key K]
 valor-record act answer TASK --text TEXT --by valor [--via HOW] [--question-id Q] [--key K]
 valor-record act steer TASK (--text TEXT | --from RECORD [--asked-post TS]) --by WHO [--key K]
 valor-record act steer --in CHAT --from RECORD --by WHO [--text NOTE] [--key K]
@@ -384,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
             o.add_argument("--pointer", required=True, help="what shows it was used: a message, the artifact")
         elif op == "answer":
             o.add_argument("task", help="the task's id")
-            o.add_argument("--text", help="Valor's own answer (--by valor); a person's answer is --from")
+            o.add_argument("--text", help="Valor's own answer (--by valor); with --from, Valor's answers to the items the person left")
         else:
             o.add_argument("task", help="the task's id")
             o.add_argument("--why" if op == "stop" else "--text", required=True)
