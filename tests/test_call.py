@@ -1564,6 +1564,51 @@ def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next
     else:
         assert c.the.say_next  # for the next reply
 
+@pytest.mark.parametrize("asks", [True, False])
+def test_a_view_that_comes_in_while_a_reply_waits_to_be_released_waits_for_it(dsn, team, quick, monkeypatch, asks):
+    """The kernel's suite under load (2026-12-30): a reply Live had finished waited for its `meet.say`
+    to be released, with nothing under way and no line of Valor's yet; the view came in, the call
+    took that for a pause, and gave the view over his "shall we ...?". A reply waiting to be released
+    is under way: the view waits for it, and after a question is kept for the next reply; after a
+    plain line it is given once the reply has played."""
+    say = call.Call._say
+
+    async def slow(self, payload):
+        await asyncio.sleep(0.5)  # the release, slower than `QUIET_S`
+        return await say(self, payload)
+
+    monkeypatch.setattr(call.Call, "_say", slow)
+    gate = asyncio.Event()
+    second = "Meanwhile, shall we take the link test next?" if asks else "Meanwhile, the link test is green."
+
+    async def worker(question):
+        await gate.wait()
+        return "Walk it Monday: the tests miss real users."
+
+    async def go():
+        c = await in_call(dsn, team, alone(), worker=worker)
+        q = "Which walk is best for stage?"
+        c.gemini.minds += [["Let me think that through properly.", ("ask", {"question": q, "view": True})]]
+        c.gemini.minds += [[second]]
+        await says(c, TOMS, "Valor, what do you think?")
+        assert await until(lambda: c.the.asking)
+        await says(c, TOMS, "Ok.")
+        assert await until(lambda: second in c.gemini.spoken)
+        c.gemini.minds += [["I'd walk it Monday, since the tests miss real users."]]
+        gate.set()  # in while the second reply waits to be released
+        assert await until(lambda: c.the.say_next or c.the.told[-1:] and "already made" in c.the.told[-1])
+        assert await until(lambda: any(second in line for line in c.the.lines if "] Valor (spoke" in line))
+        await asyncio.sleep(1.0)
+        await settle(c.the)
+        turns = [p for p in c.gemini.prompts if call.NOW_VIEW.format(name=TOM) in p]
+        await finish(c)
+        return c, turns
+
+    c, turns = run(go())
+    assert len(turns) == (0 if asks else 1)
+    assert bool(c.the.say_next) == asks
+
+
 def test_an_answer_whose_post_fails_is_retold_in_valors_words_copied_whole_and_never_kept_as_posted(
     dsn, team, quick
 ):
@@ -3874,9 +3919,9 @@ def test_a_lane_that_fails_ends_the_call_saying_why(dsn, team, quick, monkeypatc
 
     monkeypatch.setattr(call.Call, "_tick", broken)
 
-    async def go():
-        c = await in_call(dsn, team)
-        return await asyncio.wait_for(c.running, 15)
+    async def go():  # not `in_call`: its waits race the call this ends at once (the kernel's suite, 2026-12-30)
+        _brief, the = await a_call_of(dsn, team, Page(), Gemini())
+        return await asyncio.wait_for(the.run(), 15)
 
     reason = run(go())
     assert reason == "Valor's call process failed: ValueError('the mix broke')"

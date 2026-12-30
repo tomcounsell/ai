@@ -2196,11 +2196,13 @@ class Call:
 
     async def _quiet_moment(self, still: Callable[[], bool]) -> bool:
         """Until a moment for a turn of Valor's own in a 1:1 (`_answer_when_quiet`): he is quiet with no
-        reply under way, and no one has spoken for `QUIET_S` since his last reply ended, while `still`
+        reply under way or waiting for its say's release (a held "shall we ...?" read as quiet, and a view
+        was given over it; the kernel's suite under load, 2026-12-30), and no one has spoken for `QUIET_S` since his last reply ended, while `still`
         holds and the one person is here. False when one of those ends first."""
         while still() and len(self.present) == 1 and not self.leaving.is_set():
             if (
                 self.out is None and self.reply is None and not self.heard and self.heard_at is None
+                and not any(r.over is not None and not r.over.done() for r in self.replies.values())
                 and self.now() - max(self.last_voice, self.said_at) >= QUIET_S
             ):  # fmt: skip
                 return True
