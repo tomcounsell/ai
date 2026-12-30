@@ -1,72 +1,72 @@
 # Group calls: Valor speaks only when spoken to (task f1996893)
 
-A defect with a recorded case (Tom, #valor-dev, 2026-12-30 14:13 UTC): in a client's group Zoom
-call (call a2d4eca19d19, 2026-12-30 13:44-13:48 UTC, the Captain, gemini-live-1 at fcac3cc00)
-Valor spoke four times, none of them to him, and was asked to leave.
+A defect with a recorded case (Tom, #valor-dev, 2026-12-30 14:13 UTC): in a client's group Zoom call
+(call a2d4eca19d19, 2026-12-30 13:44-13:48 UTC, the Captain, gemini-live-1 at fcac3cc00) Valor spoke
+four times, none to him, and was asked to leave.
 
-## What happened (recording 0:00 = 13:44:47 UTC; the recording's two channels measured per 0.1 s)
+## What happened (recording 0:00 = 13:44:47 UTC; both channels measured per 0.1 s)
 
-| # | rec. | meet.log | Live's turn | What Valor said | Addressed? | Someone talking at his first sound? |
-|---|------|----------|-------------|-----------------|------------|------|
-| 1 | 1:49.6 | 2284-2285 | 13febbe58260 | a "joined late, caught up" line | no name in what Live heard | yes: a person had resumed 0.7 s before, under him to 1:50.3 |
-| 2 | 2:09.5 | 2288-2292 | d96bd3a4bd89 | a decision read-back (`settle`, unasked) | no name in what Live heard | no; the person spoke 0.6 s in and cut him off |
-| 3 | 2:38.2 | 2296-2298 | 7b2ce9e85d45 | "here to support the team" | no: spoken *about* him, third person | in a 1.0 s pause, mid-sentence |
-| 4 | 2:52.3 | 2301-2302 | 5ca413e7e6cd | "tracking well, ready for what's next" | no | the person resumed 0.1 s after |
+| # | rec. | meet.log | Live's turn | Valor said | Line it answered (Live's transcript) | Someone talking at his first sound? |
+|---|------|----------|-------------|-----------|------|------|
+| 1 | 1:49.6 | 2284-2285 | 13febbe58260 | a "joined late" line | a person's mid-sentence, no name | yes, 0.7 s into their going on |
+| 2 | 2:09.5 | 2288-2292 | d96bd3a4bd89 | an unasked `settle` read-back | "Yeah, absolutely.", no name | no; cut off 0.6 s in |
+| 3 | 2:38.2 | 2296-2298 | 7b2ce9e85d45 | "here to support the team" | about him in the third person, "he"/"him", no name | in a 1.0 s mid-sentence pause |
+| 4 | 2:52.3 | 2301-2302 | 5ca413e7e6cd | "tracking well" | "That's good.", no name | the person went on 0.1 s after |
 
-Observed: 8 turn ends from Live, 4 spoken, 4 empty; 0 of the 4 named him. No lookup, nudge, agenda
-opener or worker answer was involved (no `told Live (a reply asked)` line). Gemini, asked to listen to
-the recording, heard each one start as a person was mid-sentence or about to go on.
+Observed: no answered line matched `Call.named` (moment 3's included); no lookup, nudge, agenda
+opener, worker answer or `told Live (a reply asked)` in the log.
 
-## The cause
+**Cause.** Since f2ed4737b Live decides every turn (`live_config`, core/call.py:1040, a turn ends after
+`END_SILENCE_MS`); the group rule is only instruction text (`Call._here`, :2680), ignored 4 of 4.
+The one mind's code rule (`_turn_end`: named or follows, then `call.addressed`) went with it, and before
+his first sound only the person answered could stop a reply (`_speakers`, :1690).
 
-Live's own turn-taking. Since f2ed4737b (2026-12-29) Live decides every turn itself: automatic
-activity detection ends a turn after `END_SILENCE_MS` and Live may reply to any of them
-(`core/call.py` `live_config`, line ~1040). The group rule is only text in its instruction
-(`Call._here`, line ~2680, "Answer only what names you or follows straight on from your answer");
-the code rule the one mind had (`_turn_end`: `self.named.search(text) or follows`) went with it.
-Live ignored the text 4 of 4 times. Nothing in a group stops a reply starting while someone else
-speaks: before his first sound only the person answered counts (`_speakers`, line ~1690), and Live's
-picture of who spoke is the mix.
+## The fix: Live still decides when; the call decides whether it plays (group only, 1:1 unchanged)
 
-## The fix (Live keeps deciding; the call decides what is heard)
+1. **Spoken to.** In `_begin` a group reply gets a verdict, a future that its audio release (`_say`)
+   and its tool calls (`_tools`) await before acting. A *candidate* is the stretch it answers when it
+   matches `named` (misheard too), or follows: the first line from the person Valor answered
+   (`reply.to`) with Valor's own spoken line the last before it. A candidate is judged by the
+   `call.addressed` judgement restored from f2ed4737b^ (rule 10: Gemini first, 48 of 48 on that
+   plan's cases, 0.48 s median; given the line and the six before), so a line *about* him, or the
+   person turning to someone else, is not to him. `to_valor` plays; `not_to_valor` drops; an abstention,
+   a failure or no answer in 2 s plays (a named line leans answered: unanswered named questions were
+   the 2026-11-18 case). Not a candidate: dropped with no judgement. A typed line's reply is the chat's
+   and is not judged.
+2. **Dropped** means no `meet.say`, no audio, and every tool call in it answered "not done: no one
+   spoke to you; say nothing" with none acting (no `ask`, `post`, `settle` recorded, `backlog`,
+   `open_decisions` offering or counting, `person`, `leave`); at turn_complete its `say` answers stay in
+   `say_next` (not given); `kept` resends what was said meanwhile; Live is told once it was not heard
+   and why (the cut-off note, generalised).
+3. **Nothing asked for in a group.** The only spoken turn the call itself asks for in a group is
+   `_say_unposted`; in a group the failed post becomes a kept note (`told`) for the next reply to him,
+   never a turn. So no pending flag and no race between a note and a VAD turn.
+4. **Never over someone.** A reply that plays holds its first sound until no one has been voiced for
+   `GAP_S` (0.5 s): a backchannel delays it. The person it answers speaking `BARGE_S` in the hold drops
+   it (they went on; what they say next is judged afresh). Still held after `HOLD_S` (8 s), it drops, and
+   a kept note says its answer to that person was not heard, to give when they next speak to him.
+   Once sounding, only the person answered cuts him off (2026-11-05, kept).
 
-In a group (more than one other person), in `Call._begin`, when Live begins a reply:
-
-1. **Spoken to, or dropped.** The reply plays only when it is a turn the call asked for (a worker's
-   answer, a failed post, a typed line: `_answer`), or what it answers names Valor (`self.named`, the
-   stretch or the line before it with Valor silent since), or follows straight on from his own spoken
-   answer. Otherwise it is dropped before any sound, through the one cut-off path (`_cut_off`, its note
-   generalised): no audio, what is said meanwhile resent once Live's turn ends (`kept`), and Live told
-   it was not said and why. A dropped turn's `post` is not posted and its `settle` records the decision
-   with no read-back posted.
-2. **Never over someone.** At his first sound (`_say`, release), anyone voiced in the last
-   `CHANGE_S` drops the reply the same way; once he is sounding, only the person answered cuts him off
-   (the 2026-11-05 rule, kept).
-
-1:1 calls unchanged. `_here`'s text stays: it is the judgement of whether a named line is to him;
-the code is the floor under it (as the one mind had name/follows, then `call.addressed`). This is the
-call's turn rule (Tom, 2026-11-17 and this case), not governance: it limits no capability of Valor's
-work. Docs: `docs/bridges/meet.md`'s "Live decides itself" paragraph.
+This is the call's turn rule (Tom, 2026-11-17, and this case), restoring a removed behaviour; it
+limits no capability. The restored judgement task's `guard` field says so. Docs: `docs/bridges/meet.md`.
 
 ## Out of scope
 
-Typed lines in a group (answered in the chat, as now); Live's VAD settings; the transcript missing a
-line (case 2's "should he take them too", heard on the recording, not in Live's transcript); Zoom
-speaker labels.
+Typed lines; Live's VAD settings; a name the transcriber missed (the recording has one before moment 2
+not in Live's transcript); Zoom speaker labels.
 
 ## Tests
 
-- `tests/test_call.py`, the case replayed with the fake Live: the four moments (an unnamed stretch,
-  an unasked `settle`, a line about him, an unnamed follow-up), each begun by Live and dropped: no
-  `meet.say` released, no audio, no read-back post, the decision still recorded, Live told. Boundaries:
-  his name in the stretch; in the line before with him silent since; the next line after his own answer;
-  a misheard name (`MISHEARD`); a worker's answer asked aloud; someone voiced at his first sound (dropped)
-  and voiced 1 s before (plays); the answered person cutting in after he starts (cut, as now); a 1:1
-  unnamed line (still answered). Existing tests whose group replies assume Live may answer unnamed lines
-  are updated.
-- Live, on this Mac with Valor's own devices (`tests/test_live_meet.py`, the `GROUP` script it holds:
-  two devices talking to each other and about him, with named questions between): count of Valor's
-  replies to `side`/`about` lines (must be 0) and named questions answered (all, gap each).
-- Live replay of this call's other channel (`tests/test_live_replay.py`, recording outside the repo)
-  before and after: times Valor spoke, times over someone. Times and counts only.
+- `tests/test_call.py` with the fake Live and a fake judge: the four moments replayed, each dropped
+  (no say, no audio, no post, no decision recorded, Live told). Boundaries: named + `to_valor` plays;
+  named + `not_to_valor` (about him) drops; misheard name; judge fails or is slow (plays); follows:
+  the answered person's first line plays, another person's line and their second line drop; a tool
+  call as a dropped reply's first event acts on nothing; a dropped reply keeps `say_next`; a failed
+  post in a group is a note, never a turn; first sound held over a 0.3 s backchannel then plays;
+  answered person going on in the hold drops; held past `HOLD_S` drops with the note; 1:1 unnamed
+  still answered. Existing tests assuming unnamed group replies are updated.
+- Live, Valor's own devices (`tests/test_live_meet.py`, its `GROUP` script: two devices talking to
+  each other and about him, named questions between), run twice: replies to `side`/`about` lines
+  (must be 0), replies whose first sound fell while another device was voiced (must be 0), each named
+  question answered with its gap.
 - Full suite under 5 minutes; merge; each Mac's update job; heads confirmed.
