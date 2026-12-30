@@ -33,20 +33,13 @@ Item 2 stands as written.
 
 ## What is built
 
-1. **Tab names and order, on every write.** The data tab (the sheet's one
-   `GRID` tab, found by type, not by id) is titled `ITEMS` ("Items", the
-   existing constant, the standard's name for the data); the canvas (its
-   non-grid tab) is titled `PERSON_TAB` ("Desk") and is first. `write_desk`
-   reads the tabs' properties first on every pass (the one `get` it already
-   makes, moved up) and, only when they differ, sends one `batchUpdate`:
-   rename the data tab first, then the canvas, then move the canvas to index
-   0 (no move when it is already there). Values and formatting then use
-   `'Items'!` and the data tab's id. So a canvas Gemini names itself, or one
-   Tom moves, is put right by the watch's next pass (30 min), as each desk's
-   own account; existing sheets (the shared one included) are fixed the same
-   way, with no hand rename and no one-off script. `open_desk` titles its new
-   sheet's tab `Items`. Desk, not another name: the canvas's name on Tom's
-   Desk and in the standard's prompt and checklist; nothing reads better.
+1. **Canvas named Desk and first, on every pass.** `front(sheet, google)`,
+   called by `write_items` after `items_tab`: the canvas (the non-grid tab
+   titled Desk, else the only one not kept as "(old)") named Desk and moved
+   to index 0; a grid tab already called Desk renamed "Desk (old)" first;
+   nothing sent when right, with no canvas, or with two new canvases.
+   Desk, not another name: the canvas's name on Tom's Desk and in the
+   standard's prompt and checklist.
 2. **A name finds a person by any whole part of it, across the client.** One
    step, `_person(conn, group, name)`, replaces the per-project lookups in
    `asks`, `_live` and `open_desk`: from every project of the client, each
@@ -59,10 +52,10 @@ Item 2 stands as written.
    name. A word only in a claim never picks anyone. `record.desk_rows` (which
    catches nothing now) and `desk_open` return the `LookupError` as their 404.
 3. **`--email` shares a live desk.** Observed 2026-12-30: the shared sheet
-   has a writer, an owner and a commenter, so a second create could lower a
-   writer. `open_desk` on any desk with an email lists the file's
-   permissions (`emailAddress`) and creates the commenter one only when that
-   email holds none; then returns the id. `--answer` works alongside.
+   has a writer, an owner and a commenter. `_share`, on new and live desks,
+   lists the file's permissions and, for that email (any case): none, a
+   writer is created with no Drive email; commenter or reader, raised to
+   writer (the canvas writes need edit access); writer or owner, kept.
 4. **Wording.** The toms-desk skill's "Someone else's desk": two tabs (Desk,
    the canvas, first; Items, read-only), the watch keeps the names and order,
    a first name finds them, an ambiguous one lists the matches, `--email` on a
@@ -73,9 +66,10 @@ Item 2 stands as written.
 
 ## Out of scope
 
-Moving person desks onto the full standard (29-column Items, a canvas that
-writes answers); the commenter vs editor role; canvases for the three other
-desks; sending any sheet to anyone; posting.
+Moving person desks onto the full standard (main's task 1df4971b did it);
+rebuilding any canvas, John's included (its heading reads "Cards" and it
+shows only the rows it was built with: the standard's fix-up prompt, a
+follow-up); canvases for the other desks; sending any sheet; posting.
 
 ## The unknown, first in the build: does a canvas survive its data tab's rename?
 
@@ -89,29 +83,20 @@ If the copy has no canvas, the check happens live, below. Delete the copy after.
 
 ## Rollout order
 
-Old code reads `'Desk'!A1:Z` and finds its tab by that title, so a renamed
-sheet fails on a Mac still on old code (and `keep` stops there). No hand
-rename: the new code renames each desk on its own Mac's pass. Merge, update
-all four Macs; the client's desk is kept by its project's Mac (the Bald), so
-its first new pass is the rename. Then at once: read each desk's tabs through
-Drive (the shared one: canvas "Desk" first, data "Items"; the others: data
-"Items") and open the shared canvas in the Cowboy's browser as valor@yuda.me.
-Cards show: done. Broken: send the fix-up prompt there at once, from that
-browser and account, and check it against the Checklist. Only if the prompt
-fails: revert the merge, roll the revert out, rename the tabs back
-("Desk" data, "Cards" canvas first), and report it.
+Main's `keep` and this one both read Items, so no Mac on either code fails on
+a sheet the other changed. Merge, update all four Macs; each desk's first new
+pass adds Items (main) and puts the canvas first as Desk (this). Then read each
+desk's tabs through Drive (John's: Desk canvas first, Items, Desk (old)) and
+open John's canvas in the Cowboy's browser as valor@yuda.me.
 
 ## Tests (tests/test_desk.py, tests/test_kernel.py as they sit)
 
-- Legacy sheet (data "Desk" GRID, canvas "Cards" at 1): one batchUpdate,
-  data renamed before canvas, canvas moved to 0; values to `'Items'!`.
-- The shared sheet's real state (canvas "Cards" at 0): rename only, no move.
-- Data tab not sheetId 0: found by type. Already right: no layout batchUpdate.
-  No canvas: data tab named, nothing moved. Unchanged rows still write nothing.
-- `open_desk` new: tab titled Items; shared once with `--email`.
-- Live desk + `--email` the file lacks: one create, same id; email already
-  holding a role (writer): no create; live without email: no list, no
-  create; live + `--answer` + `--email`: both.
+- `front` via `write_items`: a pre-standard sheet (canvas "Cards", grid
+  "Desk") ends Desk canvas, Items, Desk (old); a canvas behind Items moves
+  first; a hand-migrated desk is left as it is; no canvas: nothing moved; a
+  second pass sends nothing; two new canvases are left alone.
+- Live desk + `--email`: none, one writer created once; commenter (any case)
+  raised to writer; writer kept; owner never lowered; with `--answer` too.
 - A first name, a surname, the full name and an alias part (made-up names)
   find the one person in `rows` and `open_desk`; two people of one first name
   in two projects of one client: the error names both; a word only in a
