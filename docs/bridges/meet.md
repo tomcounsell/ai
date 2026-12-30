@@ -104,7 +104,9 @@ against a new Meet with a second device of Valor's account
   sounds. A turn the call asked for (a failed post said aloud, a worker's
   answer at a 1:1's pause) with nothing said since, and a typed line's, are
   not judged. A dropped reply has no `meet.say`, its tool calls do nothing
-  (`NOT_DONE`), its answers stay to say, what is said meanwhile is sent
+  (`NOT_DONE`; but `leave` when the words name him: "Valor, you can leave"
+  with talk after it was judged not to him in that call replayed), its
+  answers stay to say, what is said meanwhile is sent
   again once Live's turn ends, and Live is told (`NOT_SAID`). A reply that
   may sound waits for `GAP_S` (0.5 s) of quiet from everyone for its first
   sound; the person it answers going on drops it, and talk going on

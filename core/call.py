@@ -1414,6 +1414,7 @@ class Reply:
     said: asyncio.Task | None = None
     verdict: asyncio.Future | None = None  # whether it may sound (`Call._gate`); None: it may
     unheard: bool = False  # dropped before a sound, as no one spoke to him (`Call._drop`)
+    line: str = ""  # the words it answers, as the call judged them (`Call._gate`)
 
 
 class _Performer:
@@ -1927,7 +1928,7 @@ class Call:
             return
         line = self.lines[at]
         name, _, text = line.partition("] ")[2].partition(" (")
-        text = text.partition("): ")[2]
+        text = reply.line = text.partition("): ")[2]
         after_him = at > 0 and "] Valor (spoke" in self.lines[at - 1]
         if len(self.present) > 1 and not self.named.search(text) and not (after_him and reply.to == self.last_to):
             self._spawn(self._verdict(reply, None, f"{name} was not talking to you"))
@@ -2037,6 +2038,12 @@ class Call:
             reply = await self._begin()
             if reply.verdict is not None:
                 await asyncio.shield(reply.verdict)
+            if reply.unheard and fc.name == "leave" and self.named.search(reply.line):
+                # Leaving says nothing over anyone: "Valor, you can leave" with talk after it was judged not
+                # to him, and he stayed (call a2d4eca19d19 replayed, 2026-12-30).
+                self.leave(LEAVES.get(words_of(str(args.get("why") or "")), "Valor left the call"))
+                out.append(types.FunctionResponse(id=fc.id, name=fc.name, response={"result": LEAVING}))
+                continue
             if reply.unheard:  # before it acts: an unasked read-back was spoken (call a2d4eca19d19)
                 out.append(types.FunctionResponse(id=fc.id, name=fc.name, response={"result": NOT_DONE}))
                 continue

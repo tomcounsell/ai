@@ -962,6 +962,26 @@ def test_a_dropped_reply_asks_the_worker_nothing_and_keeps_the_answer_to_say(dsn
     assert c.the.say_next == [("When did the import ship?", "Tuesday.")]
 
 
+@pytest.mark.parametrize("named", [True, False])
+def test_a_dropped_reply_still_leaves_when_the_words_name_him(dsn, team, quick, named):
+    """"Valor, you can leave" with talk to the others after it, judged not to him, left him in the call
+    (call a2d4eca19d19 replayed, 2026-12-30): leaving says nothing over anyone. Unnamed, it stays."""
+    words = ("Valor, you can leave. Anyway, I think that's a good step." if named
+             else "You can leave it there. Anyway, that's a good step.")  # fmt: skip
+
+    async def go():
+        c = await in_call(dsn, team, judge=Judge())
+        c.gemini.minds += [[("leave", {"why": "asked"})], ["Goodbye."]]
+        await says(c, LOGAN, words)
+        await settle(c.the)
+        left = c.the.leaving.is_set()
+        await finish(c)
+        return c, left, await effects(dsn, c.the.id)
+
+    _, left, done_ = run(go())
+    assert left == named and said_texts(done_) == []
+
+
 def test_a_turn_the_call_asks_for_is_said_and_one_begun_on_new_words_is_judged(dsn, team, quick):
     """A failed post said aloud (`_say_unposted`) is a turn the call asked for: said, unjudged. Words heard
     before Live's reply to it began are what it answers, so that reply is judged."""
