@@ -66,7 +66,9 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    `--hand` once on each of the four Macs after rollout, then plain for
    the after count.
 6. **Text.** These are rewritten: the persona's "Know the people"
-   (`persona/conduct.md` and its `docs/persona.md` mirror); ops.md's
+   (`persona/conduct.md` and its `docs/persona.md` mirror: record culture,
+   hours, style, rules and trust; alias a sender's `<channel>:<sender_id>`
+   to the person they are; what is owed or asked is a task or wait); ops.md's
    private notes (open loops from waits and tasks, and `--kind` no longer
    `owed`/`ask`); product-sheet's "after shipping" line (the item's task
    or wait closes); the `valor-record person` and call `person` tool
