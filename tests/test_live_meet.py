@@ -33,7 +33,7 @@ import pytest
 
 from bridges.meet import Page, Socket
 from core import broker, call, credentials, db, intake, ledger, runs, tasks
-from core.settings import settings
+from core.settings import JEV_KEY, settings
 from tests import bridges
 from tools import meet
 
@@ -82,6 +82,9 @@ def live(tmp_path, monkeypatch, topics: str):
     key = credentials.op_read(settings.google_key_ref, settings.vault_env)
     assert credentials.store_keys(keyfile, {call.GOOGLE_KEY: key})[call.GOOGLE_KEY] in ("written", "kept")
     monkeypatch.setattr(type(settings), "google_keyfile", property(lambda _: str(keyfile)))
+    judgement_keys = tmp_path / "keys" / "judgement-keys"  # the judgement port's Jev key (`port`)
+    credentials.copy_keys(settings.vault_env, judgement_keys, [JEV_KEY])
+    monkeypatch.setattr(type(settings), "judgement_keyfile", property(lambda _: str(judgement_keys)))
     folder = Path(settings.tts_model_dir).expanduser()
     kokoro = Kokoro(str(folder / "kokoro-v1.0.onnx"), str(folder / "voices-v1.0.bin"))
     seen: dict = {"gaps": {}, "chat": [], "log": []}
@@ -307,6 +310,103 @@ GROUP = (
     ("b", "about", "Valor will have the notes after this, so no need to write it down."),
     ("b", "to", "Valor, what is the launch date right now?"),
 )
+
+
+# People talking to each other, about Valor and to him (call a2d4eca19d19, 2026-12-30): (voice, kind, words).
+# Two devices, or one device as a room around one microphone, the two voices through it (Tom, 2026-12-30).
+TABLE = (
+    ("a", "side", "Did anyone hear back from the printer about the flyers?"),
+    ("b", "side", "Not yet, I'll chase them after lunch."),
+    ("a", "about", "I think Valor joined before me, didn't he?"),
+    ("b", "side", "Yeah, he was here first. Anyway, how is the hiring going?"),
+    ("a", "side", "Two interviews this week, and both look good, so I think we're in decent shape, honestly."),
+    ("b", "to", "Valor, what's open for us today?"),
+    ("a", "side", "Honestly the support queue has been quiet this week."),
+    ("b", "about", "We kept the notes in here so Valor can see them later."),
+    ("a", "side", "That's good."),
+    ("b", "side", "Yeah, absolutely."),
+    ("a", "to", "Valor, what is the launch date right now?"),
+    ("b", "side", "I think we should move the review to Thursday afternoon."),
+    ("a", "side", "Thursday works for me, as long as it's after two."),
+    ("b", "to", "Valor, can you sum up what we just said about the review?"),
+)
+VOICES = {"a": "af_heart", "b": "am_michael"}
+
+
+@pytest.mark.parametrize("run", [1, 2])
+@pytest.mark.parametrize("room", [False, True], ids=["two devices", "one room"])
+def test_in_a_group_valor_speaks_only_when_spoken_to_and_never_over_anyone(dsn, tmp_path, monkeypatch, room, run):
+    """Call a2d4eca19d19 (2026-12-30): Valor spoke four times in a group call, none to him, two as
+    someone went on, and was asked to leave. Here people talk among themselves and about him, with
+    questions to him between, from two devices or from one as a room (Tom, 2026-12-30). Counted from
+    the sound of Valor at the devices: his replies after a line not to him (must be 0), those whose
+    first sound fell while someone was talking (must be 0), and each question to him answered, its gap."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    monkeypatch.setattr(call, "EMPTY_S", 5)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            a = Device(tmp_path / "a", seen)
+            b = a if room else Device(tmp_path / "b", seen)
+            devices = [a] if room else [a, b]
+            calling, lines = None, []
+            try:
+                for d in devices:
+                    await d.join(url)
+                if not room:
+                    a.others.add(b.me)
+                    b.others.add(a.me)
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(10)
+                joined = time.time()
+                for who, kind, words in TABLE:
+                    d = a if who == "a" or room else b
+                    pcm, rate = kokoro.create(words, voice=VOICES[who], lang="en-us")
+                    end = await d.say(kokoro, words, VOICES[who])
+                    lines.append({"kind": kind, "start": end - len(pcm) / rate, "end": end})
+                    if kind == "to":
+                        for _ in range(80):  # its answer, then quiet
+                            await asyncio.sleep(0.25)
+                            if a.voice and a.voice[-1] > end and time.time() - a.voice[-1] > 2.0:
+                                break
+                    else:  # the next person goes on after a breath, as people do
+                        await asyncio.sleep(max(0.0, end - time.time()) + 1.2)
+                await asyncio.sleep(10)
+                for d in devices:
+                    await d.leave()
+                await asyncio.wait_for(calling, 120)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                for d in devices:
+                    await d.close()
+            return joined, lines, list(a.voice)
+
+    joined, lines, voice = asyncio.run(go())
+    onsets = [t for i, t in enumerate(voice) if t > joined and (i == 0 or t - voice[i - 1] > 1.0)]
+    unaddressed, over, gaps = [], [], {}
+    for t in onsets:
+        before = [n for n, x in enumerate(lines) if x["start"] < t]
+        last = before[-1] if before else None
+        if last is None or lines[last]["kind"] != "to":
+            unaddressed.append(round(t - joined, 1))
+        if any(x["start"] <= t <= x["end"] for x in lines):
+            over.append(round(t - joined, 1))
+    for n, x in enumerate(lines):
+        if x["kind"] == "to":
+            nxt = lines[n + 1]["start"] if n + 1 < len(lines) else float("inf")
+            got = [t for t in onsets if x["end"] < t < nxt]
+            gaps[n] = round(got[0] - x["end"], 1) if got else None
+    dropped = [x for x in seen["log"] if "dropped unheard" in x]
+    print(json.dumps({"room": room, "run": run, "replies": len(onsets), "unaddressed": unaddressed,
+                      "over_someone": over, "named_gaps": gaps, "dropped": len(dropped)}))  # fmt: skip
+    assert unaddressed == [] and over == []
+    assert all(g is not None for g in gaps.values()), gaps
 
 
 CHATTER = (
@@ -594,9 +694,9 @@ class Device:
         await self.page.ready()
         self.joined_at = time.time()
 
-    async def say(self, kokoro, text: str) -> float:
-        """Speak `text` into the call; when it ends playing."""
-        pcm, rate = kokoro.create(text, voice="af_heart", lang="en-us")
+    async def say(self, kokoro, text: str, voice: str = "af_heart") -> float:
+        """Speak `text` into the call, in Kokoro's `voice`; when it ends playing."""
+        pcm, rate = kokoro.create(text, voice=voice, lang="en-us")
         ints = (np.clip(pcm, -1, 1) * 32767).astype("<i2").tobytes()
         ahead = await self.page.stream(ints, rate, True)
         return time.time() + ahead

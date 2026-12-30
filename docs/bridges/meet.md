@@ -87,11 +87,28 @@ against a new Meet with a second device of Valor's account
   `STRETCH_S` (3 s) with none, said by whoever spoke most in it; the reply
   answers the last line's speaker. A worker's answer that comes while a
   reply is under way is said at the next pause: only a reply begun after
-  Live was told it counts as giving it. Live decides itself what to answer: with
+  Live was told it counts as giving it. Live decides when to answer, told: with
   one other person here, all they say, except what they plainly say to
   someone else (told it was all his, the mind argued that aloud for two
   minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him or
-  follows straight on from his answer (`Call._here`). Its instruction
+  follows straight on from his answer (`Call._here`). Whether a reply it
+  began sounds is the call's (`Call._gate`), from the words, never from who
+  spoke, as a room around one microphone is one participant (Tom,
+  2026-12-30): Live answered four lines of a group call none of which were
+  to him, its instruction unheeded, and he was asked to leave (call
+  a2d4eca19d19, 2026-12-30). In a group a line naming him (misheard too) or
+  the answered person's first line straight after his answer is judged
+  (`call.addressed`, `Call._judge`); any other is dropped. With one
+  participant every line is judged. Judged not to him, the reply is
+  dropped before a sound; unsure, failed or later than `JUDGE_S` (2 s), it
+  sounds. A turn the call asked for (a failed post said aloud, a worker's
+  answer at a 1:1's pause) with nothing said since, and a typed line's, are
+  not judged. A dropped reply has no `meet.say`, its tool calls do nothing
+  (`NOT_DONE`), its answers stay to say, what is said meanwhile is sent
+  again once Live's turn ends, and Live is told (`NOT_SAID`). A reply that
+  may sound waits for `GAP_S` (0.5 s) of quiet from everyone for its first
+  sound; the person it answers going on drops it, and talk going on
+  `HOLD_S` (8 s) drops it with its answer kept for them (`UNHEARD`). Its instruction
   (`Call._context`, replaced whenever it changes, `send_context_update`) is
   `call.system` with the persona's "In a call", "Live audio" and "How
   product decisions are made", who is here, the call's one live state

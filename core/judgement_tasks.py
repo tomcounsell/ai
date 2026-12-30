@@ -361,5 +361,57 @@ ADDRESSED = JudgementTask(
     primary="gemini",
 )
 
-TASKS: tuple[JudgementTask, ...] = (JUDGE, BREADTH, OVERLAP, HANDLING, COMPLETED, ADDRESSED)
+# Whether a call's line, from its words, is said to Valor, so a reply Live began to it may sound
+# (`Call._judge`; docs/bridges/meet.md). Live answered four lines of a group call none of which were to
+# him, its instruction's rule unheeded, and he was asked to leave (call a2d4eca19d19, 2026-12-30); a room
+# around one microphone comes as one participant, so the words decide, never who spoke (Tom, 2026-12-30).
+# Gemini first: on made-up lines shaped as the 2026-11-30 and 2026-12-02 group calls' cases, 48 of 48
+# right, 0.48 s median (docs/plans/b9cf7466-group-call-ack.md, restored from before f2ed4737b).
+CALL_ADDRESSED_LABELS = {
+    "to_valor": "said to Valor now: the speaker asks him something, tells him something or greets him, "
+    "expecting him to answer; a question straight on from his last answer, with no one else addressed; or, with "
+    "one person here and no sign of others with them, what they say",
+    "not_to_valor": "not said to him: said to someone else, talk among the others, about him (his name, or he "
+    "or him, inside what one person tells another), or quoting or imagining words to him (you could say hey "
+    "Valor, do X); the usual answer",
+}
+CALL_ADDRESSED = JudgementTask(
+    site="call.addressed",
+    questions=(
+        Question(
+            id="to",
+            text=(
+                "Valor is an AI teammate in a live voice call; the transcriber often writes his name "
+                "misheard (Val, Vala, Valer, Bala). One participant's audio may be several people around one "
+                "microphone, talking among themselves: the lines show it (they ask and answer each other, name "
+                "each other); then only what is said to Valor is his. Is the last line, just said, said to "
+                "Valor, so he should answer it now?"
+            ),
+            kind=Kind.PICK,
+            labels=CALL_ADDRESSED_LABELS,
+            proceed=frozenset(CALL_ADDRESSED_LABELS),
+        ),
+    ),
+    inputs={
+        "line": "the line just said, as `name: text`, from Live's transcript of the call",
+        "before": "the call's lines before it, the last six, one per line, or (nothing)",
+        "here": "who is in the call besides Valor",
+    },
+    error_cost="low",
+    floor={"primary": 0.7, "fallback": 0.7},
+    on_abstain="caution",
+    on_failure="caution",
+    consumer={
+        "proceed": "to_valor lets the reply Live began sound (core/call.py, `_judge`); not_to_valor drops it "
+        "unheard",
+        "caution": "the reply sounds: a line that may be to him leans answered",
+    },
+    serves="Mission item 1",
+    guard="none: the call's turn rule, when Valor speaks (Tom, 2026-11-17: a group call he does not lead), no gate on "
+    "his work",
+    calibrated=None,
+    primary="gemini",
+)
+
+TASKS: tuple[JudgementTask, ...] = (JUDGE, BREADTH, OVERLAP, HANDLING, COMPLETED, ADDRESSED, CALL_ADDRESSED)
 BY_SITE = {t.site: t for t in TASKS}

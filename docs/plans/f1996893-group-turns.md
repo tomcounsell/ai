@@ -38,9 +38,12 @@ his first sound only the person answered could stop a reply (`_speakers`, :1690)
    `open_decisions` offering or counting, `person`, `leave`); at turn_complete its `say` answers stay in
    `say_next` (not given); `kept` resends what was said meanwhile; Live is told once it was not heard
    and why (the cut-off note, generalised).
-3. **Nothing asked for in a group.** The only spoken turn the call itself asks for in a group is
-   `_say_unposted`; in a group the failed post becomes a kept note (`told`) for the next reply to him,
-   never a turn. So no pending flag and no race between a note and a VAD turn.
+3. **Turns the call asks for.** A failed post said aloud (`_say_unposted`) answers what was asked or is
+   the recording notice; it stays a turn (`_answer` marks `asked_turn`), unjudged only when the next
+   reply begins with nothing new heard, else judged as any; cleared on that reply or an empty turn.
+5. **One participant may be a room** (Tom, 2026-12-30: the team around a table, Valor on speaker). With
+   one other participant every line is a candidate and judged from its words; the judgement is told who
+   is here and that one participant may be several people.
 4. **Never over someone.** A reply that plays holds its first sound until no one has been voiced for
    `GAP_S` (0.5 s): a backchannel delays it. The person it answers speaking `BARGE_S` in the hold drops
    it (they went on; what they say next is judged afresh). Still held after `HOLD_S` (8 s), it drops, and

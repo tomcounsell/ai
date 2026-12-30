@@ -325,6 +325,7 @@ def quick(monkeypatch):
     monkeypatch.setattr(call, "MIX_S", 0.02)
     monkeypatch.setattr(call, "STRETCH_S", 0.3)
     monkeypatch.setattr(call, "QUIET_S", 0.3)
+    monkeypatch.setattr(call, "GAP_S", 0.0)  # Live's replies here come at once; its own wait is 1.8 s
 
 
 async def until(check, s=5.0):
@@ -347,6 +348,7 @@ async def a_call_of(
     preparer=None,
     starts=None,
     target="new",
+    judge=None,
 ):
     async def ready_now():
         return ready
@@ -366,7 +368,8 @@ async def a_call_of(
     if preparer is not None:  # the state's updates, the call's model's
         gemini.updater = preparer
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
-                    worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"))  # fmt: skip
+                    worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"),
+                    judge=judge)  # fmt: skip
     update, the.updating = the._update, 0
 
     async def counted_update():  # `settle` waits for a state update running
@@ -806,6 +809,228 @@ def test_what_is_heard_while_the_session_reconnects_is_sent_to_the_next(dsn, tea
 
     first = next(kw["audio"].data for k, kw in run(go()).sent if k == "realtime")
     assert len(first) >= 2 * int(0.4 * call.RATE) and any(first)  # Tom's half second, in one send
+
+
+# -- whether a reply Live began may sound (call a2d4eca19d19, 2026-12-30) ------------------------------
+
+
+class Judge:
+    """The judgement port as a call asks it `call.addressed`: the words in `to` are said to him, the
+    rest not, those in `unsure` abstain; each answered `delay` s on, or `fail` raised."""
+
+    def __init__(self, to=(), unsure=(), delay=0.0, fail=None):
+        self.to, self.unsure, self.delay, self.fail = set(to), set(unsure), delay, fail
+        self.asked: list[dict[str, str]] = []
+
+    async def judge(self, task, inputs, *, task_id, ref, dsn):
+        assert task.site == "call.addressed"
+        self.asked.append(dict(inputs))
+        await asyncio.sleep(self.delay)
+        if self.fail is not None:
+            raise self.fail
+        words = inputs["line"].partition(": ")[2]
+        picked = {} if words in self.unsure else {"to": "to_valor" if words in self.to else "not_to_valor"}
+        return SimpleNamespace(answered=True, payload={"picked": picked})
+
+
+def unheard(c) -> list[str]:
+    return [t for t, _ in c.session.contents() if t.startswith("[note] Not said, and no one heard it")]
+
+
+def test_in_a_group_the_four_lines_live_answered_unaddressed_are_dropped_unheard_and_a_named_one_is_said(
+    dsn, team, quick
+):
+    """Call a2d4eca19d19 (2026-12-30), in made-up words: Live answered a person mid-thought, an "absolutely"
+    with an unasked read-back (`settle`), a line about him, and a "that's good", none naming him, and he
+    was asked to leave. Each is dropped before a sound: no say, no audio, its tool not done (no read-back
+    posted, no decision recorded), Live told; none is judged, as none names him. Then a line naming him,
+    judged to him, is said."""
+    judge = Judge(to={"Valor, what's the launch date?"})
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        c.gemini.minds += [
+            ["I'm caught up and ready."],
+            [("settle", {"ids": ["t1/q1"], "readback": "That settles everyone trying every form."})],
+            ["That settles it."],
+            ["I'm here to help the team."],
+            ["We're on track."],
+            ["Thursday the ninth."],
+        ]
+        for who, words in ((LOGAN, "so it's smart that everyone tries every form, because"),
+                           (TOMS, "Yeah, totally."),
+                           (LOGAN, "He isn't meant to cut in. We've been trying him on a few calls."),
+                           (TOMS, "That's good."), (LOGAN, "Valor, what's the launch date?")):  # fmt: skip
+            await says(c, who, words)
+            await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == ["Thursday the ninth."]
+    assert len(c.page.streams) == 1 and c.page.posts == [call.JOIN_LINE]
+    assert not c.the.decided and ("settle", call.NOT_DONE) in c.gemini.results
+    assert len(unheard(c)) == 4
+    assert [a["line"] for a in judge.asked] == ["Logan: Valor, what's the launch date?"]
+    assert judge.asked[0]["here"] == f"Logan, {TOM}"
+
+
+@pytest.mark.parametrize(
+    ("words", "judged", "sounds"),
+    [
+        ("Valor, can you hear us?", {"to": {"Valor, can you hear us?"}}, True),
+        ("Vala, can you hear us?", {"to": {"Vala, can you hear us?"}}, True),  # misheard
+        ("I think Valor joined before me.", {}, False),  # about him
+        ("We kept it here so Valer can see it.", {}, False),
+        ("Valor, can you hear us?", {"unsure": {"Valor, can you hear us?"}}, True),
+        ("Valor, can you hear us?", {"fail": RuntimeError("down")}, True),
+        ("Valor, can you hear us?", {"delay": 1.0}, True),  # later than `JUDGE_S`
+    ],
+)
+def test_in_a_group_a_line_naming_him_sounds_unless_judged_not_to_him(dsn, team, quick, monkeypatch, words,
+                                                                      judged, sounds):
+    monkeypatch.setattr(call, "JUDGE_S", 0.3)
+    judge = Judge(**judged)
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        c.gemini.minds.append(["Yes."])
+        await says(c, LOGAN, words)
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == (["Yes."] if sounds else [])
+    assert [a["line"] for a in judge.asked] == [f"Logan: {words}"]
+    assert len(unheard(c)) == (0 if sounds else 1)
+
+
+@pytest.mark.parametrize("then", ["the one answered", "someone else", "a second line"])
+def test_in_a_group_only_the_answered_persons_next_line_follows_his_answer(dsn, team, quick, then):
+    """Straight on from his answer is the first line of the person he answered, judged; another
+    person's line ("Logan, lunch after?") or their line after another is not to him."""
+    judge = Judge(to={"Valor, when do we ship?", "And QA?"})
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        c.gemini.minds += [["Monday."], ["Done Friday."]]
+        await says(c, LOGAN, "Valor, when do we ship?")
+        await settle(c.the)
+        if then == "a second line":
+            c.gemini.minds.insert(0, [])
+            await says(c, LOGAN, "Okay.")
+            await settle(c.the)
+        await says(c, TOMS if then == "someone else" else LOGAN, "And QA?")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    follows = then == "the one answered"
+    assert said_texts(done_) == ["Monday.", *(["Done Friday."] if follows else [])]
+    assert len(judge.asked) == (2 if follows else 1)
+
+
+def test_a_dropped_reply_asks_the_worker_nothing_and_keeps_the_answer_to_say(dsn, team, quick):
+    """Its tool calls are answered before they act: an `ask` that ran would bring an answer to say
+    unasked. An answer it was told to say stays to say, for a reply to him."""
+    asked = []
+
+    async def worker(question):
+        asked.append(question)
+        return "x"
+
+    async def go():
+        c = await in_call(dsn, team, worker=worker, judge=Judge())
+        c.the.say_next = [("When did the import ship?", "Tuesday.")]
+        await c.the._show()
+        c.gemini.minds += [[("ask", {"question": "What is the error rate?"})], ["Let me check, and Tuesday."]]
+        await says(c, LOGAN, "The import went fine I think.")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert asked == [] and said_texts(done_) == [] and ("ask", call.NOT_DONE) in c.gemini.results
+    assert c.the.say_next == [("When did the import ship?", "Tuesday.")]
+
+
+def test_a_turn_the_call_asks_for_is_said_and_one_begun_on_new_words_is_judged(dsn, team, quick):
+    """A failed post said aloud (`_say_unposted`) is a turn the call asked for: said, unjudged. Words heard
+    before Live's reply to it began are what it answers, so that reply is judged."""
+    judge = Judge()
+
+    async def go():
+        page = Page()
+        c = await in_call(dsn, team, page, judge=judge)
+        c.gemini.minds.append(["The notes link is in the thread."])
+        c.the.unposted.append("the notes link")
+        assert await until(lambda: c.page.streams)
+        await settle(c.the)
+        c.the.asked_turn = True  # asked for, and the reply begun after new words
+        c.gemini.minds.append(["Something else."])
+        await says(c, TOMS, "Lunch after this?")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == ["The notes link is in the thread."]
+    assert [a["line"] for a in judge.asked] == []  # unnamed in a group: dropped unjudged
+
+
+def test_one_participant_may_be_a_room_so_every_line_is_judged_by_its_words(dsn, team, quick):
+    """Tom, 2026-12-30: the team around a table, Valor on speaker, one participant's audio. Their talk
+    among themselves is dropped; a line to him is said."""
+    judge = Judge(to={"Valor, what did we decide on the launch?"})
+
+    async def go():
+        c = await in_call(dsn, team, alone(), judge=judge)
+        c.gemini.minds += [["I don't know."], ["Thursday."]]
+        await says(c, TOMS, "Did the printer send the proofs? No, I'll chase them.")
+        await settle(c.the)
+        await says(c, TOMS, "Valor, what did we decide on the launch?")
+        await settle(c.the)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert said_texts(done_) == ["Thursday."] and len(judge.asked) == 2
+
+
+@pytest.mark.parametrize("over", ["a backchannel", "the one answered goes on", "talk going on"])
+def test_a_reply_waits_for_quiet_for_its_first_sound_and_never_starts_over_someone(
+    dsn, team, quick, monkeypatch, over
+):
+    """Two of call a2d4eca19d19's four began as a person went on. A reply holds its first sound for
+    `GAP_S` of quiet: a backchannel from another delays it; the person answered going on drops it (what
+    they say next is answered afresh); talk going on past `HOLD_S` drops it, its answer kept for them."""
+    monkeypatch.setattr(call, "GAP_S", 0.5)
+    monkeypatch.setattr(call, "HOLD_S", 1.0)
+    loop_times = []
+
+    async def go():
+        page = Page()
+        page.on_stream = lambda: loop_times.append(asyncio.get_running_loop().time())
+        c = await in_call(dsn, team, page, judge=Judge(to={"Valor, status?"}))
+        c.gemini.minds.append(["All green."])
+        await says(c, LOGAN, "Valor, status?")
+        who, seconds = {"a backchannel": (TOMS, 0.3), "the one answered goes on": (LOGAN, 0.6),
+                        "talk going on": (TOMS, 1.6)}[over]  # fmt: skip
+        await talk(c.the, who, seconds)
+        stopped = asyncio.get_running_loop().time()
+        await asyncio.sleep(1.0)
+        await settle(c.the)
+        await finish(c)
+        return c, stopped, await effects(dsn, c.the.id)
+
+    c, stopped, done_ = run(go())
+    if over == "a backchannel":
+        assert said_texts(done_) == ["All green."] and loop_times[0] >= stopped + 0.4
+    else:
+        assert said_texts(done_) == [] and c.page.streams == [] and len(unheard(c)) == 1
+    assert (call.UNHEARD.format(name="Logan") in c.the.told) == (over == "talk going on")
 
 
 def test_in_a_group_live_is_told_to_answer_only_what_names_him_or_follows_his_answer(dsn, team, quick):
