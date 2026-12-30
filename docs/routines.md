@@ -409,7 +409,8 @@ The kinds of scheduled work this design carries:
 - **Workspace reclaim.** Not a routine: the resident kernel's own pass
   (`Kernel.reclaim`, [workspace.md](workspace.md)) removes a finished
   task's workspace after two hours and an idle one's after five days, and
-  makes it again when something reaches the task.
+  makes it again when something reaches the task. Under 20 GB free it also
+  removes idle open tasks' cargo `target/`.
 - **The expiry sweep.** Described below. Mission item 5 and the governance
   constraint.
 - **Watched conditions.** Checking each committed decision's conditions for
