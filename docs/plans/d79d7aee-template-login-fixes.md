@@ -9,7 +9,8 @@ this repo, in the task directory's `findings.md`.
 Work happens in a clone of the template (task dir `src/django-project-template`),
 on branch `valor/login-fixes`, from main 55fe62c. One PR from valorengels.
 The repo's practice is that valorengels merges its own PRs (#14–#29 all merged
-by valorengels): merge once its CI is green.
+by valorengels). Because this is auth code in a public template, the build only
+opens the PR; it is merged after this task's review round passes, with CI green.
 
 ## Present in the template, fixed here (each its own commit with a test)
 
@@ -41,11 +42,39 @@ by valorengels): merge once its CI is green.
    password reset. Unknown usernames count the same as known ones, so the lock
    reveals nothing about which accounts exist. A password reset clears the
    lock (`SetPasswordForm.save` path in the reset-confirm view).
+   Doc trade-offs, stated in the doc section: the limit holds across
+   processes only with a shared cache (Redis via `REDIS_URL`); the LocMemCache
+   fallback in `settings/database.py` counts per process, so the effective
+   limit is 5 × workers. A per-username lock lets anyone who knows a username
+   block its password sign-in for 15 minutes; accepted, and a password reset
+   lifts it.
    Tests: 4 failures then the right password signs in; 5 failures then the
    right password is refused; the lock lifts after 15 minutes (time moved,
    cache entry expiry); success clears the count; one username's lock leaves
    another username alone; admin login locked the same way; unknown username
-   locks with the same message; reset clears it.
+   locks with the same message; reset clears it. Every new test clears the
+   cache in setUp (an autouse fixture in the root `conftest.py`
+   clears it for all tests, so no test inherits counts from another), and the
+   existing login and admin tests that post wrong passwords are re-run to
+   confirm none trips the lock.
+4. **The emailed sign-in code is short and guessable.**
+   `User.four_digit_login_code` (`apps/common/models/user.py:118`) is the last
+   4 digits of an unkeyed MD5 of id, email and last login, so anyone knowing
+   those computes it, and 1 in 10^4 guesses it; every `@example.com` account
+   gets the fixed `1234`. `get_login_url` puts it in a `?code=` link and
+   `send_login_code_email` (Loops) mails it. Nothing in the template accepts
+   the code yet, but a project that wires it in inherits the hole. Fix, reusing
+   `django.core.signing`: `login_code` is a `TimestampSigner`-signed token
+   (salt `login-link`, keyed by `SECRET_KEY`) over the user's id and last-login
+   time; `User.check_login_code(code, max_age=...)` returns True only for this
+   user's unexpired token whose last-login still matches, so a link stops
+   working once the user signs in and after 24 hours by default. The fixed
+   `1234` is removed. `get_login_url` uses the new code. The two existing
+   `four_digit_login_code` tests are replaced.
+   Tests: a code checks true for its user; false for another user, a tampered
+   or truncated code, a 4-digit code, after expiry, and after the user signs
+   in (last_login moves); a code made under another `SECRET_KEY` is refused;
+   an `@example.com` account gets a real token, not `1234`; the URL carries it.
 
 Docs: the template's matching doc in `docs/` gets the current behaviour
 (one short section), per its CLAUDE.md.
@@ -53,12 +82,11 @@ Docs: the template's matching doc in `docs/` gets the current behaviour
 ## Not in the template (project code the template never had)
 
 Sign-up taking over an existing account; invite links any member could mint;
-short guessable sign-in codes; sign-up revealing which emails have accounts;
+sign-up revealing which emails have accounts;
 an unauthenticated checkout that provisions accounts; provisioning by email
 lookup (the template's Stripe webhook already prefers the user id);
 client IP from a client-set header; open OAuth redirects; inbound mail acting
-for an unauthenticated sender. The template has no sign-up, invites, sign-in
-codes, checkout view, OAuth server or inbound mail; its team add/role/remove
+for an unauthenticated sender. The template has no sign-up, invites, checkout view, OAuth server or inbound mail; its team add/role/remove
 views are already owner/admin-gated.
 
 ## Out of scope
