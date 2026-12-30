@@ -45,7 +45,6 @@ def said(
     by: str,
     via: str,
     at: datetime | str | None = None,
-    link: str = "",
     cut: tuple[str, ...] | list[str] = (),
     cut_at: int = 0,
     identity: str = "",
@@ -59,7 +58,7 @@ def said(
     goes in it."""
     when = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if isinstance(at, datetime) else str(at or "")
     return {
-        "shown": shown, "gave": gave, "chose": chose, "reacted": reacted, "spoken": spoken, "by": by, "via": via, "at": when, "link": link,
+        "shown": shown, "gave": gave, "chose": chose, "reacted": reacted, "spoken": spoken, "by": by, "via": via, "at": when,
         "cut": list(cut), "cut_at": cut_at, "identity": identity, "note": note,
     }  # fmt: skip
 
@@ -81,8 +80,6 @@ def heard(s: dict[str, Any]) -> str:
         lines += [f"{s['by']} wrote:", gave]
     if (s.get("note") or "").strip():
         lines += [f"{s['by']} also wrote:", s["note"].strip()]
-    if s.get("link"):
-        lines.append(s["link"])
     return "\n".join([*lines, REACH])
 
 

@@ -882,7 +882,7 @@ def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never
         chat = root["task_id"]
         await thread_post(dsn, waiting, dm, at(20), at(10), "Which colour? I recommend blue.")
         reply = await tom_says(dsn, dm, "blue, but darker", at(30), reply_to=at(10), topic_id=at(10))
-        lone = await tom_says(dsn, dm, "Another thought", at(40))
+        await tom_says(dsn, dm, "Another thought", at(40))
         under_none = await tom_says(dsn, dm, "and this", at(50), reply_to=at(40), topic_id=at(40))
         async with await db.connect(dsn) as conn:
             b = await tasks.brief(conn, chat)

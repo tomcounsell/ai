@@ -1857,8 +1857,10 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
     assert [r[desk.ASK_KEY] for r in rows] == [key]
     assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
     assert [r["text"].split("\n", 1)[1].rsplit("\n", 1)[0] for r in heard] == [
-        "Decide the launch price\n\nDecide the launch price\n\nButtons: Done (Proposed) | Not yet | Other | Dismiss\n"
-        f"Tom wrote:\n40 a month\n{ledger.REACH}"  # what the canvas showed him
+        (
+            "Decide the launch price\n\nDecide the launch price\n\nButtons: Done (Proposed) | Not yet | Other | Dismiss\n"
+            f"Tom wrote:\n40 a month\n{ledger.REACH}"
+        )  # what the canvas showed him
     ]
     assert heard[0]["text"].startswith("Shown to Tom (Tom's Desk, canvas, ")
     assert after == []
