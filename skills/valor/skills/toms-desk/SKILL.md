@@ -216,7 +216,8 @@ Valor's, so nothing is done with it; record the item instead.
 ## A client's board
 
 A desk-standard Sheet a client's person answers on its own canvas (an
-executive's decision board), not the read-only desk above.
+executive's decision board) that the client made and keeps, not a desk
+Valor makes and fills from the record as above.
 
 - **Read and write it as the project's Google account**, the `gws` a
   project turn has, on the client's Mac; never as valor@yuda.me. The
