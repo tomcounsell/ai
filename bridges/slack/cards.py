@@ -7,7 +7,8 @@ an Undo button, and the next item is posted. Once the time to undo is over
 when none is open and an item is, and retires one whose item was answered
 elsewhere; it reads the Sheet at most every `LOOK_S`. Only the bridge
 whose Mac has Tom's Slack DM as its operator chat shows cards; every
-bridge passes on the answers of its own Mac's items.
+bridge passes on the answers of its own Mac's items. An item that waits at
+Tom's computer has no card; one posted before it did says so (`AT_COMPUTER`).
 
 Slack does not keep a tap made while this app's socket is down: Tom sees
 its warning sign, and the card, which says it changes once he is heard,
@@ -40,6 +41,8 @@ MISSED = "That did not go through. I will ask again in a minute."
 OLD = "This card is out of date. Answer on the newest one."
 AGAIN = "I may have missed a tap here, so I am asking again below."
 REPLACED = "Replaced by a new card below."
+# Tom, 2026-12-30: items that need his computer stop "repeatedly popping up until I'm ready".
+AT_COMPUTER = "This one needs your computer, so it waits for you there, on your desk Sheet."
 HINT = "This card changes once I have your answer. If it does not, tap again."
 OFF = "My cards here stopped working at "  # how each notice of an outage starts
 AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not slow
@@ -182,17 +185,18 @@ class Cards:
             self._looked = time.monotonic()
             if gap is not None and datetime.now(UTC) - gap > desk.DOWN:
                 await self._notice(wire, chat, gap, " and are back now. A tap in between did not reach me.")
-            items = await desk.open_items(conn)
+            items, computer = await desk.waiting(conn)
             top = items[0] if items else None
             if restart is not None:
-                await self._start_over(conn, wire, items)
+                await self._start_over(conn, wire, items, computer)
                 await self._show(conn, wire, top, fresh=True)
                 await desk.restarted(conn, restart)
             else:
                 if (last := await desk.card(conn)) is not None:
                     same = next((i for i in items if i["Key"] == last["key"]), None)
                     if same is None:
-                        await self._mark(conn, wire, last, "No longer waiting on you.")
+                        gone = AT_COMPUTER if last["key"] in computer else "No longer waiting on you."
+                        await self._mark(conn, wire, last, gone)
                     elif gap is not None:
                         await self._mark(conn, wire, last, AGAIN)
                         top = same
@@ -200,9 +204,12 @@ class Cards:
             if self._gap == gap:
                 self._gap = None
 
-    async def _start_over(self, conn, wire: SlackWire, items: list[dict[str, str]]) -> None:
+    async def _start_over(
+        self, conn, wire: SlackWire, items: list[dict[str, str]], computer: set[str]
+    ) -> None:
         """Each card whose item still waits on Tom, open or not, says it is
-        replaced, with nothing answered; an open one whose item does not wait
+        replaced, with nothing answered, or that it waits at his computer
+        when it now does (`computer`); an open one whose item does not wait
         any more says so. A card whose answer can still be undone stays, and
         so does one an earlier restart replaced. One Slack refuses is closed
         all the same, so the new card is still posted."""
@@ -210,7 +217,12 @@ class Cards:
         for card in await self.kernel.desk.cards(conn):
             if card.get("replaced"):
                 continue
-            said = REPLACED if card["key"] in waiting else "No longer waiting on you." if card["open"] else ""
+            if card["key"] in waiting:
+                said = REPLACED
+            elif card["key"] in computer:
+                said = AT_COMPUTER
+            else:
+                said = "No longer waiting on you." if card["open"] else ""
             if not said:
                 continue
             text = {"type": "section", "text": {"type": "plain_text", "text": said}}

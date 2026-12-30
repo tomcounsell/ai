@@ -19,6 +19,13 @@ improve as feedback comes in from anyone using this").
 - **Desk**: the canvas, built only by Gemini in the Sheets side panel
   (Insert > Create a canvas) from the prompt. Works at a computer, not in the
   phone app.
+- **At your computer** (Tom's Desk only): what waits on Tom at a computer,
+  rewritten by the main Mac's watch every 30 minutes, for Yudame Tools'
+  menu bar to read: each open card with a Copy, and each open row of the
+  At Valor's Macs tab. Columns Key, Title, Project, Where (`Your computer`
+  or the Mac), Link (the thread, the row's Context link, else the Sheet;
+  a Slack link may be the bare `https://slack.com/archives/<C>/p<ts>`
+  form), Since (`YYYY-MM-DD`); oldest first. Nobody types rows here.
 
 ## Items columns
 
@@ -39,7 +46,7 @@ improve as feedback comes in from anyone using this").
 | M | Then | Valor | what happens after the answer |
 | N | Links | Valor | one per line, `Name: URL`; the thread first |
 | O | Project | Valor | for the grouping and the filter |
-| P | Copy | Valor | text the person may need to paste: a command, an address |
+| P | Copy | Valor | what the person does at a computer: a command to paste, the page or settings path; set means the item waits at their computer, with no card on their phone |
 | Q | Asked since | Valor | date the item first waited on them |
 | R | Closed | Valor | when Valor closes it as settled elsewhere: date and why |
 | S | Answer | person | the button's exact text, `Other`, `Dismiss`, or Input's text |

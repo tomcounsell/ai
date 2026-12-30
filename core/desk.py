@@ -34,6 +34,11 @@ the label and what the card proposes. A post's ask goes when its wake does:
 on a reply to the post or in its thread, or once a turn spends it; a reply
 in the chat that does not reply to it leaves it until the wake is due
 (`session.wakes`). A note's `Hold:` line makes the row an FYI line, no card.
+A card with a command to copy waits on Tom at a computer (`at_computer`,
+Tom 2026-12-30: not "repeatedly popping up until I'm ready"): it has no
+Slack card, and it and every open Macs row are listed on the `COMPUTER`
+tab, which Yudame Tools reads for its menu bar
+(`desk_answer.publish_computer`).
 
 Tom answers on the canvas (Answer to Answered where, S to Y) or in his
 Slack DM (`core/desk_answer.py`); the reconcile writes only A to R, by Key,
@@ -100,6 +105,8 @@ ITEMS_HEADER = [
 WRITES = ITEMS_HEADER.index("Answer")  # Valor's columns, A to R
 UPDATED, KIND, ASKED = map(ITEMS_HEADER.index, ("Updated", "Type", "Asked since"))
 CARDS = ("Approve", "Choose", "Do", "Input")
+COMPUTER = "At your computer"  # what waits on Tom at a computer, for Yudame Tools' menu bar to read
+COMPUTER_HEADER = ["Key", "Title", "Project", "Where", "Link", "Since"]
 RATED = {"1": ("Yes", "Yes"), "2": ("No", "Yes"), "3": ("No", "No")}  # Priority as Urgent, Important
 KEPT = 3  # days an answer on a row whose ask is gone is still delivered (to a Mac that missed a run)
 DECIDED = "desk/decisions.json"  # in the asks folder; a subfolder, so `load` never reads it as a Mac's
@@ -435,7 +442,9 @@ WORDING = (
     "options: for Choose, the buttons, two to four, separated by ' | ', the recommendation word for word "
     'one of them, each worded the same way; else "". '
     "then: one short sentence on what happens once Tom answers. "
-    'command: the exact command Tom is to run, when his part is to run one; else "". '
+    "command: what Tom does at a computer, ready to copy or follow: the exact command when his part is to "
+    'run one, else the page to sign in or pay on, or the settings path; "" when a phone will do, since an '
+    "item with a command waits for his computer and never reaches his phone. "
     "blocking: true when work or a person is stopped on Tom's answer now. "
     'due: the date it must be settled by, when the text gives one; else "". '
     "important: false only when it is routine, easy to undo and Valor's default would do; true when it "
@@ -864,6 +873,12 @@ def card(r: list[str], today: date) -> list[str]:
     links = f"Thread: {where}" if where.startswith("http") else where
     return [a["Key"], "", today.isoformat(), urgent, important, "", kind, title, a["Needed"], a["Context"],
             options, proposed, a["Then"], links, a["Project"], a["Command"], a["Waiting since"], ""]  # fmt: skip
+
+
+def at_computer(item: dict[str, str]) -> bool:
+    """Whether the Items row waits on Tom at a computer: it has a command to
+    copy (`docs/desk-standard.md`, Copy), so it gets no card on his phone."""
+    return bool(item["Copy"].strip())
 
 
 def answered(item: dict[str, str]) -> bool:

@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from core import desk, restart
+from core import desk, gws, restart
 
 TODAY, LATER = date(2026, 12, 14), date(2026, 12, 18)
 CHROME = "Google Chrome is not open: at the Mac, open Google Chrome"
@@ -58,6 +58,8 @@ class Google:
             tab = tab.strip("'")
             if method == "get":
                 assert cells == ("A1:AC" if tab == desk.ITEMS else "A1:Z")
+                if tab not in self.tabs:
+                    raise gws.Failed(f"Unable to parse range: '{tab}'!{cells}")
                 # Google leaves trailing blank rows out.
                 got = list(self.tabs[tab])
                 while got and not any(got[-1]):
@@ -66,6 +68,10 @@ class Google:
             assert method == "update" and params["valueInputOption"] == "RAW" and cells == "A1"
             # An update from A1 writes its rows over the old; rows below them stay.
             self.tabs[tab] = body["values"] + self.tabs[tab][len(body["values"]) :]
+        elif resource == ("sheets", "spreadsheets"):
+            assert method == "batchUpdate" and params["spreadsheetId"] == desk.SHEET
+            for r in body["requests"]:
+                self.tabs[r["addSheet"]["properties"]["title"]] = []
         else:
             assert resource == desk.EVENTS and params["eventId"] == restart.EVENT
             if method == "get":
@@ -1787,3 +1793,18 @@ def test_where_tom_answers_is_a_link_or_a_short_name_never_a_rooms_whole_descrip
     assert desk._where("slack:T1/C1", long) == "https://slack.com/archives/C1"
     assert desk._where("telegram:-55", long) == "#product-strategy in the client's own Slack"
     assert desk._where("telegram:-55", None) == "its chat"
+
+
+def test_a_command_means_the_computer_in_the_wording_the_standard_and_the_skill():
+    """Tom, 2026-12-30: an item with a command waits at his computer, so the
+    wording gives one only when a phone will not do, and Copy means that."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    assert '"" when a phone will do' in desk.WORDING and "never reaches his phone" in desk.WORDING
+    standard = (root / "docs" / "desk-standard.md").read_text()
+    copy = next(line for line in standard.splitlines() if line.startswith("| P | Copy |"))
+    assert "at a computer" in copy and "no card on their phone" in copy and "address" not in copy
+    assert f"**{desk.COMPUTER}**" in standard
+    skill = (root / "skills" / "valor" / "skills" / "toms-desk" / "SKILL.md").read_text()
+    assert "gets no card on his phone" in skill and f'"{desk.COMPUTER}" tab' in skill

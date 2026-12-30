@@ -44,7 +44,11 @@ When Tom says "put it on my desk", or something waits on him:
      PDF, or the thread or message that explains it. Or name the event that
      raised it, who, when and where ("raised by the product room on 17
      Dec"), so it jogs his memory.
-   - `Command: <the exact command>`, when his part is running one.
+   - `Command: <the exact command>`, when his part is done at a computer:
+     the command to run, else the page to sign in or pay on, or the
+     settings path. An item with one gets no card on his phone: it waits
+     on his desk Sheet, on its "At your computer" tab, which Yudame Tools'
+     menu bar reads (Tom, 2026-12-30). Leave it out when a phone will do.
    - The ratings, which set the card's label (Do now, Delegate, Schedule,
      Drop). The watch rates every card itself; a line overrides it:
      `Urgent: yes` when work or a person is stopped on his answer now, or

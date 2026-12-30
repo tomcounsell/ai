@@ -44,7 +44,8 @@ work. A need gone is marked done there; a Mac not read keeps its rows. A
 `watch.needs` row records each Mac's list when it changes. Then every Mac
 saves what waits on Tom in its own projects (`desk.asks`) to its file in
 the synced Valor folder, and the main Mac puts every Mac's on Tom's Desk's
-Items tab (`desk.reconcile_items`), last, so a failure there holds up
+Items tab (`desk.reconcile_items`) and lists what waits at his computer
+(`desk_answer.publish_computer`), last, so a failure there holds up
 nothing before it, and saves the answers Tom gave on its cards for every
 Mac; each Mac delivers its own (`desk.deliver`) first in its next
 run, so the ask it answers is gone from that run's list. Then each Mac
@@ -304,7 +305,7 @@ def runner(
     targets: tuple[str, ...] | None = None,
     own: Callable[[], Awaitable[dict[str, Any]]] = health.report,
     sheet: Callable[..., Awaitable[None]] = desk.reconcile,
-    laptop: Callable[..., Awaitable[dict]] = desk.reconcile_items,
+    laptop: Callable[..., Awaitable[dict]] = desk_answer.reconcile,
     asks: Path | None = None,
     word: Callable[[Any], desk.Word] | None = None,
 ):

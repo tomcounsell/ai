@@ -16,7 +16,10 @@ the canvas (`desk.reconcile_items`); both build its words the same way
 the item is offered again the next day (Tom's zone), a nudge that day or not.
 
 A row on hold is an FYI line (`desk.card`), so it is not offered. Nor is a
-card whose words are about tax; each is a `desk.hidden` row.
+card whose words are about tax; each is a `desk.hidden` row. Nor is one
+that waits at Tom's computer (`desk.at_computer`): those are listed on the
+`desk.COMPUTER` tab (`publish_computer`), and a card posted before its item
+did says where it went.
 
 The Mac that shows cards notes each time its Slack is up (`seen_up`). The
 Mac that watches it reads that in its health, and keeps on its own ledger
@@ -145,11 +148,13 @@ def _tax(item: Item) -> re.Match | None:
     return TAX.search(f"{item['Question']} {item['Context']} {item['Project']}")
 
 
-def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
+def _open(items: list[Item], latest: dict[str, dict[str, Any]], computer: bool = False) -> list[Item]:
+    """The open cards, or with `computer` the open items that wait at Tom's computer instead."""
     found = [
         i
         for i in items
         if i["Type"] in desk.CARDS
+        and desk.at_computer(i) == computer
         and not desk.answered(i)
         and not i["Closed"].strip()
         and not _answers(latest.get(i["Key"]), i)
@@ -167,12 +172,72 @@ def _open(items: list[Item], latest: dict[str, dict[str, Any]]) -> list[Item]:
 async def open_items(conn, google: desk.Google = desk.own) -> list[Item]:
     """The cards waiting on Tom's answer, one project at a time: the
     project of the top card first, and within each by label (Do now,
-    Delegate, Schedule, Drop), then Order, then oldest."""
+    Delegate, Schedule, Drop), then Order, then oldest. An item that waits
+    at his computer (`desk.at_computer`) is none of them."""
+    return (await waiting(conn, google=google))[0]
+
+
+async def waiting(conn, google: desk.Google = desk.own) -> tuple[list[Item], set[str]]:
+    """`open_items`, and the keys of the open items that wait at Tom's
+    computer, from one read of the Sheet."""
     items = await _items(google)
     for i in items:
         if i["Type"] in desk.CARDS and (word := _tax(i)):
             await _hidden(conn, i, word[0])
-    return _open(items, await _latest(conn))
+    latest = await _latest(conn)
+    return _open(items, latest), {i["Key"] for i in _open(items, latest, computer=True)}
+
+
+HERE = "Your computer"
+LINK = re.compile(r"https?://\S+")
+
+
+async def publish_computer(google: desk.Google = desk.own) -> bool:
+    """The `desk.COMPUTER` tab to what waits on Tom at a computer, for
+    Yudame Tools' menu bar to read: each open card with a command to copy,
+    its link the first in its Links, and each open row of the Macs tab, its
+    link its Context; else the Sheet. Since is a day for both, oldest
+    first. Written only when it differs, the tab added when missing.
+    Whether it wrote."""
+    listed = [
+        [
+            i["Key"],
+            i["Title"] or i["Question"],
+            i["Project"],
+            HERE,
+            next(iter(LINK.findall(i["Links"])), desk.URL),
+            i["Asked since"][:10],
+        ]
+        for i in _open(await _items(google), {}, computer=True)
+    ]
+    macs, _ = await desk.read(google)
+    added, context = desk.HEADER.index("Added"), desk.HEADER.index("Context")
+    listed += [
+        [r[desk.KEY], f"On {r[desk.MAC]}: {r[desk.WHY] or r[desk.STEP]}", "", r[desk.MAC],
+         r[context] if r[context].startswith("http") else desk.URL, r[added][:10]]
+        for r in macs if desk._open(r)
+    ]  # fmt: skip
+    listed.sort(key=lambda r: (r[5], r[0]))
+    try:
+        got, current = await desk._table(desk.COMPUTER, desk.COMPUTER_HEADER, google)
+    except gws.Failed:  # no such tab yet
+        await google(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": desk.SHEET},
+                     {"requests": [{"addSheet": {"properties": {"title": desk.COMPUTER}}}]})  # fmt: skip
+        got, current = [], False
+    if current and [r for r in got if any(r)] == listed:
+        return False
+    await desk._put(desk.COMPUTER, desk.COMPUTER_HEADER, listed, len(got), google)
+    return True
+
+
+async def reconcile(
+    macs: dict[str, list[list[str]]], google: desk.Google = desk.own
+) -> dict[str, dict[str, str]]:
+    """The Items tab to every Mac's asks (`desk.reconcile_items`), then the
+    `desk.COMPUTER` tab from it; the answers to deliver."""
+    decided = await desk.reconcile_items(macs, google)
+    await publish_computer(google)
+    return decided
 
 
 async def _hidden(conn, item: Item, word: str) -> None:

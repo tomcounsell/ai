@@ -337,7 +337,7 @@ def board(fresh, g, monkeypatch):
         async with await db.connect(fresh) as c:
             yield c
 
-    for name in ("record_desk_answer", "open_items", "settle"):
+    for name in ("record_desk_answer", "open_items", "waiting", "settle"):
         real = getattr(desk_answer, name)
         monkeypatch.setattr(desk_answer, name, lambda *a, _r=real, **k: _r(*a, **{"google": g, **k}))
     w = Wire()
@@ -1151,3 +1151,148 @@ def test_an_answer_still_in_its_undo_time_keeps_its_undo_through_a_restart(
         opened = run(go())
     assert opened == [A] and set(w.buttons(A)) == ALL and delivered == []
     assert "I will ask this again" in w.said(C)
+
+
+# -- what waits at Tom's computer (Tom, 2026-12-30) ------------------------------------------
+
+COPY = desk.ITEMS_HEADER.index("Copy")
+
+
+def test_an_item_with_a_command_waits_at_his_computer_and_is_never_offered_even_the_next_day(
+    fresh, tmp_path, monkeypatch
+):
+    """An item with a command to copy gets no card (and so no Later and no
+    repeat), a blank or spaces-only Copy is no command, and a plain item is
+    offered as before."""
+    g = sheet(
+        row("m-test:q:t1:q1", "Run the sign-in", rank="1", Copy="cd ~/src/ai && make login"),
+        row("m-test:q:t2:q1", "Approve the copy", Copy="  "),
+    )
+    real = desk_answer._latest
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            items, computer = await desk_answer.waiting(conn, g)
+
+            async def tomorrow(conn):
+                return {k: a | {"at": a["at"] - timedelta(days=1)} for k, a in (await real(conn)).items()}
+
+            monkeypatch.setattr(desk_answer, "_latest", tomorrow)
+            return items, computer, await desk_answer.open_items(conn, g)
+
+    with bridges.operator(tmp_path):
+        items, computer, later = run(go())
+    assert [i["Key"] for i in items] == ["m-test:q:t2:q1"] == [i["Key"] for i in later]
+    assert computer == {"m-test:q:t1:q1"}
+
+
+def test_a_card_whose_item_now_needs_his_computer_says_so_and_one_answered_elsewhere_does_not(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    """The card posted is judged by its item's row now, not by the item as
+    it was posted (its Copy blank then)."""
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1"), row("m-test:q:t2:q1", "Second"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        g.tabs[desk.ITEMS][1][COPY] = "open System Settings > Privacy"  # the reconcile wrote a command
+        cards._looked = float("-inf")
+        await cards.tick()
+        g.tabs[desk.ITEMS][2][desk.ITEMS_HEADER.index("Closed")] = "2026-12-30: settled elsewhere"
+        cards._looked = float("-inf")
+        await cards.tick()
+        async with await db.connect(fresh) as conn:
+            return await desk_answer.card(conn, A)
+
+    with bridges.operator(tmp_path):
+        first = run(go())
+    assert slack_cards.AT_COMPUTER in w.said(A) and w.buttons(A) == {}
+    assert first["item"]["Copy"] == ""  # the stored item is the one posted
+    assert "No longer waiting on you." in w.said(B) and w.buttons(B) == {}
+    assert list(w.shown) == [A, B]  # nothing else posted: the first never comes back as a card
+
+
+def test_starting_over_tells_a_card_its_item_now_waits_at_his_computer(fresh, tmp_path, monkeypatch):
+    g = sheet(row("m-test:q:t1:q1", "First"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        g.tabs[desk.ITEMS][1][COPY] = "make login"
+        async with await db.connect(fresh) as conn:
+            await desk_answer.restart(conn)
+        await cards.tick()
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert list(w.shown) == [A] and w.shown[A][0] == slack_cards.AT_COMPUTER and w.buttons(A) == {}
+
+
+def mac_row(key, mac="Valor the Alpha", why="Chrome is closed", added="2026-12-27", status="to do", ctx=""):
+    return [mac, "open Google Chrome", "", why, status, added, "", ctx, key]
+
+
+def test_the_list_holds_open_commands_and_mac_steps_oldest_first_by_day_with_their_links():
+    """What Yudame Tools reads: open cards with a command and open Macs
+    rows, one day key for both (the Items row of 12-28 sits between the
+    Macs rows of 12-27 and 12-29); answered, closed, held, tax, plain and
+    done rows are not on it."""
+    from tests.test_desk import Google
+
+    g = Google([
+        mac_row("hand:1", ctx="https://slack.com/archives/C9/p1797000000000100"),
+        mac_row("Valor the Bravo:login", mac="Valor the Bravo", why="", added="2026-12-29"),
+        mac_row("hand:2", added="2026-12-20", status="done"),
+    ])  # fmt: skip
+    g.tabs[desk.ITEMS] += [
+        row("m-test:q:t1:q1", "Sign in", since="2026-12-28 09:00:00", Copy="make login", Title="Sign in"),
+        row("m-test:q:t2:q1", "No link", since="2026-12-28 11:00:00", Copy="ls", Links=""),
+        row("m-test:q:t3:q1", "Answered", Copy="ls", Answer="Done"),
+        row("m-test:q:t4:q1", "Closed", Copy="ls", Closed="2026-12-29: settled"),
+        row("m-test:q:t5:q1", "Held", Copy="ls", hold="tax"),
+        row("m-test:q:t6:q1", "Pay the VAT", Copy="open the portal"),
+        row("m-test:q:t7:q1", "Plain"),
+    ]
+    assert desk.COMPUTER not in g.tabs
+    assert run(desk_answer.publish_computer(g)) is True
+    assert g.tabs[desk.COMPUTER] == [
+        desk.COMPUTER_HEADER,
+        ["hand:1", "On Valor the Alpha: Chrome is closed", "", "Valor the Alpha",
+         "https://slack.com/archives/C9/p1797000000000100", "2026-12-27"],
+        ["m-test:q:t1:q1", "Sign in", "a", "Your computer", "https://slack.com/archives/C1/p1", "2026-12-28"],
+        ["m-test:q:t2:q1", "No link", "a", "Your computer", desk.URL, "2026-12-28"],
+        ["Valor the Bravo:login", "On Valor the Bravo: open Google Chrome", "", "Valor the Bravo", desk.URL,
+         "2026-12-29"],
+    ]  # fmt: skip
+    writes = len(g.writes)
+    assert run(desk_answer.publish_computer(g)) is False and len(g.writes) == writes  # unchanged: no write
+    g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Answer")] = "Done"  # answered on the canvas
+    g.values[1][desk.STATUS] = "done"
+    assert run(desk_answer.publish_computer(g)) is True
+    listed = [r[0] for r in g.tabs[desk.COMPUTER] if any(r)]
+    assert listed == ["Key", "m-test:q:t2:q1", "Valor the Bravo:login"]
+
+
+def test_the_watch_lists_what_waits_at_his_computer_after_the_items_on_tom_s_desk_only(monkeypatch):
+    """The main Mac's reconcile of Tom's Desk writes the list from the
+    Items it just wrote; no one else's desk Sheet is read or written."""
+    from routines.watch import runner as watch
+    from tests.test_desk import Google
+
+    g = Google()
+    seen = []
+    real = g.__call__
+
+    async def google(resource, method, params, body):
+        seen.append(params["spreadsheetId"])
+        return await real(resource, method, params, body)
+
+    mine = [""] * len(desk.LAPTOP_HEADER)
+    for name, value in (("Needed", "Run it"), ("Command", "make it"), ("Key", "m-test:q:t1:q1"),
+                        ("Waiting since", "2026-12-29 10:00:00"), ("Project", "a")):  # fmt: skip
+        mine[desk.LAPTOP_HEADER.index(name)] = value
+    assert run(desk_answer.reconcile({"m-test": [mine]}, google)) == {}
+    assert [r[0] for r in g.tabs[desk.COMPUTER] if any(r)] == ["Key", "m-test:q:t1:q1"]
+    assert set(seen) == {desk.SHEET}
+    assert watch.runner.__kwdefaults__["laptop"] is desk_answer.reconcile
