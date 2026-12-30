@@ -271,6 +271,35 @@ def test_both_the_task_read_and_the_act_command_parse(monkeypatch, capsys):
     assert capsys.readouterr().err.count("VALOR_RECORD_URL is not set") == 4
 
 
+def test_a_persons_answer_steer_or_start_parses_from_their_record_and_an_answer_needs_one_or_valors_text(
+    monkeypatch, capsys
+):
+    """Tom, 2026-12-30: an answer is the record of what the person read and gave. `--from` names it on answer,
+    steer and start; an answer with neither `--from` nor `--text` is refused before the kernel; `steer --in
+    CHAT --from` keeps handing a message on, and TASK with `--in` is still refused."""
+    monkeypatch.delenv("VALOR_RECORD_URL", raising=False)
+    parsed = [
+        ["act", "answer", "t1", "--from", "#12", "--asked-post", "1798.2", "--by", "tom"],
+        ["act", "answer", "t1", "--text", "my own call", "--by", "valor"],
+        ["act", "steer", "t1", "--from", "12", "--by", "tom"],
+        ["act", "steer", "--in", "slack:T0/C1", "--from", "12", "--by", "valor"],
+        [*START, "--from", "12"],
+    ]
+    for argv in parsed:
+        assert valor_record.main(argv) == 2
+    assert capsys.readouterr().err.count("VALOR_RECORD_URL is not set") == len(parsed)
+    assert valor_record.main(["act", "answer", "t1", "--by", "tom"]) == 2
+    assert valor_record.main(["act", "steer", "t1", "--in", "slack:T0/C1", "--from", "1", "--by", "v"]) == 2
+    err = capsys.readouterr().err
+    assert "act answer takes --from RECORD (a person's answer) or --text (Valor's own)" in err
+    import argparse
+
+    request = valor_record.act_request(argparse.Namespace(
+        op="answer", task="t1", text=None, by="tom", via=None, question_id=None, record="#12", asked_post="1798.2",
+        key=None))  # fmt: skip
+    assert request["payload"] == {"by": "tom", "from": "12", "asked_post": "1798.2"}
+
+
 async def delivered(dsn) -> str:
     """A task, reporting to no chat session, that has delivered."""
     async with await db.connect(dsn) as conn:

@@ -847,6 +847,77 @@ def test_every_reply_in_toms_dm_is_his_sessions_with_the_post_it_is_under(dsn, d
     assert "under your post:\n  > Hello Tom." in shown
 
 
+async def record_of(dsn, received_id) -> str:
+    async with await db.connect(dsn) as conn:
+        row = await (await conn.execute(
+            "SELECT id FROM events WHERE type = 'message.received' AND payload->>'received_id' = %s",
+            (received_id,))).fetchone()  # fmt: skip
+    return str(row[0])
+
+
+async def thread_post(dsn, task, chat, ts, thread, text) -> None:
+    """Valor's post `text` in the Slack thread `thread`, sent by `task`."""
+    effect, entries = ledger.new_id(), [{"channel": "slack", "chat_id": chat, "message_id": ts, "thread_ts": thread}]
+    async with await db.connect(dsn) as conn:
+        await ledger.append(conn, task, "effect.intent", {"effect_id": effect, "action_type": "slack.send_message",
+                                                          "target": chat, "payload": {"text": text}})  # fmt: skip
+        await ledger.append(conn, task, "effect.outcome", {"effect_id": effect, "idempotency_key": "k", "kind": "done",
+                                                           "result": {"sent": entries}, "error": None})  # fmt: skip
+
+
+def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never_a_sessions_words(dsn, dm):
+    """Tom, Slack DM thread 1798619625.579599, 2026-12-30, 08:47 UTC: "only what a human read and said can be
+    entered in the decision log". A reply in a thread whose root is Tom's own message answers with Valor's
+    newest post in the thread before it, verbatim, and his reply, verbatim; `--asked-post` names the post; a
+    reply under no post of Valor's is no answer; a person's answer as text is refused, Valor's own is not; with
+    `--from`, Valor's own answers to the rest go beside it, marked his; a start from it carries the pair."""
+    from tools import chat_tasks
+
+    # His DM is listed by the valor project, as it is live, so its messages are in the session's record.
+    (pathlib.Path(settings.projects_dir) / "valor.toml").write_text(bridges.VALOR_SPEC + f'chats = ["slack:{dm}"]\n')
+
+    async def go():
+        waiting = await asking(dsn)
+        root = await tom_says(dsn, dm, "Let's talk about the colour", at(10))
+        chat = root["task_id"]
+        await thread_post(dsn, waiting, dm, at(20), at(10), "Which colour? I recommend blue.")
+        reply = await tom_says(dsn, dm, "blue, but darker", at(30), reply_to=at(10), topic_id=at(10))
+        lone = await tom_says(dsn, dm, "Another thought", at(40))
+        under_none = await tom_says(dsn, dm, "and this", at(50), reply_to=at(40), topic_id=at(40))
+        async with await db.connect(dsn) as conn:
+            b = await tasks.brief(conn, chat)
+        start, answering, steer, _, _ = chat_tasks.performers(b, dsn)
+        frm = await record_of(dsn, reply["received_id"])
+        typed = broker.Action("task.answer", waiting, {"text": "Tom approved blue", "by": "tom"})
+        async with await db.connect(dsn) as conn:
+            refused = await answering.refuse(conn, typed)
+            own = await answering.refuse(conn, broker.Action("task.answer", waiting, {"text": "x", "by": "valor"}))
+            steered = await steer.refuse(conn, broker.Action("task.steer", waiting, {"text": "blue", "by": "tom"}))
+        with pytest.raises(broker.Failed, match="answers no post of Valor's"):
+            await answering.perform(broker.Action("task.answer", waiting, {
+                "from": await record_of(dsn, under_none["received_id"]), "by": "tom"}), "a0")  # fmt: skip
+        named = await answering.said_of_record(await record_of(dsn, under_none["received_id"]), at(20))
+        action = broker.Action("task.answer", waiting, {"from": frm, "by": "tom", "text": "Ship it Friday."})
+        await answering.perform(action, "a1")
+        found = await answering.lookup(action, "a1")
+        started = await start.perform(broker.Action("task.start", "work", {
+            "instruction": "Paint the shed", "by": "tom", "context": "From the colour thread.", "from": frm}), "s1")  # fmt: skip
+        async with await db.connect(dsn) as conn:
+            brief = await tasks.brief(conn, started["task_id"])
+        return refused, own, steered, named, await bridges.rows(dsn, waiting), found, brief, lone
+
+    refused, own, steered, named, rows, found, brief, _ = run(go())
+    assert "their own words: answer --from RECORD" in refused and own is None and "their own words" in steered
+    assert named["shown"] == "Which colour? I recommend blue." and named["gave"] == "and this"
+    (answered,) = [r["payload"] for r in rows if r["type"] == "question.answered"]
+    pair = (f"Shown to Tom (slack message, 2026-10-15T00:00:00Z):\nWhich colour? I recommend blue.\nTom wrote:\n"
+            f"blue, but darker\n{ledger.REACH}")  # fmt: skip
+    assert answered["text"] == f"{pair}\n\nValor's own answers to the rest, not Tom's:\nShip it Friday."
+    assert answered["provenance"]["by"] == "tom" and answered["said"]["gave"] == "blue, but darker"
+    assert found["question_id"] == answered["question_id"]
+    assert brief.context == f"From the colour thread.\n\nDecided by Tom, verbatim; this task goes no further than these words:\n{pair}"
+
+
 def test_stop_in_toms_dm_stops_every_task_reporting_to_its_session_and_tells_the_session(dsn, dm):
     """Exactly `stop`, top level or in reply to the session's own post,
     stops at once each open task the session started or that reported to

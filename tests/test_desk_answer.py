@@ -277,6 +277,104 @@ def test_another_macs_item_goes_to_that_mac_and_waits_for_the_sheet_when_it_cann
         with bridges_far:
             assert run(far()) == 1
     assert [d[up]["decision"] for d in delivered] == ["Approved: ship it"]
+    # The pair goes with it, so that Mac passes on what Tom read and tapped, not words built there.
+    assert sent[0][2]["said"]["gave"] == "Approve" and delivered[0][up]["said"] == sent[0][2]["said"]
+    # The Mac it could not reach takes it off the Sheet: the row Slack wrote is still his tap, its button.
+    written = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][2]))
+    assert (written["Answer"], written["Answered where"]) == ("ship it", "Slack")
+    off_sheet = desk.said_of(written)
+    assert (off_sheet["gave"], off_sheet["chose"], off_sheet["shown"]) == ("Approve", True, sent[0][2]["said"]["shown"])
+
+
+INCIDENT = dict(
+    needed="Decide the client slice's two read grants and two last-page choices",
+    Context="The proposal's first slice: a start read and a finish read beside each turn.",
+    Proposed="Grant both read grants for the slice; grade client messages after they go; cover the client "
+    "plus Valor's deliveries to Tom.",
+)
+
+
+def test_the_incident_card_tapped_passes_on_what_tom_read_and_the_button_and_never_approved_words(
+    fresh, tmp_path, now, delivered
+):
+    """Tom, Slack DM thread 1798619625.579599, 2026-12-30, 08:47 UTC: "the exact words in and out of the
+    human that decided at the time". The card of 2026-12-29, replayed: what waits on it hears the card's
+    words and the button, never "Approved: <the recommendation>" or the recommendation as Tom's words."""
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, **INCIDENT))
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            await tap(conn, g, key, "approve")
+            await desk_answer.settle(conn, g)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    (d,) = [x[key] for x in delivered]
+    text = ledger.heard(d["said"])
+    assert text.startswith("Shown to Tom (Tom's Desk, Slack card, ")
+    assert text.endswith(
+        f"):\n{INCIDENT['needed']}\n\n{INCIDENT['Context']}\n\nValor recommends: {INCIDENT['Proposed']}\n"
+        f'Tom chose the button "Approve".\n{ledger.REACH}'
+    )
+    assert "Approved: " not in text and "Tom wrote:" not in text
+
+
+def test_a_question_answered_by_a_tap_and_read_again_off_the_sheet_is_answered_once_with_the_pair(
+    fresh, tmp_path, now
+):
+    """The tap and the Sheet bring one answer: the task's question is answered once, with the pair, and no
+    report says its ask was gone."""
+    from tests.test_board import ask
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            task = await tasks.start(conn, tasks.Brief(instruction="work"))
+        q = await ask(fresh, task, "Ship it?")
+        key = f"{settings.machine}:q:{task}:{q}"
+        g = sheet(row(key, "Ship it?"))
+        async with await db.connect(fresh) as conn:
+            await tap(conn, g, key, "approve")
+            await desk_answer.settle(conn, g)
+            decided = await desk.reconcile_items({settings.machine: []}, g)
+            await desk.deliver(conn, decided, set(), True)
+            got = await ledger.read(conn, task)
+            # The Sheet's copy is found as the tap's answer, by its identity, so it is not reported as gone.
+            (d,) = decided.values()
+            gone = not await desk._answered(conn, task, q, d["decision"], d["said"])
+        return got, gone
+
+    with bridges.operator(tmp_path):
+        rows_, gone = run(go())
+    (answered,) = [r["payload"] for r in rows_ if r["type"] == "question.answered"]
+    assert answered["said"]["gave"] == "Approve" and answered["text"] == ledger.heard(answered["said"])
+    assert answered["provenance"]["via"] == desk.VIA and not gone
+
+
+def test_a_field_the_card_cut_is_kept_whole_and_the_taps_pair_says_where_it_was_cut(fresh, tmp_path, now, delivered):
+    """One renderer (`desk.shown`): the tap and the Sheet keep the same, whole words; the card shows them cut at
+    600 characters, and only the tap's pair, the card's, says so."""
+    key, long = "m-test:q:t1:q1", "word " * 200
+    g = sheet(row(key, Context=long.strip()))
+    item = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1])) | {"row": "2"}
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            await desk_answer.record_desk_answer(conn, key, "approve", source="slack", google=g,
+                                                 cut=slack_cards.cut(item), cut_at=slack_cards.CUT)  # fmt: skip
+            await desk_answer.settle(conn, g)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    (d,) = [x[key] for x in delivered]
+    said = d["said"]
+    assert said["shown"] == desk.shown(item) and long.strip() in said["shown"]
+    assert said["cut"] == ["Context"] and slack_cards.cut(dict(item, Context="short")) == ()
+    assert "The card cut Context at 600 characters; the rest was behind Open the thread." in ledger.heard(said)
+    written = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
+    assert desk.said_of(written)["shown"] == said["shown"] and desk.said_of(written)["cut"] == []
+    shown = "".join(e["text"] for e in slack_cards.blocks(item, "f")[0]["elements"][0]["elements"] if "text" in e)
+    assert shown.startswith("Approve the copy\n") and "…" in shown and len(shown) < len(said["shown"])
 
 
 # -- the Slack cards ------------------------------------------------------------------------
