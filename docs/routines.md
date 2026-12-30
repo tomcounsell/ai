@@ -573,7 +573,8 @@ rule. Workspace reclaim, which removes things, is not; it is work.
 - **The status page.** `python -m ui` serves `http://127.0.0.1:8790` (set by
   `VALOR_UI_PORT`): tasks and what needs Tom, what is alive (`/live`), one task
   with its ledger, the attention log, and each routine with its last run,
-  its last result, its period spending and its runs. It is read-only and answers GET only; the
+  its last result, its period spending and its runs, and delegation over a
+  window from every Mac's record (`/delegation`, [ui/README.md](../ui/README.md)). It is read-only and answers GET only; the
   address is the loopback one.
 - **Attention.** A question from a routine reaches its session, which asks
   Tom, as any task's question does, and is ledgered with its answer and
