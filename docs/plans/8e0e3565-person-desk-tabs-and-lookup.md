@@ -20,72 +20,93 @@ that person (it needed the full name), and `desk open --email` on an existing de
 
 ## What is built
 
-1. **Tab names and order, on every write.** The data tab (sheetId 0, as
-   `open_desk` makes it) is titled `Items`, the standard's name for the data;
-   the canvas (the sheet's non-grid tab) is titled `Desk` and is first.
-   `write_desk` reads the tabs' properties first on every pass (one `get`) and,
-   only when they differ, sends one `batchUpdate`: rename the data tab first,
-   then the canvas, then move the canvas to index 0. Then the values as today,
-   range `'Items'!`. So a new canvas Gemini names itself, or one Tom moves, is
-   put right by the watch's next pass (30 min), on every Mac, as each desk's
-   own account; the existing sheets (the shared one included) are fixed the same way,
-   with no one-off script. `open_desk` titles sheet 0 `Items`.
-   Desk, not another name: it is the canvas's name on Tom's Desk and in the
-   standard's prompt and checklist; nothing in the code or prompt reads better.
-2. **A name finds a person by any whole part of it.** `_dossier` keeps the
-   exact match; else, of `memory.people`'s hits, those whose name or an alias
-   holds every word asked (a first name, a surname, the full name in any case). One person
-   across the client's projects: them. Several: `LookupError` naming each
-   ("'Jo' fits more than one person: Jo Park, Jo Lee; name one"),
-   which `record.desk_rows` and `desk_open` return as their 404 text. None: as
-   today (the literal name, "nothing waits on them" / "no dossier"). A word
-   only in a claim never picks someone. `rows` and `open_desk` use the found
-   name for `asks`.
-3. **`--email` shares a live desk.** `open_desk` on a live desk with an email
-   adds the commenter permission (Drive's create is a no-op for one already
-   there), then returns its id; `--answer` keeps working with it.
+1. **Tab names and order, on every write.** The data tab (the sheet's one
+   `GRID` tab, found by type, not by id) is titled `ITEMS` ("Items", the
+   existing constant, the standard's name for the data); the canvas (its
+   non-grid tab) is titled `PERSON_TAB` ("Desk") and is first. `write_desk`
+   reads the tabs' properties first on every pass (the one `get` it already
+   makes, moved up) and, only when they differ, sends one `batchUpdate`:
+   rename the data tab first, then the canvas, then move the canvas to index
+   0 (no move when it is already there). Values and formatting then use
+   `'Items'!` and the data tab's id. So a canvas Gemini names itself, or one
+   Tom moves, is put right by the watch's next pass (30 min), as each desk's
+   own account; existing sheets (the shared one included) are fixed the same
+   way, with no hand rename and no one-off script. `open_desk` titles its new
+   sheet's tab `Items`. Desk, not another name: the canvas's name on Tom's
+   Desk and in the standard's prompt and checklist; nothing reads better.
+2. **A name finds a person by any whole part of it, across the client.** One
+   step, `_person(conn, group, name)`, replaces the per-project lookups in
+   `asks`, `_live` and `open_desk`: from every project of the client, each
+   exact name/alias match, else each `memory.people` hit whose name or an
+   alias holds every word asked (`_words`, filler dropped); deduped by folded
+   name. Exact anywhere wins. One person: their name and, per project, their
+   dossier. Several: `LookupError` naming each ("'Jo' fits more than one
+   person: Jo Lee, Jo Park; name one"). None, or a query of filler words only
+   (no words, so it matches no one, never the roster): as today, the literal
+   name. A word only in a claim never picks anyone. `record.desk_rows` (which
+   catches nothing now) and `desk_open` return the `LookupError` as their 404.
+3. **`--email` shares a live desk.** Observed 2026-12-30: the shared sheet
+   has a writer, an owner and a commenter, so a second create could lower a
+   writer. `open_desk` on any desk with an email lists the file's
+   permissions (`emailAddress`) and creates the commenter one only when that
+   email holds none; then returns the id. `--answer` works alongside.
 4. **Wording.** The toms-desk skill's "Someone else's desk": two tabs (Desk,
    the canvas, first; Items, read-only), the watch keeps the names and order,
-   a first name finds them, `--email` on a live desk shares it; Tom's rule
-   (no sheet to anyone before its canvas is checked) unchanged. The standard's
-   Tabs and Making a desk step 3: Desk is first; on a person's desk the watch
-   renames and moves it. `core/desk.py`'s module docstring ("no canvas").
+   a first name finds them, an ambiguous one lists the matches, `--email` on a
+   live desk shares it; Tom's rule (no sheet to anyone before its canvas is
+   checked) unchanged. The standard's Tabs and Making a desk step 3 (Desk
+   first; on a person's desk the watch renames and moves it). `core/desk.py`'s
+   module docstring ("no canvas").
 
 ## Out of scope
 
 Moving person desks onto the full standard (29-column Items, a canvas that
-writes answers); the commenter vs editor role (the standard says editor for a
-writing canvas; person desks are read-only, so commenter stays); building
-canvases for the three other desks; sending any sheet to anyone; posting.
+writes answers); the commenter vs editor role; canvases for the three other
+desks; sending any sheet to anyone; posting.
 
-## The unknown, first in the build
+## The unknown, first in the build: does a canvas survive its data tab's rename?
 
-Whether a Gemini canvas still reads its data after that tab is renamed. Try it
-on the shared sheet before merging (rename "Desk" to "Items", open the canvas in
-Valor's browser): if it still shows its cards, go on; if not, rename it
-back at once and send the standard's fix-up prompt on that sheet ("reads the
-tab Items"), then check it against the Checklist before the code lands.
+On a copy, never the live sheet: Drive `files.copy` of the shared sheet as
+valor@yuda.me (its owner), into Valor's own Drive, shared with no one. If the
+copy carries the canvas: rename its data tab to Items and open the canvas in
+the Cowboy's browser (valor@yuda.me). Still shows its cards: go on. Broken:
+send the standard's fix-up prompt there ("reads the tab Items"), check it
+against the Checklist, and the same prompt is used on the live sheet below.
+If the copy has no canvas, the check happens live, below. Delete the copy after.
 
-## Tests (tests/test_desk.py, test_record or test_kernel as they sit)
+## Rollout order
 
-- Legacy sheet (data "Desk" sheetId 0, canvas "Cards" index 1): one
-  batchUpdate renames data to Items before canvas to Desk, moves it to 0;
-  values go to `'Items'!`.
-- Already right: no layout batchUpdate; no canvas: only the data tab is
-  named, nothing moved; unchanged rows still write nothing.
-- `open_desk` new: sheet 0 titled Items; shared once with `--email`.
-- Live desk + `--email`: one commenter permission, same id; live without
-  email: none; live + `--answer` + `--email`: both.
+Old code reads `'Desk'!A1:Z` and finds its tab by that title, so a renamed
+sheet fails on a Mac still on old code (and `keep` stops there). No hand
+rename: the new code renames each desk on its own Mac's pass. Merge, update
+all four Macs; the client's desk is kept by its project's Mac (the Bald), so
+its first new pass is the rename. Then at once: read each desk's tabs through
+Drive (the shared one: canvas "Desk" first, data "Items"; the others: data
+"Items") and open the shared canvas in the Cowboy's browser as valor@yuda.me.
+Cards show: done. Broken: send the fix-up prompt there at once, from that
+browser and account, and check it against the Checklist. Only if the prompt
+fails: revert the merge, roll the revert out, rename the tabs back
+("Desk" data, "Cards" canvas first), and report it.
+
+## Tests (tests/test_desk.py, tests/test_kernel.py as they sit)
+
+- Legacy sheet (data "Desk" GRID, canvas "Cards" at 1): one batchUpdate,
+  data renamed before canvas, canvas moved to 0; values to `'Items'!`.
+- The shared sheet's real state (canvas "Cards" at 0): rename only, no move.
+- Data tab not sheetId 0: found by type. Already right: no layout batchUpdate.
+  No canvas: data tab named, nothing moved. Unchanged rows still write nothing.
+- `open_desk` new: tab titled Items; shared once with `--email`.
+- Live desk + `--email` the file lacks: one create, same id; email already
+  holding a role (writer): no create; live without email: no list, no
+  create; live + `--answer` + `--email`: both.
 - A first name, a surname, the full name and an alias part (made-up names)
-  find the one person, in `rows` and `open_desk`; two of one first name: the error names both, through
-  `/record` as its 404; a word only in a claim finds no one; no dossier:
-  the literal name as before.
-- The skill wording test (test_kernel) extended for the new lines.
+  find the one person in `rows` and `open_desk`; two people of one first name
+  in two projects of one client: the error names both; a word only in a
+  claim, or filler words only, find no one; no dossier: literal name.
+- The ambiguity 404 through `/record` for `desk rows` and for `desk open`.
+- The skill wording test extended for the new lines.
 
-Full suite under 5 minutes. Merge; roll out to the four Macs; after one
-watch pass on each, read every desk's tabs through Drive (the shared one:
-canvas "Desk" first, data "Items"; the others: data "Items") and see its
-canvas show its cards in the browser.
+Full suite under 5 minutes.
 
 ## Stakes
 
