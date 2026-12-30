@@ -3190,7 +3190,12 @@ class Call:
             head = (f"Decided in the call, not recorded as facts ({exc}); record each with `valor-record fact add "
                     "--kind decision --about NAME --answer call:<call task>/<its read-back's effect>`:")  # fmt: skip
             done = [f"- {d['decision']} (fact {d['fact']})" for d in decided if d.get("fact")]
-            return [head, *(f"- {d['decision']}" for d in todo), *done]
+            heard = [d for d in todo if d.get("said")]
+            unheard = [d for d in todo if not d.get("said")]
+            return [
+                head, *(f"- {d['decision']}" for d in heard), *done,
+                *([UNHEARD] if unheard else []), *(f"- {d['decision']}" for d in unheard),
+            ]  # fmt: skip
         for n, d in enumerate((d for d in todo if d.get("said")), 1):
             d["fact"] = names[str(n)]
         head = (

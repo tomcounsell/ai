@@ -1007,15 +1007,35 @@ SHOWN = (("Question", ""), ("Context", ""), ("Proposed", "Valor recommends: "))
 
 
 def shown_parts(item: dict[str, str]) -> list[tuple[str, str]]:
-    """What the person reads on an item, by field, as the card and the canvas
-    both show it: its Question, its Context and Valor's recommendation; an
-    empty field is left out. The card draws from these (`cards.blocks`)."""
+    """What Tom reads on an item's Slack card, by field: its Question, its
+    Context and Valor's recommendation; an empty field is left out. The card
+    draws from these (`cards.blocks`); the canvas shows more (`canvas_shown`)."""
     return [(f, f"{lead}{item[f].strip()}") for f, lead in SHOWN if item.get(f, "").strip()]
 
 
 def shown(item: dict[str, str]) -> str:
-    """`shown_parts` as one text, uncut: the words an answer is to."""
+    """`shown_parts` as one text, uncut: the words a tap is an answer to."""
     return "\n\n".join(t for _, t in shown_parts(item))
+
+
+DEFAULTS = {"Approve": ["Approve", "Not yet"], "Do": ["Done", "Not yet"], "Choose": [], "Input": []}
+
+
+def canvas_shown(item: dict[str, str]) -> str:
+    """What a desk's canvas shows on an item (docs/desk-standard-prompt.txt, The card): its Title, Question,
+    Context and Copy, its buttons (the one Proposed tagged so), and its Then; an empty field left out."""
+    kind = item.get("Type", "").strip()
+    options = [o.strip() for o in item.get("Options", "").split("|") if o.strip()]
+    buttons = (options or DEFAULTS.get(kind, [])) if kind != "Input" else []
+    proposed = item.get("Proposed", "").strip()
+    named = [f"{b} (Proposed)" if b == proposed else b for b in [*buttons, "Other", "Dismiss"]]
+    parts = [
+        item.get("Title", "").strip(), item.get("Question", "").strip(), item.get("Context", "").strip(),
+        item.get("Copy", "").strip(),
+        "Your answer: a text box, or Other | Dismiss" if kind == "Input" else "Buttons: " + " | ".join(named),
+        f"Then: {item['Then'].strip()}" if item.get("Then", "").strip() else "",
+    ]  # fmt: skip
+    return "\n\n".join(x for x in parts if x)
 
 
 def identity(item: dict[str, str]) -> str:
@@ -1051,9 +1071,11 @@ def said_of(item: dict[str, str], by: str | None = None, via: str = "") -> dict[
 
     gave, chose, note = given(item)
     where = item.get("Answered where", "").strip()
+    # Each path's own words: a tap is to the Slack card (`shown`), anything else to the canvas.
+    words = shown(item) if where.lower() == "slack" else canvas_shown(item)
     where = {"slack": "Slack card", "desk": "canvas"}.get(where.lower(), where)
     return ledger.said(
-        shown(item), gave, chose=chose, by=by or item.get("Answered by", "").strip() or "Tom",
+        words, gave, chose=chose, by=by or item.get("Answered by", "").strip() or "Tom",
         via=via or (f"{VIA}, {where}" if where else VIA), at=item.get("Answered at", "").strip(),
         identity=identity(item), note=note,
     )  # fmt: skip

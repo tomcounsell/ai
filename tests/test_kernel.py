@@ -870,7 +870,7 @@ def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never
     entered in the decision log". A reply in a thread whose root is Tom's own message answers with Valor's
     newest post in the thread before it, verbatim, and his reply, verbatim; `--asked-post` names the post; a
     reply under no post of Valor's is no answer; a person's answer as text is refused, Valor's own is not; with
-    `--from`, Valor's own answers to the rest go beside it, marked his; a start from it carries the pair."""
+    `--from`, words of Valor's beside it are refused (they go as his own steer); a start from it carries the pair."""
     from tools import chat_tasks
 
     # His DM is listed by the valor project, as it is live, so its messages are in the session's record.
@@ -899,22 +899,26 @@ def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never
         async with await db.connect(dsn) as conn:
             named = await answering.said(conn, {"from": await record_of(dsn, under_none["received_id"]),
                                                 "asked_post": at(20)})  # fmt: skip
-        action = broker.Action("task.answer", waiting, {"from": frm, "by": "tom", "text": "Ship it Friday."})
+        async with await db.connect(dsn) as conn:
+            mixed = await answering.refuse(conn, broker.Action(
+                "task.answer", waiting, {"from": frm, "by": "tom", "text": "Ship it Friday."}))  # fmt: skip
+        action = broker.Action("task.answer", waiting, {"from": frm, "by": "tom"})
         await answering.perform(action, "a1")
         found = await answering.lookup(action, "a1")
         started = await start.perform(broker.Action("task.start", "work", {
             "instruction": "Paint the shed", "by": "tom", "context": "From the colour thread.", "from": frm}), "s1")  # fmt: skip
         async with await db.connect(dsn) as conn:
             brief = await tasks.brief(conn, started["task_id"])
-        return refused, own, steered, named, await bridges.rows(dsn, waiting), found, brief, lone
+        return refused, own, steered, named, await bridges.rows(dsn, waiting), found, brief, mixed
 
-    refused, own, steered, named, rows, found, brief, _ = run(go())
+    refused, own, steered, named, rows, found, brief, mixed = run(go())
+    assert "give --from alone, then your own answers" in mixed
     assert "their own words: answer --from RECORD" in refused and own is None and "their own words" in steered
     assert named["shown"] == "Which colour? I recommend blue." and named["gave"] == "and this"
     (answered,) = [r["payload"] for r in rows if r["type"] == "question.answered"]
     pair = (f"Shown to Tom (slack message, 2026-10-15T00:00:00Z):\nWhich colour? I recommend blue.\nTom wrote:\n"
             f"blue, but darker\n{ledger.REACH}")  # fmt: skip
-    assert answered["text"] == f"{pair}\n\nValor's own answers to the rest, not Tom's:\nShip it Friday."
+    assert answered["text"] == pair  # the pair alone: nothing of Valor's in Tom's answer
     assert answered["provenance"]["by"] == "tom" and answered["said"]["gave"] == "blue, but darker"
     assert found["question_id"] == answered["question_id"]
     assert brief.context == f"From the colour thread.\n\nDecided by Tom, verbatim; this task goes no further than these words:\n{pair}"

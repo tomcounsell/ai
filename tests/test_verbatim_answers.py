@@ -43,6 +43,7 @@ def item(**cells) -> dict[str, str]:
     return dict.fromkeys(desk.ITEMS_HEADER, "") | {
         "Key": "m:q:t1:q1", "Type": "Approve", "Question": "Grant both reads?", "Context": "A start read and a finish read.",
         "Proposed": "Grant both reads", "Options": "Grant both reads | Not yet", "Asked since": "2026-12-29 10:00",
+        "Title": "Grant both reads", "Then": "the grader is built next",
     } | cells  # fmt: skip
 
 
@@ -68,15 +69,20 @@ def item(**cells) -> dict[str, str]:
     ],
     ids=["tap-approve", "tap-no", "canvas-button", "button-and-note", "other", "hand-to"],
 )
-def test_an_answered_rows_pair_is_what_it_showed_and_the_button_or_words_given_never_approved_words(
+def test_an_answered_rows_pair_is_what_its_path_showed_and_the_button_or_words_given_never_approved_words(
     cells, gave, chose, note
 ):
+    """A tap records the Slack card's words; any other answer what the canvas showed, its Title, Copy and Then
+    (often what an approval leads to) included (docs/desk-standard-prompt.txt, The card)."""
     said = desk.said_of(item(**cells, **{"Answered by": "Tom", "Answered at": "2026-12-29T14:20:00Z"}))
     assert (said["gave"], said["chose"], said["note"]) == (gave, chose, note)
-    assert (
-        said["shown"]
-        == "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads"
-    )
+    if cells.get("Answered where") == "Slack":
+        assert said["shown"] == "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads"
+    else:
+        assert said["shown"] == (
+            "Grant both reads\n\nGrant both reads?\n\nA start read and a finish read.\n\n"
+            "Buttons: Grant both reads (Proposed) | Not yet | Other | Dismiss\n\nThen: the grader is built next"
+        )
     assert "Approved" not in ledger.heard(said)
 
 
@@ -89,6 +95,15 @@ def test_one_answer_by_two_paths_is_one_identity_and_another_answer_is_another()
     assert desk.identity(tapped) != desk.identity(
         item(Answer="Grant both reads", **{"Asked since": "2026-12-30 10:00"})
     )
+
+
+def test_the_canvas_shows_an_input_cards_text_box_and_a_choose_cards_options_with_its_copy():
+    typed = desk.canvas_shown(item(Type="Input", Options="", Proposed="", Title="", Then="", Copy="brew install x"))
+    assert typed.endswith("brew install x\n\nYour answer: a text box, or Other | Dismiss")
+    chosen = desk.canvas_shown(item(Type="Choose", Options="Ink & Co | Paper Ltd", Proposed="Paper Ltd", Then=""))
+    assert chosen.endswith("Buttons: Ink & Co | Paper Ltd (Proposed) | Other | Dismiss")
+    done = desk.canvas_shown(item(Type="Do", Options="", Proposed="Done", Then=""))
+    assert done.endswith("Buttons: Done (Proposed) | Not yet | Other | Dismiss")
 
 
 def read(path: str) -> str:
@@ -120,6 +135,7 @@ def test_the_rule_is_written_where_each_session_reads_it_and_the_old_widening_se
         "a person's answer given as `--text` is refused",
         "answer each in that turn with `valor-record act answer --from <its call record>`",
         "recorded as yours, never as their decision",
+        "and so is `--text` beside `--from`",
         "**An answer covers only its words.**",
         "add `--from <record>`: its Brief carries their answer verbatim and goes no further. A new request starts without it.",
     ):

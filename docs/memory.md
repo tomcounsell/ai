@@ -233,10 +233,13 @@ built on Facts with no model of its own:
   P-055), `question` (one held for them, asked only when it blocks work),
   `owed`, `delivered`; any other kind follows. A send of
   something owed supersedes the `owed` fact with a `delivered` one, and
-  an answered `question` is superseded with a `decision` stating the
-  answer, citing where it was settled (the ops role's end-of-day sweep
-  closes any left open), so the live dossier says what was sent and
-  settled, and when.
+  an answered `question` is superseded with a `decision` that is the
+  answer's pair, verbatim (`fact add --kind decision --answer ROW`: what
+  they read and what they gave, written confirmed by that row; a decision
+  claim typed without `--answer` is refused, `core/record.py` `decision`;
+  Tom, 2026-12-30), citing where it was settled (the ops role's
+  end-of-day sweep closes any left open), so the live dossier says what
+  was sent and settled, and when.
 - **Internal** is a live `team` fact `internal`, or the operator by name
   or alias (`persona/identity.toml`); anyone else, unmarked included, is
   external. Internal ranks 0.5 higher on a loose match.

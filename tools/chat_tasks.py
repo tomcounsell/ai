@@ -138,6 +138,11 @@ class _ChatTask:
             self.action_type == "task.steer"
             and machine.fold(await ledger.read(conn, action.target)).state is State.WAITING
         )
+        if answering and action.payload.get("from") and str(action.payload.get("text") or "").strip():
+            return (
+                "a person's answer holds only their words and what they read: give --from alone, then your own "
+                "answers to what they left as `act steer TASK --text ... --by valor`"
+            )
         if answering and not action.payload.get("from") and str(action.payload.get("by") or "valor") != "valor":
             return (
                 f"{action.payload.get('by')}'s answer is their own words: answer --from RECORD (their message, "
@@ -462,17 +467,9 @@ class TaskUsed(_ChatTask):
         return None
 
 
-OWN = "Valor's own answers to the rest, not {by}'s:"
-
-
 def _text(pair: dict | None, payload: dict) -> str:
-    """An answer's text: the pair, verbatim (`ledger.heard`), then any of
-    Valor's own answers to the items the person left (`text`), marked as
-    Valor's; without a pair, Valor's text alone."""
-    own = str(payload.get("text") or "").strip()
-    if pair is None:
-        return own
-    return "\n\n".join(x for x in (ledger.heard(pair), own and f"{OWN.format(by=pair['by'])}\n{own}") if x)
+    """An answer's text: the pair, verbatim (`ledger.heard`); without one, Valor's own text."""
+    return ledger.heard(pair) if pair is not None else str(payload.get("text") or "")
 
 
 def _by(pair: dict | None, payload: dict) -> str:

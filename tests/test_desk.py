@@ -1855,7 +1855,8 @@ def test_a_decision_on_a_held_question_card_is_kept_and_reaches_the_product_room
     assert [r[desk.ASK_KEY] for r in rows] == [key]
     assert decided[key]["decision"] == "40 a month" and kept == "40 a month"
     assert [r["text"].split("\n", 1)[1] for r in heard] == [
-        f"Decide the launch price\n\nValor recommends: Done\nTom wrote:\n40 a month\n{ledger.REACH}"
+        "Decide the launch price\n\nDecide the launch price\n\nButtons: Done (Proposed) | Not yet | Other | Dismiss\n"
+        f"Tom wrote:\n40 a month\n{ledger.REACH}"  # what the canvas showed him
     ]
     assert heard[0]["text"].startswith("Shown to Tom (Tom's Desk, canvas, ")
     assert after == []
@@ -2097,7 +2098,10 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
     def pair(n, at, gave):
         """What Eli read on card n and gave on it, verbatim: a button's label, or their words."""
         gave = f'Eli Park chose the button "{gave}".' if not gave.startswith("wrote:") else f"Eli Park {gave}"
-        return f"Shown to Eli Park (their board, {at}):\nQ E{n}?\n{gave}\n{ledger.REACH}{link}"
+        kind = next(r["Type"] for r in rows if r["Key"] == f"E{n}")
+        buttons = {"Approve": "Approve | Not yet | ", "Input": ""}.get(kind, "")
+        box = "Your answer: a text box, or Other | Dismiss" if kind == "Input" else f"Buttons: {buttons}Other | Dismiss"
+        return f"Shown to Eli Park (their board, {at}):\nT E{n}\n\nQ E{n}?\n\n{box}\n{gave}\n{ledger.REACH}{link}"
 
     assert sorted(r["text"] for r in once) == sorted([
         pair(1, "2026-12-30T02:00:00.123Z", "Grant both read grants"),  # the button's words, never "Approved: ..."
@@ -2145,8 +2149,8 @@ def test_a_board_answer_with_no_product_room_reaches_the_operator_session_and_an
         heard = asyncio.run(go())
     by = {p["spreadsheetId"]: who for who, r, _, p in board.calls if r == desk.VALUES}
     assert by == {"B1": "a", "B2": "c"}
-    assert [r["text"].split("\n")[:3] for r in heard] == [
-        ["Shown to Eli Park (their board, 2026-12-30T02:00:00Z):", "Q E1?", 'Eli Park chose the button "Approve".']
+    assert [r["text"].split("\n")[:4] for r in heard] == [
+        ["Shown to Eli Park (their board, 2026-12-30T02:00:00Z):", "T E1", "", "Q E1?"]
     ]
 
 

@@ -67,9 +67,10 @@ come before the act it reports.
   2026-12-30: "only what a human read and said can be entered in the
   decision log"); `--asked-post <ts>` names the post when it is not the
   one they replied or reacted to. `--text` is your own answer, `--by
-  valor`; a person's answer given as `--text` is refused. With `--from`,
-  `--text` adds your own answers to the items they left (their "your
-  call" too), recorded as yours, never theirs. The board chat's session
+  valor`; a person's answer given as `--text` is refused, and so is
+  `--text` beside `--from`: your own answers to the items they left
+  (their "your call" too) follow as `act steer <task> --text "..." --by
+  valor`, recorded as yours, never theirs. The board chat's session
   also answers any task of its project waiting on a question.
 - **An answer covers only its words.** Work started or steered from an
   answer goes no further than what the person was shown and gave
@@ -422,9 +423,10 @@ teammate would (in Tom's own chat, a good deputy):
    Otherwise raise only the rest in the chat, in your own words with your
    recommendation and the task's stated defaults, and wait; then pass one
    `valor-record act answer --from <their reply's record> --by <them>`,
-   their words verbatim, with `--text` holding your own answers to the
-   items they left (the defaults where they left one open, "your call"
-   included): those are recorded as yours, never as their decision. A task another room of the project started here
+   their words verbatim, then `valor-record act steer <task> --text
+   "<your answers to the items they left>" --by valor` (the defaults where
+   they left one open, "your call" included): those are recorded as
+   yours, never as their decision. A task another room of the project started here
    (its instruction names the thread in this chat it was approved in)
    is told in that thread. A session opened for such a task, with no new
    message in its opening, posts nothing until something comes in. Tell the chat a delivery or a stop in your own
