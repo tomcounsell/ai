@@ -508,6 +508,18 @@ scheduler, supervisor, or watchdog on the machine.
   `valor-record desk rows` prints one, `desk open` makes or finds it
   (the `toms-desk` skill), through the kernel's record, since a turn
   cannot reach Postgres.
+- **A client's board** (`core/desk.py` `pass_on`, Tom, 2026-12-30): a
+  desk-standard Sheet a client's person answers on its own canvas, its id
+  a `board` fact about them, its since when answers start counting. Each
+  Mac's watch reads its own clients' boards' Items (unformatted values)
+  as the client's project's Google account, never Valor's own, and writes
+  nothing to them. Each answered card row not closed whose Answered at is
+  on or after since (an ISO time, or a serial day in the Sheet's time
+  zone; one that is neither is passed on, a blank one is not) goes once
+  as a `desk` report to the product room session of the client's first
+  project naming one, else the operator chat's, keyed by the row and its
+  words and time, so a changed answer is a new report. Task rows are not
+  passed on. A board is never given a `desk` fact.
 - **Everyday Chrome** (`routines/chrome`, `core/chrome.py`; Tom,
   2026-12-18: a Chrome restarted to its profile picker leaves browser
   control down until someone is at the Mac). The routine is the only thing
