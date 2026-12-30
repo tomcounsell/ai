@@ -485,8 +485,11 @@ scheduler, supervisor, or watchdog on the machine.
   (each answered card row not closed whose ask is live or was answered in
   the last three days, by its ask's key) to
   `~/Desktop/Valor/asks/desk/decisions.json`, and each Mac's watch delivers
-  its own first in its next run: a question's is its answer (by Tom, via
-  Tom's Desk); a post's is a "From Tom's Desk" report to every session
+  its own first in its next run, as the pair (the words the card or
+  canvas showed and the button or words given, `ledger.heard`; a person's
+  desk's held question is closed by a decision fact holding that pair): a
+  question's is its answer (by Tom, via Tom's Desk); a post's is a "From
+  Tom's Desk" report, naming its record as `report:<key>` for `--from`, to every session
   waiting in that thread whose wait was set by the card's Asked since
   and no decision took yet, once per wait (keyed by the card's line, that
   time and the words: the same words for a later wait are a new decision;

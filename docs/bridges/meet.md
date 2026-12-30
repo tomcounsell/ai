@@ -164,8 +164,11 @@ against a new Meet with a second device of Valor's account
   cut Valor's own read-back mid-word, call bec971ea354c, 2026-12-30);
   the decision is in the state and Live's instruction before Live is
   answered, and written at once as a dated `decision` fact of the
-  project citing the open decisions it settles, about who decided, and one
-  whose write fails is written at the end, with the same source), read the
+  project citing the open decisions it settles, about who decided, its
+  claim the pair as transcribed (Valor's lines before the decider's, then
+  theirs, `ledger.heard`), never the read-back; a read-back with no line of
+  the decider's is no fact and answers no question; one whose write fails
+  is written at the end, with the same source), read the
   backlog Sheet where the project's spec names one in its rooms
   (`backlog`), look a person up (`person`, docs/memory.md, People), and
   leave. Each is done as Live calls it; an `ask` made twice is one worker
@@ -338,7 +341,7 @@ against a new Meet with a second device of Valor's account
   listed in the call's report as tasks for the asking session to take,
   hand on or decline; with no summary, the report asks the session to say
   so, and why the call ended, in one line (a summary Google refused the
-  key for says that, with ai.studio/spend), and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out, as is one in a recorded one's words: it copied 9 of a call's 11 word for word, call 5acb588089e0, 2026-12-09; a recorded one a later decision reversed or corrected is named in `superseded` and left out of the notes, its fact kept); the recorded ones and the others are the decisions in `summary.json`, the notes Doc and the report, each a `decision` fact of the project citing the call, written once. With no summary, the report still lists what the call recorded.
+  key for says that, with ai.studio/spend), and points at the transcript for them (P-034). `valor-record call <code>` reads the transcript; `valor-record call --search "<words>"` finds a line or summary across the project's calls. Gemini is told the decisions the call recorded as it went and lists only others (one that restates a recorded one gives its number, `restates`, and is left out, as is one in a recorded one's words: it copied 9 of a call's 11 word for word, call 5acb588089e0, 2026-12-09; a recorded one a later decision reversed or corrected is named in `superseded` and left out of the notes, its fact kept); the recorded ones and the others are the decisions in `summary.json`, the notes Doc and the report; only a recorded one, with its transcribed pair, is a `decision` fact, written once, and one only the summary names is listed in the report as not recorded, to ask again if it matters (Tom, 2026-12-30: "only what a human read and said can be entered in the decision log"). With no summary, the report still lists what the call recorded.
 
 ## Setup per Mac
 
