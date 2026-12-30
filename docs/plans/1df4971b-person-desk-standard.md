@@ -24,17 +24,36 @@ adds no second mechanism and no guard.
    only A to R, so S to Y are never touched. An answered row is never
    rewritten, and a hand-typed row (a Key that is no Mac's) is neither
    rewritten nor delivered.
-4. **`deliver(…, by="Tom")`.** `by` names who decided: "On "…", Ben
-   decided: …". For a `fact:` row when `by` is not Tom, the question fact
-   is superseded by a `decision` fact about that person, whose source is
-   the row's link (`…/edit#gid=<tab>&range=A<row>`, carried in the
-   decided record as `link`). The supersede happens only while that fact
-   is still live, so a later pass or a re-read adds nothing. The fact's
-   `desk` report then goes to the project's product room session, as a
-   From Tom's Desk report does. Post rows go to the sessions waiting in
-   their thread, as they do now. Tom's path is unchanged: his session
-   supersedes his held questions.
-5. **A person's card.** A row with no type is an **Input** card. A note's
+4. **`deliver(…, by="Tom")`.** `by` is the desk's dossier name from
+   `desks()` ("Ben Ferris"), so a report reads "On "…", Ben Ferris
+   decided: …". For a `fact:` row when `by` is not Tom, what happens
+   depends on the answer:
+   - A choice, Input text, or Other with a note: the question fact is
+     superseded by a `decision` fact about that person, sourced to the
+     row link. This happens only while the question fact is still live.
+   - Dismiss: the same, with the claim "Dismissed by <name>".
+   - Not yet, or Hand to: no fact is written, and the question stays
+     live. The session decides what follows. It can re-ask by
+     superseding the fact (a new date gives a `#2` card), or put the
+     question to the named person.
+
+   On someone else's desk, `asks(person=…)` no longer skips a `fact:` row
+   whose decision was delivered. Whether the fact is live alone decides
+   whether the row is shown. A deferred or handed question therefore
+   stays as its answered row (Status Answered or Handed), and nothing
+   drops it from the record. The report goes to the product room
+   session. When a fact was written, the report names it: "Recorded as
+   decision fact <n>, superseding question <m>; the record is done, act
+   on the decision". The skill's person-desk section tells that session
+   not to supersede again. Post rows go to the sessions waiting in their
+   thread, as they do now. Tom's path is unchanged.
+   **Row link:** `items_tab` returns the Items tab's id, and
+   `reconcile_items` adds the row's number to each decided record. `keep`
+   builds the link `…/edit#gid=<id>&range=A<row>` for the person path
+   only. `answer()`, Slack and `save_decided` are unchanged.
+5. **A person's card.** `asks(person=…)` sets an untyped row's Type cell
+   (`LAPTOP_HEADER`) to **Input**. `card()` and `_buttons` are unchanged,
+   so Tom's untyped rows stay Approve or Do. A note's
    or claim's `Type:` and `Options:` lines set it otherwise; both are
    added to `LABELS`, so they never show in Context. An Input card's
    Recommendation goes, word for word, into its Context as a
@@ -73,12 +92,23 @@ The client's details are in the Valor folder (`projects/<client>/`).
    a screenshot. Tap a choice on one row, check that S, W, X and Y are
    set on that row only, then Undo. Send the fix-up prompt if any item
    fails.
-7. Blank A to Y of any `check:` rows, so the watch's first pass after the
-   merge fills that space with the real rows.
+7. With real keys (from the rows file), the rows stay. With `check:`
+   rows, blank A to Y once the check is done, before the build turn ends.
+   Until the first new pass, the person reads the old grid ("Desk (old)").
+8. **After the merge** (a later turn, or the session given these steps):
+   1. Confirm this Mac's checkout has rolled forward to the merged commit
+      (the kernel's rollout; the `update` skill if it has not).
+   2. Run the watch once, or wait for its next pass.
+   3. Read Items. The rows should be under real `<machine>:fact:…` and
+      `post:…` keys: the 4, then 12 once task 5619e324f421's facts exist.
+   4. Confirm that no S to Y cell changed.
+
+   If this cannot be seen before Fri 1 Jan 06:00 UTC, the delivery says
+   it is not verified and lists these steps for the session.
 
 From step 5 until this Mac rolls forward, the old `keep` fails on this
 Sheet. It is the watch's last step, after its own work (seen by the
-session, accepted).
+session, accepted). Step 8 confirms that it is over.
 
 ## Out of scope
 
@@ -87,6 +117,9 @@ session, accepted).
 - Restoring the 8 rows written by hand (task 5619e324f421 does it as facts).
 - Moving any other person's desk.
 - Formatting the Items tab.
+- `_decided` is keyed by machine and row key, not by desk. If one post
+  thread waits on both Tom and a person, the person's answer takes Tom's
+  row too. This edge case is not handled here.
 
 ## Tests (`tests/test_desk.py`)
 
@@ -94,19 +127,23 @@ session, accepted).
   formulas and validation, and writes A to R by Key.
 - After S, T, W, X and Y are set on a row, a pass whose row text changed
   leaves them as they were. An answered row is not rewritten.
-- Read-back: an answered `fact:` row supersedes the question with a
-  `decision` fact citing the row link, and sends a desk report naming the
-  person to the product room session. A second pass makes no second
-  supersede and no second report. A fact that is already superseded is
-  not touched.
+- Read-back for a choice, Input text, Other with a note, and Dismiss. Each
+  supersedes the question with a `decision` fact citing the row link. The
+  desk report names the person and the new fact, and goes to the product
+  room session. A second pass makes no second supersede and no second
+  report. A fact that is already superseded is not touched.
+- Not yet and Hand to: a report only. The question fact stays live, and
+  the row is still in `asks(person=…)`. A superseded question with a new
+  date gives a `#2` card.
 - A post row's answer reaches the session waiting in its thread, naming
   the person.
 - The words for Dismiss, Other plus a note, and Hand to.
 - Another client's desk and Tom's Desk get none of the person's answers.
   Tom's reports still say "Tom decided".
 - A hand-typed row is not rewritten and not delivered.
-- An untyped row is an Input card with its Recommendation in Context.
-  `Type:` and `Options:` lines are honoured and hidden.
+- An untyped row on a person's desk is an Input card with its
+  Recommendation in Context. `Type:` and `Options:` lines are honoured and
+  hidden. Tom's untyped rows are still Approve or Do.
 - `open_desk` shares the new Sheet as writer, sends no email, and makes
   Items its first tab.
 - The existing desk and desk_answer tests still pass, with the tests that
