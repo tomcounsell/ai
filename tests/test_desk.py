@@ -1862,7 +1862,7 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
     once, a changed one again; the board is only read, and only as the client's account."""
     from core import db, tasks, workspace
     from tests import bridges
-    from tests.test_record import session_brief
+    from tests.test_record import SPEC, session_brief
 
     room = "-1001234567890"
     rows = [
@@ -1884,12 +1884,18 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
     board = Board({"B1": rows})
     with bridges.operator(tmp_path):
         _board_specs(tmp_path, room)
-        Memory({"a": [{"name": "Eli Park", "aliases": [],
+        # The client's first project by name names no product room: the one that does hears it.
+        (tmp_path / "projects" / "a.toml").rename(tmp_path / "projects" / "b.toml")
+        b = (tmp_path / "projects" / "b.toml").read_text().replace('name = "a"', 'name = "b"')
+        (tmp_path / "projects" / "b.toml").write_text(b)
+        (tmp_path / "projects" / "a.toml").write_text(
+            SPEC.format(name="a", chats='"telegram:-1007"') + 'client = "acme"\ngoogle = "ops@acme.example"\n')  # fmt: skip
+        Memory({"b": [{"name": "Eli Park", "aliases": [],
                        "facts": [_fact("L/1", "B1", kind="board", since=SINCE)]}]}).install(monkeypatch)  # fmt: skip
 
         async def go():
             async with await db.connect(fresh) as conn:
-                s = await tasks.start(conn, session_brief("a", room, tmp_path / "s1"))
+                s = await tasks.start(conn, session_brief("b", room, tmp_path / "s1"))
                 await desk.pass_on(conn, workspace.Spec.all(), google=board)
                 await desk.pass_on(conn, workspace.Spec.all(), google=board)
                 once = await _reports(conn, s)
@@ -1907,7 +1913,7 @@ def test_a_client_boards_answers_since_its_fact_reach_the_product_room_once_read
         f'On "Q E11?", Eli Park decided on their board: Approved.{link}',
     ])  # fmt: skip
     assert len(again) == len(once) + 1 and f"Ron first{link}" in again[-1]["text"]
-    assert {p for p, *_ in board.calls} == {"a"}
+    assert {p for p, *_ in board.calls} == {"a"}  # the client's first project, its account
     assert {(r, m) for _, r, m, _ in board.calls} == {
         (("sheets", "spreadsheets"), "get"),
         (desk.VALUES, "get"),

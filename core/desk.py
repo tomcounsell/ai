@@ -1273,7 +1273,7 @@ def _moment(text: str, zone) -> datetime | None:
 async def pass_on(conn, specs: list | None = None, google: Callable[[str], Google] = account) -> None:
     """Each client board's answers since its fact's since (`boards`), read
     as the client's project's Google account, to the product room session
-    of the client's first project, else the operator chat's, each once
+    of the client's first project naming one, else the operator chat's, each once
     (a changed answer is another). A blank time is a row carried over from
     before the board was read; a time that is not one is passed on."""
     from zoneinfo import ZoneInfo
@@ -1295,7 +1295,9 @@ async def pass_on(conn, specs: list | None = None, google: Callable[[str], Googl
                 new.append(r)
         if not new:
             continue
-        room = _product_room(group[0].name)
+        room = next(
+            (s.product_room for s in group if s.product_room), None
+        )  # the client's, as `board.covering`
         channel, _, chat_id = (room or "").partition(":")
         hearer = (
             room and await intake.chat_session(conn, channel, chat_id)
@@ -1304,7 +1306,7 @@ async def pass_on(conn, specs: list | None = None, google: Callable[[str], Googl
             at, words = r["Answered at"].strip(), answer_words(r)
             text = (f'On "{r["Question"] or r["Title"]}", {who} decided on their board: {words}\n'
                     f"https://docs.google.com/spreadsheets/d/{sheet}/edit")  # fmt: skip
-            about = f"board:{sheet}:{base(r['Key'])}:{digest(words + chr(10) + at)}"
+            about = f"desk-board:{sheet}:{base(r['Key'])}:{digest(words + chr(10) + at)}"
             await notices.request(conn, hearer, kind="desk", about_key=about, text=text, session=hearer)
 
 
