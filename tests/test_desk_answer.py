@@ -408,7 +408,7 @@ def test_undo_reopens_the_card_and_closes_the_one_shown_after_it(fresh, tmp_path
 def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_undo(
     fresh, tmp_path, monkeypatch, delivered
 ):
-    monkeypatch.setattr(desk_answer, "UNDO_S", 0.4)
+    monkeypatch.setattr(desk_answer, "UNDO_S", 1.0)
     g = sheet(row("m-test:q:t1:q1", "First"))
     cards, w = board(fresh, g, monkeypatch)
 
@@ -420,6 +420,9 @@ def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_und
         await cards.tap(w, press(w, A, "undo"))
         await asyncio.sleep(0.2)
         second = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        while "undo" not in w.buttons(A):  # the no is in, however slow the run
+            await asyncio.sleep(0.01)
+        assert not first.done()
         await first  # the approve's wait ends while the no can still be taken back
         assert set(w.buttons(A)) == {"undo"} and "You answered: Not yet." in w.said(A)
         assert "Approved" not in w.said(A) and delivered == []
