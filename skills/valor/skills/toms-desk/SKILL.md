@@ -157,7 +157,12 @@ there ("I have 8 things to run by you at some point; they're on your desk
 sheet", with the link). It is the same mechanism as Tom's Items tab, built
 from the same waits and held questions, on the same desk standard
 (`docs/desk-standard.md`): an Items tab the watch reconciles by Key every
-30 minutes, and a Desk canvas over it where they answer each card. It
+30 minutes, and a **Desk**, its Gemini canvas, always the first tab, where
+they answer each card. Tom, #valor-dev, 2026-12-30: the canvas first on
+"everyone's by default when you set up and adjust people's desk sheets",
+named better than "Cards". The watch keeps it so on every pass: it names
+the canvas (whatever Gemini called it) Desk, a grid tab already called
+Desk becoming "Desk (old)", and moves it first, so leave that to it. It
 never holds another client's rows. Its rows come only from the record:
 a row typed onto the Sheet (by them, Tom, or another Claude) is never
 Valor's, so nothing is done with it; record the item instead.
@@ -197,14 +202,19 @@ Valor's, so nothing is done with it; record the item instead.
   unless you've built the canvas using Gemini for it and checked its a
   close enough match to our ideal canvas".
 - **See it before sharing:** `valor-record desk rows NAME` prints what it
-  shows now across your project's client, writing nothing.
+  shows now across your project's client, writing nothing. NAME is any
+  whole part of their name or an alias (a first name will do), as
+  `valor-record person` finds them; one that fits several people lists
+  them, so name one.
 - **Open it:** `valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`
   (their email from their dossier) makes "<Name>'s desk" in FOLDER (the client's
   product folder, next to its backlog Sheet: the `product-sheet` skill) as
   the project's Google account with its Items tab, shares it with them as
   a writer (the canvas writes need it; Drive sends no email), and
   records it, printing its link; then build its canvas (`docs/desk-standard.md`,
-  Making a desk, steps 2 to 4) before anyone sees it; run again, it returns the same Sheet. Open the first desk for
+  Making a desk, steps 2 to 4) before anyone sees it; run again, it returns the same Sheet,
+  shared with `--email` if that address has no access yet (a commenter is
+  made a writer; a writer keeps its role). Open the first desk for
   a client's person only once Tom has seen what one looks like.
 - **How they answer:** on the card. A row's Links shows its thread, else
   their `--answer` text (e.g. "Answer on this card"), else "Reply to

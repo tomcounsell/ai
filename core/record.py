@@ -308,12 +308,17 @@ async def desk_rows(
     conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], query
 ) -> list[dict[str, str]]:
     """What `person`'s desk shows now, across the project's client
-    (`core/desk.py` `rows`); writes nothing."""
+    (`core/desk.py` `rows`; a name fitting several people is a 404 naming
+    them); writes nothing."""
     from core import desk
 
     if not (query.get("person") or "").strip():
         raise NotFound("name the person whose desk to read")
-    return [dict(zip(desk.LAPTOP_HEADER, r)) for r in await desk.rows(conn, spec.name, query["person"])]
+    try:
+        shown = await desk.rows(conn, spec.name, query["person"])
+    except LookupError as exc:
+        raise NotFound(str(exc)) from None
+    return [dict(zip(desk.LAPTOP_HEADER, r)) for r in shown]
 
 
 async def desk_open(conn, spec: workspace.Spec, task_id: str, body: Any) -> dict[str, str]:

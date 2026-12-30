@@ -2111,6 +2111,11 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "`valor-record desk rows NAME`",
         "`valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT]`",
         "Open the first desk for a client's person only once Tom has seen what one looks like",
+        # Tom, #valor-dev, 2026-12-30: the canvas first on every person's desk, not named "Cards".
+        "a **Desk**, its Gemini canvas, always the first tab",
+        "\"everyone's by default when you set up and adjust people's desk sheets\"",
+        "a first name will do",
+        "shared with `--email` if that address has no access yet",
     ):
         assert line in desk, line
     conduct = " ".join((REPO / "persona" / "conduct.md").read_text().split())

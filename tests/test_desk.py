@@ -29,6 +29,7 @@ class Google:
             else tabs
         )
         self.sheet, self.ids = sheet, {t: n for n, t in enumerate(self.tabs)}
+        self.canvases: set[str] = set()  # the tabs that are a canvas, not a grid
         self.description = description
         self.rules: list[dict] = []  # each data validation set
         self.writes: list[str] = []
@@ -81,7 +82,9 @@ class Google:
             assert params["spreadsheetId"] == self.sheet
             if method == "get":
                 self.writes.append("sheets get")
-                return {"sheets": [{"properties": {"sheetId": self.ids[t], "title": t}} for t in self.tabs]}
+                return {"sheets": [{"properties": {"sheetId": self.ids[t], "title": t, "index": n,
+                                                   "sheetType": "OBJECT" if t in self.canvases else "GRID"}}
+                                   for n, t in enumerate(self.tabs)]}  # fmt: skip
             assert method == "batchUpdate"
             replies = []
             for r in body["requests"]:
@@ -91,6 +94,18 @@ class Google:
                         **self.tabs, title: []}  # fmt: skip
                     self.ids[title] = 100 + len(self.ids)
                     replies.append({"addSheet": {"properties": {"sheetId": self.ids[title], "title": title}}})
+                elif "updateSheetProperties" in r:
+                    p, fields = r["updateSheetProperties"]["properties"], r["updateSheetProperties"]["fields"]
+                    was = next(t for t, n in self.ids.items() if n == p["sheetId"])
+                    if fields == "title":
+                        assert p["title"] not in self.tabs  # Sheets refuses a second tab of one name
+                        self.tabs = {(p["title"] if t == was else t): v for t, v in self.tabs.items()}
+                        self.ids[p["title"]] = self.ids.pop(was)
+                        if was in self.canvases:
+                            self.canvases = self.canvases - {was} | {p["title"]}
+                    else:
+                        assert fields == "index" and p["index"] == 0
+                        self.tabs = {was: self.tabs[was], **self.tabs}
                 elif "deleteSheet" in r:
                     gone = next(t for t, n in self.ids.items() if n == r["deleteSheet"]["sheetId"])
                     del self.tabs[gone], self.ids[gone]
@@ -1267,9 +1282,16 @@ class Memory:
             raise memory.Unavailable("the memory store could not be reached (test)")
 
     async def people(self, conn, spec, about):
+        """As `memory.facts.people`: an exact name or alias alone, else everyone a word asked fits
+        in a name, an alias or a claim, at most `PEOPLE`."""
+        from memory.facts import PEOPLE, _words
+
         self._check()
-        return {"people": [d for d in self.by.get(spec.name, []) if desk._fold(about) in
-                           {desk._fold(n) for n in (d["name"], *d["aliases"])}]}  # fmt: skip
+        held = self.by.get(spec.name, [])
+        names = lambda d: (d["name"], *d["aliases"])
+        exact = [d for d in held if desk._fold(about) in {desk._fold(n) for n in names(d)}]
+        said = lambda d: {w for t in (*names(d), *(f["claim"] for f in d["facts"])) for w in _words(t)}
+        return {"people": exact or [d for d in held if _words(about) & said(d)][:PEOPLE]}
 
     async def facts_read(self, conn, spec, query):
         self._check()
@@ -1311,6 +1333,12 @@ class Sheets:
                 sheet = f"S{len(self.made)}"
                 self.sheets[sheet] = Google(sheet=sheet, tabs={"Sheet1": []})
                 return {"id": sheet}
+            if resource == ("drive", "permissions") and method == "list":
+                return {"permissions": [dict(p, id=str(n)) for n, p in enumerate(self.shared)
+                                        if p["fileId"] == params["fileId"]]}  # fmt: skip
+            if resource == ("drive", "permissions") and method == "update":
+                self.shared[int(params["permissionId"])]["role"] = body["role"]
+                return {}
             if resource == ("drive", "permissions"):
                 self.shared.append({**body, **params})
                 return {}
@@ -1491,7 +1519,8 @@ def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres
         for name, client in (("a", "acme"), ("c", "other")):
             (tmp_path / "projects" / f"{name}.toml").write_text(
                 SPEC.format(name=name, chats=f'"telegram:{chats[name]}"') + f'client = "{client}"\n')  # fmt: skip
-        Memory({n: [{"name": JO, "aliases": ["Jo"], "facts": []}] for n in chats}).install(monkeypatch)
+        al = {"name": "Al Park", "aliases": [], "facts": []}  # "park" fits both
+        Memory({n: [{"name": JO, "aliases": ["Jo"], "facts": []}, al] for n in chats}).install(monkeypatch)
         sheets = Sheets()
 
         async def fake_gws(gws_, resource, method, params, body=None, env=None):
@@ -1514,6 +1543,8 @@ def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres
                 await run_("desk", "open", "Jo", "Park", "--folder", "FOLDER", "--email", "jo@acme.example"),
                 await run_("desk", "open", "jo park", "--folder", "FOLDER", "--answer", "Reply by email"),
                 await run_("desk", "open", "Nobody", "--folder", "FOLDER"),
+                await run_("desk", "rows", "park"),
+                await run_("desk", "open", "park", "--folder", "FOLDER"),
             ]
             async with await db.connect(fresh) as conn:
                 found = await desk.desks(conn, workspace.Spec.all())
@@ -1522,7 +1553,7 @@ def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres
 
         rc, found = asyncio.run(go())
     out = capsys.readouterr()
-    assert rc == [0, 0, 0, 1]
+    assert rc == [0, 0, 0, 1, 1, 1]
     assert [(who, sheet, reply) for who, sheet, _, reply in found] == [(JO, "S1", "Reply by email")]
     shown = json.loads(out.out[: out.out.index("]") + 1])
     assert [r["Needed"] for r in shown] == ["Approve the a copy"]  # never the other client's
@@ -1534,6 +1565,7 @@ def test_a_chat_session_reads_and_opens_a_desk_through_the_record_never_postgres
     ]  # fmt: skip
     assert [i["Question"] for i in sheets.tab("S1")] == ["Approve the a copy"]
     assert "no dossier for 'Nobody'" in out.err
+    assert out.err.count("'park' fits more than one person: Al Park, Jo Park; name one") == 2
 
 
 def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_each_project(
@@ -2111,3 +2143,150 @@ def test_board_times_read_as_utc():
     assert desk._moment("2026-12-29T12:00Z (approx.)", bkk) == at
     assert desk._moment("46385.5", utc) == at and desk._moment("46385.5", bkk) == at.replace(hour=5)
     assert desk._moment("yesterday", bkk) is None
+
+
+def _canvas_sheet(tabs: dict[str, list], canvases: set[str]) -> Google:
+    g = Google(sheet="S", tabs=tabs)
+    g.canvases = set(canvases)
+    return g
+
+
+def _order(g: Google) -> list[tuple[str, str]]:
+    return [(t, "canvas" if t in g.canvases else "grid") for t in g.tabs]
+
+
+@pytest.mark.parametrize(
+    "tabs, canvases, after",
+    [
+        # Before the standard: a canvas Gemini named "Cards" over the old grid "Desk"; the pass adds Items.
+        ({"Cards": [], "Desk": []}, {"Cards"},
+         [("Desk", "canvas"), ("Items", "grid"), ("Desk (old)", "grid")]),
+        # On the standard, the canvas behind its data.
+        ({"Items": [list(desk.ITEMS_HEADER)], "Canvas 1": []}, {"Canvas 1"},
+         [("Desk", "canvas"), ("Items", "grid")]),
+        # Moved by hand to the standard, old tabs kept: the canvas named Desk is the one, already first.
+        ({"Desk": [], "Items": [list(desk.ITEMS_HEADER)], "Cards (old)": [], "Desk (old)": []},
+         {"Desk", "Cards (old)"},
+         [("Desk", "canvas"), ("Items", "grid"), ("Cards (old)", "canvas"), ("Desk (old)", "grid")]),
+        # No canvas yet: nothing moved.
+        ({"Desk": []}, set(), [("Items", "grid"), ("Desk", "grid")]),
+    ],
+)  # fmt: skip
+def test_a_persons_desk_has_its_canvas_named_desk_and_first_on_every_pass(tabs, canvases, after):
+    """Tom, #valor-dev, 2026-12-30: the canvas tab first on everyone's desk sheet, "when you set up and
+    adjust people's desk sheets", named better than "Cards"."""
+    g = _canvas_sheet(tabs, canvases)
+    run(desk.write_items(None, "S", JO, [], g))
+    assert _order(g) == after
+    sent = len(g.writes)
+    run(desk.front("S", g))  # right now: read, nothing sent
+    assert g.writes[sent:] == ["sheets get"]
+
+
+def test_two_new_canvases_are_left_as_they_are():
+    g = _canvas_sheet({"Items": [list(desk.ITEMS_HEADER)], "A": [], "B": []}, {"A", "B"})
+    run(desk.front("S", g))
+    assert _order(g) == [("Items", "grid"), ("A", "canvas"), ("B", "canvas")]
+
+
+def _client(tmp_path, people: dict[str, list[dict]], monkeypatch):
+    from tests.test_record import SPEC
+
+    for name in people:
+        (tmp_path / "projects" / f"{name}.toml").write_text(
+            SPEC.format(name=name, chats='"telegram:-1001"') + 'client = "acme"\n')  # fmt: skip
+    return Memory(people).install(monkeypatch)
+
+
+@pytest.mark.parametrize("asked", ["Jo", "park", "JO PARK", "  jo   park ", "Joey", "Parks"])
+def test_any_whole_part_of_a_persons_name_or_alias_finds_their_desk(fresh, tmp_path, monkeypatch, asked):
+    """Observed 2026-12-29 on a client's Mac: `desk rows` with a first name answered "nothing waits on
+    them" and needed the full name. Any whole part of a name or alias finds the person, as
+    `valor-record person` does, plurals folded the same way."""
+    from core import db, tasks
+    from tests import bridges
+    from tests.test_record import session_brief
+
+    with bridges.operator(tmp_path):
+        jo = {"name": JO, "aliases": ["Joey"], "facts": [_fact("Q/1", "Pick the domain\nDesk: Jo Park")]}
+        _client(tmp_path, {"a": [jo]}, monkeypatch)
+        sheets = Sheets()
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                s = await tasks.start(conn, session_brief("a", "-1001", tmp_path / "s"))
+                await _sent_wait(conn, s, "-1001", "90", f"Approve the logo\nDesk: {JO}")
+                shown = await desk.rows(conn, "a", asked)
+                sheet = await desk.open_desk(conn, "a", asked, "F", None, TODAY, google=sheets)
+                return shown, sheet, await desk.open_desk(conn, "a", asked, "F", None, TODAY, google=sheets)
+
+        shown, sheet, again = asyncio.run(go())
+    assert sorted(r[NEEDED] for r in shown) == ["Approve the logo", "Pick the domain"]
+    assert sheet == again == "S1" and sheets.made[0]["name"] == f"{JO}'s desk"
+
+
+def test_a_name_fitting_two_people_across_the_clients_projects_names_both(fresh, tmp_path, monkeypatch):
+    """Two Jos, one in each of a client's projects: neither is picked; the error names both. A word only
+    in a claim, or only filler words, finds no one."""
+    from core import db
+    from tests import bridges
+
+    with bridges.operator(tmp_path):
+        lee = {"name": "Jo Lee", "aliases": [], "facts": [_fact("R/1", "Runs the Park Street site", "role")]}
+        _client(tmp_path, {"a": [{"name": JO, "aliases": [], "facts": []}], "b": [lee]}, monkeypatch)
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                with pytest.raises(LookupError) as two:
+                    await desk.rows(conn, "a", "jo")
+                with pytest.raises(LookupError) as opened:
+                    await desk.open_desk(conn, "b", "Jo", "F", None, TODAY, google=Sheets())
+                return (
+                    two,
+                    opened,
+                    [await desk._person(conn, desk._group("a"), q) for q in ("street", "the of")],
+                )
+
+        two, opened, none = asyncio.run(go())
+    assert str(two.value) == "'jo' fits more than one person: Jo Lee, Jo Park; name one"
+    assert "Jo Lee, Jo Park" in str(opened.value)
+    assert none == [("street", {}), ("the of", {})]
+
+
+@pytest.mark.parametrize(
+    "held, role, added",
+    [
+        ([], "writer", 1),  # live, never shared: shared now
+        ([{"emailAddress": "Jo@Acme.example", "role": "commenter", "type": "user"}], "writer", 0),  # raised
+        ([{"emailAddress": "JO@acme.example", "role": "writer", "type": "user"}], "writer", 0),  # kept
+        ([{"emailAddress": "jo@acme.example", "role": "owner", "type": "user"}], "owner", 0),  # never lowered
+    ],
+)
+def test_email_shares_a_live_desk_as_a_writer_and_never_lowers_a_role(
+    fresh, tmp_path, monkeypatch, held, role, added
+):
+    """Observed 2026-12-29: `desk open --email` on a live desk returned it unshared, and the session
+    shared it through the Drive API. The address is made a writer (the canvas writes need it): added
+    when it holds no role, raised from commenter, left as a writer or owner, in any case."""
+    from core import db
+    from tests import bridges
+
+    with bridges.operator(tmp_path):
+        _client(tmp_path, {"a": [{"name": JO, "aliases": [], "facts": []}]}, monkeypatch)
+        sheets = Sheets()
+
+        async def go():
+            async with await db.connect(fresh) as conn:
+                sheet = await desk.open_desk(conn, "a", "Jo", "F", None, TODAY, google=sheets)
+                sheets.shared += [{**p, "fileId": sheet} for p in held]
+                again = await desk.open_desk(conn, "a", "Jo", "F", "jo@acme.example", TODAY, google=sheets)
+                with_answer = await desk.open_desk(
+                    conn, "a", "Jo", "F", "jo@acme.example", TODAY, google=sheets, answer="Reply by email"
+                )
+                return sheet, again, with_answer
+
+        sheet, again, with_answer = asyncio.run(go())
+    assert sheet == again == with_answer == "S1" and len(sheets.made) == 1
+    assert len(sheets.shared) == len(held) + added  # once, though asked twice
+    assert [p["role"] for p in sheets.shared] == [role]
+    assert all(p.get("sendNotificationEmail") is False for p in sheets.shared[len(held) :])

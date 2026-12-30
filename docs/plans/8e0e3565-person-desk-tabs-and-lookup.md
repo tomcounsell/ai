@@ -18,6 +18,19 @@ that person (it needed the full name), and `desk open --email` on an existing de
 - `_dossier` takes only an exact name or alias; `open_desk` returns before
   sharing when the desk is live.
 
+## Rebased onto the person-desk standard (task 1df4971b, main 9b019cb21)
+
+Main moved person desks onto the desk standard before this merged: an
+Items tab added first (`items_tab`), reconciled by Key, shared as a
+writer, `write_desk` gone. So item 1 below is now `front(sheet, google)`,
+called by `write_items` after `items_tab` on every pass: the canvas (the
+non-grid tab titled Desk, else the only one not kept as "(old)") named
+Desk and moved to index 0; a grid tab already called Desk (the old data)
+renamed "Desk (old)" first, as 1df4971b's migration names it. No data tab
+is renamed by this work. Item 3's role is writer: added when the address
+holds none, raised from commenter or reader, kept as writer or owner.
+Item 2 stands as written.
+
 ## What is built
 
 1. **Tab names and order, on every write.** The data tab (the sheet's one

@@ -579,8 +579,11 @@ async def asks(
     decided = await _decided(conn)
     held: list[tuple[Any, dict[str, Any], set[str]]] = []  # each spec's facts about them, and their names
     cited: set[str] = set()  # the facts a wait stands for
-    for spec in workspace.Spec.here() if specs is None else specs:
-        dossier = await _dossier(conn, spec, person)
+    specs = workspace.Spec.here() if specs is None else specs
+    if person is not None:
+        person, theirs = await _person(conn, specs, person)
+    for spec in specs:
+        dossier = await _dossier(conn, spec, None) if person is None else theirs.get(spec.name)
         names = {_fold(person)} if person else set()
         if dossier is not None:
             names |= {_fold(n) for n in (dossier["name"], *dossier["aliases"])}
@@ -744,6 +747,43 @@ async def _dossier(conn, spec, person: str | None) -> dict[str, Any] | None:
     return next(
         (d for d in got["people"] if _fold(who) in {_fold(n) for n in (d["name"], *d["aliases"])}), None
     )
+
+
+async def _person(conn, specs: list, asked: str) -> tuple[str, dict[str, dict[str, Any]]]:
+    """Who `asked` names among `specs`' people (one client's): one person
+    across them all, by exact name or alias anywhere, else by every word
+    asked (`memory.facts._words`) in their name or an alias, as
+    `valor-record person` finds them; their name and dossier by spec name.
+    No one (or only filler words asked): `asked` itself and none. Several:
+    a `LookupError` naming each."""
+    from core import memory
+    from memory.facts import _words
+
+    if not memory.on():
+        return asked, {}
+    exact: dict[str, dict[str, dict[str, Any]]] = {}  # folded name: spec name: dossier
+    part: dict[str, dict[str, dict[str, Any]]] = {}
+    words = _words(asked)
+    for spec in specs:
+        got = await _recall(memory.people(conn, spec, asked))
+        for d in got["people"] if got else []:
+            names = (d["name"], *d["aliases"])
+            if _fold(asked) in {_fold(n) for n in names}:
+                exact.setdefault(_fold(d["name"]), {})[spec.name] = d
+            elif words and words <= {w for n in names for w in _words(n)}:
+                part.setdefault(_fold(d["name"]), {})[spec.name] = d
+    found = exact or part
+    if not found:
+        return asked, {}
+    if len(found) > 1:
+        who = sorted(next(iter(d.values()))["name"] for d in found.values())
+        raise LookupError(f"{asked!r} fits more than one person: {', '.join(who)}; name one")
+    name = next(iter(next(iter(found.values())).values()))["name"]
+    theirs = {}
+    for spec in specs:  # each project's dossier of theirs, though `asked` ranked others above them there
+        if (d := await _dossier(conn, spec, name)) is not None:
+            theirs[spec.name] = d
+    return name, theirs
 
 
 async def _recall(read: Awaitable[dict[str, Any]]) -> dict[str, Any] | None:
@@ -1286,6 +1326,37 @@ async def items_tab(sheet: str, google: Google) -> int:
     return tab
 
 
+CANVAS, OLD = "Desk", " (old)"  # the canvas's name, as on Tom's Desk; a tab kept from before the standard
+
+
+async def front(sheet: str, google: Google) -> None:
+    """`sheet`'s canvas named `CANVAS` and first, so it is what its person
+    sees on opening it (Tom, #valor-dev, 2026-12-30: "everyone's by default
+    when you set up and adjust people's desk sheets"): the tab that is not
+    a grid titled `CANVAS`, else the only one not kept as `OLD` (Gemini
+    names it itself). A grid tab holding the name (a desk's data from
+    before the standard) is renamed to `OLD` first. Nothing is sent when
+    it is right or there is no canvas."""
+    got = await google(("sheets", "spreadsheets"), "get", {"spreadsheetId": sheet, "fields": "sheets.properties"}, None)  # fmt: skip
+    tabs = [t["properties"] for t in got["sheets"]]
+    canvases = [t for t in tabs if t.get("sheetType", "GRID") != "GRID"]
+    new = [t for t in canvases if not t["title"].endswith(OLD)]
+    canvas = next((t for t in canvases if t["title"] == CANVAS), new[0] if len(new) == 1 else None)
+    if canvas is None:
+        return
+    title = lambda t, name: {"updateSheetProperties": {"properties": {"sheetId": t["sheetId"], "title": name}, "fields": "title"}}  # fmt: skip
+    requests = []
+    if canvas["title"] != CANVAS:
+        requests += [title(t, CANVAS + OLD) for t in tabs if t["title"] == CANVAS]
+        requests.append(title(canvas, CANVAS))
+    if canvas.get("index", 0) != 0:
+        requests.append({"updateSheetProperties": {"properties": {"sheetId": canvas["sheetId"], "index": 0}, "fields": "index"}})  # fmt: skip
+    if requests:
+        await google(
+            ("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet}, {"requests": requests}
+        )
+
+
 def row_link(sheet: str, tab: int, row: str) -> str:
     return f"https://docs.google.com/spreadsheets/d/{sheet}/edit#gid={tab}&range=A{row}"
 
@@ -1294,8 +1365,10 @@ async def write_items(conn, sheet: str, who: str, rows: list[list[str]], google:
     """A person's desk to `rows` (`asks`' rows) the way Tom's Desk is kept:
     its Items tab (`items_tab`) reconciled by Key, A to R only
     (`reconcile_items`), and each answer on it delivered naming them, its
-    row's link carried for the record (`deliver`)."""
+    row's link carried for the record (`deliver`); its canvas first
+    (`front`)."""
     tab = await items_tab(sheet, google)
+    await front(sheet, google)
     decided = await reconcile_items({settings.machine: rows}, google, sheet=sheet)
     for d in decided.values():
         d["link"] = row_link(sheet, tab, d["row"])
@@ -1405,20 +1478,22 @@ def _group(project: str) -> list:
     )
 
 
-async def _live(conn, group: list, person: str) -> tuple[str, str] | None:
-    """`person`'s desk in `group`, by their name or an alias in a dossier
-    there: its Sheet and how they answer; None when they have none."""
+async def _live(conn, group: list, person: str, theirs: dict[str, dict[str, Any]]) -> tuple[str, str] | None:
+    """`person`'s desk in `group`, by their name or an alias in their
+    dossiers there (`theirs`): its Sheet and how they answer; None when
+    they have none."""
     names = {_fold(person)}
-    for spec in group:
-        if (d := await _dossier(conn, spec, person)) is not None:
-            names |= {_fold(n) for n in (d["name"], *d["aliases"])}
+    for d in theirs.values():
+        names |= {_fold(n) for n in (d["name"], *d["aliases"])}
     return next(((sheet, reply) for who, sheet, _, reply in await desks(conn, group) if _fold(who) in names), None)  # fmt: skip
 
 
 async def rows(conn, project: str, person: str) -> list[list[str]]:
-    """What `person`'s desk shows now, across `project`'s client; writes nothing."""
+    """What `person`'s desk shows now, across `project`'s client (any
+    whole part of their name finds them: `_person`); writes nothing."""
     group = _group(project)
-    live = await _live(conn, group, person)
+    person, theirs = await _person(conn, group, person)
+    live = await _live(conn, group, person, theirs)
     return await asks(conn, person=person, specs=group, reply=live[1] if live else REPLY)
 
 
@@ -1426,7 +1501,9 @@ async def open_desk(
     conn, project: str, person: str, folder: str, email: str | None, today: date,
     google: Callable[[str], Google] = account, answer: str | None = None,
 ) -> str:  # fmt: skip
-    """`person`'s desk Sheet across `project`'s client: the live one, else
+    """`person`'s desk Sheet across `project`'s client (any whole part of
+    their name finds them: `_person`): the live one, shared with `email`
+    (`_share`), else
     a new "<Name>'s desk" in `folder` as the project's Google account,
     its Items tab first (`items_tab`), shared with `email` as a writer (the
     canvas writes need edit access) with no email from Drive, recorded as a `desk` fact about
@@ -1438,10 +1515,12 @@ async def open_desk(
     from core import memory
 
     group = _group(project)
-    live = await _live(conn, group, person)
+    person, theirs = await _person(conn, group, person)
+    live = await _live(conn, group, person, theirs)
+    held = [(s, theirs[s.name]) for s in group if s.name in theirs]
     if live is not None and not answer:
+        await _share(live[0], email, google(project))
         return live[0]
-    held = [(s, d) for s in group if (d := await _dossier(conn, s, person)) is not None]
     if not held:
         raise LookupError(f"no dossier for {person!r} in {project}'s client (or memory is off)")
     name, g = held[0][1]["name"], google(project)
@@ -1457,6 +1536,7 @@ async def open_desk(
                 write.update(op="supersede", old=old["fact"], reason="how they answer their desk changed")
             await memory.fact_write(conn, s, [write], via="valor-record desk open")
     if live is not None:
+        await _share(live[0], email, g)
         return live[0]
     made = await g(("drive", "files"), "create", {"supportsAllDrives": True}, {
         "name": f"{name}'s desk", "mimeType": "application/vnd.google-apps.spreadsheet", "parents": [folder]})  # fmt: skip
@@ -1464,13 +1544,31 @@ async def open_desk(
     await items_tab(sheet, g)
     await g(("sheets", "spreadsheets"), "batchUpdate", {"spreadsheetId": sheet},
             {"requests": [{"deleteSheet": {"sheetId": 0}}]})  # fmt: skip
-    if email:
-        await g(("drive", "permissions"), "create",
-                {"fileId": sheet, "sendNotificationEmail": False, "supportsAllDrives": True},
-                {"role": "writer", "type": "user", "emailAddress": email})  # fmt: skip
+    await _share(sheet, email, g)
     for s, d in held:
         await memory.fact_write(conn, s, [{
             "op": "fact", "kind": "desk", "claim": sheet, "about": [d["name"]], "since": today.isoformat(),
             "source": f"https://docs.google.com/spreadsheets/d/{sheet}/edit"}], via="valor-record desk open")  # fmt: skip
     await write_items(conn, sheet, name, await asks(conn, person=name, specs=group, reply=answer or REPLY), g)
     return sheet
+
+
+async def _share(sheet: str, email: str | None, google: Google) -> None:
+    """`sheet` shared with `email` as a writer (the canvas writes need edit
+    access), with no email from Drive: added when that address (in any
+    case) holds no role on it, raised from commenter or reader, and left
+    as it is when it is a writer or the owner."""
+    if not email:
+        return
+    got = await google(("drive", "permissions"), "list", {"fileId": sheet, "supportsAllDrives": True,
+                       "fields": "permissions(id,emailAddress,role)"}, None)  # fmt: skip
+    held = next(
+        (p for p in got.get("permissions", []) if _fold(p.get("emailAddress", "")) == _fold(email)), None
+    )
+    if held is None:
+        await google(("drive", "permissions"), "create",
+                     {"fileId": sheet, "sendNotificationEmail": False, "supportsAllDrives": True},
+                     {"role": "writer", "type": "user", "emailAddress": email})  # fmt: skip
+    elif held["role"] in ("commenter", "reader"):
+        await google(("drive", "permissions"), "update",
+                     {"fileId": sheet, "permissionId": held["id"], "supportsAllDrives": True}, {"role": "writer"})  # fmt: skip

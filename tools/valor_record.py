@@ -247,11 +247,14 @@ def main(argv: list[str] | None = None) -> int:
     d_rows = desks.add_parser("rows", help="what their desk shows now; writes nothing")
     d_open = desks.add_parser("open", help="their desk Sheet: the live one, else a new one shared with them")
     for d in (d_rows, d_open):
-        d.add_argument("person", nargs="+", help="their name")
+        d.add_argument("person", nargs="+", help="their name, or any whole part of it or an alias")
     d_open.add_argument(
         "--folder", required=True, help="the client's product folder, beside its backlog Sheet"
     )
-    d_open.add_argument("--email", help="theirs, to share it with as a writer (the canvas writes need edit access)")
+    d_open.add_argument(
+        "--email",
+        help="theirs, to share it with as a writer (the canvas writes need edit access); on a live desk too",
+    )
     d_open.add_argument("--answer", help="how they answer Valor, for a row with no link; on a live desk too")
     fact = sub.add_parser("fact", help="add, supersede or confirm a fact").add_subparsers(
         dest="op", required=True

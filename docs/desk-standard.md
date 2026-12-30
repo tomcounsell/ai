@@ -35,8 +35,9 @@ to the client's product room (`core/desk.py` `pass_on`).
   arrives and is never deleted or reordered by Valor; a closed row stays as
   the record of what was decided.
 - **Desk**: the canvas, built only by Gemini in the Sheets side panel
-  (Insert > Create a canvas) from the prompt. Works at a computer, not in the
-  phone app.
+  (Insert > Create a canvas) from the prompt, and the first tab, so it is
+  what the person sees on opening the Sheet (Tom, #valor-dev, 2026-12-30).
+  Works at a computer, not in the phone app.
 - **At your computer** (Tom's Desk only): what waits on Tom at a computer,
   rewritten by the main Mac's watch every 30 minutes, for Yudame Tools'
   menu bar to read: each open card with a Copy, and each open row of the
@@ -186,14 +187,16 @@ and the cell each control writes.
 2. Open it in that account's browser, Insert > Create a canvas, paste
    `desk-standard-prompt.txt` with `{{NAME}}` replaced by the person's first
    name, send.
-3. Gemini names the tab itself; rename it "Desk" (double-click the tab, or
-   the Sheets API's `updateSheetProperties`).
+3. Gemini names the tab itself; rename it "Desk" and drag it first
+   (double-click the tab, or the Sheets API's `updateSheetProperties`). On
+   a desk the watch keeps (`core/desk.py` `front`), its next pass does both,
+   renaming a grid tab already called Desk to "Desk (old)".
 4. Check the result against the checklist; if anything differs, send the
    fix-up prompt with the differing lines.
 
 ## Checklist
 
-1. Tab named "Desk"; header reads "{{NAME}}'s desk" with the initial square
+1. Tab named "Desk", the first tab; header reads "{{NAME}}'s desk" with the initial square
    and the three chips (Needs, Do now, Decided), no Add button.
 2. Project and Label filters; "Card X of N"; one card shows, Previous/Next.
 3. One project's cards come together, Do now, Delegate, Schedule, Drop;
