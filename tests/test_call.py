@@ -1428,16 +1428,20 @@ def test_a_question_settled_in_the_call_is_never_offered_as_open_again(dsn, team
     c = run(go())
     assert c.gemini.results[-1] == (
         "open_decisions",
-        "1 open. Asked what there is to discuss, say only that count and ask whether to start with the most "
-        "important or whether they know where to start; never read the list. Next, by what it is, in your own "
-        "words: Drop IE?\nIts id t2/q2 is for `settle` only: never say or post it.",
+        "1 open. Say only that count and ask whether to start with the most important or whether they know "
+        "where to start; never read the list. The most important is the first open topic of the meeting now; "
+        "for an open decision to say, call `open_decisions` again.",
     )
 
 
-def test_open_decisions_gives_one_item_per_call_never_one_given_before(dsn, team, quick, monkeypatch):
+def test_open_decisions_gives_the_count_then_one_item_per_call_never_one_given_before(
+    dsn, team, quick, monkeypatch
+):
     """The whole list was read out, 7 items in 18.6 s, and an item already
-    discussed was raised again (call bec971ea354c, 2026-12-30): each call
-    gives the next item only, then says nothing else is open."""
+    discussed was raised again (call bec971ea354c, 2026-12-30). Tom, the same
+    day: say the count and ask whether to start with the most important or
+    where they would start. The count names no item and uses none up; each
+    later call gives the next item only, then says nothing else is open."""
 
     async def decisions(conn, project):
         return "Open for Tom:\n- t1/q1: Ship Monday?\n- t2/q2: Drop IE?"
@@ -1446,7 +1450,7 @@ def test_open_decisions_gives_one_item_per_call_never_one_given_before(dsn, team
 
     async def go():
         c = await in_call(dsn, team, alone())
-        for line in ("What's open?", "And next?", "Anything else?"):
+        for line in ("What's on today?", "Go on.", "And next?", "Anything else?"):
             c.gemini.minds += [[("open_decisions", {})], ["Next."]]
             await says(c, TOMS, line)
             await settle(c.the)
@@ -1454,12 +1458,17 @@ def test_open_decisions_gives_one_item_per_call_never_one_given_before(dsn, team
         return c
 
     c = run(go())
-    given = [r for n, r in c.gemini.results if n == "open_decisions"]
-    assert [g.split("\n")[0].split(": ")[-1] for g in given] == ["Ship Monday?", "Drop IE?", "Nothing else is open."]
-    # Tom, 2026-12-30: the count and an offer to start with the most important or theirs, never the list.
-    assert given[0].startswith("2 open. ") and given[1].startswith("1 open. ")
-    assert "ask whether to start with the most important or whether they know where to start" in given[0]
-    assert "never read the list" in given[0] and "Drop IE" not in given[0]
+    count, *given = [r for n, r in c.gemini.results if n == "open_decisions"]
+    assert count.startswith("2 open. ") and "Ship Monday" not in count and "Drop IE" not in count
+    assert "ask whether to start with the most important or whether they know where to start" in count
+    assert "never read the list" in count and "first open topic of the meeting now" in count
+    assert given == [
+        "Say this one, by what it is, in your own words: Ship Monday?\n"
+        "Its id t1/q1 is for `settle` only: never say or post it. 1 more open.",
+        "Say this one, by what it is, in your own words: Drop IE?\n"
+        "Its id t2/q2 is for `settle` only: never say or post it. 0 more open.",
+        "Nothing else is open.",
+    ]
 
 
 def test_a_settle_with_no_ids_or_no_board_still_posts_its_readback_and_records_none(dsn, team, quick):
@@ -1513,7 +1522,7 @@ def test_each_tool_answers_what_the_mind_needs_to_say(dsn, team, quick):
     c, done_ = run(go())
     results = dict(c.gemini.results[:3])
     assert "needs a moment" in results["ask"] and results["post"] == "not done: post needs its arguments"
-    assert results["open_decisions"].startswith(("1 open.", "2 open.", "Nothing else is open."))
+    assert results["open_decisions"].startswith(("1 open.", "2 open.", "Say this one", "Nothing else is open."))
     assert c.gemini.results[3] == ("ask", "already asked; the answer: Tuesday.")
     assert c.gemini.results[4] == ("backlog", "not done: backlog needs its arguments")  # no Sheet
     assert not any("Tuesday" in p for p in c.page.posts)  # asked aloud: said, not posted

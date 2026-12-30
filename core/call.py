@@ -1484,6 +1484,7 @@ class Call:
         # worker's topics (`_update`), read by every turn of the mind (`prompt`).
         self.decided: list[dict[str, Any]] = []
         self.offered: set[str] = set()  # the open decisions `open_decisions` has given
+        self.counted = False  # `open_decisions` has given the count
         self.topics = ""
         self.upto = 0  # the call's lines the last update kept had read
         self.taking = 0  # the call's lines the update last begun reads
@@ -1971,15 +1972,20 @@ class Call:
                 settled = {f"{q['task_id']}/{q['question_id']}" for d in self.decided for q in d["settles"]}
                 items = [x[2:].partition(": ") for x in found.splitlines() if x.startswith("- ")]
                 left = [(i, q) for i, _, q in items if q and i not in settled | self.offered]
-                if left:
+                if left and not self.counted:
                     # Tom, 2026-12-30: "I've got 12 things to discuss. Should we start with the most important
-                    # or do you already know where we should start?"
+                    # or do you already know where we should start?" No item is given here, so none is lost.
+                    self.counted = True
+                    result = (
+                        f"{len(left)} open. Say only that count and ask whether to start with the most important "
+                        "or whether they know where to start; never read the list. The most important is the "
+                        "first open topic of the meeting now; for an open decision to say, call `open_decisions` again."
+                    )
+                elif left:
                     self.offered.add(left[0][0])
                     result = (
-                        f"{len(left)} open. Asked what there is to discuss, say only that count and ask whether to "
-                        "start with the most important or whether they know where to start; never read the list. "
-                        f"Next, by what it is, in your own words: {left[0][1]}\nIts id {left[0][0]} is for "
-                        "`settle` only: never say or post it."
+                        f"Say this one, by what it is, in your own words: {left[0][1]}\nIts id {left[0][0]} is for "
+                        f"`settle` only: never say or post it. {len(left) - 1} more open."
                     )
                 else:
                     result = "Nothing else is open."
