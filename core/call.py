@@ -880,7 +880,7 @@ UPDATE = (
 )
 # A decision in the call's summary that no line shows anyone saying (Tom, 2026-12-30: "only what a human read
 # and said can be entered in the decision log").
-UNHEARD = "Not recorded, since no line of the call shows who said it (the summary's words only): ask again if it matters:"
+UNRECORDED = "Not recorded, since no line of the call shows who said it (the summary's words only): ask again if it matters:"
 # An update's decision: the line it was said in, and its read-back; that line's speaker.
 UPDATE_LINES = 20  # lines heard since the last update kept that ask for one
 DECIDED = re.compile(r"^[ \t*-]*Decided: #(\d+):[ \t]*(.+)$\n?", re.MULTILINE)
@@ -3194,7 +3194,7 @@ class Call:
             unheard = [d for d in todo if not d.get("said")]
             return [
                 head, *(f"- {d['decision']}" for d in heard), *done,
-                *([UNHEARD] if unheard else []), *(f"- {d['decision']}" for d in unheard),
+                *([UNRECORDED] if unheard else []), *(f"- {d['decision']}" for d in unheard),
             ]  # fmt: skip
         for n, d in enumerate((d for d in todo if d.get("said")), 1):
             d["fact"] = names[str(n)]
@@ -3206,7 +3206,7 @@ class Call:
         unheard = [d for d in decided if not d.get("fact")]
         return [
             head, *(f"- {d['decision']} (fact {d['fact']})" for d in decided if d.get("fact")),
-            *([UNHEARD] if unheard else []),
+            *([UNRECORDED] if unheard else []),
             *(f"- {d['decision']}" for d in unheard),
         ]  # fmt: skip
 
