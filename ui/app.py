@@ -33,6 +33,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import psycopg
 from aiohttp import web
@@ -745,9 +746,7 @@ async def delegation_page(conn, request: web.Request) -> web.Response:
 
     def link(text: str, **change: str | None) -> str:
         params = {"since": since.isoformat(), "until": until.isoformat(), **chosen, **change}
-        href = "/delegation?" + "&amp;".join(
-            f"{k}={html.escape(v, quote=True)}" for k, v in params.items() if v
-        )
+        href = html.escape("/delegation?" + urlencode({k: v for k, v in params.items() if v}), quote=True)
         on = all(chosen.get(k) == v for k, v in change.items()) if change else False
         return f"<a href='{href}' class=chip{' aria-current=true' if on else ''}>{esc(text)}</a>"
 

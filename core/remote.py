@@ -1,7 +1,8 @@
 """Another Mac, over ssh: the one route between Valor's Macs (Tailscale,
-docs/machine.md). The `watch` routine reads a peer's health with it, and a
+docs/machine.md). The `watch` routine reads a peer's health with it, a
 chat session hands a message to a chat another Mac owns
-(`tools/chat_tasks.py`, `TaskSteer`). It opens no access: the Macs' own ssh
+(`tools/chat_tasks.py`, `TaskSteer`), and the dashboard's Delegation page
+reads each peer's delegation metadata (`core/delegation.py`). It opens no access: the Macs' own ssh
 keys decide which pairs connect.
 """
 

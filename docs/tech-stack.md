@@ -474,8 +474,9 @@ is [bridges/telegram.md](bridges/telegram.md),
 **Dashboard.** Read-only views over `core/` read models: tasks (needing
 Tom, active, recent, children collapsed under their root, each opening a
 metadata modal), what is alive (services, open turns and their subagents),
-the ledger, the attention log, and each routine's last run and period
-spending (`ui/README.md`). It is aiohttp, server-rendered with one small
+the ledger, the attention log, each routine's last run and period
+spending, and delegation aggregated over a window from every Mac's record
+(`/delegation`, `core/delegation.py`) (`ui/README.md`). It is aiohttp, server-rendered with one small
 script (`ui/static/app.js`), and serves GET only on `127.0.0.1:8790`.
 Status: **in use**.
 
@@ -512,10 +513,12 @@ Status: **in use**. An operational telemetry stack (latency, error rates) is
 Everything runs Mac native, one install per machine, with a MacBook Air M4 and 16 GB of RAM as the
 target (Tom's decision). Valor has four Macs, one per client (Tom, 2026-10-11): every project of a
 client, or every internal Yudame project, runs on that client's Mac under the same accounts. Each Mac
-keeps its own kernel Postgres, ledger, and bridges. Exactly three things cross machines: the code that
+keeps its own kernel Postgres, ledger, and bridges. Exactly four things cross machines: the code that
 runs Valor, the memory store on a shared Postgres (the Memory entry in section 3; where that
 Postgres runs is chosen with a second Mac's install, [machine.md](machine.md), The shared memory store),
-and a message one chat's session hands to a chat another Mac owns, over ssh (machine.md). The
+a message one chat's session hands to a chat another Mac owns, over ssh (machine.md), and the
+dashboard's Delegation page's live read of each other Mac's delegation metadata over the same ssh
+route (`python -m core delegation`; counts and times, no content, nothing kept). The
 demonstration and the baseline ran on a 64 GB Mac, so no
 memory figure from them carries over; the RAM plan per component is [machine.md](machine.md). What
 the target machine fixes in the stack:

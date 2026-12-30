@@ -60,13 +60,21 @@ async def turn(conn, task_id, turn_id, start, end, agents=None, usd=0):
 async def record(conn) -> dict[str, str]:
     """A chat session that started a task with a child task, and a routine's
     run: the task's turn ran four subagents, two of them under a subagent."""
-    chat = await tasks.start(conn, tasks.Brief(
-        instruction=SECRET, chat={"channel": "slack", "chat_id": "C1"}, project={"name": "alpha"}))
+    chat = await tasks.start(
+        conn,
+        tasks.Brief(
+            instruction=SECRET, chat={"channel": "slack", "chat_id": "C1"}, project={"name": "alpha"}
+        ),
+    )
     task = await tasks.start_child(conn, chat, instruction=SECRET)
     child = await tasks.start_child(conn, task, instruction=SECRET)
-    run = await tasks.start(conn, tasks.Brief(instruction=SECRET, routine="nightly", project={"name": "beta"}))
-    await conn.execute("UPDATE documents SET body = jsonb_set(body, '{project}', %s) WHERE id IN (%s, %s)",
-                       (Jsonb({"name": "alpha"}), task, child))
+    run = await tasks.start(
+        conn, tasks.Brief(instruction=SECRET, routine="nightly", project={"name": "beta"})
+    )
+    await conn.execute(
+        "UPDATE documents SET body = jsonb_set(body, '{project}', %s) WHERE id IN (%s, %s)",
+        (Jsonb({"name": "alpha"}), task, child),
+    )
     await conn.execute("UPDATE documents SET created_at = %s WHERE kind = 'task'", (at("01T00:00:00"),))
     await turn(conn, chat, "c1", at("20T09:00:00"), at("20T09:01:00"), usd=500)
     await turn(conn, task, "t1", at("20T10:00:00"), at("20T10:06:00"), TREE, usd=9000)
@@ -91,7 +99,7 @@ def read(dsn, since=date(2026, 12, 1), until=date(2026, 12, 29)) -> tuple[dict, 
 
 
 def test_a_window_aggregates_turns_trees_and_requests(fresh):
-    ids, facts = read(fresh)
+    _ids, facts = read(fresh)
     s = delegation.summary([facts])
     assert s["turns"] == 4 and s["treed_turns"] == 3
     # The task's turn: 4 subagents, 2 deep, at most 2 under one agent, 3 running at 10:02.
@@ -104,7 +112,9 @@ def test_a_window_aggregates_turns_trees_and_requests(fresh):
     assert s["request"]["tasks"]["max"] == 2 and s["request"]["depth"]["max"] == 2
     assert s["request"]["breadth"]["max"] == 1
     assert s["usd_micros"] == {"metered": 9650, "main": 3000, "subagents": 4000}
-    assert s["tokens"]["subagents"]["input"] == 40 and s["tokens"]["untreed"] == dict.fromkeys(delegation.TOKENS, 0)
+    assert s["tokens"]["subagents"]["input"] == 40 and s["tokens"]["untreed"] == dict.fromkeys(
+        delegation.TOKENS, 0
+    )
     assert list(s["by_type"]) == ["valor:web", "Explore"] and s["by_type"]["valor:web"]["deepest"] == 2
     assert s["by_project"]["alpha"]["requests"] == 1 and s["by_project"]["alpha"]["child_tasks"] == 1
     assert s["tree_since"] == {settings.machine: "2026-12-20T10:06:00+00:00"}
@@ -125,7 +135,9 @@ def test_the_tenth_step_counts_each_subagents_own_steps(fresh):
 def test_each_filter_counts_its_own_subset(fresh):
     _, facts = read(fresh)
     chat = delegation.summary([facts], kind="chat")
-    assert chat["turns"] == 1 and chat["treed_turns"] == 0 and chat["requests"] == 1 and chat["from_chat"] == 1
+    assert (
+        chat["turns"] == 1 and chat["treed_turns"] == 0 and chat["requests"] == 1 and chat["from_chat"] == 1
+    )
     routine = delegation.summary([facts], kind="routine")
     assert routine["turns"] == 1 and routine["requests"] == 1 and routine["from_chat"] == 0
     assert delegation.summary([facts], kind="task")["turns"] == 2
@@ -137,7 +149,9 @@ def test_each_filter_counts_its_own_subset(fresh):
     other = {**facts, "machine": "Valor the Other"}
     assert delegation.summary([facts, other])["turns"] == 8
     assert delegation.summary([facts, other], mac="Valor the Other")["turns"] == 4
-    assert delegation.summary([facts, other])["options"]["mac"] == sorted([settings.machine, "Valor the Other"])
+    assert delegation.summary([facts, other])["options"]["mac"] == sorted(
+        [settings.machine, "Valor the Other"]
+    )
 
 
 def test_the_named_window_takes_all_of_29_december_and_not_30(fresh):
@@ -241,6 +255,7 @@ def test_the_page_shows_the_stats_and_both_notes(fresh, monkeypatch):
     assert "20 Dec 2026 10:06 UTC" in page and "Earlier runs show tasks only" in page
     assert "Turns by depth" in page and "<svg class=bars" in page and "valor:web" in page
     assert "&lt;b&gt;beta" in page and "<b>beta" not in page
+    assert "project=%3Cb%3Ebeta" in page  # a filter value is URL-encoded in its link
     assert SECRET not in page
     assert "aria-current=true>chat<" in filtered and "aria-current=true>past step 10<" in filtered
     assert "None in this window." in empty and "No subagent in this window." in empty
