@@ -1413,7 +1413,7 @@ class Kernel:
             self.services[task_id] = services
         first = task_id not in self.swept
         self.swept.add(task_id)
-        written: set[int] = set()
+        written: dict[int, dict[str, Any]] = {}
         collecting = ledger.WRITTEN.set(written)
         try:
             out = await router.step(
@@ -1425,6 +1425,15 @@ class Kernel:
             out = {"status": "failed"}
         finally:
             ledger.WRITTEN.reset(collecting)
+        if out.get("status") not in ("moved", "idle", "parked"):
+            # The step's own rows are seen before the read below, so a read
+            # that raises does not step the task again past its backoff
+            # (`router.retry_due`). The read sets `seen` again when it works.
+            for row_id in sorted(r for r in written if r > latest):
+                if written[row_id]["type"] == "child.reported":
+                    break
+                if not ledger.quiet(written[row_id]):
+                    self.seen[task_id] = row_id
         async with await db.connect(self.dsn) as conn:
             rows = await ledger.read(conn, task_id)
             chat = bool((await tasks.brief(conn, task_id)).chat)

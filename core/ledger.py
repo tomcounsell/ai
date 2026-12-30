@@ -16,9 +16,9 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-# The ids of the rows appended in this context, when a caller collects them
-# (the kernel, around one step of a task).
-WRITTEN: ContextVar[set[int] | None] = ContextVar("ledger_written", default=None)
+# The rows appended in this context, by id, with their type and payload,
+# when a caller collects them (the kernel, around one step of a task).
+WRITTEN: ContextVar[dict[int, dict[str, Any]] | None] = ContextVar("ledger_written", default=None)
 
 
 def provenance(by: str, via: str, role_played: bool) -> dict[str, Any]:
@@ -157,7 +157,7 @@ async def append(conn, task_id: str, type: str, payload: dict[str, Any]) -> int:
     row_id = (await cur.fetchone())[0]
     written = WRITTEN.get()
     if written is not None:
-        written.add(row_id)
+        written[row_id] = {"type": type, "payload": payload}
     return row_id
 
 

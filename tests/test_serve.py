@@ -545,6 +545,102 @@ def test_a_chat_session_whose_turn_fails_waits_for_its_backoff(fresh, op):
     assert not typed(written, "task.ended")
 
 
+def read_fails_once_after(monkeypatch) -> list:
+    """`tasks.brief` raising once, on its first call after the runner armed
+    it (`armed.append`): the kernel's read after the step, `_step`'s tail,
+    not `_ready`'s or `router.step`'s before the runner."""
+    armed, real = [], tasks.brief
+
+    async def brief(conn, task_id):
+        if armed == [True]:
+            armed.append("raised")
+            raise RuntimeError("the read after the step failed")
+        return await real(conn, task_id)
+
+    monkeypatch.setattr(tasks, "brief", brief)
+    return armed
+
+
+@pytest.mark.parametrize("pause", [0, 0.25])
+def test_a_failed_chat_step_whose_read_after_fails_still_waits_for_its_backoff(fresh, op, monkeypatch, pause):
+    """Verify red at 1420a70cb under `-n auto`: one failed read after the
+    step parked the task at the row before it, its own `step.failed`
+    unparked it, and it was stepped again at once. With `pause` past
+    `serve_tick_s` (the `op` fixture's 0.2 s), the park is cleared between
+    ticks, as every minute in production."""
+    calls, armed = [], read_fails_once_after(monkeypatch)
+
+    async def failing(ctx):
+        calls.append(ctx.task_id)
+        armed[:] = armed or [True]
+        return {"status": "failed"}
+
+    async def go():
+        task = await new_task(fresh, chat={"channel": "slack", "chat_id": "T1/C1"})
+        await scripted.run_judge(fresh, task, "precise")
+        kernel = only(serve.Kernel(None, {State.CLARIFY: failing}, None, fresh), task)
+        async with await db.connect(fresh) as conn:
+            await ledger.append(
+                conn, task, "message.steered", {"message_id": "1", "text": "valor, a question?"}
+            )
+        for _ in range(6):
+            await ticks(kernel, fresh, 1)
+            await asyncio.sleep(pause)
+        return await rows(fresh, task)
+
+    written = run(go())
+    assert armed == [True, "raised"]
+    assert len(calls) == 1 and len(typed(written, "step.failed")) == 1
+    assert not typed(written, "task.ended")
+
+
+def test_a_moved_step_whose_read_after_fails_is_stepped_in_its_new_state(fresh, op, monkeypatch):
+    armed, planned = read_fails_once_after(monkeypatch), []
+
+    async def judged(ctx):
+        out = await scripted.judge("precise")(ctx)
+        armed[:] = armed or [True]
+        return {**out, "status": "moved"}
+
+    async def plan(ctx):
+        planned.append(ctx.task_id)
+        return {"status": "waiting"}
+
+    async def go():
+        task = await new_task(fresh)
+        kernel = only(serve.Kernel(None, {State.JUDGE: judged, State.PLAN: plan}, None, fresh), task)
+        await ticks(kernel, fresh, 3)
+
+    run(go())
+    assert armed == [True, "raised"] and len(planned) == 1
+
+
+def test_a_chat_steps_own_report_before_a_failed_read_still_gets_a_turn(fresh, op, monkeypatch):
+    """The report a chat's failed step wrote itself is not taken as seen when
+    the read after the step fails: the next tick steps it for the report."""
+    calls, armed = [], read_fails_once_after(monkeypatch)
+
+    async def failing(ctx):
+        calls.append(ctx.task_id)
+        if len(calls) == 1:
+            async with await db.connect(ctx.dsn) as conn:
+                await ledger.append(conn, ctx.task_id, "child.reported", {"kind": "call", "about_key": "call:k:failed",
+                                    "child_id": None, "text": "The call did not open"})  # fmt: skip
+        armed[:] = armed or [True]
+        return {"status": "failed"}
+
+    async def go():
+        task = await new_task(fresh, chat={"channel": "slack", "chat_id": "T1/C1"})
+        await scripted.run_judge(fresh, task, "precise")
+        kernel = only(serve.Kernel(None, {State.CLARIFY: failing}, None, fresh), task)
+        async with await db.connect(fresh) as conn:
+            await ledger.append(conn, task, "message.steered", {"message_id": "1", "text": "valor, a call?"})
+        await ticks(kernel, fresh, 4)
+
+    run(go())
+    assert armed == [True, "raised"] and len(calls) == 2
+
+
 def test_ready_work_runs_foreground_first_then_in_start_order_moved_by_placements(fresh, op, monkeypatch):
     calls = []
 
