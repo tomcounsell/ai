@@ -7,7 +7,7 @@ Tom, Slack DM thread 1798619625.579599, 2026-12-30, 08:44, 08:45 and 08:47 UTC (
 Incident: Tom's Desk card on the first client slice's read grants, Approve tapped 2026-12-29; recorded "Approved: <the recommendation>"; the session started task c1e44ed9e87d as "Build the grader first slice, as proposed and now granted", a build the card never named.
 
 **Governance.** Recording the pair (items 1 to 3, 5) is a fix, no check. Two parts are new instances, each granted by the 08:47 message above, term **permanent** (they protect every person who decides on a desk or in a chat, clients and outsiders included), serving the constraint **Bounded authority, metered spending** (docs/mission.md), incident as above, added to `core/guards.py` `SEEDED` as two new entries after the existing ones. The grader rows and `NOTE_GRADER` are not touched (the grader's removal is editing them; a conflict there resolves in its favour).
-- `answer.verbatim`: a person's answer to a task, the person-sourced start of a task, and a `decision` fact are taken only from the record of what they read and gave; a session's own wording for them is refused (items 4, 6).
+- `answer.verbatim`: a person's answer to a task, a task started from their answer (`--from`), and a `decision` fact are taken only from the record of what they read and gave; a session's own wording for them is refused (items 4, 6).
 - `answer.reach`: work started or steered from an answer goes no further than its words; a gap is not an approval and is asked again (item 7).
 
 ## Build
