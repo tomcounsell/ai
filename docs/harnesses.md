@@ -862,8 +862,7 @@ any failure exits 2, which Claude Code treats as a block; `--settings` keeps
 it on. The guard covers those two tools only: a command (`curl`, `gh api`)
 and an MCP server's own fetch tool, `read_page` among them, still reach the network. This is the guard
 `web.agent_only`, granted by Tom on 2026-10-16 against injection through
-retrieved content (#3648), ledgered by `core/guards.py` with its ninety-day
-expiry. A session-wide `--disallowedTools` would remove the tools from the
+retrieved content (#3648), ledgered by `core/guards.py` as permanent. A session-wide `--disallowedTools` would remove the tools from the
 web agent too, so the hook is the one mechanism. Subagents nest without
 limit: the wrapper sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` to
 `claude_code.SPAWN_DEPTH` (Claude Code's own cap is 3), and with background

@@ -1,9 +1,10 @@
-"""Guard terms (Tom, 2026-12-30, message 1798610083.188839;
-docs/plans/03b3580b-guard-terms.md): every guard is permanent or a trial; a
-permanent one never expires; a trial one that fires renews (the Homebrew
-hold's `watch.held` rows count); each quiet trial guard goes to the `valor`
-session as its own report, once a period; and `migrate` withdraws the
-correction 1 it seeded."""
+"""Guard terms (Tom, 2026-12-30, messages 1798628019.735069 and
+1798628105.642979, and 11:20 message 1798629613.801209;
+docs/plans/c7053358-model-change-review.md): every seeded guard is
+permanent and none expires by the calendar; when the main model changes, the
+expiry routine puts one review, with each guard's catches, to the `valor`
+session, once per model; and `migrate` withdraws the correction 1 it seeded
+(docs/plans/03b3580b-guard-terms.md)."""
 
 import asyncio
 import json
@@ -12,32 +13,29 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 
-from core import corrections, db, guards, ledger, machine, routines, tasks
+from core import corrections, db, guards, ledger, routines, tasks
+from core import settings as settings_module
 from core.settings import settings
 from tests import bridges
 
 pytestmark = pytest.mark.spend(usd=0)
 
-PERMANENT = {
-    "send.sessions_only",
-    "mail.sessions_only",
-    "mail.listed_senders",
-    "web.agent_only",
-    "update.room",
-    "answer.verbatim",
-    "answer.reach",
-}
-TRIAL = {g["guard_id"] for g in guards.SEEDED} - PERMANENT
-AT = datetime(2027, 4, 1, tzinfo=UTC)  # past every trial guard's expiry
+AT = datetime(2027, 4, 1, tzinfo=UTC)  # past every expiry the old trial guards carried
 CHAT = "-1010"
 
 
-def test_every_guard_has_its_term_by_what_is_at_stake():
-    assert {g["guard_id"]: g["term"] for g in guards.SEEDED} == {
-        **{g: "permanent" for g in PERMANENT},
-        **{g: "trial" for g in TRIAL},
-    }
-    assert len(TRIAL) == 6 and "nightly.hold" in TRIAL and "build.restated" in TRIAL
+def test_every_seeded_guard_is_permanent_and_none_expires():
+    assert {g["term"] for g in guards.SEEDED} == {guards.PERMANENT}
+    assert not any("expires" in guards.seeded_payload(g) for g in guards.SEEDED)
+    # A guard added later as a trial is weighed at the next model-change review, not on a date.
+    later = {"guard_id": "made.up", "term": guards.TRIAL, "name": "n", "incident": "i", "mission_items": [1]}
+    assert "expires" not in guards.seeded_payload(later)
+    # One the review makes permanent carries the review's date on its term row.
+    promoted = {**later, "term": guards.PERMANENT, "term_at": "2027-06-01"}
+    assert guards.amendments(promoted)[-1]["at"] == "2027-06-01" and "term_at" not in guards.seeded_payload(
+        promoted
+    )
+    assert guards.amendments(later)[-1]["at"] == guards.TERMS_AT == "2026-12-31"
 
 
 async def guard_ids(conn, now) -> set[str]:
@@ -51,31 +49,12 @@ async def at(conn, kind: str, payload: dict, when: datetime, task: str = "obj-wa
     )
 
 
-def test_a_permanent_guard_never_falls_due_and_a_trial_one_renews_when_it_fires(fresh):
+def test_no_guard_falls_due_by_the_calendar(fresh):
     async def go():
         async with await db.connect(fresh) as conn:
-            # Years past any date, never fired: no permanent guard is listed.
-            assert await guard_ids(conn, AT + timedelta(days=3650)) == TRIAL
-            assert await guard_ids(conn, AT) == TRIAL
-            # A trial guard that fired on Tom's work within ninety days is not due.
-            task = await tasks.start(
-                conn, tasks.Brief(instruction="chat", chat={"channel": "slack", "chat_id": "T/C"})
-            )
-            await at(
-                conn,
-                "critique.decided",
-                {"guard_id": machine.GUARD_CRITIQUE, "verdict": "sound"},
-                AT - timedelta(days=10),
-                task,
-            )
-            # The Homebrew hold's hold, a hundred days ago, is a firing too long ago...
-            await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, AT - timedelta(days=100))
-            assert await guard_ids(conn, AT) == TRIAL - {machine.GUARD_CRITIQUE}
-            # ...and ten days ago renews it, though the watch is a routine.
-            await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, AT - timedelta(days=10))
-            assert await guard_ids(conn, AT) == TRIAL - {machine.GUARD_CRITIQUE, "nightly.hold"}
-            listed = {i["id"]: i for i in (await routines.due(conn, AT + timedelta(days=95)))["items"]}
-            assert listed["nightly.hold"]["last_firing"] == (AT - timedelta(days=10)).date().isoformat()
+            # Tonight's run (1 Jan 04:00 UTC+7), the first day past the old trials' 2026-12-30, and years on.
+            for now in (datetime(2026, 12, 31, 21, tzinfo=UTC), AT, AT + timedelta(days=3650)):
+                assert await guard_ids(conn, now) == set()
 
     asyncio.run(go())
 
@@ -104,7 +83,7 @@ def test_the_grader_guards_taken_out_never_fall_due_though_the_ledger_holds_thei
                 task,
             )
             for now in (AT, AT + timedelta(days=3650)):
-                assert await guard_ids(conn, now) == TRIAL
+                assert await guard_ids(conn, now) == set()
 
     asyncio.run(go())
 
@@ -114,7 +93,7 @@ def test_old_grader_rows_are_quiet():
         assert ledger.quiet({"type": kind, "payload": {}})
 
 
-def test_each_quiet_trial_guard_reaches_the_valor_session_once_a_period(fresh, tmp_path):
+def expiry_routine(tmp_path):
     root = tmp_path / "routines"
     (root / "expiry").mkdir(parents=True)
     (root / "expiry" / "routine.toml").write_text(
@@ -122,6 +101,11 @@ def test_each_quiet_trial_guard_reaches_the_valor_session_once_a_period(fresh, t
         'need = ["x"]\ncreated = 2026-10-01\ninstruction = "x"\npurpose = "p"\nreview = 2099-01-01\n'
         "[schedule]\nhour = 4\n"
     )
+    return root
+
+
+def test_a_change_of_main_model_reaches_the_valor_session_once_with_the_catches(fresh, tmp_path, monkeypatch):
+    root = expiry_routine(tmp_path)
     spec = tmp_path / "projects" / "valor.toml"
     with bridges.operator(tmp_path, routines_dir=str(root)):
         spec.write_text(
@@ -140,28 +124,55 @@ def test_each_quiet_trial_guard_reaches_the_valor_session_once_a_period(fresh, t
             )
             return await routines.expiry_runner(ctx)
 
+        def main_model(model):
+            monkeypatch.setitem(settings_module.SEATS, "frontier", ("claude_code", model))
+
         async def go():
             async with await db.connect(fresh) as conn:
-                ran = await sweep(conn, AT)
-                made = await reports(conn)
-                assert {k.split("@")[0].removeprefix("expiry:guard:") for k in made} == TRIAL
-                assert "expiry:guard:checks.test.breadth@2026-12-30#1" in made
-                text = made["expiry:guard:checks.test.breadth@2026-12-30#1"]["text"]
-                assert text.startswith(routines.GUARD_HEAD) and "Tom's Desk" in text and "never fired" in text
-                assert "- guard checks.test.breadth:" in ran.summary
-                # The same period, with a routine review now listed beside them: the review alone is new.
-                (root / "expiry" / "routine.toml").write_text(
-                    (root / "expiry" / "routine.toml").read_text().replace("2099-01-01", "2027-01-01")
+                chat = await tasks.start(
+                    conn, tasks.Brief(instruction="chat", chat={"channel": "slack", "chat_id": "T/C"})
                 )
+                routine = await tasks.start(conn, tasks.Brief(instruction="nightly", routine="sentry"))
+                # Counted against the report rows' own times, which the database writes now.
+                base = datetime.now(UTC)
+                critique = {"guard_id": "critique.loop", "verdict": "revise"}
+                await at(conn, "critique.decided", critique, base - timedelta(days=5), chat)
+                await at(conn, "critique.decided", critique, base - timedelta(days=4), routine)
+                await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, base - timedelta(days=3))
+                # The baseline model: tonight's run (1 Jan, 04:00 UTC+7) puts nothing about guards.
+                main_model("claude-opus-5-5")
+                ran = await sweep(conn, datetime(2026, 12, 31, 21, tzinfo=UTC))
+                assert await reports(conn) == {} and ran.outcome == "nothing_due"
+                # A new main model: one report, the review of agent contexts with the catch table.
+                main_model("claude-opus-6")
+                await sweep(conn, AT)
+                made = await reports(conn)
+                assert set(made) == {"expiry:model:claude-opus-6"}
+                text = made["expiry:model:claude-opus-6"]["text"]
+                assert text.startswith(routines.MODEL_HEAD) and "Tom's Desk as one item" in text
+                for part in ("persona/", "skills/sdlc/", "corrections in force", "REVIEWED_MODELS"):
+                    assert part in routines.MODEL_HEAD
+                assert (
+                    "- guard critique.loop (permanent): caught 1, last "
+                    + (base - timedelta(days=5)).date().isoformat()
+                    in text
+                )
+                assert "- guard nightly.hold (permanent): caught 1," in text
+                assert f"- guard web.agent_only (permanent): {routines.WRITES_NOTHING}" in text
+                assert "- guard checks.test.breadth (permanent): caught 0" in text
+                assert "- critique.decided: 2," in text  # every row kind, for the checks outside the ledger
+                # The same model again: nothing more.
                 await sweep(conn, AT + timedelta(days=1))
-                again = await reports(conn)
-                assert set(again) - set(made) == {"expiry:expiry@2027-01-01"}
-                # A later period: each kept guard is put again, once.
-                await sweep(conn, AT + timedelta(days=91))
+                assert set(await reports(conn)) == set(made)
+                # A third model: one more, counted only since the previous report.
+                main_model("claude-opus-7")
+                await sweep(conn, AT + timedelta(days=200))
                 later = await reports(conn)
-                assert len(later) == len(again) + len(TRIAL)
-                await sweep(conn, AT + timedelta(days=92))
-                assert len(await reports(conn)) == len(later)
+                assert set(later) - set(made) == {"expiry:model:claude-opus-7"}
+                assert (
+                    "- guard critique.loop (permanent): caught 0"
+                    in later["expiry:model:claude-opus-7"]["text"]
+                )
 
         asyncio.run(go())
 

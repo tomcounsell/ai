@@ -11,8 +11,9 @@ routine's spending. `routine.ran` rows on the objective record each firing.
 `run` is `python -m core routine NAME`: launchd runs it, the routine's
 runner starts or continues the run, and the resident kernel drives the
 run's tasks as background work (`tasks.background`). `due` is the expiry
-sweep's one fold: the guards and routines whose ninety days are up, and the
-routines past their review date.
+sweep's one fold: the routines whose ninety days are up, and the routines
+past their review date; `model_review` puts the guards and everything else
+in agent contexts to review once per change of main model.
 `report` is the period spending fold the command line and the status page
 both read. Spending is reported and never stops anything.
 """
@@ -609,10 +610,10 @@ async def _sweeps(conn) -> list[dict[str, Any]]:
 
 
 async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
-    """What the expiry sweep lists at `now`: `items` (each `kind` guard,
-    routine or review; a guard only when its term is trial, with its id, name, incident, mission items,
-    grant and expiry dates, `last_firing`, and whether a firing record
-    exists). One fold over kernel-written rows."""
+    """What the expiry sweep lists at `now`: `items` (each `kind` routine
+    or review, with its id, name, incident, mission items, grant and expiry
+    dates). No guard expires by the calendar (the governance paragraph):
+    guards come up only in the model-change review (`model_review`)."""
     today = _day(now)
     listed: dict[tuple[str, str], date] = {}
     for sweep in await _sweeps(conn):
@@ -623,60 +624,7 @@ async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
     def listed_recently(key: tuple[str, str]) -> bool:
         return key in listed and today < listed[key] + timedelta(days=USE_DAYS)
 
-    firings: dict[str, date] = {}
-    async with conn.cursor(row_factory=dict_row) as cur:
-        await cur.execute(
-            "SELECT task_id, payload->>'guard_id' AS guard_id, at FROM events "
-            "WHERE type = ANY(%s) AND payload->>'guard_id' IS NOT NULL ORDER BY id",
-            (list(machine.VERDICT_ROWS),),
-        )
-        verdicts = await cur.fetchall()
-    background: dict[str, bool] = {}
-    for v in verdicts:
-        if v["task_id"] not in background:
-            background[v["task_id"]] = await tasks.background(conn, v["task_id"])
-        if not background[v["task_id"]]:
-            firings[v["guard_id"]] = max(firings.get(v["guard_id"], date.min), _day(v["at"]))
-    # The watch is a routine, so its holds are background: each is the
-    # Homebrew hold's firing all the same (docs/data.md).
-    held = await (await conn.execute("SELECT max(at) FROM events WHERE type = 'watch.held'")).fetchone()
-    if held[0] is not None:
-        firings["nightly.hold"] = max(firings.get("nightly.hold", date.min), _day(held[0]))
-
     items: list[dict[str, Any]] = []
-    async with conn.cursor(row_factory=dict_row) as cur:
-        await cur.execute("SELECT task_id, payload, at FROM events WHERE type = 'guard.granted' ORDER BY id")
-        granted = await cur.fetchall()
-    seeded = {g["guard_id"] for g in guards.SEEDED}
-    for row in granted:
-        p = row["payload"]
-        guard_id = p["guard_id"]
-        if guard_id not in seeded:
-            continue  # a seeded guard the checkout no longer holds is gone
-        if guards.term(guard_id) == guards.PERMANENT:
-            continue  # it protects clients or outsiders, and never expires
-        expires = date.fromisoformat(p["expires"])
-        fired = firings.get(guard_id)
-        if fired is None:
-            is_due = today > expires
-        else:
-            is_due = today >= fired + timedelta(days=USE_DAYS) and today > expires
-        if not is_due or listed_recently(("guard", guard_id)):
-            continue
-        items.append(
-            {
-                "kind": "guard",
-                "id": guard_id,
-                "name": p.get("name"),
-                "incident": p.get("incident"),
-                "mission_items": p.get("mission_items"),
-                "granted_at": p.get("granted_at"),
-                "expires": p["expires"],
-                "last_firing": fired.isoformat() if fired else None,
-                "firing_record": p.get("firing_record", True),
-            }
-        )
-
     expiry_names = set()
     for name in names():
         try:
@@ -708,8 +656,6 @@ async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
                 "mission_items": [r.mission_item],
                 "granted_at": _day(registered[0]["at"]).isoformat(),
                 "expires": (_day(registered[0]["at"]) + timedelta(days=USE_DAYS)).isoformat(),
-                "last_firing": None,
-                "firing_record": True,
             }
         )
     for name in names():
@@ -735,8 +681,6 @@ async def due(conn, now: datetime) -> dict[str, list[dict[str, Any]]]:
                 "mission_items": [r.mission_item],
                 "granted_at": r.created.isoformat(),
                 "expires": r.review.isoformat(),
-                "last_firing": None,
-                "firing_record": True,
             }
         )
     return {"items": items, "malformed": malformed}
@@ -765,8 +709,8 @@ async def _used(conn, objectives: list[str], cutoff: datetime) -> bool:
 
 
 def _entry(i: dict[str, Any]) -> str:
-    """One listed item with its incident, mission items, grant date,
-    expiry, and last firing."""
+    """One listed item with its incident, mission items, grant date and
+    expiry."""
     if i["kind"] == "review":
         return (
             f"- review {i['routine']}: past its review date {i['expires']}\n"
@@ -774,16 +718,11 @@ def _entry(i: dict[str, Any]) -> str:
             f"  requested: {i['incident']}\n"
             f"  mission items: {', '.join(str(m) for m in i['mission_items'] or [])}"
         )
-    firing = (
-        f"last fired {i['last_firing']}"
-        if i["last_firing"]
-        else ("never fired" if i["firing_record"] else "no firing record")
-    )
     return (
         f"- {i['kind']} {i['id']}: {i['name']}\n"
         f"  incident: {i['incident']}\n"
         f"  mission items: {', '.join(str(m) for m in i['mission_items'] or [])}\n"
-        f"  granted {i['granted_at']}, expires {i['expires']}, {firing}"
+        f"  granted {i['granted_at']}, expires {i['expires']}"
     )
 
 
@@ -844,36 +783,104 @@ REVIEW_HEAD = (
 )
 
 
-GUARD_HEAD = (
-    "A trial guard past its ninety days with no firing in them (the governance paragraph; Tom, 2026-12-30, "
-    "message 1798610083.188839). Decide it yourself, keep or remove, on the evidence: what it has caught, "
-    "what it costs, whether its incident could recur. Carry your decision out now, without waiting "
-    "(remove: start a task deleting the guard and its `SEEDED` entry in core/guards.py; keep: nothing), and "
-    "put it on Tom's Desk with the toms-desk skill, `Important: no`, your decision as the recommendation and "
-    "what his other answer would do. He answers whenever he likes; if he never does, your decision stands. "
-    "An answer the other way undoes it: restore a removed guard, or remove a kept one."
+MODEL_HEAD = (
+    "The main model changed (the governance paragraph; Tom, 2026-12-30, messages 1798628019.735069 and "
+    "1798628105.642979, and 11:20 message 1798629613.801209). Review once everything that goes into agent "
+    "contexts for what the new model no longer needs or needs differently: persona/, the stage and role "
+    "texts in skills/sdlc/, skills/valor/, the corrections in force, and the guards below with their "
+    "catches since the last review. A trial guard that caught something becomes permanent (its term and "
+    "`term_at` in core/guards.py) and a quiet one is removed; a permanent one, or one that cannot show a "
+    "catch, stays unless the new model plainly makes it redundant, with the reason. Decide each yourself and "
+    "start one task that carries the decisions out and adds the model to `REVIEWED_MODELS` in "
+    "core/guards.py. Put the result on Tom's Desk as one item with the toms-desk skill, `Important: no`; his "
+    "answer the other way, whenever it comes, undoes a removal."
 )
+WRITES_NOTHING = "can't show a catch: writes nothing"
+
+
+async def catches(conn, since: datetime | None) -> tuple[list[str], list[str]]:
+    """The catch table since `since` (None: ever): a line per seeded guard,
+    its verdict rows (`machine.VERDICT_ROWS`) on tasks that are not
+    background, the Homebrew hold's its `watch.held` rows, a guard that
+    writes no firing `WRITES_NOTHING`; then a line per event type, for the
+    checks outside the ledger."""
+    after = since or datetime.min.replace(tzinfo=UTC)
+    async with conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(
+            "SELECT task_id, payload->>'guard_id' AS guard_id, at FROM events WHERE type = ANY(%s) "
+            "AND payload->>'guard_id' IS NOT NULL AND at > %s ORDER BY id",
+            (list(machine.VERDICT_ROWS), after),
+        )
+        verdicts = await cur.fetchall()
+    found: dict[str, list[date]] = {}
+    background: dict[str, bool] = {}
+    for v in verdicts:
+        if v["task_id"] not in background:
+            background[v["task_id"]] = await tasks.background(conn, v["task_id"])
+        if not background[v["task_id"]]:
+            found.setdefault(v["guard_id"], []).append(_day(v["at"]))
+    # The watch is a routine, so its holds are background: each is the Homebrew hold's catch all the same.
+    held = await (await conn.execute(
+        "SELECT count(*), max(at) FROM events WHERE type = 'watch.held' AND at > %s", (after,))).fetchone()  # fmt: skip
+    guard_lines = []
+    for g in guards.SEEDED:
+        gid = g["guard_id"]
+        if gid == "nightly.hold":
+            n, last = held[0], held[1] and _day(held[1])
+        else:
+            n, last = len(found.get(gid, [])), max(found.get(gid, []), default=None)
+        if not g.get("firing_record", True):
+            caught = WRITES_NOTHING
+        else:
+            caught = f"caught {n}" + (f", last {last.isoformat()}" if last else "")
+        guard_lines.append(f"- guard {gid} ({g['term']}): {caught}")
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "SELECT type, count(*), max(at) FROM events WHERE at > %s GROUP BY type ORDER BY type", (after,)
+        )
+        kinds = [f"- {t}: {n}, last {_day(last).isoformat()}" for t, n, last in await cur.fetchall()]
+    return guard_lines, kinds
+
+
+async def model_review(conn, objective: str) -> str | None:
+    """One `expiry` report to the `valor` session when the main model
+    (`settings.SEATS["frontier"]`) is not in `guards.REVIEWED_MODELS`, keyed
+    `expiry:model:<id>`, so each model is put once; its catch table counts
+    since the previous model's report. Returns the about key made."""
+    from core import notices
+
+    model = resolve_model("frontier")
+    if model in guards.REVIEWED_MODELS or (session := await _valor_session(conn)) is None:
+        return None
+    key = f"expiry:model:{model}"
+    last = await (await conn.execute(
+        "SELECT max(at) FROM events WHERE type = 'child.reported' AND payload->>'about_key' LIKE 'expiry:model:%%' "
+        "AND payload->>'from' = %s AND payload->>'about_key' <> %s", (objective, key))).fetchone()  # fmt: skip
+    guard_lines, kinds = await catches(conn, last[0])
+    since = f"since {_day(last[0]).isoformat()}" if last[0] else "ever"
+    text = "\n".join([MODEL_HEAD, "", f"Main model now {model}; reviewed: {', '.join(guards.REVIEWED_MODELS)}.",
+                      "", f"Guards, catches {since}:", *guard_lines, "", f"Record rows by type, {since}:", *kinds])  # fmt: skip
+    return await notices.request(conn, objective, kind="expiry", about_key=key, text=text, session=session)
 
 
 async def expiry_runner(ctx: Context) -> Ran:
-    """Report what is past its ninety days, as the run's summary. It starts
-    no task and deletes nothing itself. Each quiet trial guard goes to the
-    session of the `valor` project's first chat, on the Mac that project is
-    placed on, as its own `expiry` report that the session decides and puts
-    on Tom's Desk (`guard_reports`); routines past their review date go as
-    one more (`review_report`). A routine past its ninety days is listed
-    in the summary only."""
+    """Report what is due, as the run's summary. It starts no task and
+    deletes nothing itself. A change of main model goes to the session of
+    the `valor` project's first chat, on the Mac that project is placed
+    on, as one `expiry` report, the model-change review (`model_review`);
+    routines past their review date go as one more (`review_report`). A
+    routine past its ninety days is listed in the summary only."""
+    reviewed = await model_review(ctx.conn, ctx.objective)
     found = await due(ctx.conn, ctx.now)
     unread = "".join(f"; not read, {m}" for m in found["malformed"])
     if not found["items"]:
-        return Ran(None, "nothing_due", f"nothing due{unread}")
+        made = f"; reported as {reviewed}" if reviewed else ""
+        return Ran(None, "listed" if reviewed else "nothing_due", f"nothing due{unread}{made}")
     text = render(found, ctx.routine)
-    of = {k: [i for i in found["items"] if i["kind"] == k] for k in ("guard", "review")}
+    reviews = [i for i in found["items"] if i["kind"] == "review"]
     reported = [
-        *await guard_reports(ctx.conn, ctx.objective, ctx.now, of["guard"]),
-        await review_report(
-            ctx.conn, ctx.objective, of["review"], render({"items": of["review"]}, ctx.routine)
-        ),
+        reviewed,
+        await review_report(ctx.conn, ctx.objective, reviews, render({"items": reviews}, ctx.routine)),
     ]
     made = ", ".join(r for r in reported if r)
     return Ran(None, "listed", text + unread + (f"; reported as {made}" if made else ""))
@@ -894,31 +901,11 @@ async def _valor_session(conn) -> str | None:
     return await intake.session_for(conn, channel, chat_id, spec)
 
 
-async def guard_reports(conn, objective: str, now: datetime, items: list[dict[str, Any]]) -> list[str]:
-    """One `expiry` report per quiet trial guard to the `valor` session,
-    keyed by the guard, its expiry and the ninety-day periods since, so a
-    guard is reported once a period, whatever else is listed with it, and a
-    kept one again the next period. Returns the about keys made."""
-    from core import notices
-
-    if not items or (session := await _valor_session(conn)) is None:
-        return []
-    made = []
-    for i in items:
-        periods = (_day(now) - date.fromisoformat(i["expires"])).days // USE_DAYS
-        key = f"expiry:guard:{i['id']}@{i['expires']}#{periods}"
-        text = f"{GUARD_HEAD}\n\n{_entry(i)}"
-        if await notices.request(conn, objective, kind="expiry", about_key=key, text=text, session=session):
-            made.append(key)
-    return made
-
-
 async def review_report(conn, objective: str, items: list[dict[str, Any]], listed: str) -> str | None:
     """One `expiry` report of the routines past their review date, to the
     `valor` chat's session when that project is placed here; its about key
     names every item, so the same list is reported once. None when there
-    is nothing to report, the project is elsewhere, or it was made. Its
-    text lists the review items only; each guard has its own report."""
+    is nothing to report, the project is elsewhere, or it was made."""
     from core import notices
 
     if not items or (session := await _valor_session(conn)) is None:

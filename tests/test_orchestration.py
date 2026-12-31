@@ -110,7 +110,7 @@ def test_a_granted_change_to_a_guard_is_its_own_row_once(dsn):
         assert guards.seed(conn) == 0
 
 
-def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
+def test_the_web_guard_is_ledgered_with_its_grant_and_term(dsn):
     with psycopg.connect(dsn) as conn:
         rows = conn.execute(
             "SELECT payload FROM events WHERE type = 'guard.granted' ORDER BY payload->>'guard_id'"
@@ -118,18 +118,16 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
     by_id = {r[0]["guard_id"]: r[0] for r in rows}
     assert set(by_id) == {g["guard_id"] for g in guards.SEEDED}
     web = by_id["web.agent_only"]
-    # A permanent guard is seeded with no expiry.
+    # No guard expires by the calendar (Tom, 2026-12-30): every seeded one is permanent, with no expiry.
     assert (web["granted_at"], web["term"], web["mission_items"]) == ("2026-10-16", "permanent", [4])
-    assert all(("expires" in g) == (g["term"] == "trial") for g in by_id.values())
+    assert all(g["term"] == "permanent" and "expires" not in g for g in by_id.values())
     assert "#3648" in web["incident"] and web["provenance"]["at"] == "2026-10-16"
     room = by_id["update.room"]
     assert (room["granted_at"], room["term"], room["mission_items"]) == ("2026-10-20", "permanent", [1])
     assert room["source"] == room["provenance"]["via"] == "docs/plans/update.md, Grant"
     assert room["firing_record"] is False and room["provenance"]["at"] == "2026-10-20"
     restated = by_id["build.restated"]
-    assert (restated["granted_at"], restated["expires"], restated["mission_items"]) == (
-        "2026-10-30", "2027-01-28", [1]
-    )  # fmt: skip
+    assert (restated["granted_at"], restated["mission_items"]) == ("2026-10-30", [1])
     assert "d0ec204a0" in restated["incident"] and restated["provenance"]["at"] == "2026-10-30"
     listed = by_id["mail.listed_senders"]
     assert (listed["granted_at"], listed["term"], listed["mission_items"]) == ("2026-12-04", "permanent", [6])
@@ -144,22 +142,24 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_expiry(dsn):
     assert mail["firing_record"] is False
     assert mail["source"] == mail["provenance"]["via"] == "docs/plans/one-voice-mail.md, Grant"
     hold = by_id["nightly.hold"]
-    assert (hold["granted_at"], hold["expires"], hold["mission_items"]) == ("2026-11-13", "2027-02-11", [6])
+    assert (hold["granted_at"], hold["mission_items"]) == ("2026-11-13", [6])
     assert "2026-11-13" in hold["incident"] and "tailscale access" in hold["note"]
     assert (
         hold["source"] == hold["provenance"]["via"] == "docs/plans/a4601299-db-self-recovery.md, Governance"
     )
-    own = ("web.agent_only", "update.room", "build.restated", "send.sessions_only", "mail.sessions_only",
-           "nightly.hold", "mail.listed_senders", "answer.verbatim",
-           "answer.reach")  # fmt: skip
-    assert all(by_id[g]["expires"] == guards.EXPIRES.isoformat() for g in by_id if g not in own)
     assert "firing_record" not in hold  # its `watch.held` rows are its firings
     # Tom's grant of 2026-12-30 (DM thread 1798619625.579599, 08:47 UTC): both permanent, no expiry.
     for g in ("answer.verbatim", "answer.reach"):
         got = by_id[g]
         assert (got["granted_at"], got["term"], got["mission_items"]) == ("2026-12-30", "permanent", [1])
-        assert "expires" not in got and "c1e44ed9e87d" in got["incident"] and "1798619625.579599" in got["note"]
-        assert got["source"] == got["provenance"]["via"] == "docs/plans/d985751b-verbatim-answers.md, Request and grant"
+        assert (
+            "expires" not in got and "c1e44ed9e87d" in got["incident"] and "1798619625.579599" in got["note"]
+        )
+        assert (
+            got["source"]
+            == got["provenance"]["via"]
+            == "docs/plans/d985751b-verbatim-answers.md, Request and grant"
+        )
 
 
 def test_a_turn_loads_valors_plugin_first_and_gives_every_subagent_the_workers_cut():

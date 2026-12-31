@@ -82,12 +82,7 @@ def test_a_review_listing_and_a_ninety_day_listing_never_hide_each_other(fresh, 
             async with await db.connect(fresh) as conn:
                 for name in ("a", "d", "expiry"):
                     await registered_long_ago(conn, name)
-                # Guards are tests/test_guard_terms.py's: their dates pass while this file stands still.
-                found = {
-                    (i["kind"], i["id"])
-                    for i in (await routines.due(conn, NOW))["items"]
-                    if i["kind"] != "guard"
-                }
+                found = {(i["kind"], i["id"]) for i in (await routines.due(conn, NOW))["items"]}
                 assert found == {
                     ("routine", "a"), ("routine", "d"),
                     ("review", f"a@{PAST}"), ("review", f"d@{PAST}"), ("review", f"expiry@{PAST}"),
