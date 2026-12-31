@@ -14,6 +14,7 @@ import getpass
 import os
 import shlex
 import socket
+import subprocess
 from dataclasses import dataclass, field, fields
 from datetime import date
 from pathlib import Path
@@ -53,8 +54,28 @@ def _git() -> str:
     return binaries.git() or ""
 
 
+SCUTIL = "/usr/sbin/scutil"
+
+
 def _host() -> str:
-    return socket.gethostname().split(".")[0]
+    """This Mac's one name: its computer name, which its launchd jobs'
+    `VALOR_MACHINE` holds, so a process started without it (an ssh shell)
+    names the same ledger, locks and routes. Not the network hostname,
+    which macOS changes (a Mac read `Mac`, then its LocalHostName
+    `Valor-the-Cowboy`, 2026-12-31); that only where there is no `scutil`."""
+    try:
+        name = subprocess.run(
+            [SCUTIL, "--get", "ComputerName"], capture_output=True, text=True, check=False
+        ).stdout.strip()
+    except FileNotFoundError:
+        name = ""
+    return name or socket.gethostname().split(".")[0]
+
+
+def _machine() -> str:
+    """`VALOR_MACHINE`, or this Mac's computer name when it is unset or
+    empty; `scutil` runs only then."""
+    return os.environ.get("VALOR_MACHINE") or _host()
 
 
 def _addresses(raw: str) -> tuple[str, ...]:
@@ -515,10 +536,10 @@ class Settings:
     # -- the resident kernel and the bridges (docs/plans/m2-1-port.md) -------
     # This machine's name: the kernel's and the turn slot's lock keys, and
     # which project chats this machine's bridges receive.
-    machine: str = field(default_factory=lambda: _env("VALOR_MACHINE", _host()))
+    machine: str = field(default_factory=_machine)
     # The owner of a chat whose project spec names no machine.
     default_machine: str = field(
-        default_factory=lambda: _env("VALOR_DEFAULT_MACHINE", _env("VALOR_MACHINE", _host()))
+        default_factory=lambda: os.environ.get("VALOR_DEFAULT_MACHINE") or _machine()
     )
     # Who the operator is: Tom's Telegram user id and his email addresses
     # (comma-separated; the first is his primary one).

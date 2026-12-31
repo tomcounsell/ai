@@ -214,3 +214,43 @@ def test_paging_quoting_and_what_cannot_be_read(world, monkeypatch):
     with bridges.configure(memory="off"):
         ((off, said),) = search(dsn, t["session"], ["zebra"])
     assert off == 1 and "memory is off" in said
+
+
+def test_a_record_ingested_without_valor_machine_is_found_by_the_kernel(fresh, monkeypatch):
+    """An ingest run outside the kernel job (an ssh shell, VALOR_MACHINE
+    unset) names the ledger by the Mac's computer name, the name the job's
+    VALOR_MACHINE gives, so the kernel's search finds the record and takes
+    no row again under a second name (the Cowboy's `Mac/...`, 2026-12-31)."""
+    from types import SimpleNamespace
+
+    from core.settings import Settings
+    from tests.test_settings_env import named
+
+    memory.reset()
+    named(monkeypatch, "Valor the Test")
+    monkeypatch.delenv("VALOR_MACHINE", raising=False)
+    monkeypatch.setattr(memory, "settings", Settings())
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            brief = tasks.Brief(instruction="the quokka ledger is reconciled on Mondays",
+                                project={"name": "a", "repo": repo("a"), "client": "acme"})  # fmt: skip
+            task = await tasks.start(conn, brief)
+            await ledger.append(conn, task, "turn.started", {"turn_id": ledger.new_id(), "state": "plan"})
+            await memory.ingest(conn)
+            shell, dbname = memory.ledger_name(conn), conn.info.dbname
+            monkeypatch.setenv("VALOR_MACHINE", "Valor the Test")
+            monkeypatch.setattr(memory, "settings", Settings())
+            spec = SimpleNamespace(repo=repo("a"), client="acme")
+            hits = await memory.search(conn, spec, "quokka", 10, 0)
+            again = await memory.ingest(conn)
+            return shell, dbname, hits, again
+
+    try:
+        shell, dbname, hits, again = asyncio.run(go())
+    finally:
+        memory.reset()
+    assert shell == f"Valor the Test/{dbname}"
+    assert [r["text"] for r in hits["records"]] == ["the quokka ledger is reconciled on Mondays"]
+    assert hits["records"][0]["record"].startswith("Valor the Test/")
+    assert again["rows"] == 0

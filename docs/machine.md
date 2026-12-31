@@ -26,7 +26,7 @@ The main Mac is the one whose kernel hears Tom's operator session: its
 `VALOR_SNAPSHOT_DIR`, and it holds the `mail-keys` the others copy. Each
 Mac's real name, tailnet host and the projects it runs are in the private
 spec folder (`~/Desktop/Valor/projects`, each spec's `machine`), and its
-name is its launchd jobs' `VALOR_MACHINE`; the repository names a Mac only where a step must target it.
+name is its launchd jobs' `VALOR_MACHINE`, its computer name (`scutil --get ComputerName`), which a process started without it (an ssh shell) takes too, never the network hostname, which macOS changes; the repository names a Mac only where a step must target it.
 Production runs on Valor's Macs, never on Tom's (Tom, 2026-10-01). The
 design target for one install is a MacBook Air M4 with 16 GB of RAM, Mac
 native. This doc says what runs on it all the time, what runs only while work is in flight,

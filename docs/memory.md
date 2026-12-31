@@ -187,9 +187,12 @@ FACT`, `--related FACT_OR_ENTITY [--depth N]`, `sources`, and writes with
 Mac that serves a project, `python -m core facts --project NAME_OR_FILE
 apply FILE` applies a JSONL file of the same writes (`{"op": "fact", "as":
 "f1", ...}`, a later line naming it `@f1`), each keyed by the file's hash
-and its label; run it in the kernel job's environment (its
-`VALOR_MACHINE`), or the rows are taken under another ledger name and the
-kernel takes them again under its own. Nothing renders facts into a Brief.
+and its label. The ledger it names is `<machine>/<database>`, the
+machine its jobs' `VALOR_MACHINE` or, unset (an ssh shell), the Mac's
+computer name, the same one; a Mac whose `VALOR_MACHINE` is not its
+computer name runs it in the kernel job's environment, or the rows are
+taken under another ledger name and the kernel takes them again under its
+own. Nothing renders facts into a Brief.
 
 **A project's repo moves.** Every row in memory (record, fact, entity,
 alias, link, source) is keyed by its project, the spec's `repo`, so when a
