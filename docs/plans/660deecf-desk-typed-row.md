@@ -38,14 +38,28 @@ elsewhere.
 ## Tests
 
 Extend `test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_reaches_the_record`
-with typed rows that *have* a Type and today's Answered at, keyed with this
-Mac's name: one `q:` (a real task's question, still unanswered after),
-one `fact:` of another project (no supersede written), one `post:` (no
-report). Each answered; none delivered; the existing seven reports and four
-closes unchanged. Full `tests/test_desk.py` and the suite run green.
+with three typed rows, each with a Type, an Answer and today's Answered at,
+keyed with this Mac's name and each aimed at a target the old code acts on:
+
+- `q:<task>:<question>`: a real task's pending question; after, still
+  pending (no answer event on that task).
+- `fact:<other project>:<fact>`: a question live in the fake memory of a
+  second project with its own product room; after, no supersede of it.
+- `post:<other chat>:...`: a post wait set by another session in another
+  chat; after, no report there.
+
+"No report" is asserted over every task's events (no `task_id` filter),
+not `_reports(conn, s)`, since the old code reports these to other
+sessions. The extended test is run on the unfixed code first and must
+fail, then pass with the fix. Full `tests/test_desk.py` and the suite run
+green.
 
 ## Out of scope
 
+An unanswered typed row keyed `<this Mac>:...` that is not one of this
+desk's asks is still closed by `reconcile_items` (R: settled elsewhere),
+so "never rewritten" is not quite true either; not a security issue,
+recorded, left.
 `session.answer(..., by="tom")` naming Tom for a person's live `q:` row (a
 person's desk has no `q:` rows today); Tom's Desk sharing.
 
