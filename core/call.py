@@ -1401,7 +1401,9 @@ JUDGE_S = 2.0
 GAP_S = 0.5
 HOLD_S = 8.0
 UNHEARD = "Your answer to {name} was never heard: others were talking over it. Give it when {name} next speaks to you."
-NOT_SAID = "Not said, and no one heard it: {why}. Say nothing until someone speaks to you."
+# Its old end, "Say nothing until someone speaks to you.", was answered when someone next did: "Understood,
+# I will wait for your next instruction." to a named question (the live group test, 2026-12-31).
+NOT_SAID = "Not said, and no one heard it: {why}. This note needs no reply: answer the next line said to you."
 NOT_DONE = "not done: no one spoke to you, so this reply was never heard; say nothing"
 # A fresh session in a call under way (a resumption Live refused) is told the call so far.
 FRESH = (
