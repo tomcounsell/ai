@@ -204,7 +204,7 @@ LAYOUT = {
     "bridges/telegram/wire.py": "import json\n", "bridges/slack/sub/x.py": "",
     "bridges/slack/__init__.py": "from bridges.slack.sub import x\n",
     "bridges/slack/sub/__init__.py": "from core.bridge import Outbox\n",
-    "bridges/local/chat.js": "", "bridges/local/__init__.py": "import core.bridge\n", "core/__init__.py": "",
+    "bridges/whatsapp/child/wa.mjs": "", "bridges/whatsapp/__init__.py": "import core.bridge\n", "core/__init__.py": "",
     "core/intake.py": "from core.channels import C\n", "core/channels.py": "C = 1\n", "core/bridge.py": "",
     "core/serve.py": "from core import intake\n",
 }  # fmt: skip
@@ -220,7 +220,7 @@ def layout(tmp_path: Path) -> tuple[Path, str]:
 
 def test_a_bridges_closure_and_what_a_diff_reaches(tmp_path):
     co, _ = layout(tmp_path)
-    files = {n: rollout.closure(co, n) for n in ("telegram", "slack", "local")}
+    files = {n: rollout.closure(co, n) for n in ("telegram", "slack", "whatsapp")}
     assert files["telegram"] == {
         "bridges/__init__.py", "bridges/telegram/__init__.py", "bridges/telegram/bridge.py",
         "bridges/telegram/wire.py", "core/__init__.py", "core/intake.py", "core/channels.py",
@@ -235,7 +235,7 @@ def test_a_bridges_closure_and_what_a_diff_reaches(tmp_path):
     assert rollout.reaches(["core/channels.py"], files["telegram"], "telegram")
     assert not rollout.reaches(["core/channels.py"], files["slack"], "slack")
     assert not rollout.reaches(["bridges/slack/sub/x.py"], files["telegram"], "telegram")
-    assert rollout.reaches(["bridges/local/chat.js"], files["local"], "local")
+    assert rollout.reaches(["bridges/whatsapp/child/wa.mjs"], files["whatsapp"], "whatsapp")
     quiet = ["docs/a.md", "tests/t.py", "persona/p.md", "skills/s.md", "README.md"]
     for name, f in files.items():
         assert rollout.reaches(["uv.lock"], f, name) and rollout.reaches(["pyproject.toml"], f, name)
@@ -247,7 +247,7 @@ def test_which_live_bridges_are_stale(tmp_path):
     shared = commit(co, "core/channels.py", "C = 2\n", "shared")
     running = commit(co, "core/serve.py", "x = 1\n", "kernel only")
     ahead = commit(co, "bridges/telegram/wire.py", "import os\n", "telegram ahead")
-    assert rollout.stale(co, running, [("telegram", running), ("slack", base), ("local", base)]) == set()
+    assert rollout.stale(co, running, [("telegram", running), ("slack", base), ("whatsapp", base)]) == set()
     # Behind and reached, behind on a quiet diff, ahead, unstamped, an unknown sha, no head.
     for sha, stale in [(base, 1), (shared, 0), (ahead, 1), (None, 1), ("f" * 40, 1), (rollout.NO_HEAD, 0)]:
         assert rollout.stale(co, running, [("telegram", sha)]) == ({"telegram"} if stale else set()), sha
@@ -328,7 +328,7 @@ def test_a_rollouts_end_restarts_the_stale_bridges_holding_their_locks(fresh, tm
     monkeypatch.setattr(serve, "BRIDGE_WAIT_S", 0.0)
     co, base = layout(tmp_path)
     commit(co, "core/channels.py", "C = 2\n", "channels")  # reaches telegram
-    running = commit(co, "core/bridge.py", "X = 1\n", "bridge")  # reaches slack, local
+    running = commit(co, "core/bridge.py", "X = 1\n", "bridge")  # reaches slack, whatsapp
     kicked: list[str] = []
     other = db.migrate(f"{TEST_DB}_rollout_other", fresh=True)
 
@@ -347,7 +347,7 @@ def test_a_rollouts_end_restarts_the_stale_bridges_holding_their_locks(fresh, tm
                  ("valor-email-watch", None), (f"valor-kernel@{base}", None), (f"valor-bogus@{base}", None),
                  ("valor-telegram-perform", None)]  # fmt: skip
         conns = [await holding(fresh, n, ch) for n, ch in named]
-        conns.append(await holding(other, f"valor-local@{base}", "local"))
+        conns.append(await holding(other, f"valor-whatsapp@{base}", "whatsapp"))
         # A second slack, stale, waiting on the lock the current one holds; closed last, so its wait ends.
         waiter = await holding(fresh, f"valor-slack@{base}", "slack", wait=False)
         async with await db.connect(fresh) as conn:
@@ -400,7 +400,7 @@ def test_a_failed_bridge_pass_still_ends_the_rollout_and_the_stamp(fresh, tmp_pa
     (ended,) = typed(run(rows(fresh, task)), "rollout.ended")
     assert "restarted" not in ended
     # The stamp: the lock connection names the head, or `none` when git fails.
-    seen, bridge = [], FakeBridge("local")
+    seen, bridge = [], FakeBridge("whatsapp")
 
     async def named(outbox):
         q = "SELECT application_name FROM pg_stat_activity WHERE pid = pg_backend_pid()"
@@ -412,7 +412,7 @@ def test_a_failed_bridge_pass_still_ends_the_rollout_and_the_stamp(fresh, tmp_pa
         monkeypatch.setattr(core.bridge.git, "head", head)
         with pytest.raises(SystemExit):
             run(core.bridge.serve(bridge, fresh))
-    assert seen == [f"valor-local@{running}", "valor-local@none"]
+    assert seen == [f"valor-whatsapp@{running}", "valor-whatsapp@none"]
 
 
 # -- updates (docs/plans/update.md) ------------------------------------------------------

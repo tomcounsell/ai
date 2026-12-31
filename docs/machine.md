@@ -91,8 +91,7 @@ way (`python -m bridges.slack --plist`); the iMessage bridge is in
 --plist`), on a Mac whose projects list an iMessage chat, where every update
 installs it ([bridges/imessage.md](bridges/imessage.md)); the WhatsApp bridge is in
 `bridges/whatsapp/`, the same way on a Mac whose projects list a WhatsApp chat
-([bridges/whatsapp.md](bridges/whatsapp.md)); the local chat bridge is in
-`bridges/local/`, kept alive the same way (`python -m bridges.local --plist`).
+([bridges/whatsapp.md](bridges/whatsapp.md)).
 
 ## What runs on demand
 

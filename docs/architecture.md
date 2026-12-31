@@ -175,8 +175,7 @@ per-account table, with the gaps, is [performers.md](performers.md).
   mailbox over SMTP; `meet.say` and `meet.send_message` through Valor's
   Google account in a Meet call, or as a guest in a Zoom meeting,
   performed by the call's own process ([bridges/meet.md](bridges/meet.md),
-  [bridges/zoom.md](bridges/zoom.md)); and `local.send_message`, which
-  uses no account.
+  [bridges/zoom.md](bridges/zoom.md)).
   `push_branch` also passes the broker, to the task's own bare origin on
   the Mac, with no account.
 - **Through the gateway, not the broker**: model calls on the Anthropic
@@ -524,8 +523,8 @@ The kernel side of the port is built (`core/intake.py`, `core/notices.py`, `core
 (answers and feedback reach a task through its chat session); reports owed by the fold, to sessions; and an outbox that hands each bridge the sends
 the broker released, all of them a chat session's. Telegram is built in `bridges/telegram/` ([bridges/telegram.md](bridges/telegram.md))
 email in `bridges/email/` ([bridges/email.md](bridges/email.md)), Slack in `bridges/slack/`
-([bridges/slack.md](bridges/slack.md)), iMessage in `bridges/imessage/` ([bridges/imessage.md](bridges/imessage.md)), WhatsApp in `bridges/whatsapp/` ([bridges/whatsapp.md](bridges/whatsapp.md)), and a local chat page in `bridges/local/`
-([bridges/local.md](bridges/local.md)), each a process of its own.
+([bridges/slack.md](bridges/slack.md)), iMessage in `bridges/imessage/` ([bridges/imessage.md](bridges/imessage.md)), and WhatsApp in `bridges/whatsapp/` ([bridges/whatsapp.md](bridges/whatsapp.md)),
+each a process of its own.
 
 ## How a task flows from request to merge
 

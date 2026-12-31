@@ -61,9 +61,9 @@ outside the model is AI Control [4].
 | Workspace services | a Postgres cluster (and Redis when asked) per task, scram auth, run under a service sandbox | in use |
 | Broker performers | Python classes run in the kernel process; `push_branch` and `merge` over git | in use |
 | Reports to Tom | reports (`child.reported`) to a chat session, which tells its chat; and `python -m core status` | in use |
-| Bridges | Telegram, email, Slack, iMessage, WhatsApp, and local chat modules over the port in `core/bridge.py` | the port in use; Telegram on Telethon, built; email in use (`imaplib`, `smtplib`); Slack on `slack-sdk`, built; iMessage on `imsg`, built; WhatsApp on Baileys, built; local chat in use (`aiohttp`) |
+| Bridges | Telegram, email, Slack, iMessage and WhatsApp modules over the port in `core/bridge.py` | the port in use; Telegram on Telethon, built; email in use (`imaplib`, `smtplib`); Slack on `slack-sdk`, built; iMessage on `imsg`, built; WhatsApp on Baileys, built |
 | Scheduling | launchd: the kernel's LaunchAgent, the email, Slack, iMessage, WhatsApp, and local bridges', and the backup job; routines | in use |
-| Secrets | kernel-held secrets (the kernel databases' passwords, the judgement keys, the OpenAI key, the Telegram bridge's keys and session, the Slack tokens, the mail credentials, the local chat's token) in the kernel key directory, durable copy of the keys in the vault | in use |
+| Secrets | kernel-held secrets (the kernel databases' passwords, the judgement keys, the OpenAI key, the Telegram bridge's keys and session, the Slack tokens, the mail credentials) in the kernel key directory, durable copy of the keys in the vault | in use |
 | Dashboard | read-only views over `core/` read models | in use: `ui/`, aiohttp, loopback only |
 | Run and view the app | `look`, a headless Chromium (Playwright's `chrome-headless-shell`) in the workspace | chosen, built |
 | Machine | one install per Mac, four Macs, one per client; MacBook Air M4, 16 GB as the target | chosen; the experiments ran on a 64 GB Mac |
@@ -73,7 +73,7 @@ outside the model is AI Control [4].
 **Python 3.14**, pinned in `.python-version`; `requires-python = ">=3.14"` in
 `pyproject.toml`. **uv** builds the environment from `uv.lock`, which holds
 twenty-five packages in all besides the project itself. The kernel's runtime dependencies are two:
-`psycopg[binary]` for Postgres and `aiohttp` for the gateway, the local chat page, and the bridges' history reads for turns. Everything else
+`psycopg[binary]` for Postgres and `aiohttp` for the gateway and the bridges' history reads for turns. Everything else
 is the standard library. Status: **in use**. Serves the selection rule: a
 two-dependency kernel is one a person can read.
 
@@ -458,7 +458,7 @@ Mission item 6, since `status` shows the attention log.
 **From a phone.** Tom answers, gives feedback, and stops away from a
 terminal through a bridge. Status: **in use**.
 
-**Bridges.** Telegram, email, Slack, iMessage, WhatsApp, and a local chat page, each a self-contained module in `bridges/`
+**Bridges.** Telegram, email, Slack, iMessage and WhatsApp, each a self-contained module in `bridges/`
 conforming to one port in `core/` (`core/bridge.py`, in use), with sending
 as an `act` through the broker. The Telegram bridge is built in
 `bridges/telegram/` on **Telethon** (pinned in `uv.lock`), a user account
@@ -466,10 +466,9 @@ over MTProto, with the library confined to `bridges/telegram/wire.py`.
 The Slack bridge is built in `bridges/slack/` on **slack-sdk** (`slack-sdk>=3.45.0` in `pyproject.toml`, pinned in `uv.lock`), Socket Mode for events and the Web API for sends, with the library confined to `bridges/slack/wire.py`.
 The iMessage bridge is built in `bridges/imessage/` on **imsg** (openclaw/imsg, MIT, its notarized release in `~/.local/lib/imsg`), run as one `imsg rpc` child that reads Messages' database and sends through Messages' AppleScript.
 The WhatsApp bridge is built in `bridges/whatsapp/` on **Baileys** (`@whiskeysockets/baileys` 7.0.0-rc13, MIT, pinned in `bridges/whatsapp/child/package-lock.json`), a linked device run as one Node child (`child/wa.mjs`) speaking JSON-RPC over stdio, after the Hermes agent's practice.
-Email is **in use**, on the standard library's `imaplib` and `smtplib`. The local chat is **in use**,
-on `aiohttp`, serving one page on `127.0.0.1`. What each bridge does
+Email is **in use**, on the standard library's `imaplib` and `smtplib`. What each bridge does
 is [bridges/telegram.md](bridges/telegram.md),
-[bridges/email.md](bridges/email.md), [bridges/slack.md](bridges/slack.md), [bridges/imessage.md](bridges/imessage.md), [bridges/whatsapp.md](bridges/whatsapp.md), and [bridges/local.md](bridges/local.md).
+[bridges/email.md](bridges/email.md), [bridges/slack.md](bridges/slack.md), [bridges/imessage.md](bridges/imessage.md), and [bridges/whatsapp.md](bridges/whatsapp.md).
 
 **Dashboard.** Read-only views over `core/` read models: tasks (needing
 Tom, active, recent, children collapsed under their root, each opening a
@@ -498,8 +497,8 @@ token sits there as `github-keys`, from `python -m core github-key`; it
 belongs to Valor's own account, `valorengels`, a collaborator only on the
 repositories Valor builds, and that reach is the bound on where a merge
 can land ([machine.md](machine.md), Where a merge lands). Status: **in use**. Telegram's keys and
-session sit there too (**in use**), as do Slack's `slack-keys`, written by `python -m bridges.slack keys` ([slack.md](bridges/slack.md)), email's `mail-keys`, copied from the main Mac's (its users also by
-`python -m bridges.email keys`, [email.md](bridges/email.md)), and the local chat's `local-token`, made by `python -m bridges.local run` ([local.md](bridges/local.md)). Nothing secret is
+session sit there too (**in use**), as do Slack's `slack-keys`, written by `python -m bridges.slack keys` ([slack.md](bridges/slack.md)), and email's `mail-keys`, copied from the main Mac's (its users also by
+`python -m bridges.email keys`, [email.md](bridges/email.md)). Nothing secret is
 in the repository; the frontier credential is Claude Code's, and the
 workspace database password is a fixed test value.
 

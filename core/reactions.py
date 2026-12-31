@@ -150,7 +150,6 @@ SENDS = (
     "slack.send_message",
     "imessage.send_message",
     "whatsapp.send_message",
-    "local.send_message",
 )
 VOICE = (".ogg", ".oga", ".opus", ".mp3", ".m4a", ".wav")
 PRESENT = (".pptx", ".key", ".mp4", ".mov", ".webm")

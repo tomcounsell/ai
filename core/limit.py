@@ -154,8 +154,6 @@ async def _action(conn, chat: dict[str, str], said: dict[str, Any], text: str) -
             conn, broker.Action("email.send", "", {"reply_to": said.get("received_id"), "body": text})
         )
         return None if error else action
-    if channel == "local":
-        return broker.Action("local.send_message", "local", {"text": text})
     if channel in ("imessage", "whatsapp"):
         return broker.Action(f"{channel}.send_message", chat_id, {"text": text})
     topic = await _topic(conn, said.get("received_id"))

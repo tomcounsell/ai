@@ -54,7 +54,7 @@ interpretation.
 
 | Field | Meaning |
 |---|---|
-| `channel` | `telegram`, `email`, `slack`, `imessage`, `whatsapp`, or `local` |
+| `channel` | `telegram`, `email`, `slack`, `imessage`, or `whatsapp` |
 | `chat_id` | The conversation: a Telegram chat id, for email the thread root's Message-ID, or for Slack `<team>/<channel>` (a DM's is the other person's `sender_id`) |
 | `chat_kind` | `dm`, `group`, or `email` |
 | `message_id` | The platform's id for this message, unique within `chat_id` (Slack's `ts`) |
@@ -103,7 +103,6 @@ whether the message with that idempotency key exists.
 | `slack.send_message` | `act` | `<team>/<channel>`, or `<team>/<user>` for a DM | `text`, `reply_to`, `files` (each a path and its sha256); see [slack.md](slack.md) |
 | `imessage.send_message` | `act` | a handle, or a group's chat guid | `text`, `reply_to` (sent as a plain message), `files` (each a path and its sha256); see [imessage.md](imessage.md) |
 | `whatsapp.send_message` | `act` | `+<phone>`, or a group's `<id>@g.us` | `text`, `reply_to` (quoted), `files` (each a path and its sha256; an `.ogg` a voice note); see [whatsapp.md](whatsapp.md) |
-| `local.send_message` | `act` | `local` | `text`; see [local.md](local.md) |
 | `meet.say`, `meet.send_message` | `act` | the meeting code | `text` (500 characters), a post's `settles`; performed by a Meet call's own process, never offered to a turn; see [meet.md](meet.md) |
 
 A `telegram.send_message` may target any chat Valor's account can reach,
@@ -243,7 +242,7 @@ its done), is closed `superseded`, so it never lands over the later one.
 
 ```python
 class Bridge(Protocol):
-    channel: str  # "telegram", "email", or "local"
+    channel: str  # "telegram", "email", "slack", "imessage", or "whatsapp"
 
     def performers(self) -> dict[str, tuple[PerformFn, LookupFn]]: ...
     async def run(self, outbox: Outbox) -> None: ...
@@ -454,7 +453,7 @@ send or on a standing say-so from Tom
 Each chat (a "room") may carry a description of what it is for, beside
 where it is listed: a spec's `rooms` entry for its chat (every group and
 DM a spec lists), an email thread's its project's `rooms.email`, and for
-Tom's own chat (his Telegram and Slack DMs, his iMessage 1:1, his WhatsApp 1:1, the local chat) and any other
+Tom's own chat (his Telegram and Slack DMs, his iMessage 1:1, his WhatsApp 1:1) and any other
 email thread, the text in `core/intake.py` (`TOMS_OWN_ROOM`, `EMAIL_ROOM`;
 Tom, 2026-10-17: "each 'room' should have a description that anchors the
 purpose"). Beside its room every chat carries a role, the spec's

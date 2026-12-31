@@ -15,7 +15,7 @@ import sys
 import urllib.request
 
 SENDS = ("slack.send_message", "telegram.send_message", "imessage.send_message", "whatsapp.send_message",
-         "local.send_message", "email.send")  # fmt: skip
+         "email.send")  # fmt: skip
 FIELDS = ("claims_done_only_on_what_was_tried_since_the_last_change",)
 ACTS = ("task.start", "task.steer", "task.answer")
 POSTS = {"mcp__slack__post": "text", "mcp__slack__send_attachment": "message"}

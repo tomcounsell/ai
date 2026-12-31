@@ -1942,7 +1942,6 @@ def test_each_chat_gets_its_rooms_entry_else_tom_owns_or_emails_else_none(tmp_pa
         for channel, chat in (
             ("telegram", bridges.OPERATOR),
             ("slack", tom_slack),
-            ("local", intake.LOCAL_CHAT),
         ):
             assert intake.room(channel, chat) == intake.TOMS_OWN_ROOM
         assert intake.room("email", "<root@example.com>") == intake.EMAIL_ROOM
@@ -2513,6 +2512,23 @@ def test_only_a_chat_session_is_offered_or_may_request_a_send(dsn, team):
         assert not any(task_p.get(t) for t in sends)
         assert not any(t in line for line in task_p.offered("act") for t in sends)
     assert owed is None and [(r.kind, r.error) for r in refused] == [("refused", broker.NO_PERFORMER)] * 3
+
+
+def test_the_local_chat_is_gone_so_its_send_has_no_performer_and_its_message_is_not_toms(dsn, team):
+    """The local chat page was removed (Tom, 2026-12-31, message 1798735208.433239)."""
+    from core import __main__ as composition
+
+    async def go():
+        session_id = (await said(dsn, "valor, hello"))["task_id"]
+        async with await db.connect(dsn) as conn:
+            performers = composition._performers(await tasks.brief(conn, session_id))
+            send = broker.Action("local.send_message", "local", {"text": "hi"})
+            return await broker.request(conn, performers, session_id, send)
+
+    refused = run(go())
+    assert (refused.kind, refused.error) == ("refused", broker.NO_PERFORMER)
+    p = {"channel": "local", "chat_id": "local", "sender_id": "local", "verified": True}
+    assert not intake._from_operator(p) and not intake._toms_own(p)
 
 
 # -- an email thread: a chat with its own session ------------------------------

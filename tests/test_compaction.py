@@ -59,7 +59,7 @@ def test_the_kernel_names_the_chat_sessions_channel_and_no_tasks():
 
 
 def test_only_an_email_thread_keeps_its_opening_and_every_channel_keeps_the_rest():
-    for channel in ("telegram", "slack", "local", "email"):
+    for channel in ("telegram", "slack", "imessage", "email"):
         text = claude_code.compact_text(channel)
         assert "{opening}" not in text
         for clause in (

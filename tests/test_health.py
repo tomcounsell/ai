@@ -461,7 +461,7 @@ def test_a_services_handle_takes_its_lock_again(fresh):
 
 
 def test_a_bridge_whose_database_went_away_leaves_for_launchd(fresh):
-    bridge = FakeBridge("local")
+    bridge = FakeBridge("whatsapp")
 
     async def forever(outbox):
         async for _ in outbox:

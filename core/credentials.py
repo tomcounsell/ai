@@ -27,6 +27,7 @@ import secrets
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
 import psycopg
@@ -413,3 +414,29 @@ def store_keys(keyfile: str | Path, values: dict[str, str | None]) -> dict[str, 
         os.chmod(staged, 0o600)
         os.replace(staged, keyfile)
     return status
+
+
+def ensure_token(path: str | Path) -> str:
+    """A secret token in the mode-600 file `path`, made when the file is
+    missing; an existing file is read, never rewritten. A new token is
+    written and synced to a temporary file beside it, then hard-linked to
+    `path`, so the name holds a whole token or nothing, and a link that
+    finds the name taken keeps what is there. Kept from the removed local
+    chat page for the status page's and the history ports' tokens."""
+    path = Path(path)
+    if path.exists():
+        return path.read_text().strip()
+    token = secrets.token_urlsafe(32)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(token + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            return path.read_text().strip()
+    finally:
+        os.unlink(tmp)
+    return token

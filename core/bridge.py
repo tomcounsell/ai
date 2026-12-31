@@ -1,6 +1,6 @@
 """The bridge port: what a channel's bridge process builds against.
 
-A bridge (Telegram, email, Slack, local) is a process of its own. It receives messages
+A bridge (Telegram, email, Slack, iMessage, WhatsApp) is a process of its own. It receives messages
 and records them through `core.intake`, and it sends what the outbox
 yields: a send a chat session requested. It decides
 nothing: the kernel binds every message, refuses or releases every send at
@@ -45,7 +45,6 @@ impossible send at request time without importing a bridge:
   file upload limit).
 - iMessage: none set here. Messages sends long text as one message and
   takes files Apple's servers accept; its own error is the outcome.
-- Local: none. The local chat page shows any text and no files.
 - Meet: 500 characters a post; no files. A spoken turn is the call's own
   audio, so `meet.say` carries the turn it gates, not text. A call's own
   process (`core/call.py`) performs both, never a bridge's outbox, and
@@ -103,7 +102,6 @@ LIMITS: dict[str, ChannelLimits] = {
         max_message_bytes=25_000_000,
         message_bytes=_email_message_bytes,
     ),
-    "local": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "slack": ChannelLimits(max_text=4000, text_units="chars", max_file_bytes=1_000_000_000),
     "imessage": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
     "whatsapp": ChannelLimits(max_text=None, text_units="chars", max_file_bytes=None),
@@ -275,18 +273,6 @@ async def _refuse_email(conn, action: broker.Action) -> str | None:
     return None
 
 
-async def _refuse_local(conn, action: broker.Action) -> str | None:
-    from core import intake
-
-    if not intake.owns("local", action.target):
-        return "the target is not the local chat this machine's local bridge serves"
-    if not _strings(action.payload, ("text",)):
-        return TEXT_SHAPE
-    if action.payload.get("files"):
-        return "the local chat shows text only, so a send names no files"
-    return None
-
-
 async def _refuse_say(conn, action: broker.Action) -> str | None:
     """A call's spoken turn: the id of the turn whose audio it gates."""
     turn = action.payload.get("turn")
@@ -317,7 +303,7 @@ class Declared:
     action_type: str
     effect_class: str
     usage: str | None  # None: no turn is offered it
-    owner: str  # "telegram", "email", "slack", "imessage", "whatsapp", "local", or "meet"
+    owner: str  # "telegram", "email", "slack", "imessage", "whatsapp", or "meet"
     check: Callable[[Any, broker.Action], Awaitable[str | None]] | None = None
     workspace: str | None = None
     session: str | None = None
@@ -418,16 +404,6 @@ DECLARED: dict[str, Declared] = {
         owner="whatsapp",
         check=_refuse_text_or_files,
     ),
-    "local.send_message": Declared(
-        action_type="local.send_message",
-        effect_class="act",
-        usage=(
-            '`local.send_message`: target `local`, payload `{"text": "..."}`; shown on Tom\'s local chat page '
-            "when you request it."
-        ),
-        owner="local",
-        check=_refuse_local,
-    ),
     "meet.say": Declared(
         action_type="meet.say", effect_class="act", usage=None, owner="meet", check=_refuse_say
     ),
@@ -449,7 +425,7 @@ FIELDS_USAGE = (
     + ", set true only when it holds."
 )
 FIELD_SENDS = ("telegram.send_message", "email.send", "slack.send_message", "imessage.send_message",
-               "whatsapp.send_message", "local.send_message")  # fmt: skip
+               "whatsapp.send_message")  # fmt: skip
 
 
 def declared_performers(workspace: str | None = None, session: str | None = None) -> list[Declared]:

@@ -106,7 +106,6 @@ BRIDGES = {
     "imessage": "com.valor.kernel.imessage",
     "whatsapp": "com.valor.kernel.whatsapp",
     "email": "com.valor.email",
-    "local": "com.valor.kernel.local",
 }
 # The stamp of a bridge that could not read its own head: `core.bridge.NO_HEAD`.
 NO_HEAD = "none"

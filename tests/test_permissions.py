@@ -21,7 +21,6 @@ JOBS = [
     "bridges.telegram.__main__",
     "bridges.slack.__main__",
     "bridges.email.__main__",
-    "bridges.local.__main__",
     "ui.__main__",
 ]
 

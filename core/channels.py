@@ -9,7 +9,7 @@ A row says:
 
 - `verified`: whether every record on the channel is verified, because
   the platform authenticates the sender (Telegram's MTProto, Slack's
-  socket, the local bridge's token); an email record is not, and an
+  socket); an email record is not, and an
   iMessage record only when it came over iMessage, not SMS.
 - `replies`: whether Tom replies to a message there, so his DM there is
   his own chat (`intake._toms_own`) and an exact `stop` binds.
@@ -19,8 +19,7 @@ A row says:
 - `reacts`: whether Valor can put a reaction on a message there (Telegram,
   Slack), so a message bound to a task gets one (`core/reactions.py`).
 - `chat`: the pattern of the id in a project's `chats` entry
-  (`<channel>:<id>`), or None when a project cannot list one (the local
-  chat has one chat, Tom's).
+  (`<channel>:<id>`).
 - `case`: how a `chats` id is normalised before it is stored and
   compared: kept as written, lowercased, or uppercased.
 - `hint`: the entry's shape, for a refusal.
@@ -37,7 +36,7 @@ class Channel:
     replies: bool
     threaded: bool
     reacts: bool
-    chat: str | None
+    chat: str
     case: str  # "keep", "lower", or "upper"
     hint: str
 
@@ -51,7 +50,7 @@ class Channel:
 
     def listable(self, ident: str) -> bool:
         """Whether `ident` is a chat id a project's `chats` may name."""
-        return self.chat is not None and re.fullmatch(self.chat, self.normal(ident)) is not None
+        return re.fullmatch(self.chat, self.normal(ident)) is not None
 
 
 CHANNELS: dict[str, Channel] = {
@@ -74,16 +73,6 @@ CHANNELS: dict[str, Channel] = {
         chat=r".+",
         case="lower",
         hint="email:<sender address>",
-    ),
-    "local": Channel(
-        name="local",
-        verified=True,
-        replies=True,
-        threaded=False,
-        reacts=False,
-        chat=None,
-        case="keep",
-        hint="",
     ),
     # A Slack id is `<team>/<channel>` for a channel and `<team>/<user>`
     # for a DM, both as Slack writes them: capitals and digits; a project
@@ -153,4 +142,4 @@ def get(name: str) -> Channel | None:
 
 def hints() -> str:
     """Every listable entry shape, for a refusal."""
-    return " or ".join(c.hint for c in CHANNELS.values() if c.chat is not None)
+    return " or ".join(c.hint for c in CHANNELS.values())

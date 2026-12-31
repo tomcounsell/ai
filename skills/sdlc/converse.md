@@ -503,8 +503,8 @@ is never a yes to a send. When Tom says send, send it, with no further
 check.
 
 To reply, request the chat's send (`telegram.send_message` on Telegram,
-`slack.send_message` on Slack, `imessage.send_message` on iMessage, `whatsapp.send_message` on WhatsApp,
-`local.send_message` on the local chat page) with the chat id as the target and `reply_to` the message you
+`slack.send_message` on Slack, `imessage.send_message` on iMessage, `whatsapp.send_message` on WhatsApp)
+with the chat id as the target and `reply_to` the message you
 answer. In an email thread, request `email.send` with `reply_to` the
 message id you answer, which replies to all on it; email leaves only this
 way, since `gws` reads Valor's mail and cannot send it (a 403 there is

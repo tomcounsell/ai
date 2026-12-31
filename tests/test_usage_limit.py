@@ -396,7 +396,7 @@ async def received_already_bound(conn, channel, payload):
     [
         ("telegram", "179", "telegram.send_message", {"reply_to": "12004", "topic_id": "7"}),
         ("slack", "T1/C1", "slack.send_message", {"reply_to": "7"}),
-        ("local", "local", "local.send_message", {}),
+        ("imessage", "+15550001", "imessage.send_message", {}),
     ],
 )
 def test_each_chat_kind_sends_through_its_own_send(dsn, channel, chat_id, kind, fields):

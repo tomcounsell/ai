@@ -103,7 +103,7 @@ def test_email_local_and_reaction_lines_are_unchanged():
         "text": "hello there",
         "sent_at": "2026-10-29T07:41:00+00:00",
     }
-    assert tag(email) is None and tag({"channel": "local", "text": "hi"}) is None
+    assert tag(email) is None and tag({"channel": "imessage", "text": "hi"}) is None
     assert intake.chat_line(email).endswith("(message <a@x>): hello there")
     reaction = {**slack("9.0", ":+1:"), "kind": "reaction", "reply_to": "8.0"}
     assert intake.chat_line(reaction).endswith("Robin reacted :+1: to your post 8.0")

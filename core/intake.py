@@ -10,9 +10,7 @@ no binding logic.
 `verified` is set here, not by the bridge, from the channel table
 (`core/channels.py`): every Telegram record is verified (MTProto
 authenticates the sender), and every Slack record (the socket
-authenticates it); a local record is verified (the local bridge writes
-one only for a request carrying its token, and the local chat has one
-member, Tom); an email record is not. Whether the sender is the operator
+authenticates it); an email record is not. Whether the sender is the operator
 is decided at bind.
 
 Ownership: this machine's bridges receive the operator's own chat and
@@ -21,7 +19,7 @@ addresses (Tom's email addresses), and the chats a project spec lists
 `settings.default_machine`. Tom's Telegram and Slack DMs are owned only
 through a spec (`valor.toml`), so a second Mac's bridge never takes them. The operator chat is the
 bridge's whose channel is `settings.operator_channel`: the Telegram
-operator chat, a Slack chat, or the one local chat, `local`.
+operator chat or a Slack chat.
 
 A *team chat* is a group chat a spec of this machine lists, other than
 Tom's own chat (`team_spec`); someone else's DM a spec lists is one too
@@ -57,7 +55,7 @@ on that session naming its sender, as in a team chat. No email is
 verified, so none carries Tom's rights: `stop` there is a steer.
 
 *Tom's own chat* (`_toms_own`: the operator chat, his Telegram DM, his
-Slack DMs, the local chat) has a chat session too, under the project
+Slack DMs) has a chat session too, under the project
 listing the chat, else `valor` (`_project_for`). Only Tom is heard there,
 and every message of his, a reply under any post included, is a
 `message.steered` row on the chat's open session (one that ended goes to a
@@ -145,7 +143,7 @@ from core.settings import EFFORT, resolve_seat, settings
 
 @dataclass(frozen=True)
 class Inbound:
-    channel: str  # "telegram", "email", "local", "slack", "imessage", or "whatsapp"
+    channel: str  # "telegram", "email", "slack", "imessage", or "whatsapp"
     # Telegram: marked peer id as text (-100... for groups); email: the
     # thread root; Slack: `<team>/<channel>`, or for a DM the other
     # person's `<team>/<user>`; iMessage: the other person's handle, or a
@@ -201,9 +199,6 @@ def _over_imessage(inbound: Inbound) -> bool:
 # Whether a record is verified, by channel, from the channel table.
 VERIFY = {c.name: _verified if c.verified else _unverified for c in channels.CHANNELS.values()}
 VERIFY["imessage"] = _over_imessage
-
-# The local chat page's one chat.
-LOCAL_CHAT = "local"
 
 
 def _replies(channel: str) -> bool:
@@ -427,7 +422,7 @@ def _caught(channel: str, chat_id: str) -> bool:
     return taken is not None and _catch(taken[0])
 
 
-# What Tom's own chat is for (his Telegram and Slack DMs, the local chat;
+# What Tom's own chat is for (his Telegram and Slack DMs;
 # the operator group's own spec entry wins), and an email thread.
 TOMS_OWN_ROOM = "Running the business with Tom, Yudame first; engineering only when he starts it."
 EMAIL_ROOM = "Valor's own correspondence for the business."
@@ -482,9 +477,7 @@ def owned(channel: str) -> list[str]:
     ids: list[str] = []
     if channel == "email":
         ids.extend(settings.operator_email)
-    if channel == "local" and settings.operator_channel == "local":
-        ids.append(LOCAL_CHAT)
-    elif (
+    if (
         channel in ("telegram", "slack")
         and channel == settings.operator_channel
         and settings.operator_chat
@@ -596,7 +589,7 @@ def _from_operator(p: dict[str, Any]) -> bool:
         return p["sender_id"] in settings.operator_imessage
     if p["channel"] == "whatsapp":
         return p["sender_id"] in settings.operator_whatsapp
-    return p["channel"] == "local"
+    return False
 
 
 def team_spec(p: dict[str, Any]) -> workspace.Spec | None:
@@ -808,7 +801,7 @@ def _toms_own(p: dict[str, Any]) -> bool:
         return chat in settings.operator_imessage
     if channel == "whatsapp":
         return chat in settings.operator_whatsapp
-    return channel == "local" and chat == LOCAL_CHAT
+    return False
 
 
 async def _thread_owner(conn, p: dict[str, Any]) -> tuple[workspace.Spec | None, str | None]:
@@ -1362,7 +1355,7 @@ def operator_chat() -> tuple[str, str] | None:
     """The operator chat's channel and id when this Mac can have its session
     (`operator_session`'s conditions), deciding it without starting one."""
     channel = settings.operator_channel
-    chat = LOCAL_CHAT if channel == "local" else settings.operator_chat
+    chat = settings.operator_chat
     p = {"channel": channel, "chat_id": chat, "sender_id": ""}
     if not chat or not _toms_own(p):
         return None
@@ -1423,7 +1416,7 @@ async def _chat_start(
             (channel, chat_id, before, before, HISTORY),
         )
     ).fetchall()
-    where = "the local chat page" if channel == "local" else channel.capitalize()
+    where = channel.capitalize()
     dm = await (
         await conn.execute(
             "SELECT payload->>'sender_name' FROM events WHERE type = 'message.received' AND task_id = %s "

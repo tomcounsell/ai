@@ -84,11 +84,8 @@ def _addresses(raw: str) -> tuple[str, ...]:
 
 def _operator_chat() -> str | None:
     """The operator chat, named as its channel names chats (Slack's ids
-    uppercase): `local` whenever the operator channel is the local chat
-    page, which has one chat, so the chat has one name."""
+    uppercase)."""
     channel = _env("VALOR_OPERATOR_CHANNEL", "telegram")
-    if channel == "local":
-        return "local"
     chat = _env("VALOR_OPERATOR_CHAT", "")
     row = channels.get(channel)
     return (row.normal(chat) if row is not None else chat) or None
@@ -587,8 +584,8 @@ class Settings:
     # in a git vault (`core/snapshot.py`); set on one Mac, the main Mac.
     snapshot_dir: str | None = field(default_factory=lambda: _env("VALOR_SNAPSHOT_DIR", "") or None)
     # Where operator notices go: the channel, and the chat on it (the
-    # Telegram group "Valor rebuild", by its -100... id; `local` for the
-    # local chat page; `<team id>/<channel id>` on Slack).
+    # Telegram group "Valor rebuild", by its -100... id; `<team id>/<channel
+    # id>` on Slack).
     operator_channel: str = field(default_factory=lambda: _env("VALOR_OPERATOR_CHANNEL", "telegram"))
     operator_chat: str | None = field(default_factory=_operator_chat)
     # Where the bridges write inbound files, by channel, named by sha256.
@@ -616,11 +613,6 @@ class Settings:
     # unzipped into ~/.local/lib/imsg (docs/bridges/imessage.md) ------------
     imsg: str = field(default_factory=lambda: _env("VALOR_IMSG", str(Path.home() / ".local/lib/imsg/imsg")))
 
-    # -- the local chat bridge (bridges/local): one page on 127.0.0.1 ------
-    # Outside DEV_PORTS (8000 to 8009, which a turn reaches,
-    # core/workspace.py) and the Postgres and Redis spans above, so no turn
-    # can connect to it.
-    local_port: int = field(default_factory=lambda: int(_env("VALOR_LOCAL_PORT", "8711")))
     # Where the Telegram and Slack bridges answer a turn's history reads
     # (`core.bridge.reads`), on 127.0.0.1.
     telegram_read_port: int = field(default_factory=lambda: int(_env("VALOR_TELEGRAM_READ_PORT", "8712")))
@@ -732,13 +724,6 @@ class Settings:
         """The `valor` Sentry project's DSN, in the kernel key directory,
         written once per Mac (docs/rollout.md). Absent, nothing reports."""
         return str(Path(self.pg_passfile).parent / "sentry-dsn")
-
-    @property
-    def local_tokenfile(self) -> str:
-        """The local chat page's token, in the kernel key directory, made
-        by the local bridge when it starts. Derived from `pg_passfile` as
-        the other keys are."""
-        return str(Path(self.pg_passfile).parent / "local-token")
 
     @property
     def pg_socket(self) -> str:

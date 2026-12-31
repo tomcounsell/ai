@@ -192,10 +192,11 @@ def test_in_team_chats_only_a_message_that_wakes_the_session_is_marked(dsn, team
     assert replied[0] == "steer" and replied[1][0]["emoji"] == EYES
 
 
-def test_a_local_message_is_not_marked(dsn, dm):
+def test_a_message_on_a_channel_with_no_reactions_is_not_marked(dsn, dm):
     async def go():
         inbound = intake.Inbound(
-            channel="local", chat_id="local", chat_kind="dm", message_id=str(uuid.uuid4()), sender_id="tom",
+            channel="imessage", chat_id="+15550001", chat_kind="dm", message_id=str(uuid.uuid4()),
+            sender_id="+15550001",
             sender_name="Tom", sent_at="2026-10-17T00:00:00Z", text="hello",
         )  # fmt: skip
         async with await db.connect(dsn) as conn:

@@ -56,4 +56,5 @@ ignore_names = [
     "created_at", "error_cost", "on_abstain", "consumer", "serves", "posted_failed",
     "speaker", "memory_kind",  # popoto consolidation reads ChatTurn fields by their declared names
     "_ping",  # Telethon's sender reads it; the Telegram wire resets it
+    "ensure_token",  # kept for tasks 094053ca393c and 6a2f760e46ee (token files); the first to call it drops this
 ]
