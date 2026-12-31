@@ -33,7 +33,7 @@ message, answers one twice, or leaves a Rust build filling the Pirate.
 A task stays in the ledger of the Mac it started on. Answers, steers and
 hand-ons reach a chat's session on the Mac the spec's `machine` names
 (`tools/chat_tasks.py` `hand_on`, `intake._spec_machine`), so after the edit
-no reply can reach a gato-os task left on the Pirate. So no open task stays
+no reply can reach a task of the project left on the Pirate. So no open task stays
 there once the edit is made.
 
 1. **Bald setup.** Install rustup with the stable and nightly toolchains,
@@ -45,7 +45,7 @@ there once the edit is made.
    Valor's GitHub access on the Bald, and run `cargo fetch` to prove any
    private git dependencies resolve.
 2. **Capture, then stop, just before the edit.** Run this right before
-   step 3, so the Pirate has no window to take a new gato-os message.
+   step 3, so the Pirate has no window to take a new message for the project.
    - First, before any stop (`record.waits` hides stopped tasks and their
      sessions' post wakes), save on the Pirate into this workspace:
      `valor-record waits --json` for the project, and, per chat, the last
@@ -68,7 +68,7 @@ there once the edit is made.
    during the pause. Then stop each of the Pirate's chat sessions for the
    project's chats (`core stop`), since the Pirate's serve loop would
    otherwise still step their wakes and could post from the Pirate.
-   Rerun `tasks.open_ids` on the Pirate: no gato-os task, sessions
+   Rerun `tasks.open_ids` on the Pirate: no task of the project, sessions
    included. Remove the stopped task workspaces with `core workspace
    remove`.
 4. **Carry over, after the edit.** For each chat, get the Bald's session
@@ -89,7 +89,7 @@ there once the edit is made.
      <spec> --branch <its branch> --parent <bald session id>`), with the
      same Brief and plan, so that session's answers and steers reach it.
      Record both ids.
-5. **Proof.** Valor starts one gato-os task on the Bald from the CLI
+5. **Proof.** Valor starts one task of the project on the Bald from the CLI
    (`core start --project`), not from any of the project's chats, so it
    reports to the operator session. Its instruction is read-only: run the
    suite on `main`, push nothing and open no pull request. It runs a turn
@@ -118,8 +118,8 @@ people. No pushes to the client repo beyond what its own tasks do.
   effect for these chats).
 - If 51a39bd81822 was carried, `tasks.reporting(<bald session>)` lists its
   new id, and its `core status` on the Bald shows its branch.
-- After step 3, `tasks.open_ids` on the Pirate lists no gato-os task or chat session, so
-  nothing there can grow a gato-os `target/` again. The same holds at the
+- After step 3, `tasks.open_ids` on the Pirate lists no task or chat session of the project, so
+  nothing there can grow the project's `target/` again. The same holds at the
   end of the build.
 - The proof task posted nothing to any of the project's chats (its ledger
   has no send effect) and pushed nothing.
