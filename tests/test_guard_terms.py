@@ -1,7 +1,9 @@
 """Guard terms (Tom, 2026-12-30, messages 1798628019.735069 and
 1798628105.642979, and 11:20 message 1798629613.801209;
-docs/plans/c7053358-model-change-review.md): every seeded guard is
-permanent and none expires by the calendar; when the main model changes, the
+docs/plans/c7053358-model-change-review.md): each seeded guard has its
+term by what it protects (permanent for clients or outsiders, a trial
+otherwise, Valor's labels; Tom's correction of 2026-12-31, message
+1798691661.477149) and none expires by the calendar; when the main model changes, the
 expiry routine puts one review, with each guard's catches, to the `valor`
 session, once per model; and `migrate` withdraws the correction 1 it seeded
 (docs/plans/03b3580b-guard-terms.md)."""

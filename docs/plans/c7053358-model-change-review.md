@@ -25,7 +25,7 @@ The rest of the paragraph is unchanged. It goes in the same places as before: `C
 ## Build
 
 1. **`core/guards.py`.** Each seeded guard has its term by the paragraph's rule. That is Valor's labelling, not Tom's decision.
-   - **Permanent:** the guards that protect clients or outsiders: `send.sessions_only`, `mail.sessions_only`, `mail.listed_senders`, `web.agent_only` and `update.room`. Also permanent: the two answer guards, whose term Tom's grant set.
+   - **Permanent:** the guards that protect clients or outsiders: `send.sessions_only`, `mail.sessions_only`, `mail.listed_senders`, `web.agent_only` and `update.room`. Also permanent: the two answer guards, whose term Tom's grant set, and `send.check`, permanent by its own plan (docs/plans/e54b8f2a-send-check.md).
    - **Trial:** the four pipeline checks, `restated`, and `nightly.hold`, which protects Valor's own Macs.
    - **No expiry:** no entry carries `expires`, and `seeded_payload` never sets one.
    - **Term rows:** each is dated `term_at`, else `TERMS_AT` = 2026-12-31, with `by` valor. Seed writes one per guard, date and term, so a ledger that took the first build's permanent rows gets a trial row beside each.
