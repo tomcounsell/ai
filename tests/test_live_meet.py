@@ -433,7 +433,7 @@ ALONE = (
 # "I will note", "That aligns", "We have covered", and Live's own dropped "Understood, so", "We established").
 BACK = re.compile(r"^\W*(?:so\b|okay,? so|got it|i (?:will|'ll) note|noted|that aligns|understood|agreed|"
                   r"that settles|to sum up|just to confirm|what i'm hearing|we(?: have|'ve)? (?:covered|established|decided)|"
-                  r"(?:the|this) .{0,40}(?:stays|is decided))", re.I)
+                  r"(?:the|this) .{0,40}(?:stays|is decided))", re.IGNORECASE)
 
 
 @pytest.mark.parametrize("run", [1, 2])
@@ -449,7 +449,7 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
     the decision read back."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
     monkeypatch.setattr(call, "EMPTY_S", 5)
-    room, script = mode == "one room", ALONE if mode == "one to one" else FORWARD
+    script = ALONE if mode == "one to one" else FORWARD
 
     class Named(dict):  # the devices are Valor's account: named as people, a line "Valor Engels: Valor, ..." reads as his own
         def __setitem__(self, key, name):
@@ -542,7 +542,7 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
                       "named_gaps": gaps, "dropped": len(dropped), "decisions": len(decided),
                       "group": any("a group call from now" in x for x in seen["log"]), "judged": judged, "gated": gated,
                       # a question whose "Valor" the transcript lost (pre-existing; out of scope) is not his to hear
-                      "named_heard": sum(bool(re.search(r"\bval", x, re.I)) and "(spoke)" in x and "wonder" not in x
+                      "named_heard": sum(bool(re.search(r"\bval", x, re.IGNORECASE)) and "(spoke)" in x and "wonder" not in x
                                          for x in dict.fromkeys(gated))}))  # fmt: skip
     assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
     if mode == "one to one":

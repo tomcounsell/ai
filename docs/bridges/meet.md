@@ -107,7 +107,11 @@ against a new Meet with a second device of Valor's account
   around Tom's microphone ran as a 1:1, and three restatements no one
   asked for sounded, one unsure and two late, call 336ed64467f1,
   2026-12-31; one aside leaves a 1:1 one). In a group a worker's answer
-  waits to be asked for, never said at a pause. A turn the call asked for (a failed post said aloud, a worker's
+  waits to be asked for, never said at a pause. A reply begun with nothing
+  said since Valor last spoke (his own post in the chat is not speaking)
+  waits `LAG_S` for the words Live's transcript has not yet brought, and is
+  gated on them: a named question was dropped as said to no one (the live
+  room test, 2026-12-31). A turn the call asked for (a failed post said aloud, a worker's
   answer at a 1:1's pause) with nothing said since, and a typed line's, are
   not judged. A dropped reply has no `meet.say`, its tool calls do nothing
   (`NOT_DONE`; but `leave` when the words name him: "Valor, you can leave"
