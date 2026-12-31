@@ -211,7 +211,9 @@ against a new Meet with a second device of Valor's account
   from gets a copy. In a 1:1 it is a turn of its own at the next quiet moment
   (`NOW_ANSWER`, or `NOW_VIEW` for a view), unless Valor's own last question
   is unanswered (said at a pause, it spoke over Tom answering it,
-  2026-11-19). Otherwise the next reply has it where it fits (`SAY_ANSWER`):
+  2026-11-19). A reply whose `meet.say` is not yet released is under way,
+  so no moment is quiet before it is said (the verify red at 1420a70cb: a
+  view cut in ahead of Valor's question). Otherwise the next reply has it where it fits (`SAY_ANSWER`):
   in a sentence or two within the reply's three, after the reply's own
   answer when the new line asks about something else, or not at all once
   the call has moved past it (told to open every reply with it, one opened
