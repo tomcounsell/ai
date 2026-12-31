@@ -120,9 +120,10 @@ run TASK_ID                    run the task through the state machine until it
                                a leg pointed at its default endpoint needs its
                                key in the kernel's key file, and a missing one
                                refuses the run, naming it
-judgement-keys                 copy Jev's key and the OpenRouter key chat
-                               facts are extracted with from the vault
-                               .env into the kernel's key file (mode 600);
+judgement-keys                 copy Jev's key from the vault .env, and the
+                               OpenRouter key chat facts are extracted with
+                               from 1Password (settings.openrouter_key_ref),
+                               into the kernel's key file (mode 600);
                                prints each name with written, kept, or
                                missing, never a value
 openai-key [--name NAME]       copy the vault's NAME (default OPENAI_API_KEY)
@@ -1490,9 +1491,9 @@ def _sync(args) -> bool:
         raise SystemExit(call.sign_in(Account(args.account.lower()) if args.account else None))
     elif args.command == "judgement-keys":
         try:
-            status = credentials.copy_keys(
-                settings.vault_env, settings.judgement_keyfile, [JEV_KEY, memory.OPENROUTER_KEY]
-            )
+            status = credentials.copy_keys(settings.vault_env, settings.judgement_keyfile, [JEV_KEY])
+            key = credentials.op_read(settings.openrouter_key_ref, settings.vault_env)
+            status |= credentials.store_keys(settings.judgement_keyfile, {memory.OPENROUTER_KEY: key})
         except FileNotFoundError:
             raise SystemExit(f"no vault .env at {settings.vault_env}") from None
         for name, what in status.items():

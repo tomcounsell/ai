@@ -660,6 +660,13 @@ class Settings:
             "VALOR_GOOGLE_KEY_REF", "op://Yudame Secrets/kqait3v3v2cetorscsbf3wwcti/credential"
         )
     )
+    # The OpenRouter key chat facts are extracted with, the "OPENROUTER_API_KEY"
+    # item of 1Password's Valor env (2026-12-31: the vault .env's ran out of credit).
+    openrouter_key_ref: str = field(
+        default_factory=lambda: _env(
+            "VALOR_OPENROUTER_KEY_REF", "op://Valor env/i2h6v7ctzrjbrhtafn2obbqw2q/credential"
+        )
+    )
     meetings_store: str = field(
         default_factory=lambda: _env(
             "VALOR_MEETINGS_STORE",

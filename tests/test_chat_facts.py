@@ -340,3 +340,32 @@ def test_off_unreachable_and_quoted(world, monkeypatch):
 
     brief = go(world, seed)
     assert "  > \\# zebra heading\n  > \\> zebra quote" in brief
+
+
+def test_the_model_key_is_read_from_1password_into_the_kernels_key_file(world, tmp_path, monkeypatch, capsys):
+    """`judgement-keys` stores the OpenRouter key from `openrouter_key_ref`
+    beside Jev's; `chats` asks the model with it, and without it is skipped
+    naming it."""
+    import core.__main__ as cli
+    from core import credentials
+
+    vault = tmp_path / "vault.env"
+    vault.write_text("TYPESAFE_API_KEY=jev\n")
+    asked = []
+    monkeypatch.setattr(credentials, "op_read", lambda ref, env: asked.append(ref) or "or-key")
+    monkeypatch.setattr(memory, "_openrouter", lambda key, prompt: asked.append(key) or "[]")
+
+    async def due(conn):
+        task = await started(conn, "a", "work")
+        await received(conn, "telegram:-1", "1", "zebra", task)
+        await memory.ingest(conn)
+
+    go(world, due)
+    with bridges.configure(pg_passfile=str(tmp_path / "keys" / "pgpass"), vault_env=str(vault),
+                           openrouter_key_ref="op://v/item/credential"):  # fmt: skip
+        assert go(world, lambda c: memory.chats(c))["skipped"].count("OPENROUTER_API_KEY") == 1
+        monkeypatch.setattr("sys.argv", ["core", "judgement-keys"])
+        cli.main()
+        assert "OPENROUTER_API_KEY: written" in capsys.readouterr().out
+        assert go(world, lambda c: memory.chats(c)) == {"threads": 1, "records": 0, "failed": 0}
+    assert asked == ["op://v/item/credential", "or-key"]

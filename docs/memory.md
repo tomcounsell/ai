@@ -54,8 +54,8 @@ Mac's own kernel database, as memory's role.
   fifteen minutes, `python -m core memory chats` (started detached after a
   turn or a watch run that finds one due, so no turn waits on it, one run
   per store at a time) runs popoto's `consolidate_thread` on it with
-  muse-ember on OpenRouter (the kernel's `OPENROUTER_API_KEY`, copied by
-  `judgement-keys`), asking again only when the thread changed. Each fact
+  muse-ember on OpenRouter (the kernel's `OPENROUTER_API_KEY`, read from
+  1Password by `judgement-keys`), asking again only when the thread changed. Each fact
   becomes a recall record of origin `chat_fact` in the thread's project and
   client, keyed by the ledger id of the thread's last turn, so recall and
   search find it as any record and a task begun before that turn does not;
