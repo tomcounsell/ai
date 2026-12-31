@@ -99,7 +99,10 @@ what, and when.
   their dossier's dated facts. The person you are answering comes with
   their page, sealed `<confidential>`: for internal use only, never
   quoted, shown or mentioned to anyone; someone only named brings
-  nothing. Record how to work with them as you learn it: `valor-record
+  nothing. A wake brings the page of whom it writes to (a DM's or email
+  thread's correspondent, or whom your wake note names); writing first
+  to anyone else (a new email, a DM you start), run `valor-record page
+  NAME` before you write. Record how to work with them as you learn it: `valor-record
   entity add NAME --kind person`, then `fact add CLAIM --about NAME
   --kind role|organisation|culture|hours|style|rules`, with the date and
   the message or ledger row it came from (`hours`: their working hours

@@ -244,7 +244,7 @@ is being wise about timing and communication".
   a turn looks a person up (`valor-record person`) before assuming
   anything, and records how to work with them as it learns it
   ([memory.md](memory.md), People). Tom, 2026-12-30: the person being
-  answered comes with their page, sealed `<confidential>`, and what is
+  answered, or written to first, comes with their page, sealed `<confidential>`, and what is
   owed or asked is a task or a wait, not a fact. Tom's no-gos: nothing
   brings in anyone only named, and a person asking about themselves
   hears name, role and organisation only; that is persona text, not a

@@ -11,6 +11,7 @@ valor-record waits [--json]
 valor-record facts [--as-of DATE] [--kind K] | --history FACT | --related FACT_OR_ENTITY [--depth N] [--json]
 valor-record sources [--json]
 valor-record person NAME_OR_DESCRIPTION [--json]
+valor-record page NAME [--json]
 valor-record desk rows NAME [--json]
 valor-record desk open NAME --folder FOLDER --email EMAIL [--answer TEXT] [--json]
 valor-record fact add CLAIM --kind K --source CITE --since DATE [--source-at DATE] [--about ENTITY]...
@@ -57,7 +58,9 @@ inferred; only `fact confirm`, naming a person's answer, confirms.
 alias or a loose description fits, best first: internal or external, and
 their live facts (team, role, organisation, culture, hours, style,
 rules, trust, decisions, held questions), each dated and sourced
-(docs/memory.md, People).
+(docs/memory.md, People). `page` prints the page on someone you are about
+to write to first (a new email, a DM you start), sealed `<confidential>`,
+by their name, an alias or `<channel>:<id>`; or how to start one.
 `act` is a chat session's hands on its tasks, done now, in the turn
 (`core/gateway.py`, `tools/chat_tasks.py`): it starts, answers, steers or
 stops a task, or marks a delivered one used (`used`: who used it, and
@@ -291,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("sources", help="each source of the project's facts and how far it was read")
     person = sub.add_parser("person", help="a person's dossier, by name or loose description")
     person.add_argument("about", nargs="+", help="their name, another name, or how you would describe them")
+    page = sub.add_parser("page", help="the sealed page on someone you are about to write to first")
+    page.add_argument("name", nargs="+", help="their name, an alias, or <channel>:<id> (email:<address>)")
     leaves = list(sub.choices.values())
     desks = sub.add_parser("desk", help="what waits on a person, or open their desk Sheet").add_subparsers(
         dest="op", required=True
@@ -433,6 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         args.verb, query["sources"] = "facts", "1"
     if args.verb == "person":
         args.verb, query["about"] = "people", " ".join(args.about)
+    if args.verb == "page":
+        query["name"] = " ".join(args.name)
     if args.verb == "act":
         return act(base, act_request(args), args.json)
     write = fact_write(args)
@@ -483,6 +490,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{x['hops']} hop{'s' if x['hops'] > 1 else ''}] {x['entry']}")
     elif args.verb == "people":
         print("\n\n".join(x["entry"] for x in out["people"]) or "nobody fits")
+    elif args.verb == "page":
+        print(out["text"])
     elif args.verb == "facts":
         for x in out["facts"]:
             print(x["entry"])

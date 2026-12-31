@@ -288,6 +288,24 @@ async def people(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], q
         raise NotFound(str(exc)) from None
 
 
+async def page(conn, spec: workspace.Spec, tasks: dict[str, dict[str, Any]], query) -> dict[str, str]:
+    """The sealed page on the person `name` names, by a name or alias
+    (`memory.pages`), for a turn about to write to them first; with none,
+    how to start one (docs/memory.md, People)."""
+    from core import memory
+
+    name = " ".join((query.get("name") or "").split())
+    if not name:
+        raise NotFound("name the person you are writing to")
+    try:
+        found = await memory.pages(conn, spec)
+    except memory.Unavailable as exc:
+        raise NotFound(str(exc)) from None
+    hit = found.get(name.casefold())
+    alias = name if ":" in name else "<channel>:<id>"
+    return {"text": hit["text"] if hit else memory.NO_PAGE.format(who=name, alias=alias)}
+
+
 async def answer_pair(
     conn, spec: workspace.Spec, answer: Any, asked_post: str | None = None
 ) -> tuple[dict[str, Any], str | None]:
@@ -321,12 +339,18 @@ async def answer_pair(
             args = (text.removeprefix("report:"),)
         got = await (await conn.execute(sql, args)).fetchone()
         if not got or not got[1] or got[0] not in await reach(conn, spec):
-            what = "read-back with its transcript lines in this project's calls" if call else "desk report with its pair here"
+            what = (
+                "read-back with its transcript lines in this project's calls"
+                if call
+                else "desk report with its pair here"
+            )
             raise NotFound(f"no {what}: {text}")
         return got[1], None
     row_id = text.rpartition("/")[2]
     if not row_id.isdigit():
-        raise NotFound(f"{text!r} names no record: give its number, as messages or the task's record prints it")
+        raise NotFound(
+            f"{text!r} names no record: give its number, as messages or the task's record prints it"
+        )
     got = await (await conn.execute("SELECT task_id, type, payload FROM events WHERE id = %s", (int(row_id),))).fetchone()  # fmt: skip
     if got is None:
         raise NotFound(f"no record #{row_id}")
@@ -342,7 +366,9 @@ async def answer_pair(
         if kind == "question.answered" and task_id not in await reach(conn, spec):
             raise NotFound(f"record #{row_id} answers a task outside this project")
         return payload["said"], row_id
-    raise NotFound(f"record #{row_id} is a {kind} with no person's words and what they read: name their answer")
+    raise NotFound(
+        f"record #{row_id} is a {kind} with no person's words and what they read: name their answer"
+    )
 
 
 async def decision(conn, spec: workspace.Spec, answer: Any) -> tuple[str, str | None]:
@@ -885,6 +911,7 @@ VERBS = {
     "memory": memory_search,
     "facts": facts,
     "people": people,
+    "page": page,
     "call": call,
     "hours": hours,
     "desk": desk_rows,

@@ -296,9 +296,15 @@ built on Facts with no model of its own:
   participant found by name as they join, read off the call's loop. A
   sender no alias finds gets one line instead (`memory.NO_PAGE`): look
   them up, alias them their channel id, and only if no one is there add
-  them. Someone only mentioned brings nothing, and no Brief carries a
-  page or dossier (`tests/test_facts.py`). No one is shown their own
-  dossier or page; asked what Valor knows about them, a person hears
-  their name, role and organisation (persona text, not a filter).
-  Writes Valor starts unprompted (a follow-up on a wake, a new email)
-  carry no page.
+  them. A message Valor writes first has the page too (Tom, 2026-12-30:
+  "whenever you are writing to that person"): a chat prompt with a wake
+  due adds the page of the chat's correspondent (an email thread's
+  senders; any other chat's one sender, as in a DM) and of each person
+  the wake's own note names by a whole name or alias (`memory.named`);
+  writing first to anyone else mid-turn (a new email, a DM it starts), a
+  turn runs `valor-record page NAME`, which prints the sealed page or how
+  to start one. Someone only mentioned in another's message brings
+  nothing, and no Brief carries a page or dossier (`tests/test_facts.py`).
+  No one is shown their own dossier or page; asked what Valor knows about
+  them, a person hears their name, role and organisation (persona text,
+  not a filter).

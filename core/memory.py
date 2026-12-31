@@ -61,6 +61,7 @@ import asyncio
 import functools
 import hashlib
 import json
+import re
 import socket
 import sys
 import threading
@@ -693,10 +694,10 @@ async def _people_pages(conn, spec) -> list[dict[str, Any]]:
     why = await asyncio.to_thread(unreachable, mdsn)
     if why:
         raise Unavailable(f"the memory store could not be reached ({why})")
+    from psycopg.errors import UndefinedTable
+
     from core import persona
     from memory import facts as f
-
-    from psycopg.errors import UndefinedTable
 
     operator = persona.identity(settings.persona_dir)["operator"]
     try:
@@ -871,3 +872,21 @@ async def loops(conn, hand: bool = False) -> list[dict[str, Any]]:
                                   "senders": len(alone)}  # fmt: skip
         out.append(line)
     return out
+
+
+def named(
+    notes: Iterable[str], found: dict[str, dict[str, str]] | None, given: Iterable[str] = ()
+) -> tuple[list[str], set[str]]:
+    """The page of each person Valor's own wake notes name, by a whole name
+    or alias of theirs (a channel id among them), once each and none
+    already `given`: whom a follow-up or nudge is written to. Never read on
+    anyone else's words."""
+    out, seen = [], set(given)
+    text = " ".join(" ".join(str(n).split()).casefold() for n in notes if n)
+    for alias, hit in (found or {}).items():
+        if len(alias) < 3 or hit["person"] in seen:
+            continue
+        if re.search(rf"(?<![\w:@.]){re.escape(alias)}(?![\w@])", text):
+            seen.add(hit["person"])
+            out.append(hit["text"])
+    return out, seen

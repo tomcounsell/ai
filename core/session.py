@@ -381,6 +381,20 @@ def _paged(channel: str, messages: list[dict], pages, given=()) -> tuple[list[st
     return ([], set(given)) if pages is False else memory.paged(channel, messages, pages, given)
 
 
+def _correspondents(rows: list[dict], channel: str) -> list[dict]:
+    """Whom a chat session writes to when it writes first: an email
+    thread's senders; any other chat's one sender, when only one person has
+    written in it (a DM); else no one (a group: a wake's note names whom)."""
+    from core import memory
+
+    said = [r["payload"] for r in rows if r["type"] in ("message.steered", "message.heard")]
+    said = [p for p in said if p.get("kind") != "reaction" and not p.get("handed_on")]
+    if channel == "email":
+        return said
+    ids = {str(p.get("sender_id")) for p in said if p.get("sender_id")}
+    return said[:1] if len(ids) == 1 and memory.sender(channel, said[0]) else []
+
+
 def _pages_line(texts: list[str]) -> str:
     return "\n\n".join(["# Who you are answering", "", *texts]) if texts else ""
 
@@ -1763,15 +1777,24 @@ async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[
     f = machine.fold(rows)
     b = await tasks.brief(conn, task_id)
     if b.chat:
+        from core import memory
+
         first = b.instruction if f.session is None else None
         if first and any(r["type"] == "workspace.removed" for r in rows):
             first = f"{first}\n\n{rebuilt(rows, b)}"
         places = await _send_places(conn, rows, b.chat, f.last_collected)
         report = _effects_report(f.last_collected, (await tasks.status(conn, task_id))["effects"], places)
-        woken = _wake_report(owed(rows, now or datetime.now(UTC)))
+        due = owed(rows, now or datetime.now(UTC))
+        woken = _wake_report(due)
         answering = _answering(rows)
-        pages = await page_of(conn, task_id) if answering else False
-        who = _pages_line(_paged(b.chat["channel"], answering, pages)[0])
+        pages = await page_of(conn, task_id) if answering or due else False
+        texts, given = _paged(b.chat["channel"], answering, pages)
+        if due and pages is not False:
+            # A wake writes first: to the chat's one correspondent (a DM's, or an email thread's
+            # senders), and to whomever its own note names.
+            more, given = _paged(b.chat["channel"], _correspondents(rows, b.chat["channel"]), pages, given)
+            texts += more + memory.named([w.get("note") for w in due], pages, given)[0]
+        who = _pages_line(texts)
         parts = (first, chat_prompt(rows), who, woken, _failure_report(rows), limit.sent(rows), _advice_report(rows),
                  _errors_report(f.last_collected), report, context_report(rows, tasks.turn_model(b)))  # fmt: skip
         return "\n\n".join(x for x in parts if x) or "Continue.", f.session, read_upto

@@ -91,9 +91,10 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
 
 ## Out of scope
 
-Writes Valor starts unprompted (a wake's follow-up, a new email or DM)
-carry no page: Tom's bar names replies; the delivery names this path as
-not covered. No separate Sheet or Doc. Nothing refuses `owed` or `ask` writes; the text
+Writes Valor starts are covered (feedback, 2026-12-31: "whenever you are
+writing to that person" includes them): a wake's prompt pages the chat's
+correspondent and whom its note names; a first write mid-turn runs
+`valor-record page NAME`. No separate Sheet or Doc. Nothing refuses `owed` or `ask` writes; the text
 just stops asking for them. No mid-call page swap per speaker. No backfill
 of the new kinds from past chats; they fill as Valor works.
 

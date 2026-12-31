@@ -928,3 +928,42 @@ async def _answer(conn, task: str, text: str) -> None:
         conn, task, "feedback.given", {"text": text, "provenance": ledger.provenance("tom", "chat", False)}
     )
 
+
+
+def test_a_wake_writing_first_has_the_page_of_whom_it_writes_to_and_a_first_write_looks_it_up(world, monkeypatch):
+    """Feedback, 2026-12-31: "whenever you are writing to that person"
+    covers what Valor starts. A wake in Rowan's DM brings Rowan's page; a
+    wake in a group whose own note names Kim brings Kim's and no one else's;
+    `valor-record page` prints the sealed page for a first email."""
+    from datetime import UTC, datetime, timedelta
+
+    from core import ledger, session
+
+    dsn = world
+    monkeypatch.setenv("VALOR_RECORD_URL", "")
+    rowan(dsn)
+    write(dsn, "a", person("Kim Lee", "telegram:8"), about("Kim Lee", "style", "Kim likes voice notes", "2026-10-20"),
+          person("Sam Ito", "telegram:9"), about("Sam Ito", "hours", "Sam works nights", "2026-10-20"))  # fmt: skip
+    client, r = PROJECTS["a"]
+
+    async def woken(conn, chat_id, said, note):
+        b = tasks.Brief(instruction=f"chat {chat_id}", project={"name": "a", "repo": repo(r), "client": client},
+                        chat={"channel": "telegram", "chat_id": chat_id})  # fmt: skip
+        task = await tasks.start(conn, b)
+        for sender_id, name in said:
+            await ledger.append(conn, task, *steered("9", sender_id, name, "hi", "message.heard"))
+        wake = {"after_s": 60, "post": None, "note": note}
+        await ledger.append(conn, task, "turn.collected", {"turn_id": f"t-{task}", "state": "clarify",
+                                                           "verdict": "idle", "wake": wake})  # fmt: skip
+        later = datetime.now(UTC) + timedelta(hours=1)
+        return task, (await session.next_prompt(conn, task, later))[0]
+
+    _, dm = run(dsn, lambda c: woken(c, "7", [("7", "Ro")], "follow up on the report"))
+    assert "# Your wake-up" in dm and "figures first" in dm and dm.count("<confidential>") == 1
+    task, group = run(dsn, lambda c: woken(c, "-300", [("8", "Kim Lee"), ("9", "Sam")], "nudge Kim Lee on the invoice"))
+    assert "Kim likes voice notes" in group and "Sam works nights" not in group and "figures first" not in group
+    # A message in a group naming Kim still brings nothing: only Valor's own wake note does.
+    (rc, page), _ = valor(dsn, task, ["page", "email:rowan@fernhill.test"])
+    assert rc == 0 and page.startswith("<confidential>") and "figures first" in page
+    (_, none), _ = valor(dsn, task, ["page", "Dee", "Park"])
+    assert none.strip() == memory.NO_PAGE.format(who="Dee Park", alias="<channel>:<id>")
