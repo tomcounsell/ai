@@ -4,6 +4,15 @@
       {
         "matcher": "WebFetch|WebSearch",
         "hooks": [{"type": "command", "command": "/usr/bin/python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/web_only.py\" || exit 2"}]
+      },
+      {
+        "matcher": "mcp__slack__post|mcp__slack__send_attachment",
+        "hooks": [{"type": "command", "command": "[ \"$VALOR_SEND_CHECK\" != 1 ] || /usr/bin/python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/send_check.py\"", "timeout": 15}]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{"type": "command", "command": "[ \"$VALOR_SEND_CHECK\" != 1 ] || /usr/bin/python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/send_check.py\"", "timeout": 15}]
       }
     ],
     "PostToolUse": [

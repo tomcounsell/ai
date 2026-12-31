@@ -139,6 +139,11 @@ def test_a_change_of_main_model_reaches_the_valor_session_once_with_the_catches(
                 await at(conn, "critique.decided", critique, base - timedelta(days=5), chat)
                 await at(conn, "critique.decided", critique, base - timedelta(days=4), routine)
                 await at(conn, "watch.held", {"host": "m2", "detail": "db down"}, base - timedelta(days=3))
+                # The send check: a check that sent a message back is a catch, one that passed is not.
+                back = {"guard_id": "send.check", "messages": [{"result": "pass"}, {"result": "back"}]}
+                await at(conn, "send.checked", back, base - timedelta(days=2), chat)
+                await at(conn, "send.checked", {"guard_id": "send.check", "messages": [{"result": "pass"}]},
+                         base - timedelta(days=1), chat)  # fmt: skip
                 # The baseline model: tonight's run (1 Jan, 04:00 UTC+7) puts nothing about guards.
                 main_model("claude-opus-5-5")
                 ran = await sweep(conn, datetime(2026, 12, 31, 21, tzinfo=UTC))
@@ -158,6 +163,11 @@ def test_a_change_of_main_model_reaches_the_valor_session_once_with_the_catches(
                     in text
                 )
                 assert "- guard nightly.hold (permanent): caught 1," in text
+                assert (
+                    "- guard send.check (permanent): caught 1, last "
+                    + (base - timedelta(days=2)).date().isoformat()
+                    in text
+                )
                 assert f"- guard web.agent_only (permanent): {routines.WRITES_NOTHING}" in text
                 assert "- guard checks.test.breadth (permanent): caught 0" in text
                 assert "- critique.decided: 2," in text  # every row kind, for the checks outside the ledger

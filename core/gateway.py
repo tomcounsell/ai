@@ -418,8 +418,11 @@ class Gateway:
         openai_upstream: str | None = None,
         openai_credential: OpenAIKey | None = None,
         performers=None,
+        judgement_port=None,
     ):
         self.dsn = dsn or settings.dsn()
+        # The judgement port the send check asks through (`sendcheck`); none, and it passes every send.
+        self.judgement_port = judgement_port
         # The kernel's performers factory (`router.PerformersFactory`), for `act`.
         self.performers = performers
         self.credential = credential
@@ -518,6 +521,8 @@ class Gateway:
         verb, body = request.match_info["verb"], None
         if request.method == "POST" and verb == "act":
             return await self._act(grant, request)
+        if request.method == "POST" and verb == "sendcheck":
+            return await self._sendcheck(grant, request)
         if request.method == "POST" and verb in record.WRITES:
             try:
                 body = await request.json()
@@ -533,6 +538,29 @@ class Gateway:
         except record.NotFound as exc:
             return web.json_response({"error": str(exc)}, status=404)
         return web.json_response(found, dumps=lambda v: json.dumps(v, default=str, ensure_ascii=False))
+
+    async def _sendcheck(self, grant: Grant, request: web.Request) -> web.Response:
+        """The send check of a chat turn's sends (`core/send_check.py`), on this
+        loop, the one the judgement port's held calls run on, so a judgement
+        past the check's budget still writes its rows."""
+        from core import send_check
+
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "the body is not JSON"}, status=400)
+        if not settings.send_check or self.judgement_port is None or not isinstance(body, dict):
+            return web.json_response({"feedback": None})
+        # The whole check, its ledger reads included, answers within its total: past it the
+        # message goes, and the check (shielded) still writes its row.
+        job = asyncio.shield(
+            send_check.check(self.judgement_port, self.dsn, grant.task_id, grant.turn_id, body)
+        )
+        try:
+            found = await asyncio.wait_for(job, send_check.TOTAL_S)
+        except TimeoutError:
+            found = {"feedback": None}
+        return web.json_response(found)
 
     async def _act(self, grant: Grant, request: web.Request) -> web.Response:
         """A chat session's task action, `{verb, target, payload, key}`

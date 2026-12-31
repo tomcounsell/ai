@@ -437,10 +437,31 @@ DECLARED: dict[str, Declared] = {
 }
 
 
+# The send check's fields on a send's own payload (Tom, 2026-12-30, message 1798645424.689909: "a
+# required field in the tool"; core/send_check.py): while `settings.send_check` is on, each send's
+# usage names it, and a send whose payload does not set it true comes back to the turn. Tom's
+# Desk, 2026-12-31, "Switch on with the done field": the done field only; the promise rule stays
+# the classifier's.
+FIELDS = ("claims_done_only_on_what_was_tried_since_the_last_change",)
+FIELDS_USAGE = (
+    " Its payload also carries "
+    + " and ".join(f'`"{f}": true`' for f in FIELDS)
+    + ", set true only when it holds."
+)
+FIELD_SENDS = ("telegram.send_message", "email.send", "slack.send_message", "imessage.send_message",
+               "whatsapp.send_message", "local.send_message")  # fmt: skip
+
+
 def declared_performers(workspace: str | None = None, session: str | None = None) -> list[Declared]:
     """Every declared send, for the chat session `session`, sizing files in
-    its `workspace` and its reporting tasks'."""
-    return [dataclasses.replace(d, workspace=workspace, session=session) for d in DECLARED.values()]
+    its `workspace` and its reporting tasks'; each send's usage names the
+    fields while they are on."""
+    extra = FIELDS_USAGE if settings.send_check else ""
+    return [
+        dataclasses.replace(d, workspace=workspace, session=session,
+                            usage=d.usage + extra if d.action_type in FIELD_SENDS and d.usage else d.usage)
+        for d in DECLARED.values()
+    ]  # fmt: skip
 
 
 PerformFn = Callable[[broker.Action, str], Awaitable[dict[str, Any]]]

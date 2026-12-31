@@ -1682,7 +1682,11 @@ async def serve(
             from core.gateway import ClaudeLogin, OpenAIKey
 
             gateway = Gateway(
-                dsn, credential=ClaudeLogin(), openai_credential=OpenAIKey(), performers=performers
+                dsn,
+                credential=ClaudeLogin(),
+                openai_credential=OpenAIKey(),
+                performers=performers,
+                judgement_port=judgement_port,
             )
             await gateway.start()
         kernel = Kernel(

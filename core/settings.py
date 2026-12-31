@@ -481,6 +481,9 @@ class Settings:
     gemini_url: str = field(default_factory=lambda: _env("VALOR_GEMINI_DECISIONS_URL", GEMINI_DECISIONS_URL))
     jev_timeout_s: float = 10.0
     gemini_timeout_s: float = 10.0
+    # The send check (core/send_check.py), on for chat turns since Tom's Desk of 2026-12-31
+    # ("Switch on with the done field"); `VALOR_SEND_CHECK=off` turns it off.
+    send_check: bool = field(default_factory=lambda: _env("VALOR_SEND_CHECK", "on") != "off")
     # Where `python -m core judgement-keys` copies the keys from.
     vault_env: str = field(
         default_factory=lambda: _env("VALOR_VAULT_ENV", str(Path.home() / "Desktop" / "Valor" / ".env"))

@@ -131,14 +131,19 @@ QUIET = (
     # A low disk's removal of an open task's cargo output (`Kernel.reclaim`):
     # housekeeping, never a step or activity that keeps a workspace.
     "workspace.target_cleared",
+    # The send check's record of each check (`core/send_check.py`): beside
+    # the turn, it wakes no session.
+    "send.checked",
 )
 
 # Judgement sites whose rows sit beside a task's work without moving it:
 # the reaction questions, `response.shape`, which picked a reaction for a message until
 # 2026-10-17, and `meet.speak`, a call's whether to speak until the call's
 # own model took it on (2026-11-05; their rows stay in the ledger), decide nothing;
-# `intake.addressed` asks of a heard message beside a chat session's work.
-QUIET_SITES = ("reaction.handling", "reaction.completed", "response.shape", "meet.speak", "intake.addressed")
+# `intake.addressed` asks of a heard message beside a chat session's work, and
+# the send check's `send.sort` of a send beside its turn.
+QUIET_SITES = ("reaction.handling", "reaction.completed", "response.shape", "meet.speak", "intake.addressed",
+               "send.sort")  # fmt: skip
 
 
 def quiet(row: dict[str, Any]) -> bool:

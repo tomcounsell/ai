@@ -127,6 +127,12 @@ google-key [--ref OP_REF]      read the Gemini key a Meet call speaks and is
 github-key                     copy GITHUB_PUSH_TOKEN from the vault .env into
                                the kernel's github-keys file (mode 600), the
                                same way
+send-check report [--since YYYY-MM-DD]
+                               the send check's results per chat and its delay,
+                               p50 and p95, on simple messages and on the rest,
+                               as JSON (core/send_check.py)
+send-check replay CASES.json  the send check on recorded sends; each one's
+                               result, problems and delay, as JSON
 judgement-agreement [--since YYYY-MM-DD]
                                per judgement site, how often Jev and Gemini
                                agree on the same judgements, as JSON, from
@@ -348,14 +354,17 @@ def _turn_for(prompt: str, resume: str | None, b: tasks.Brief):
 def _reading_env(b: tasks.Brief) -> dict[str, str]:
     """What `valor-telegram read`, `valor-slack read` and a spoken reply
     need: the bridges' read ports, `VALOR_CHAT` (the session's own chat,
-    else the chat whose session started the task, else the project's first), and the voice the present skill's `tts.py`
+    else the chat whose session started the task, else the project's first), `VALOR_SEND_CHECK`
+    in a chat session's turn while the send check is on, and the voice the present skill's `tts.py`
     speaks in, the call's (`YUDAME_TTS_VOICE`), with `KOKORO_MODELS_DIR` for its fallback."""
     env = {"VALOR_TELEGRAM_READ_PORT": str(settings.telegram_read_port),
            "VALOR_SLACK_READ_PORT": str(settings.slack_read_port),
            "KOKORO_MODELS_DIR": str(Path(settings.tts_model_dir).expanduser()),
            "YUDAME_TTS_VOICE": settings.call_voice}  # fmt: skip
     if b.chat:
-        return {**env, "VALOR_CHAT": f"{b.chat['channel']}:{b.chat['chat_id']}"}
+        # The send check's hook runs only in a chat session's turn (core/send_check.py).
+        check = {"VALOR_SEND_CHECK": "1"} if settings.send_check else {}
+        return {**env, **check, "VALOR_CHAT": f"{b.chat['channel']}:{b.chat['chat_id']}"}
     if (b.project or {}).get("chat"):
         return {**env, "VALOR_CHAT": b.project["chat"]}
     try:
@@ -1070,6 +1079,16 @@ async def _run(args) -> None:
     if args.command == "judgement-agreement":
         print(json.dumps(await judgement_sites.agreement(settings.dsn(), args.since), indent=1))
         return
+    if args.command == "send-check":
+        from core import send_check
+
+        if args.send_check_command == "report":
+            async with await db.connect() as conn:
+                print(json.dumps(await send_check.report(conn, args.since), indent=1))
+        else:
+            cases = json.loads(Path(args.cases).read_text())
+            print(json.dumps(await send_check.replay(cases, port().legs), indent=1))
+        return
     if args.command == "calibrate":
         try:
             judgement_sites.check_calibration(args.cases)
@@ -1680,6 +1699,9 @@ def main() -> None:
     sub.add_parser("google-key").add_argument("--ref", default=settings.google_key_ref)
     sub.add_parser("github-key")
     sub.add_parser("judgement-agreement").add_argument("--since", help="a day, read in UTC")
+    send_cmd = sub.add_parser("send-check").add_subparsers(dest="send_check_command", required=True)
+    send_cmd.add_parser("report").add_argument("--since", help="a day, read in UTC")
+    send_cmd.add_parser("replay").add_argument("cases")
     calibrate = sub.add_parser("calibrate")
     calibrate.add_argument("cases")
     routine = sub.add_parser("routine")

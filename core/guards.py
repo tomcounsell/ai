@@ -8,7 +8,8 @@ The four granted with the pipeline on 2026-10-01, and the web guard granted on
 granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
 mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), and the
 verbatim answer and its reach granted on 2026-12-30
-(docs/plans/d985751b-verbatim-answers.md), are seeded by `db.migrate` on the
+(docs/plans/d985751b-verbatim-answers.md), and the send check granted on
+2026-12-30 (docs/plans/e54b8f2a-send-check.md), are seeded by `db.migrate` on the
 `guards` stream, once each. A granted change to one (the web agent's model,
 2026-12-28) is its own `guard.amended` row, once per guard and date.
 
@@ -286,6 +287,36 @@ SEEDED: tuple[dict[str, Any], ...] = (
         "via": "docs/plans/201adcb7-email-listed-senders.md, Grant",
         # An unlisted sender's mail is never fetched, so there is nothing to record.
         "firing_record": False,
+    },
+    {
+        "guard_id": "send.check",
+        "term": PERMANENT,
+        "name": (
+            "the send check: before a chat session's message goes, one send.sort judgement; a message that "
+            "is not simple without the writing pass, or promises with nothing scheduled behind it, comes back "
+            "to the turn, and so does a send whose payload does not set its done field "
+            "(claims_done_only_on_what_was_tried_since_the_last_change) true; one line per problem, at most "
+            "twice a turn; fail-open (core/send_check.py, skills/valor/hooks/send_check.py)"
+        ),
+        "incident": (
+            "2026-11-10: a send said \"I'll report back here when it's through\" with nothing scheduled "
+            "behind it; stories 3, 5, 7 and 8 of task 48937c932e05: done, live or ready said of work nobody "
+            "had tried (the Macs' key, the production runbook, the vault token, the PDFs)"
+        ),
+        "mission_items": [1, 6],
+        "source": "docs/plans/e54b8f2a-send-check.md, Grant",
+        "granted_at": "2026-12-30",
+        "note": (
+            'Tom, 2026-12-30, relayed in #valor-dev message 1798627448.030989: "that hook on message sends '
+            "that essentially forces running of the content-editor skill and additional checks is a critical "
+            "element I want carefully restored. it should be a separate SDLC from the rest of these. that hook "
+            "is meant to give quick feedback if necessary. a decision model (quick jev-style classifier) can "
+            "be employed so that short simple messages don't get slowed down by this bureaucracy\". Permanent, "
+            "Valor's pick: it protects the people who read a false promise or claim; its editor-pass part checks "
+            "Valor's own work, so the guard sits in between."
+        ),
+        "via": "docs/plans/e54b8f2a-send-check.md, Grant",
+        # Each check is a `send.checked` row; a send-back is its firing.
     },
     {
         "guard_id": "answer.verbatim",

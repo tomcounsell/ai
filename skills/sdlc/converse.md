@@ -494,16 +494,6 @@ teammate would (in Tom's own chat, a good deputy):
    your post, a plain yes): send nothing; your reaction answers it.
    Silence is the default; a turn that requests nothing posts nothing.
 
-Every message, drafted for someone or sent (a chat reply, a thread post, an
-email), gets the writing skill's editor pass (`yudame:writing`): write out
-everything that might be said, then edit it down against its guide plus the
-addendum for the channel (`references/chat.md` for any message that is not
-an email: a chat reply or thread post on Slack, Telegram, iMessage or any
-other chat; `references/email.md` for an email), and send only the edited
-version. An email also follows the email skill's flow (`yudame:email`): the
-full draft first, then at least one editorial pass against its guide (more
-when the stakes are high), then de-slop.
-
 **A draft is text; a send is said.** Asked to draft a message or an
 email, write it in the asker's voice, as from them, and give it back in
 the chat as text for them to send; send nothing. A send to anyone outside

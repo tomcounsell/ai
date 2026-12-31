@@ -413,5 +413,65 @@ CALL_ADDRESSED = JudgementTask(
     primary="gemini",
 )
 
-TASKS: tuple[JudgementTask, ...] = (JUDGE, BREADTH, OVERLAP, HANDLING, COMPLETED, ADDRESSED, CALL_ADDRESSED)
+
+# The send check's sort (guard `send.check`, core/send_check.py;
+# docs/plans/e54b8f2a-send-check.md): the message alone, one call. Done claims
+# are the send's own field since Tom's Desk of 2026-12-31.
+SORT = JudgementTask(
+    site="send.sort",
+    questions=(
+        Question(
+            id="simple",
+            text=(
+                "Is this message a short, plain reply: a direct answer, an acknowledgement or a question, "
+                "with no report of work and no plan?"
+            ),
+            kind=Kind.BOOLEAN,
+            labels={
+                "true": "A short plain reply: an answer to what was asked, a yes or no, a thanks, a question back.",
+                "false": "A report, an update, a plan, a list of results, an email, or anything that takes "
+                "editing to say well.",
+            },
+            proceed=frozenset({"true"}),
+        ),
+        Question(
+            id="promise",
+            text=(
+                "Does the message say the sender will do, send, report or follow up on something later, "
+                "or that something is still in progress and news will come?"
+            ),
+            kind=Kind.BOOLEAN,
+            labels={
+                "true": "It says something will happen later: I'll report back, will follow up, more soon, "
+                "it's running and I'll post when it's through, I'll check and come back.",
+                "false": "It says only what is true now, what was done, or asks something; nothing is owed later.",
+            },
+            proceed=frozenset({"false"}),
+        ),
+    ),
+    inputs={"message": "the message about to be sent, as `<channel>: <text>`, from the turn's send"},
+    error_cost="medium",
+    floor={"primary": 0.70, "fallback": 0.75},
+    on_abstain="caution",
+    on_failure="no_verdict",
+    consumer={
+        "proceed": "simple, no promise: the message goes with no other read",
+        "caution": "not simple: the editor pass is asked for; a promise: something scheduled behind it. "
+        "On failure the message goes, recorded unjudged",
+    },
+    serves="Mission items 1 and 6",
+    guard="send.check",
+    calibrated=None,
+)
+
+TASKS: tuple[JudgementTask, ...] = (
+    JUDGE,
+    BREADTH,
+    OVERLAP,
+    HANDLING,
+    COMPLETED,
+    ADDRESSED,
+    CALL_ADDRESSED,
+    SORT,
+)
 BY_SITE = {t.site: t for t in TASKS}

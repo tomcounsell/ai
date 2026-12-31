@@ -1731,14 +1731,12 @@ def test_a_chat_session_drafts_in_the_askers_voice_and_sends_only_when_told(dsn,
         assert "One asked to be sent goes in the note as its effect" in stage
 
 
-def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tmp_path):
-    """Tom, 2026-11-09: never one-shot an email from the guide; write it long, then at
-    least one editorial pass against it (more when the stakes are high), then de-slop.
-    Tom, 2026-11-28 to 2026-12-01: every message gets that editor pass, against the
-    writing skill's guide plus the channel's addendum. The chat session and every task
-    stage (patch included, via channel.md) say so; the persona's Concise says it too,
-    and the two rules kept from it (No surprises, the started line) are not progress reports."""
-    from core import verdicts
+def test_the_editor_pass_and_the_promise_rule_left_the_prompt_for_the_send_check(dsn, team, tmp_path):
+    """Tom, 2026-12-30: "rules like that don't belong in system prompt"; the send check
+    (core/send_check.py) holds the editor pass and the promise rule since Tom's Desk of
+    2026-12-31, so neither the chat session, a task stage (channel.md) nor the persona says
+    them. The rules kept beside them (No surprises, the started line) stay."""
+    from core import persona, verdicts
 
     async def go():
         async with await db.connect(dsn) as conn:
@@ -1749,30 +1747,15 @@ def test_an_email_is_drafted_in_full_then_edited_against_the_guide(dsn, team, tm
             await verdicts.record_chat(conn, task)
             return (await tasks.dispatch(conn, task))["text"]
 
-    flow = (
-        "Every message, drafted for someone or sent (a chat reply, a thread post, an email), gets the "
-        "writing skill's editor pass (`yudame:writing`): write out everything that might be said, then edit "
-        "it down against its guide plus the addendum for the channel (`references/chat.md` for any message "
-        "that is not an email: a chat reply or thread post on Slack, Telegram, iMessage or any other chat; "
-        "`references/email.md` for an email), and send only the edited version. An email "
-        "also follows the email skill's flow (`yudame:email`): the full draft first, then at least one "
-        "editorial pass against its guide (more when the stakes are high), then de-slop."
-    )
     chat = " ".join(run(go()).split())
-    assert flow in chat
-    assert "say in the chat that it is started (an answer to their ask, not a progress report)" in chat
-    # Placed above both the draft rule and the email.send reply, so it covers each.
-    assert (
-        chat.index(flow) < chat.index("A draft is text; a send is said") < chat.index("request `email.send`")
-    )
-    assert flow in " ".join(tasks.channel_text([]).split())
-    from core import persona
-
+    channel = " ".join(tasks.channel_text([]).split())
     rendered = " ".join(persona.render(REPO / "persona").split())
-    assert (
-        "every message is drafted in full, then edited down to what needs saying, with the writing "
-        "skill (`yudame:writing`)." in rendered
-    )
+    for text in (chat, channel, rendered):
+        assert "gets the writing skill's editor pass" not in text
+        assert "edited down to what needs saying" not in text
+        assert "No promises about the future" not in text
+    assert "say in the chat that it is started (an answer to their ask, not a progress report)" in chat
+    assert "A draft is text; a send is said" in chat
     assert (
         "Never give a status that looks fine and isn't. This is news they need now, not a progress report."
         in rendered
@@ -2141,7 +2124,7 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
             "otherwise in the Sheet"
         ),
         # Tom, #valor-dev, 2026-12-29 16:32 UTC: every line that sends a desk sheet points at his canvas rule.
-        "they're on your desk sheet\"; no link until its canvas passes, the skill's \"Send it only once its canvas matches\", Tom, 2026-12-29)",
+        'they\'re on your desk sheet"; no link until its canvas passes, the skill\'s "Send it only once its canvas matches", Tom, 2026-12-29)',
         "one line that the rest are on their desk sheet (a link only once its canvas passes, Tom, 2026-12-29)",
         "Stay out of initiatives you weren't added to, unless they overlap your own work enough to need you there",
         "Record the reason either way (Tom, 2026-12-26 and 2026-12-27)",
@@ -2179,7 +2162,7 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
         "(`docs/desk-standard.md`, Making a desk) and checked it is a close enough match to the ideal canvas "
         "(its Checklist)",
         "Tom, #valor-dev, 2026-12-29 16:32 UTC: \"you shouldn't send any desk sheets to anyone unless you've built "
-        "the canvas using Gemini for it and checked its a close enough match to our ideal canvas\"",
+        'the canvas using Gemini for it and checked its a close enough match to our ideal canvas"',
         "one Google Sheet per person per client, of what waits on them",
         "It never holds another client's rows",
         "An item goes on it only by a `Desk: <name>` line",
@@ -2809,7 +2792,10 @@ def test_each_kind_of_turn_gets_only_its_own_rooms_sections_from_one_text():
     included. Each kind's text, less its own sections, is the task's."""
     d = settings.persona_dir
     task, chat, call = (persona.render(d, kind) for kind in ("task", "chat", "call"))
-    own = {kind: [persona.section(d, t) for t, k in persona.ONLY.items() if k == kind] for kind in ("chat", "call")}
+    own = {
+        kind: [persona.section(d, t) for t, k in persona.ONLY.items() if k == kind]
+        for kind in ("chat", "call")
+    }
     assert set(persona.ONLY) == {"In a call", "In a team chat", "Writing in a team chat or a DM"}
     for title in persona.ONLY:
         assert f"### {title}" not in task and persona.section(d, title)[40:200] not in task

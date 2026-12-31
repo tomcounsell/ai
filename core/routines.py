@@ -801,7 +801,8 @@ WRITES_NOTHING = "can't show a catch: writes nothing"
 async def catches(conn, since: datetime | None) -> tuple[list[str], list[str]]:
     """The catch table since `since` (None: ever): a line per seeded guard,
     its verdict rows (`machine.VERDICT_ROWS`) on tasks that are not
-    background, the Homebrew hold's its `watch.held` rows, a guard that
+    background, the Homebrew hold's its `watch.held` rows, the send check's
+    its `send.checked` rows that sent a message back, a guard that
     writes no firing `WRITES_NOTHING`; then a line per event type, for the
     checks outside the ledger."""
     after = since or datetime.min.replace(tzinfo=UTC)
@@ -822,11 +823,17 @@ async def catches(conn, since: datetime | None) -> tuple[list[str], list[str]]:
     # The watch is a routine, so its holds are background: each is the Homebrew hold's catch all the same.
     held = await (await conn.execute(
         "SELECT count(*), max(at) FROM events WHERE type = 'watch.held' AND at > %s", (after,))).fetchone()  # fmt: skip
+    # The send check's catches are its checks that sent a message back (`core/send_check.py`).
+    sent_back = await (await conn.execute(
+        "SELECT count(*), max(at) FROM events WHERE type = 'send.checked' AND at > %s "
+        "AND payload->'messages' @> '[{\"result\": \"back\"}]'", (after,))).fetchone()  # fmt: skip
     guard_lines = []
     for g in guards.SEEDED:
         gid = g["guard_id"]
         if gid == "nightly.hold":
             n, last = held[0], held[1] and _day(held[1])
+        elif gid == "send.check":
+            n, last = sent_back[0], sent_back[1] and _day(sent_back[1])
         else:
             n, last = len(found.get(gid, [])), max(found.get(gid, []), default=None)
         if not g.get("firing_record", True):

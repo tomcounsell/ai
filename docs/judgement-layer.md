@@ -81,7 +81,7 @@ table is next to the question, so a reader sees what a label can and cannot caus
 | `guard` | The guard id the site fires, or the rule it enforces |
 | `calibrated` | The `task_sha256` of the calibration record it landed on, or none |
 
-The tasks (judge and breadth) are declared in
+The tasks (the judge, breadth, overlap, the reactions, addressed, and the send check's `send.sort`) are declared in
 `core/judgement_tasks.py`, as `TASKS`. One module, literal declarations, no
 discovery, so a reader and a test see the same list.
 
