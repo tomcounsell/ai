@@ -133,3 +133,11 @@ def test_reclaim_sweeps_the_copies_and_a_failed_sweep_still_removes_workspaces(d
             assert not (tmp_path / "b").exists()
 
     asyncio.run(go())
+
+
+def test_a_sweep_with_no_root_under_the_suite_never_reads_this_macs_copies(monkeypatch):
+    real, seen = subprocess.run, []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: seen.append(argv) or real(argv, **k))
+    assert workspace.chrome_clones() == []
+    assert [a[0] for a in seen] == ["/usr/sbin/lsof"] and "code_sign_clone" in seen[0][-1]
+    assert "com.google.Chrome" not in seen[0][-1]  # the fixture's empty folder, not the Mac's

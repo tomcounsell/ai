@@ -189,6 +189,18 @@ def no_chrome_files(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_chrome_clones(tmp_path_factory, monkeypatch):
+    """Nor this Mac's leaked copies of Chrome.app: a kernel's reclaim pass
+    (`workspace.chrome_clones()` with no root) sweeps an empty folder, so a
+    test's first tick neither deletes them nor spends a loaded Mac's minute
+    on `lsof` over them (65 GB on 2027-01-01, a 2 == 1 red in test_rollout)."""
+    from core import workspace
+
+    sweep, own = workspace.chrome_clones, tmp_path_factory.mktemp("code_sign_clone")
+    monkeypatch.setattr(workspace, "chrome_clones", lambda root=None: sweep(own if root is None else root))
+
+
+@pytest.fixture(autouse=True)
 def no_google_login(monkeypatch):
     """Valor's Google login in 1Password (`bridges/meet/google.py`) is never
     read by a test: none is held unless the test gives one."""
