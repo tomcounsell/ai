@@ -58,8 +58,14 @@ for calls that are 1:1 vs group?"; answered yes: rendered in two cuts from the s
      two new sections to the call, as it does "In a call" (task bd6f7c51), so no task or chat turn
      changes; `system` reads the shared section and one mode's (`persona.section`).
    - `_here` gives who is here and, in a room, that one participant is several people.
+   - "How product decisions are made" reaches calls too (`{process}`, :972, :783), with "Restate what
+     you heard in their terms". The clause moves to "In a 1:1 call"; the bullet keeps "name what each
+     option costs and buys, and recommend one". Chats and tasks lose the clause: written work already
+     has "no restating the request" (voice.md) and read-backs stay out of Slack threads (Tom, earlier);
+     named in the delivery.
    No text exists twice; `test_bloat` and a test that each cut lacks the other's lines hold it.
-3. **Switching mid-call.** `_context` renders the instruction for `group` each time; `_show` replaces
+3. **Switching mid-call.** `self.instruction` (set once at :3260) becomes the two cuts rendered at
+   the call's start; `_context` takes the one for `self.group` each time; `_show` replaces
    Live's system instruction with `send_context_update` whenever the context changes. A second person
    joining is seen on the page's next state (`STATE_S`, 2 s) and shown then; a room's second
    `not_to_valor` shows at once from the callback; a fresh or resumed session opens with the current
@@ -67,8 +73,7 @@ for calls that are 1:1 vs group?"; answered yes: rendered in two cuts from the s
 4. **In a group, unsure is answered only when named.** Named lines play unless `not_to_valor`, as
    now. An unnamed line plays only when judged `to_valor`; unsure, failed or late drops, including a
    follow-on to his own answer (f1996893 lets an unsure follow-on play: changed, and named in the
-   delivery). 1:1 unchanged. `conduct.md:120` ("Restate what you heard") is not in a call's text and
-   is left alone.
+   delivery). 1:1 unchanged.
 
 No new check, gate or judgement: the split, the gate, the judgement and the context update exist; this
 chooses texts by the split and changes the gate's lean on unnamed group lines. Docs: `docs/bridges/meet.md`.
@@ -88,7 +93,9 @@ invite's attendees; Live's VAD; `JUDGE_S` itself (named lines still play when la
   unnamed turn → not done, so no answer at a pause; 22:19 named and late → plays, leaves; named and
   unsure → plays. Boundaries: two participants, unnamed follow-on unsure → dropped; true 1:1 (every
   line `to_valor`) keeps read-back instruction, answers at a pause, unnamed unsure plays; a decision
-  in a group is still recorded (silent `settle`, or the update's `Decided:` line); each cut has its
+  in a group on an unnamed line: two participants, the decision line not to Valor, its Live turn
+  dropped (its `settle` NOT_DONE), nothing said, and the decision then in `decided` from the update's
+  `Decided:` line; the group cut holds no restate, read-back or summary wording from any source; each cut has its
   mode's lines and none of the other's; a switch sends the other cut in the next context update. Existing tests that assumed one
   participant is always a 1:1 are updated.
 - Live, `tests/test_live_replay.py` style: today's call shape as made-up lines through gemini-live-1
