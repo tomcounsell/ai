@@ -81,9 +81,9 @@ async def received(
 
 
 async def sent(conn, task: str, chat: str, mid: str, text: str, *, action: str = "telegram.send_message",
-               kind: str | None = "done", reply_to: str | None = None, intent: bool = True) -> None:  # fmt: skip
+               kind: str | None = "done", reply_to: str | None = None, intent: bool = True) -> str:  # fmt: skip
     """A send of Valor's: its intent (or only its held row), and its outcome
-    of `kind` (None: none yet)."""
+    of `kind` (None: none yet). Returns its effect id."""
     channel, chat_id = chat.split(":", 1)
     effect = ledger.new_id()
     body = {"text": text, "body": text, "reply_to": reply_to}
@@ -92,6 +92,7 @@ async def sent(conn, task: str, chat: str, mid: str, text: str, *, action: str =
     if kind:
         await ledger.append(conn, task, "effect.outcome", {"effect_id": effect, "kind": kind, "result": {
             "sent": [{"channel": channel, "chat_id": chat_id, "message_id": mid}]}})  # fmt: skip
+    return effect
 
 
 async def notice(conn, task: str, chat: str, mid: str, text: str) -> None:
@@ -199,6 +200,25 @@ def test_an_email_thread_holds_valors_reply(world):
 
     assert go(world, seed) == {"threads": 1, "records": 2, "failed": 0}
     assert facts(world, "a") == ["noted: Pat: zebra invoice question", "noted: Valor: zebra invoice answer"]
+
+
+def test_a_send_taken_before_its_outcome_is_a_turn_once_the_outcome_lands(world):
+    """A chat reply's effect runs after the turn whose ingest saw only its
+    intent: the next ingest takes it."""
+
+    async def seed(conn):
+        task = await started(conn, "a", "work")
+        await received(conn, "telegram:-1", "1", "zebra question", task)
+        effect = await sent(conn, task, "telegram:-1", "2", "zebra answer", kind=None, reply_to="1")
+        first = await memory.ingest(conn)
+        await ledger.append(conn, task, "effect.outcome", {"effect_id": effect, "kind": "done", "result": {
+            "sent": [{"channel": "telegram", "chat_id": "-1", "message_id": "2"}]}})  # fmt: skip
+        second = await memory.ingest(conn)
+        await memory.chats(conn, Model())
+        return first["turns"], second["turns"]
+
+    assert go(world, seed) == (1, 1)
+    assert facts(world, "a") == ["noted: Pat: zebra question", "noted: Valor: zebra answer"]
 
 
 def test_quiet_unchanged_regrown_empty_and_failing_threads(world, monkeypatch):
