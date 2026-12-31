@@ -39,7 +39,8 @@ Mac's own kernel database, as memory's role.
 - **Chat facts.** Tom, Tom's Desk 2026-12-31, "Approve" on "Say yes to
   start saving chats as facts in Valor's recall". Ingest also takes each
   chat message: a person's `message.received` once intake has bound it to
-  a task (one bound to none makes nothing), each of Valor's
+  a task and that task has run a turn, so it has its project (one bound
+  to none makes nothing), each of Valor's
   `telegram`, `slack`, `whatsapp`, `imessage` and `local` `send_message`
   and `email.send` sends once its outcome is `done` (a refused, held or
   failed send never is; a call's are left out), and the kernel's

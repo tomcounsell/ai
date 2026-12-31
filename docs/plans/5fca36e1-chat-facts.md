@@ -50,7 +50,8 @@ to a main commit, no PyPI release. Done when Tom uses it on a real project.
    detached when a thread is due, without waiting; so does each watch run
    (every 30 minutes), so a quiet Mac's threads still get facts. The first
    run is the backfill. It respects `VALOR_MEMORY=off`. A message is taken
-   only once its `message.bound` exists and a send only once its `done`
+   only once its `message.bound` exists and its task has run a turn (so a
+   task started by message has its project), and a send only once its `done`
    outcome does, so a reply whose outcome lands after the turn is taken by
    the next ingest. Turns and Records are kept under `moved(project)`.
 7. **Docs.** `memory/README.md`, `core/README.md`, `docs/memory.md`: every
