@@ -414,5 +414,5 @@ as Valor; and Yudame Tools signed in to Google, which backs the calls up.
 
 ## Not here
 
-- Joining from the calendar unasked; calls from DMs; Teams (Zoom: [zoom.md](zoom.md));
+- Joining from the calendar unasked; calls from a DM no project spec takes; Teams (Zoom: [zoom.md](zoom.md));
   video; two calls at once on one Mac.

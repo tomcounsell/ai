@@ -1,7 +1,7 @@
 # A call from a project's DM
 
 Tom, #valor-dev, 2026-12-31 02:41/02:43 UTC (thread 1798684913.155359):
-"In a dm, valor couldn't start a call. But I told clients like Bryan and Eric
+"In a dm, valor couldn't start a call. But I told clients [names omitted]
 that they can ask valor to have a call." / "To the extent a DM chat is tied
 to a project, users should be able to have a call same as if it was
 requested in the respective projects Ops group channel."
@@ -73,6 +73,6 @@ DM's session (extend the existing `asking_session`/`join` helpers with a DM
 chat). `test_call.py`'s converse-text test asserts the Calls section names
 a DM and the "A DM gets no call" line is gone.
 
-Full suite; merge; roll out via each Mac's update job (Captain after the
-PsyOPTIMAL room test). Proof: a call asked in a listed DM on the Cowboy
+Full suite; merge; roll out via each Mac's update job (Captain after a
+client room's test). Proof: a call asked in a listed DM on the Cowboy
 (Tom's own DM, the real case), messaging no client as a test.
