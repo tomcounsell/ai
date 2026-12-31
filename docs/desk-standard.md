@@ -40,7 +40,9 @@ Eight rows typed onto a person's desk on 2026-12-30 were wiped by the next
 held question (`question` fact) whose note or claim names the person
 (a `Desk:` line on someone else's desk), and nothing else. A row typed
 onto Items, by a person or by another Claude, has a Key that is no Mac's:
-Valor never rewrites it, closes it or delivers its answer. To put an item
+Valor never rewrites it, closes it or delivers its answer. Its answer is
+delivered nowhere even when its Key is a Mac's: a person's desk delivers
+only answers on the rows the pass wrote for them. To put an item
 on a desk, record it (2026-12-30: eight rows written straight onto a
 desk's old grid were wiped by the next rewrite). On someone else's desk a
 row with no `Type:` line is an Input card, and a recommendation on an

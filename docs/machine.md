@@ -518,8 +518,9 @@ scheduler, supervisor, or watchdog on the machine.
   desks, writing only A to R, as Tom's Desk is; each pass names the canvas
   Desk, puts it first and hides each `(old)` tab (Tom, 2026-12-30). Links is a row's link, else
   how they answer (a `desk-answer` fact about them, set by `desk open
-  --answer`; "Answer on this card" without one). Each answer on it
-  is delivered naming them; a choice, their words or Dismiss on a held
+  --answer`; "Answer on this card" without one). Each answer on a row
+  the pass wrote for them is delivered naming them, and one on any other
+  row (typed onto the tab, whatever its Key) is delivered nowhere; a choice, their words or Dismiss on a held
   question supersedes it with a `decision` fact citing the row, and Not
   yet or Hand to leaves it live.
   `valor-record desk rows` prints one (any whole part of a name finds the
