@@ -696,10 +696,15 @@ async def _people_pages(conn, spec) -> list[dict[str, Any]]:
     from core import persona
     from memory import facts as f
 
+    from psycopg.errors import UndefinedTable
+
     operator = persona.identity(settings.persona_dir)["operator"]
-    return await asyncio.to_thread(
-        lambda: f.pages(mdsn, project=spec.repo, client=spec.client or "", internal=(operator,))
-    )
+    try:
+        return await asyncio.to_thread(
+            lambda: f.pages(mdsn, project=spec.repo, client=spec.client or "", internal=(operator,))
+        )
+    except UndefinedTable:
+        return []  # a store nothing was ever written to (a new Mac's) has no people
 
 
 async def pages(conn, spec) -> dict[str, dict[str, str]]:
@@ -828,6 +833,8 @@ async def loops(conn, hand: bool = False) -> list[dict[str, Any]]:
     to its product room's session, else the operator's. Its key is the
     digest of what it hands, so a run after some were closed hands the
     rest, and one with nothing changed hands nothing."""
+    from psycopg.errors import UndefinedTable
+
     from core import desk, intake, notices, workspace
 
     if not on():
@@ -837,9 +844,12 @@ async def loops(conn, hand: bool = False) -> list[dict[str, Any]]:
     mdsn, mine = dsn_for(conn), ledger_name(conn)
     out = []
     for spec in workspace.Spec.all():
-        got = await asyncio.to_thread(
-            lambda s=spec: f.loops(mdsn, ledger=mine, project=s.repo, client=s.client or "")
-        )
+        try:
+            got = await asyncio.to_thread(
+                lambda s=spec: f.loops(mdsn, ledger=mine, project=s.repo, client=s.client or "")
+            )
+        except UndefinedTable:
+            got = {"live": [], "closed": 0}  # nothing ever written to the store
         line: dict[str, Any] = {"project": spec.name, "live": len(got["live"]), "closed": got["closed"]}
         if hand and spec.placed_here:
             alone = await _senders(conn, spec, await pages(conn, spec))

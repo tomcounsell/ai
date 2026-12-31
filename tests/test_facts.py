@@ -927,3 +927,4 @@ async def _answer(conn, task: str, text: str) -> None:
     await _row(
         conn, task, "feedback.given", {"text": text, "provenance": ledger.provenance("tom", "chat", False)}
     )
+
