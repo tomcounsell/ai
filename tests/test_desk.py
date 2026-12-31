@@ -1647,9 +1647,12 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
     what they write (S to Y) stays; each answer is delivered naming them. A choice, their words, Other
     with a note, or Dismiss closes the held question with a `decision` fact citing the row, named in
     the report to the product room; Not yet and Hand to only report, the question still theirs. A row
-    typed onto the tab is never Valor's: not rewritten, not delivered."""
-    from core import db, tasks
+    typed onto the tab is never Valor's: not rewritten, not delivered, even with a card Type and a key of
+    this Mac's naming a task's question, another project's held question or another chat's post."""
+    from core import db, machine, tasks
+    from core.settings import settings
     from tests import bridges
+    from tests.test_machine import Ledger
     from tests.test_record import SPEC, session_brief
 
     room = "-1001234567890"
@@ -1663,7 +1666,12 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
         jo = {"name": JO, "aliases": ["Jo"], "facts": [
             *(_fact(n, f"{c}\nDesk: Jo") for n, c in claims.items()),
             _fact("D/1", "S1", kind="desk"), _fact("R/1", CARD, kind=desk.ANSWER)]}  # fmt: skip
-        mem = Memory({"a": [jo]}).install(monkeypatch)
+        # Another project with its own room, a live question and a post wait: what a typed row aims at.
+        other = "-1009876543210"
+        (tmp_path / "projects" / "b.toml").write_text(SPEC.format(name="b", chats=f'"telegram:{other}"')
+                                                      + f'product_room = "telegram:{other}"\n')  # fmt: skip
+        kim = {"name": "Kim Example", "aliases": [], "facts": [_fact("Q/9", "Approve the budget")]}
+        mem = Memory({"a": [jo], "b": [kim]}).install(monkeypatch)
         sheets = Sheets()
         sheets.sheets["S1"] = g = Google(sheet="S1", tabs={"Desk": []})  # the canvas of the old grid
 
@@ -1679,6 +1687,20 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
                 row = {q: int(i["row"]) - 1 for q, i in first.items()}
                 g.tabs[desk.ITEMS].append(["typed", *[""] * 7, "Typed by hand"])  # a row no Mac wrote
                 answer(g, len(g.tabs[desk.ITEMS]) - 1, "Done", at=at)
+                # Rows typed with a card Type and this Mac's keys: a task's open question, another
+                # project's held question, another chat's post wait. None is this desk's, so none is delivered.
+                s2 = await tasks.start(conn, session_brief("b", other, tmp_path / "s2"))
+                await _sent_wait(conn, s2, other, "91", "Approve the van")
+                post = next(k for k, w in (await desk._post_waits(conn)).items() if any(x == s2 for x, _ in w))  # fmt: skip
+                post = f"{settings.machine}:{post}"
+                task = await tasks.start(conn, tasks.Brief(instruction="test"))
+                for r in Ledger().ask().rows[1:]:
+                    await ledger.append(conn, task, r["type"], r["payload"])
+                asked = machine.fold(await ledger.read(conn, task)).open_question
+                for key in (f"{settings.machine}:q:{task}:{asked}", f"{settings.machine}:fact:b:Q/9", post):
+                    typed = [key, *[""] * 5, "Input", "", "Typed by hand"]
+                    g.tabs[desk.ITEMS].append(typed)
+                    answer(g, len(g.tabs[desk.ITEMS]) - 1, "Yes", at=at)
                 for q, (choice, note, to) in {
                     "Pick the domain": ("acme.shop", "", ""), "Choose the plan": ("Pro", "", ""),
                     "Name the printer": ("Other", "Ink & Co", ""), "Send the budget": ("Not yet", "", ""),
@@ -1694,6 +1716,8 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
                 written = list(mem.written)
                 await keep()  # read again: nothing more
                 again = await _reports(conn, s), list(mem.written)
+                everywhere = await (await conn.execute(
+                    "SELECT count(*) FROM events WHERE type = 'child.reported' AND payload->>'kind' = 'desk'")).fetchone()  # fmt: skip
                 return (
                     first,
                     before,
@@ -1702,9 +1726,10 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
                     again,
                     await desk.asks(conn, person="Jo"),
                     await desk.asks(conn),
+                    (everywhere[0], machine.fold(await ledger.read(conn, task)).open_question),
                 )
 
-        first, before, heard, written, again, left, toms = asyncio.run(go())
+        first, before, heard, written, again, left, toms, typed = asyncio.run(go())
         tab = g.ids[desk.ITEMS]
     # The tab, as the standard makes it: first, its header with the formulas, validation on D, E, G, U.
     assert next(iter(g.tabs)) == desk.ITEMS
@@ -1731,7 +1756,9 @@ def test_a_persons_desk_is_their_items_tab_kept_by_key_and_every_answer_on_it_re
     assert [r[s_y] for r in after] == [r[s_y] for r in before]
     changed = [n for n, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
     assert [after[n][desk.ITEMS_HEADER.index("Question")] for n in changed] == ["Check the new copy"]
-    assert after[-1] == before[-1]  # the typed row
+    assert after[-4:] == before[-4:]  # the typed rows
+    # A typed row answers no task, closes no other project's question and reports nowhere.
+    assert typed == (7, "q1")  # its question still open
     # The record: four questions closed, each by a decision fact citing its row; two still theirs.
     link = lambda q: f"https://docs.google.com/spreadsheets/d/S1/edit#gid={tab}&range=A{int(first[q]['row'])}"
     closed = {w["old"]: w for _, w in written if w["op"] == "supersede"}

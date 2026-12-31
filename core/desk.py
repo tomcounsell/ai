@@ -1495,14 +1495,15 @@ def row_link(sheet: str, tab: int, row: str) -> str:
 async def write_items(conn, sheet: str, who: str, rows: list[list[str]], google: Google) -> None:
     """A person's desk to `rows` (`asks`' rows) the way Tom's Desk is kept:
     its Items tab (`items_tab`) reconciled by Key, A to R only
-    (`reconcile_items`), and each answer on it delivered naming them, its
-    row's link carried for the record (`deliver`); its canvas first
-    (`front`)."""
+    (`reconcile_items`), and each answer on one of `rows` delivered naming
+    them, its row's link carried for the record (`deliver`); its canvas
+    first (`front`). An answer on any other row (one they typed, whatever
+    its Key) is delivered nowhere."""
     tab = await items_tab(sheet, google)
     await front(sheet, google)
     decided = await reconcile_items({settings.machine: rows}, google, sheet=sheet)
-    for d in decided.values():
-        d["link"] = row_link(sheet, tab, d["row"])
+    mine = {r[ASK_KEY] for r in rows}
+    decided = {k: d | {"link": row_link(sheet, tab, d["row"])} for k, d in decided.items() if k in mine}
     await deliver(conn, decided, set(), False, by=who)
 
 
