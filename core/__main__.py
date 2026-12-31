@@ -933,8 +933,10 @@ UPDATE_WAIT_S = 900.0
 
 async def _update(conn, args) -> None:
     """`python -m core update [--wait]`: print the request's id; with
-    `--wait`, poll the `updates` stream for its `rollout.ended` or first
-    `rollout.failed`, and exit 1 on a failure or after `UPDATE_WAIT_S`."""
+    `--wait`, poll the `updates` stream until the request's latest held,
+    failed, restarting or ended row is ended or failed (a request joined
+    after an earlier failure may since be held or restarting), and exit 1
+    on a failure or after `UPDATE_WAIT_S`."""
     request_id = await intake.request_update(conn, by=args.by, via="the command line")
     print(f"update {request_id} requested")
     if not args.wait:
@@ -944,13 +946,15 @@ async def _update(conn, args) -> None:
         found = await (
             await conn.execute(
                 "SELECT type, payload FROM events WHERE task_id = %s "
-                "AND type IN ('rollout.ended', 'rollout.failed', 'rollout.restarting') "
+                "AND type IN ('rollout.ended', 'rollout.failed', 'rollout.restarting', 'rollout.held') "
                 "AND payload->>'effect_id' = %s ORDER BY id",
                 (intake.UPDATES, request_id),
             )
         ).fetchall()
         rows = dict(found[::-1])  # the first of each type
-        ended, failed = rows.get("rollout.ended"), rows.get("rollout.failed")
+        latest = found[-1][0] if found else None
+        ended = rows.get("rollout.ended") if latest == "rollout.ended" else None
+        failed = found[-1][1] if latest == "rollout.failed" else None
         if ended is not None:
             start = ended.get("from") or (rows.get("rollout.restarting") or {}).get("from")
             if ended.get("outcome") == "up_to_date":

@@ -597,6 +597,91 @@ def test_update_wait_past_its_deadline_exits_1_writing_nothing_more(fresh, monke
     assert [r["type"] for r in updates(fresh)] == ["update.requested"]
 
 
+async def waited(dsn, monkeypatch, rows_after, wait_s=0.0):
+    """`update --wait` joining a request whose rows `rows_after(conn,
+    request)` writes first: the exit it raised, or None."""
+    import argparse
+
+    import core.__main__ as main
+
+    monkeypatch.setattr(main, "UPDATE_WAIT_S", wait_s)
+    request = await asked(dsn)
+
+    async def joined(conn, **kw):
+        return request  # as `request_update` joins a request still open
+
+    monkeypatch.setattr(intake, "request_update", joined)
+    async with await db.connect(dsn) as conn:
+        await rows_after(conn, request)
+        try:
+            await main._update(conn, argparse.Namespace(by="tom", wait=True))
+        except SystemExit as exc:
+            return exc.code
+    return None
+
+
+async def append(conn, kind, payload):
+    async with conn.transaction():
+        await ledger.append(conn, intake.UPDATES, kind, payload)
+
+
+def test_update_wait_after_a_failure_then_a_hold_keeps_waiting(fresh, monkeypatch):
+    """The cowboy case (docs/plans/update-wait-latest.md): a request joined
+    once its fetch failed and its rollout then held is still open."""
+
+    async def rows_after(conn, request):
+        await append(
+            conn, "rollout.failed", {"effect_id": request, "sha": "", "step": "fetch", "reason": "R"}
+        )
+        await append(conn, "rollout.held", {"effect_id": request, "sha": "abc"})
+
+    code = run(waited(fresh, monkeypatch, rows_after, wait_s=1.0))  # one poll, then the deadline
+    assert "still open" in code and "failed" not in code
+
+
+def test_update_wait_after_a_failure_then_a_hold_and_an_end_prints_the_end(fresh, monkeypatch, capsys):
+    async def rows_after(conn, request):
+        await append(
+            conn, "rollout.failed", {"effect_id": request, "sha": "", "step": "fetch", "reason": "R"}
+        )
+        await append(conn, "rollout.held", {"effect_id": request, "sha": "abc"})
+        await append(conn, "rollout.restarting", {"effect_id": request, "sha": "abc", "from": "old"})
+        await append(
+            conn, "rollout.ended",
+            {"effect_id": request, "outcome": "done", "sha": "abc", "head": "abc", "restarted": {"bridge": "ok"}},
+        )  # fmt: skip
+
+    assert run(waited(fresh, monkeypatch, rows_after, wait_s=5.0)) is None
+    out = capsys.readouterr().out
+    assert "done: from old to abc" in out and "restarted bridge" in out
+
+
+def test_update_wait_on_a_failure_as_the_latest_row_exits_with_it(fresh, monkeypatch):
+    async def rows_after(conn, request):
+        await append(conn, "rollout.held", {"effect_id": request, "sha": "abc"})
+        await append(
+            conn, "rollout.failed", {"effect_id": request, "sha": "abc", "step": "sync", "reason": "S"}
+        )
+
+    assert run(waited(fresh, monkeypatch, rows_after, wait_s=5.0)) == "failed at sync: S"
+
+
+def test_the_same_failure_after_a_hold_is_a_new_row_and_ends_the_wait(fresh, tmp_path, monkeypatch):
+    k = kernel(fresh, Repo(tmp_path), "none")
+
+    async def rows_after(conn, request):
+        m = rollout.Merge(request, intake.UPDATES, 0, "", "", "")
+        await k._failed(conn, m, ["fetch"], "fetch", "R")
+        await k._failed(conn, m, ["fetch"], "fetch", "R")  # nothing between: one row
+        await append(conn, "rollout.held", {"effect_id": request, "sha": "abc"})
+        await k._failed(conn, m, ["fetch"], "fetch", "R")
+
+    assert run(waited(fresh, monkeypatch, rows_after, wait_s=5.0)) == "failed at fetch: R"
+    assert [r["type"] for r in updates(fresh) if r["type"].startswith("rollout.")] == [
+        "rollout.failed", "rollout.held", "rollout.failed",
+    ]  # fmt: skip
+
+
 async def posted(dsn, text: str, chat: str = ROOM) -> dict:
     """A Telegram group message from a member who is not Tom, received
     and bound: its binding."""

@@ -1121,7 +1121,8 @@ class Kernel:
     async def _failed(
         self, conn, m: rollout.Merge, steps: list[str], step: str, reason: str, *, mixed: bool = False
     ) -> None:
-        """A `rollout.failed` row when the step or reason changed; the
+        """A `rollout.failed` row when the step or reason changed, or a hold
+        or restart came since the last one; the
         merge's one notice once it has failed `rollout.NOTICE_AFTER` times,
         and one more when the kernel is left on mixed code. Tried again on
         the next `serve_tick_s` wake."""
@@ -1130,11 +1131,13 @@ class Kernel:
         _log(f"rollout of {m.sha} (effect {m.effect_id}) failed at {step}: {reason}")
         latest = await (
             await conn.execute(
-                "SELECT payload FROM events WHERE type = 'rollout.failed' AND payload->>'effect_id' = %s "
-                "ORDER BY id DESC LIMIT 1",
+                "SELECT type, payload FROM events "
+                "WHERE type IN ('rollout.held', 'rollout.failed', 'rollout.restarting') "
+                "AND payload->>'effect_id' = %s ORDER BY id DESC LIMIT 1",
                 (m.effect_id,),
             )
         ).fetchone()
+        latest = latest[1] if latest is not None and latest[0] == "rollout.failed" else None
         update, where = m.task_id == intake.UPDATES, {}
         if update and (tries >= rollout.NOTICE_AFTER or mixed):
             # An update asked in the room is reported to the room's session,
@@ -1149,7 +1152,7 @@ class Kernel:
             if asked and asked[0]:
                 where = {"session": await intake.session_for(conn, asked[0]["channel"], asked[0]["chat_id"])}
         async with conn.transaction():
-            if mixed or latest is None or (latest[0].get("step"), latest[0].get("reason")) != (step, reason):
+            if mixed or latest is None or (latest.get("step"), latest.get("reason")) != (step, reason):
                 await ledger.append(
                     conn,
                     m.task_id,
