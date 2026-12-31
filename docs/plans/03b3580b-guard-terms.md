@@ -1,6 +1,6 @@
 # Guard terms: permanent or trial, Valor decides, Tom's Desk undoes
 
-Superseded in part by docs/plans/c7053358-model-change-review.md (2026-12-31): every guard is permanent, nothing expires by the calendar, and items 2 and 4 (the ninety-day fold and the per-guard notices) are replaced by one model-change review.
+Superseded in part by docs/plans/c7053358-model-change-review.md (2026-12-31): guards are termed by stakes (permanent when they protect clients or outsiders, a trial otherwise), none expires by the calendar, and items 2 and 4 (the ninety-day fold and the per-guard notices) are replaced by one model-change review.
 
 ## Grant
 
