@@ -173,12 +173,13 @@ under this constraint is the request judgement step described under
 [First evidence](#first-evidence-the-demonstration-and-the-baseline) below.
 It and the three other checkpoints of Tom's 2026-10-01 pipeline decision
 (the test-breadth check and the critique and review loops) are seeded as
-guards by `python -m core migrate`. All four are permanent, and none
-expires by the calendar: when the main model changes, the expiry routine
-puts one review of them, with their catch counts, and of everything else in
-agent contexts to the `valor` session, which puts the result on Tom's Desk
-as one item (Tom, 2026-12-30, messages 1798628019.735069 and
-1798628105.642979, and 11:20 message 1798629613.801209).
+guards by `python -m core migrate`. All four check the quality of Valor's
+own work, so they are trials, and none expires by the calendar: when the
+main model changes, the expiry routine puts one review of them, with their
+catch counts, and of everything else in agent contexts to the `valor`
+session, which puts the result on Tom's Desk as one item (Tom, 2026-12-30,
+messages 1798628019.735069 and 1798628105.642979, and 11:20 message
+1798629613.801209; his correction of 2026-12-31, message 1798691661.477149).
 
 ## Evidence
 
@@ -437,7 +438,7 @@ routes underspecified ones (one-line asks, asks that lean on an example, asks
 naming existing UI without scope) to a clarify turn; precise requests go
 straight to build. It is ledgered with its incident (the demonstration, task
 `32f800bce8a2`, and the baseline runs on #191 and #188), the mission items it
-serves (3 and 6), and a permanent term with no expiry. The classifier is
+serves (3 and 6), and its term: a trial with no calendar expiry, weighed at the next model-change review. The classifier is
 `docs/judgement-layer.md`; where it sits in the work is
 `docs/sdlc-state-machine.md`. The demonstration estimated it at well under
 $0.05 per request against a saving of $1.40 to $1.80 and both review rounds

@@ -118,9 +118,9 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_term(dsn):
     by_id = {r[0]["guard_id"]: r[0] for r in rows}
     assert set(by_id) == {g["guard_id"] for g in guards.SEEDED}
     web = by_id["web.agent_only"]
-    # No guard expires by the calendar (Tom, 2026-12-30): every seeded one is permanent, with no expiry.
+    # No guard expires by the calendar; each has its term by what is at stake.
     assert (web["granted_at"], web["term"], web["mission_items"]) == ("2026-10-16", "permanent", [4])
-    assert all(g["term"] == "permanent" and "expires" not in g for g in by_id.values())
+    assert all(g["term"] in ("permanent", "trial") and "expires" not in g for g in by_id.values())
     assert "#3648" in web["incident"] and web["provenance"]["at"] == "2026-10-16"
     room = by_id["update.room"]
     assert (room["granted_at"], room["term"], room["mission_items"]) == ("2026-10-20", "permanent", [1])

@@ -1,4 +1,4 @@
-# Guards permanent, new ones on trial, one review per model change
+# Guards by stakes, none expiring, one review per model change
 
 Reworks docs/plans/03b3580b-guard-terms.md in place (one mechanism: the expiry routine).
 
@@ -12,6 +12,8 @@ Tom, #valor-dev thread 1798041512.183639, 2026-12-30:
 
 > 11:20 UTC, message 1798629613.801209: "good so keep the counts on all regardless. don't make new ones permanent by default unless the it's high stakes. a model change needs a process that causes some migration of everything that goes into agent contexts"
 
+> Correction, 2026-12-31 04:34 UTC, message 1798691661.477149: "I didn't say that every check today is permanent. what I did say is that while quickly browsing the list in the sheet I didn't see any that were obviously wrong or need to be expired."
+
 These messages are the grant. Answers on the open points, relayed by the valor session on 2026-12-31: a new check's trial ends at the next model-change review (1a), and catch counts are row-kind counts in the notice, with no new recording (2). This change removes a calendar expiry and adds no guard.
 
 ## The rule (replaces the two term sentences, everywhere the paragraph sits)
@@ -22,7 +24,12 @@ The rest of the paragraph is unchanged. It goes in the same places as before: `C
 
 ## Build
 
-1. **`core/guards.py`.** Every seeded guard is `PERMANENT`. No entry carries `expires`, and `seeded_payload` never sets one, so a later trial guard has none either. `TERMS` states the new terms. The term row is dated by the entry's `term_at`, defaulting to `TERMS_AT` = 2026-12-31, so a guard the review promotes carries its own date. The 2026-12-30 rows stay as history. `REVIEWED_MODELS = ("claude-opus-5-5",)`.
+1. **`core/guards.py`.** Each seeded guard has its term by the paragraph's rule. That is Valor's labelling, not Tom's decision.
+   - **Permanent:** the guards that protect clients or outsiders: `send.sessions_only`, `mail.sessions_only`, `mail.listed_senders`, `web.agent_only` and `update.room`. Also permanent: the two answer guards, whose term Tom's grant set.
+   - **Trial:** the four pipeline checks, `restated`, and `nightly.hold`, which protects Valor's own Macs.
+   - **No expiry:** no entry carries `expires`, and `seeded_payload` never sets one.
+   - **Term rows:** each is dated `term_at`, else `TERMS_AT` = 2026-12-31, with `by` valor. Seed writes one per guard, date and term, so a ledger that took the first build's permanent rows gets a trial row beside each.
+   - `REVIEWED_MODELS = ("claude-opus-5-5",)`.
 2. **`routines.due` lists no guards.** The ninety-day fold is gone, and routine and review-date items are unchanged.
 3. **`routines.model_review` replaces `guard_reports`.**
    - It runs inside the existing nightly expiry run, at 04:00.
@@ -34,9 +41,9 @@ The rest of the paragraph is unchanged. It goes in the same places as before: `C
      - a count per event type.
    - The session decides each item, starts one task that carries the decisions out and adds the model to `REVIEWED_MODELS` (a promotion sets `term` and `term_at`), and puts one item on Tom's Desk.
 4. **Docs.** `routines/expiry/routine.toml`, `routines/README.md`, `docs/{routines,mission,data,judgement-layer,sdlc-state-machine,harnesses}.md`, and a superseded note on the 03b3580b plan.
-5. **The checks Sheet** (Valor's own) is relabelled to say which rows count each check's catches. This is done with gws, not committed.
+5. **The checks Sheet** (Valor's own). Each row gets its term by what it protects; where that can't be told, trial. The catch column says which rows count it. Done with gws, not committed.
 
-Commit subjects name "Tom, 2026-12-30, messages 1798628019.735069 and 1798628105.642979", plus "and 11:20 message 1798629613.801209".
+Commit subjects name "Tom, 2026-12-30, messages 1798628019.735069 and 1798628105.642979", plus "and 11:20 message 1798629613.801209", and from this round on "his correction, 2026-12-31, message 1798691661.477149". None says Tom made every check permanent.
 
 ## Out of scope
 
@@ -49,7 +56,7 @@ The run at 04:00 UTC+7 (21:00 UTC) is the first one past the old trials' 2026-12
 ## Tests (documented behaviour)
 
 - The paragraph is word for word the same everywhere it appears (existing tests).
-- Every seeded guard is permanent with no `expires`, and so is a made-up trial guard. A promoted guard's term row carries its `term_at`. Each term row is seeded once.
+- Each seeded guard's term is as listed, none has `expires` (a made-up trial guard neither), and its term row is Valor's and cites the correction. A ledger holding a permanent row from the first build gets the trial row once. A promoted guard's term row carries its `term_at`. Each term row is seeded once.
 - `due` lists no guard, tonight or years on, including the withdrawn grader guards' old trial rows.
 - `expiry_runner`, on the baseline model tonight, sends nothing. On a new model it sends one notice with the head and the catch table: a chat task's critique verdict is counted and a routine's is not, `watch.held` counts for the Homebrew hold, and the web agent reads "writes nothing". The same model again sends nothing. A third model sends one more notice, counted only since the previous one.
 - `test_orchestration`'s seeded-guard test: no guard has `expires`.

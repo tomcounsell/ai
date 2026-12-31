@@ -537,7 +537,7 @@ without scope) goes to a clarify turn, and a precise one goes straight to
 build. That classifier is a guard Tom granted, ledgered with its incidents
 (fabrikam #894 in rebuild-demonstration.md, Attention log; a library project's #191
 and #188 in rebuild-baseline.md, "What this says about the old SDLC
-stages", Clarify), serving Mission items 3 and 6, permanent, with no expiry.
+stages", Clarify), serving Mission items 3 and 6, a trial with no calendar expiry, weighed at the next model-change review.
 
 A low-confidence call takes its judgement task's abstain route
 ([judgement-layer.md](../judgement-layer.md), Confidence gating) rather than

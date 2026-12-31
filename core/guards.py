@@ -13,14 +13,16 @@ verbatim answer and its reach granted on 2026-12-30
 `guards` stream, once each. A granted change to one (the web agent's model,
 2026-12-28) is its own `guard.amended` row, once per guard and date.
 
-Each guard has a term and no expiry (Tom, 2026-12-30, messages
-1798628019.735069 and 1798628105.642979, and 11:20 message 1798629613.801209;
-docs/plans/c7053358-model-change-review.md): every guard seeded here is
-`permanent`; a guard added later is a `trial` unless its plan says it protects
-clients or outsiders, and a trial lasts until the next model-change review.
-Each guard's term is its own `guard.amended` row, dated by its `term_at`
+Each guard has a term by what is at stake and no expiry (the governance
+paragraph; Tom, 2026-12-30, messages 1798628019.735069 and 1798628105.642979,
+and 11:20 message 1798629613.801209, and his correction of 2026-12-31,
+message 1798691661.477149; docs/plans/c7053358-model-change-review.md):
+`permanent` when it protects clients or outsiders, `trial` otherwise, the
+term Valor gives each one here by that rule (Tom set the two answer guards'
+himself). A trial lasts until the next model-change review. Each guard's
+term is its own `guard.amended` row, by Valor, dated by its `term_at`
 (`TERMS_AT` unless the entry carries one, as a guard the review makes
-permanent does). The expiry routine (`core/routines.py`) puts one review to
+permanent does), once per guard, date and term. The expiry routine (`core/routines.py`) puts one review to
 the `valor` session when the main model (`settings.SEATS["frontier"]`) is
 not in `REVIEWED_MODELS`.
 """
@@ -44,10 +46,12 @@ PERMANENT, TRIAL = "permanent", "trial"
 TERMS_AT = "2026-12-31"
 TERMS_VIA = "docs/plans/c7053358-model-change-review.md, Grant"
 TERMS_NOTE = (
-    'Tom, 2026-12-30, thread 1798041512.183639, message 1798628105.642979: "My gut says that a large number '
-    'of them should be considered permanent and reviewed only on model changes"; message 1798629613.801209: '
-    "\"don't make new ones permanent by default unless the it's high stakes. a model change needs a process "
-    'that causes some migration of everything that goes into agent contexts"'
+    "Valor's term by the governance paragraph's rule (permanent when it protects clients or outsiders, a "
+    "trial otherwise). Tom, 2026-12-30, thread 1798041512.183639, message 1798629613.801209: \"don't make "
+    "new ones permanent by default unless the it's high stakes\"; his correction of 2026-12-31, message "
+    "1798691661.477149: \"I didn't say that every check today is permanent. what I did say is that while "
+    "quickly browsing the list in the sheet I didn't see any that were obviously wrong or need to be "
+    'expired."'
 )
 
 # An answer is what the person read and gave, verbatim, and covers only that (Tom, 2026-12-30).
@@ -66,7 +70,7 @@ NOTE_ANSWER = (
 SEEDED: tuple[dict[str, Any], ...] = (
     {
         "guard_id": machine.GUARD_JUDGE,
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": "the request judge: a request judged thin goes to clarify",
         "incident": (
             "fabrikam #894 (task 32f800bce8a2: two feedback rounds for three decisions one message "
@@ -78,7 +82,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_BREADTH,
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": "the test-breadth check: a green suite with untested behaviors is gaps",
         "incident": (
             "every replay wrote fewer tests than its reference: #872 missed the archived-team guards, "
@@ -91,7 +95,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_CRITIQUE,
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": "the critique loop: a revise sends the plan back to plan",
         "incident": (
             "library project #633: the clarify arm built on a wrong premise nothing read before code existed, "
@@ -102,7 +106,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_REVIEW,
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": (
             "the review checkpoint: a join sends work to patch on review changes, a red test, or "
             "docs changes, within the plan's rounds; the round count is Tom's 2026-10-01 pipeline decision"
@@ -116,7 +120,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": machine.GUARD_RESTATED,
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": "the builder's restatement: a raising restatement adds the review round",
         "incident": (
             'd0ec204a0, subject ending "(Tom, team chat 2026-10-29; prompt only)", plan 15141b3ae '
@@ -245,7 +249,7 @@ SEEDED: tuple[dict[str, Any], ...] = (
     },
     {
         "guard_id": "nightly.hold",
-        "term": PERMANENT,
+        "term": TRIAL,
         "name": (
             "a Mac the watch finds broken, and the Mac watching it, skip the nightly Homebrew upgrade "
             "while the hold file stands (routines/watch, ~/.config/brew-nightly/hold-<host>); the "
@@ -365,8 +369,8 @@ def amendments(guard: dict[str, Any]) -> tuple[dict[str, Any], ...]:
     """A seeded guard's granted changes: its own, then its term, dated by
     its `term_at` (a guard the review makes permanent carries the review's
     date), else `TERMS_AT`."""
-    labelled = {"at": guard.get("term_at", TERMS_AT), "term": guard["term"], "change": TERMS[guard["term"]], "note": TERMS_NOTE,
-                "via": TERMS_VIA}  # fmt: skip
+    labelled = {"at": guard.get("term_at", TERMS_AT), "term": guard["term"], "change": TERMS[guard["term"]],
+                "note": TERMS_NOTE, "via": TERMS_VIA, "by": "valor"}  # fmt: skip
     return (*guard.get("amended", ()), labelled)
 
 
@@ -390,11 +394,16 @@ def seeded_payload(guard: dict[str, Any]) -> dict[str, Any]:
 def amended_payload(guard_id: str, change: dict[str, Any]) -> dict[str, Any]:
     """A granted change to a seeded guard: its own `guard.amended` row, since
     the grant row is never changed."""
-    entry = {k: v for k, v in change.items() if k != "via"}
+    entry = {k: v for k, v in change.items() if k not in ("via", "by")}
     return {
         "guard_id": guard_id,
         **entry,
-        "provenance": {"by": "tom", "via": change["via"], "role_played": False, "at": change["at"]},
+        "provenance": {
+            "by": change.get("by", "tom"),
+            "via": change["via"],
+            "role_played": False,
+            "at": change["at"],
+        },
     }
 
 
@@ -421,8 +430,8 @@ def seed(conn) -> int:
             for change in amendments(guard):
                 found = conn.execute(
                     "SELECT 1 FROM events WHERE type = 'guard.amended' AND payload->>'guard_id' = %s "
-                    "AND payload->>'at' = %s",
-                    (guard["guard_id"], change["at"]),
+                    "AND payload->>'at' = %s AND payload->>'term' IS NOT DISTINCT FROM %s",
+                    (guard["guard_id"], change["at"], change.get("term")),
                 ).fetchone()
                 if found is None:
                     conn.execute(

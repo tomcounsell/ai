@@ -345,7 +345,7 @@ to a clarify turn and a precise one straight to build (see
 `docs/judgement-layer.md` and `docs/sdlc-state-machine.md`). That step is a
 guard Tom granted, ledgered with its incident (the demonstration, #894, and
 the baseline runs on #191 and #188), Mission items 3 and 6, and a
-permanent term with no expiry. The persona says how Valor asks once it is asking.
+trial term with no calendar expiry. The persona says how Valor asks once it is asking.
 
 The kernel's judge runner asks that judgement before the first turn, and
 a task routed to `clarify` carries the clarify stage's instructions

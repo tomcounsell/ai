@@ -24,9 +24,23 @@ AT = datetime(2027, 4, 1, tzinfo=UTC)  # past every expiry the old trial guards 
 CHAT = "-1010"
 
 
-def test_every_seeded_guard_is_permanent_and_none_expires():
-    assert {g["term"] for g in guards.SEEDED} == {guards.PERMANENT}
+TRIAL = {"intake.underspecified", "checks.test.breadth", "critique.loop", "review.loop", "build.restated",
+         "nightly.hold"}  # fmt: skip
+
+
+def test_each_seeded_guard_has_its_term_by_what_is_at_stake_and_none_expires():
+    """Permanent where it protects clients or outsiders, a trial otherwise
+    (Tom's correction, 2026-12-31, message 1798691661.477149): the pipeline
+    checks on Valor's own work and the Homebrew hold on Valor's own Macs are
+    trials; the term rows are Valor's, not Tom's."""
+    assert {g["guard_id"] for g in guards.SEEDED if g["term"] == guards.TRIAL} == TRIAL
+    assert {g["term"] for g in guards.SEEDED} == {guards.PERMANENT, guards.TRIAL}
     assert not any("expires" in guards.seeded_payload(g) for g in guards.SEEDED)
+    for g in guards.SEEDED:
+        row = guards.amended_payload(g["guard_id"], guards.amendments(g)[-1])
+        assert (row["term"], row["provenance"]["by"]) == (g["term"], "valor") and "1798691661.477149" in row[
+            "note"
+        ]
     # A guard added later as a trial is weighed at the next model-change review, not on a date.
     later = {"guard_id": "made.up", "term": guards.TRIAL, "name": "n", "incident": "i", "mission_items": [1]}
     assert "expires" not in guards.seeded_payload(later)
@@ -158,18 +172,18 @@ def test_a_change_of_main_model_reaches_the_valor_session_once_with_the_catches(
                 for part in ("persona/", "skills/sdlc/", "corrections in force", "REVIEWED_MODELS"):
                     assert part in routines.MODEL_HEAD
                 assert (
-                    "- guard critique.loop (permanent): caught 1, last "
+                    "- guard critique.loop (trial): caught 1, last "
                     + (base - timedelta(days=5)).date().isoformat()
                     in text
                 )
-                assert "- guard nightly.hold (permanent): caught 1," in text
+                assert "- guard nightly.hold (trial): caught 1," in text
                 assert (
                     "- guard send.check (permanent): caught 1, last "
                     + (base - timedelta(days=2)).date().isoformat()
                     in text
                 )
                 assert f"- guard web.agent_only (permanent): {routines.WRITES_NOTHING}" in text
-                assert "- guard checks.test.breadth (permanent): caught 0" in text
+                assert "- guard checks.test.breadth (trial): caught 0" in text
                 assert "- critique.decided: 2," in text  # every row kind, for the checks outside the ledger
                 # The same model again: nothing more.
                 await sweep(conn, AT + timedelta(days=1))
@@ -180,8 +194,7 @@ def test_a_change_of_main_model_reaches_the_valor_session_once_with_the_catches(
                 later = await reports(conn)
                 assert set(later) - set(made) == {"expiry:model:claude-opus-7"}
                 assert (
-                    "- guard critique.loop (permanent): caught 0"
-                    in later["expiry:model:claude-opus-7"]["text"]
+                    "- guard critique.loop (trial): caught 0" in later["expiry:model:claude-opus-7"]["text"]
                 )
 
         asyncio.run(go())
@@ -229,13 +242,21 @@ def test_migrate_withdraws_the_correction_one_it_seeded_once(fresh, via, retired
     assert [r[0]["provenance"]["via"] for r in rows] == ([db.RETIRED_VIA] if retired else [])
 
 
-def test_seed_writes_each_term_once(dsn):
-    with owner(dsn) as conn:
+def test_seed_writes_each_term_once_and_relabels_a_guard_merged_as_permanent(fresh, monkeypatch):
+    """The ledgers that took the build of 2026-12-31 hold a permanent term row
+    of that date for every guard; seed adds the trial row beside it, once."""
+    monkeypatch.setattr(guards, "TERMS_AT", "2027-02-01")  # a date this ledger holds no term row for
+    breadth = next(g for g in guards.SEEDED if g["guard_id"] == "checks.test.breadth")
+    with owner(fresh) as conn:
+        monkeypatch.setitem(breadth, "term", guards.PERMANENT)  # as that build seeded it
+        assert guards.seed(conn) == len(guards.SEEDED)
+        monkeypatch.setitem(breadth, "term", guards.TRIAL)
+        assert guards.seed(conn) == 1
         assert guards.seed(conn) == 0
         terms = conn.execute(
-            "SELECT payload->>'guard_id', payload->>'term' FROM events WHERE type = 'guard.amended' AND payload->>'at' = %s",
-            (guards.TERMS_AT,),
+            "SELECT payload->>'guard_id', payload->>'term' FROM events WHERE type = 'guard.amended' "
+            "AND payload->>'at' = %s ORDER BY id",
+            ("2027-02-01",),
         ).fetchall()
-    assert dict(terms) == {g["guard_id"]: g["term"] for g in guards.SEEDED} and len(terms) == len(
-        guards.SEEDED
-    )
+    assert dict(terms) == {g["guard_id"]: g["term"] for g in guards.SEEDED}  # the latest row per guard wins
+    assert len(terms) == len(guards.SEEDED) + 1

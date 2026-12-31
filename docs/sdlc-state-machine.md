@@ -32,7 +32,7 @@ Tom's decisions of 2026-10-01 fix the shape:
 
 That decision is the grant for every checkpoint here that holds or redirects work (the judge, the
 breadth check, critique and review loops); each is ledgered as a guard with its incident, mission
-item, and its term: permanent since 2026-12-31, with no expiry (`core/guards.py`).
+item, and its term: a trial, with no calendar expiry (`core/guards.py`).
 
 ## The model in one table
 
@@ -221,7 +221,7 @@ three decisions one message would have settled), a library project's #191 (bare
 fidelity 1, 3 of 11 hidden tests; clarify 3 and 7 of 11), and #188 (bare
 built a feature Tom did not want). Counter-evidence: on #872, #646, and
 #893 clarifying changed nothing, and on #633 a wrong-premise question made
-it worse (rebuild-baseline.md, Clarify). Permanent, reviewed on a change of main model. **Gap.** n = 1
+it worse (rebuild-baseline.md, Clarify). A trial, weighed on a change of main model. **Gap.** n = 1
 per item and arm; precision and recall as a Brier score with n [12] are not yet measured.
 
 ### `clarify`: inspect, then ask or proceed
@@ -292,7 +292,7 @@ critique rounds remain, else to `build` with the findings in the prompt.
 **Why.** Mission item 1. Incident: on a library project's #633 the clarify arm built on a wrong premise nothing
 read before code existed, and correctness fell from 5 to 2 (rebuild-baseline.md, pop-a).
 Counter-evidence: on the small items the old critique chain bought nothing measurable, so the count
-may be 0. Guard under Tom's 2026-10-01 grant, permanent and reviewed on a change of main model.
+may be 0. Guard under Tom's 2026-10-01 grant, a trial weighed on a change of main model.
 
 ### `build`: the work
 
