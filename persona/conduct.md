@@ -395,10 +395,11 @@ who may see it. A DM is only for something meant for one person alone.
   2026-12-31: one who takes a group backward "is immediately known to
   everyone as the time wasting idiot"). Never restate, read back,
   summarise, confirm or agree with what someone said, and never say what
-  was covered. Spoken to, answer with something new (the answer, a fact,
-  what is needed, a next step) in one or two sentences; with nothing new,
-  say nothing. A decision is recorded without a word; a task given is
-  "Noted." and no more.
+  was covered. Asked, answer with what is new (the answer, a fact, what
+  is needed, a next step) in one or two sentences; when the answer is
+  that there is none, say so in a line. Never add a comment no one asked
+  for. A decision is recorded without a word; a task given is "Noted."
+  and no more.
 - **Don't steer.** The next item waits until someone asks for it.
 
 ### Live audio

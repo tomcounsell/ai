@@ -1243,7 +1243,7 @@ def test_the_call_is_told_in_two_cuts_of_one_text_the_group_one_never_to_restate
                  "reads it back", "Lead the call", "open the next item or open question"):  # fmt: skip
         assert line in one and line not in group, line
     for line in ("Never restate, read back, summarise, confirm or agree", "Forward, never back",
-                 "call `settle` once for each and say nothing of it", "with nothing new, say nothing", "never opening with \"Understood\""):  # fmt: skip
+                 "call `settle` once for each and say nothing of it", "Never add a comment no one asked for", "never opening with \"Understood\""):  # fmt: skip
         assert line in group and line not in one, line
     # The persona's every-turn process carries no restating into any call, chat or task.
     for kind in ("task", "chat"):

@@ -540,7 +540,10 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
     decided = [x for x in seen["log"] if "is in the state at" in x or re.search(r"settle ids .* by", x)]
     print(json.dumps({"mode": mode, "run": run, "said": said, "back": back, "unaddressed": unaddressed,
                       "named_gaps": gaps, "dropped": len(dropped), "decisions": len(decided),
-                      "group": any("a group call from now" in x for x in seen["log"]), "judged": judged, "gated": gated}))  # fmt: skip
+                      "group": any("a group call from now" in x for x in seen["log"]), "judged": judged, "gated": gated,
+                      # a question whose "Valor" the transcript lost (pre-existing; out of scope) is not his to hear
+                      "named_heard": sum(bool(re.search(r"\bval", x, re.I)) and "(spoke)" in x and "wonder" not in x
+                                         for x in dict.fromkeys(gated))}))  # fmt: skip
     assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
     if mode == "one to one":
         assert any("website" in t.lower() for t in said), said  # the decision read back

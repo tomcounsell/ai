@@ -795,9 +795,10 @@ CUTS = {
         "section": "In a group call",
         "when": (
             '- When to speak is "In a call" and "In a group call" below. This is a group: everyone heard what '
-            "was said and decided, so never say it back. Named, give only what is new (the answer, a fact, what "
-            'is needed, a next step) in one or two sentences, never opening with "Understood", "Got it", '
-            '"Noted", "So" or a summary; with nothing new, say nothing.\n'
+            "was said and decided, so never say it back. Asked, answer it with what is new (the answer, a fact, "
+            'what is needed, a next step) in one or two sentences, never opening with "Understood", "Got it", '
+            '"Noted", "So" or a summary; when the answer is that there is none (nothing open, nothing recorded), '
+            "say so in a line. Never add a comment no one asked for.\n"
         ),
         "decided": "call `settle` once for each and say nothing of it.",
         "after": "",
