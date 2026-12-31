@@ -91,7 +91,8 @@ against a new Meet with a second device of Valor's account
   one other person here, all they say, except what they plainly say to
   someone else (told it was all his, the mind argued that aloud for two
   minutes, call bc875b01ad8e, 2026-12-02); in a group, what names him or
-  follows straight on from his answer (`Call._here`). Whether a reply it
+  follows straight on from his answer (`Call._here`); a single participant who
+  is a room (`Call.group`) is told it is several people, a group. Whether a reply it
   began sounds is the call's (`Call._gate`), from the words, never from who
   spoke, as a room around one microphone is one participant (Tom,
   2026-12-30): Live answered four lines of a group call none of which were

@@ -333,6 +333,72 @@ TABLE = (
 VOICES = {"a": "af_heart", "b": "am_michael"}
 
 
+async def table_call(tmp_path, dsn, kernel, kokoro, seen, script, two: bool, tail: float = 10):
+    """A call where `script`'s (voice, kind, words) are said from two devices, or one (a room, or one
+    person): after each line to him, his answer and quiet; after any other, a breath. When talk began,
+    each line's start, end and kind, and when Valor was heard at the first device."""
+    async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+        a = Device(tmp_path / "a", seen)
+        b = Device(tmp_path / "b", seen) if two else a
+        devices = [a, b] if two else [a]
+        calling, lines = None, []
+        try:
+            for d in devices:
+                await d.join(url)
+            if two:
+                a.others.add(b.me)
+                b.others.add(a.me)
+            calling = asyncio.create_task(kernel._call(session))
+            for _ in range(90):
+                if call.JOIN_LINE in seen["chat"]:
+                    break
+                await asyncio.sleep(1)
+            await asyncio.sleep(10)
+            joined = time.time()
+            for who, kind, words in script:
+                d = a if who == "a" else b
+                pcm, rate = kokoro.create(words, voice=VOICES[who], lang="en-us")
+                end = await d.say(kokoro, words, VOICES[who])
+                lines.append({"kind": kind, "start": end - len(pcm) / rate, "end": end})
+                if kind == "to":
+                    for _ in range(80):  # its answer, then quiet
+                        await asyncio.sleep(0.25)
+                        if a.voice and a.voice[-1] > end and time.time() - a.voice[-1] > 2.0:
+                            break
+                else:  # the next person goes on after a breath, as people do
+                    await asyncio.sleep(max(0.0, end - time.time()) + 1.2)
+            await asyncio.sleep(tail)
+            for d in devices:
+                await d.leave()
+            await asyncio.wait_for(calling, 120)
+            calling = None
+        finally:
+            if calling is not None:
+                calling.cancel()
+            for d in devices:
+                await d.close()
+        return joined, lines, list(a.voice)
+
+
+def counted(joined, lines, voice):
+    """From the sound of Valor: his replies' first sounds, those after a line not to him, those that fell
+    while someone was talking, and each line to him's gap to his answer (None, unanswered)."""
+    onsets = [t for i, t in enumerate(voice) if t > joined and (i == 0 or t - voice[i - 1] > 1.0)]
+    unaddressed, over, gaps = [], [], {}
+    for t in onsets:
+        before = [n for n, x in enumerate(lines) if x["start"] < t]
+        if not before or lines[before[-1]]["kind"] != "to":
+            unaddressed.append(round(t - joined, 1))
+        if any(x["start"] <= t <= x["end"] for x in lines):
+            over.append(round(t - joined, 1))
+    for n, x in enumerate(lines):
+        if x["kind"] == "to":
+            nxt = lines[n + 1]["start"] if n + 1 < len(lines) else float("inf")
+            got = [t for t in onsets if x["end"] < t < nxt]
+            gaps[n] = round(got[0] - x["end"], 1) if got else None
+    return onsets, unaddressed, over, gaps
+
+
 @pytest.mark.parametrize("run", [1, 2])
 @pytest.mark.parametrize("room", [False, True], ids=["two devices", "one room"])
 def test_in_a_group_valor_speaks_only_when_spoken_to_and_never_over_anyone(dsn, tmp_path, monkeypatch, room, run):
@@ -343,65 +409,8 @@ def test_in_a_group_valor_speaks_only_when_spoken_to_and_never_over_anyone(dsn, 
     first sound fell while someone was talking (must be 0), and each question to him answered, its gap."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
     monkeypatch.setattr(call, "EMPTY_S", 5)
-
-    async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
-            a = Device(tmp_path / "a", seen)
-            b = a if room else Device(tmp_path / "b", seen)
-            devices = [a] if room else [a, b]
-            calling, lines = None, []
-            try:
-                for d in devices:
-                    await d.join(url)
-                if not room:
-                    a.others.add(b.me)
-                    b.others.add(a.me)
-                calling = asyncio.create_task(kernel._call(session))
-                for _ in range(90):
-                    if call.JOIN_LINE in seen["chat"]:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(10)
-                joined = time.time()
-                for who, kind, words in TABLE:
-                    d = a if who == "a" or room else b
-                    pcm, rate = kokoro.create(words, voice=VOICES[who], lang="en-us")
-                    end = await d.say(kokoro, words, VOICES[who])
-                    lines.append({"kind": kind, "start": end - len(pcm) / rate, "end": end})
-                    if kind == "to":
-                        for _ in range(80):  # its answer, then quiet
-                            await asyncio.sleep(0.25)
-                            if a.voice and a.voice[-1] > end and time.time() - a.voice[-1] > 2.0:
-                                break
-                    else:  # the next person goes on after a breath, as people do
-                        await asyncio.sleep(max(0.0, end - time.time()) + 1.2)
-                await asyncio.sleep(10)
-                for d in devices:
-                    await d.leave()
-                await asyncio.wait_for(calling, 120)
-                calling = None
-            finally:
-                if calling is not None:
-                    calling.cancel()
-                for d in devices:
-                    await d.close()
-            return joined, lines, list(a.voice)
-
-    joined, lines, voice = asyncio.run(go())
-    onsets = [t for i, t in enumerate(voice) if t > joined and (i == 0 or t - voice[i - 1] > 1.0)]
-    unaddressed, over, gaps = [], [], {}
-    for t in onsets:
-        before = [n for n, x in enumerate(lines) if x["start"] < t]
-        last = before[-1] if before else None
-        if last is None or lines[last]["kind"] != "to":
-            unaddressed.append(round(t - joined, 1))
-        if any(x["start"] <= t <= x["end"] for x in lines):
-            over.append(round(t - joined, 1))
-    for n, x in enumerate(lines):
-        if x["kind"] == "to":
-            nxt = lines[n + 1]["start"] if n + 1 < len(lines) else float("inf")
-            got = [t for t in onsets if x["end"] < t < nxt]
-            gaps[n] = round(got[0] - x["end"], 1) if got else None
+    joined, lines, voice = asyncio.run(table_call(tmp_path, dsn, kernel, kokoro, seen, TABLE, not room))
+    onsets, unaddressed, over, gaps = counted(joined, lines, voice)
     dropped = [x for x in seen["log"] if "dropped unheard" in x]
     print(json.dumps({"room": room, "run": run, "replies": len(onsets), "unaddressed": unaddressed,
                       "over_someone": over, "named_gaps": gaps, "dropped": len(dropped)}))  # fmt: skip
@@ -449,7 +458,6 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
     the decision read back."""
     kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
     monkeypatch.setattr(call, "EMPTY_S", 5)
-    script = ALONE if mode == "one to one" else FORWARD
 
     class Named(dict):  # the devices are Valor's account: named as people, a line "Valor Engels: Valor, ..." reads as his own
         def __setitem__(self, key, name):
@@ -463,87 +471,18 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
         self.names = Named()
 
     monkeypatch.setattr(call.Call, "__init__", named)
-    judge, judged = call.Call._judge, []
-
-    async def judging(self, reply, line, *a):
-        await judge(self, reply, line, *a)
-        judged.append((line, reply.dropped))
-
-    monkeypatch.setattr(call.Call, "_judge", judging)
-    gate, gated = call.Call._gate, []
-
-    def gating(self, reply, new):
-        gate(self, reply, new)
-        gated.append(self.lines[-1].partition("] ")[2][:90] if self.lines else "")
-
-    monkeypatch.setattr(call.Call, "_gate", gating)
-
-    async def go():
-        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
-            a = Device(tmp_path / "a", seen)
-            b = a if mode != "two devices" else Device(tmp_path / "b", seen)
-            devices = [a] if a is b else [a, b]
-            calling, lines = None, []
-            try:
-                for d in devices:
-                    await d.join(url)
-                if len(devices) == 2:
-                    a.others.add(b.me)
-                    b.others.add(a.me)
-                calling = asyncio.create_task(kernel._call(session))
-                for _ in range(90):
-                    if call.JOIN_LINE in seen["chat"]:
-                        break
-                    await asyncio.sleep(1)
-                await asyncio.sleep(10)
-                joined = time.time()
-                for who, kind, words in script:
-                    d = a if who == "a" else b
-                    pcm, rate = kokoro.create(words, voice=VOICES[who], lang="en-us")
-                    end = await d.say(kokoro, words, VOICES[who])
-                    lines.append({"kind": kind, "start": end - len(pcm) / rate, "end": end})
-                    if kind == "to":
-                        for _ in range(80):  # its answer, then quiet
-                            await asyncio.sleep(0.25)
-                            if a.voice and a.voice[-1] > end and time.time() - a.voice[-1] > 2.0:
-                                break
-                    else:
-                        await asyncio.sleep(max(0.0, end - time.time()) + 1.2)
-                await asyncio.sleep(15)
-                for d in devices:
-                    await d.leave()
-                await asyncio.wait_for(calling, 120)
-                calling = None
-            finally:
-                if calling is not None:
-                    calling.cancel()
-                for d in devices:
-                    await d.close()
-            return joined, lines, list(a.voice)
-
-    joined, lines, voice = asyncio.run(go())
-    onsets = [t for i, t in enumerate(voice) if t > joined and (i == 0 or t - voice[i - 1] > 1.0)]
-    unaddressed, gaps = [], {}
-    for t in onsets:
-        before = [n for n, x in enumerate(lines) if x["start"] < t]
-        if not before or lines[before[-1]]["kind"] != "to":
-            unaddressed.append(round(t - joined, 1))
-    for n, x in enumerate(lines):
-        if x["kind"] == "to":
-            nxt = lines[n + 1]["start"] if n + 1 < len(lines) else float("inf")
-            got = [t for t in onsets if x["end"] < t < nxt]
-            gaps[n] = round(got[0] - x["end"], 1) if got else None
+    script = ALONE if mode == "one to one" else FORWARD
+    joined, lines, voice = asyncio.run(
+        table_call(tmp_path, dsn, kernel, kokoro, seen, script, mode == "two devices", tail=15)
+    )
+    _, unaddressed, _, gaps = counted(joined, lines, voice)
     dropped = {m[1] for x in seen["log"] if (m := re.search(r"turn (\w+) dropped unheard", x))}
     said = [m[2] for x in seen["log"] if (m := re.search(r"Live's turn (\w+) complete: (.+)$", x)) and m[1] not in dropped]
     said = [t for t in said if t.strip("'\"")]
     back = [t for t in said if BACK.search(t)]
     decided = [x for x in seen["log"] if "is in the state at" in x or re.search(r"settle ids .* by", x)]
     print(json.dumps({"mode": mode, "run": run, "said": said, "back": back, "unaddressed": unaddressed,
-                      "named_gaps": gaps, "dropped": len(dropped), "decisions": len(decided),
-                      "group": any("a group call from now" in x for x in seen["log"]), "judged": judged, "gated": gated,
-                      # a question whose "Valor" the transcript lost (pre-existing; out of scope) is not his to hear
-                      "named_heard": sum(bool(re.search(r"\bval", x, re.IGNORECASE)) and "(spoke)" in x and "wonder" not in x
-                                         for x in dict.fromkeys(gated))}))  # fmt: skip
+                      "named_gaps": gaps, "decisions": len(decided)}))  # fmt: skip
     assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
     if mode == "one to one":
         assert any("thursday" in t.lower() for t in said), said  # the decision read back
