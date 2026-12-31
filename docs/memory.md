@@ -155,7 +155,10 @@ over time." What is true about a project, dated, with where it came from:
   them (popoto's `save_and_invalidate`); both stay. Intervals are
   half-open: at that instant the new fact holds. Chains are linear: a fact
   already superseded is refused, naming the fact that superseded it, and a
-  date before the old fact's own start is refused.
+  date before the old fact's own start is refused. A merge is one
+  supersede of several live facts at once (`old` a list; the row's
+  `merges` names them all), each closed by it; `fact unmerge` undoes it
+  (People, below).
 - **An entity** (a person, decision, event, concept) has aliases, stored
   case- and space-folded, unique in the project: adding one under a name
   it already has returns it with any new aliases; an alias another entity
@@ -183,7 +186,7 @@ back what it wrote.
 
 A turn runs `valor-record facts [--as-of DATE] [--kind K]`, `--history
 FACT`, `--related FACT_OR_ENTITY [--depth N]`, `sources`, and writes with
-`fact add|supersede|confirm`, `entity add|alias`, `link`, `source`. On the
+`fact add|supersede|confirm|unmerge`, `entity add|alias`, `link`, `source`. On the
 Mac that serves a project, `python -m core facts --project NAME_OR_FILE
 apply FILE` applies a JSONL file of the same writes (`{"op": "fact", "as":
 "f1", ...}`, a later line naming it `@f1`), each keyed by the file's hash
