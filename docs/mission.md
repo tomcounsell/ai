@@ -437,7 +437,7 @@ routes underspecified ones (one-line asks, asks that lean on an example, asks
 naming existing UI without scope) to a clarify turn; precise requests go
 straight to build. It is ledgered with its incident (the demonstration, task
 `32f800bce8a2`, and the baseline runs on #191 and #188), the mission items it
-serves (3 and 6), and a ninety-day expiry. The classifier is
+serves (3 and 6), and a permanent term with no expiry. The classifier is
 `docs/judgement-layer.md`; where it sits in the work is
 `docs/sdlc-state-machine.md`. The demonstration estimated it at well under
 $0.05 per request against a saving of $1.40 to $1.80 and both review rounds

@@ -52,8 +52,8 @@ printed is listed under `failing_at_base` as "not run on this Mac".
 arm broke a bound in an existing test and was accepted anyway
 (rebuild-baseline.md, Test breadth).
 
-**Guard record for breadth.** Granted 2026-10-01, expiring ninety days
-from it; Mission item 1. Every replay wrote fewer tests than its reference:
+**Guard record for breadth.** Granted 2026-10-01, permanent since
+2026-12-31 with no expiry; Mission item 1. Every replay wrote fewer tests than its reference:
 #872 missed the archived-team guards, #191 the list key name and hash
 exclusion, and the demonstration wrote 10 tests against the reference's 35
 (rebuild-baseline.md, Test breadth; rebuild-demonstration.md).

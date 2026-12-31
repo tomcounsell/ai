@@ -585,10 +585,10 @@ on, so it is a gate, and it is ledgered as a guard:
 | Incident | The demonstration (task `32f800bce8a2`, two PM rounds for three decisions); a library project's #191 bare (fidelity 1); its #188 bare (one PM round, twice the spend) |
 | Mission items | 3 and 6 |
 | Fires when | A request is routed to clarify |
-| Expiry | Trial: 2026-12-30, ninety days from the grant, renewed by each firing. Quiet by then: kept or removed on Valor's call and put on Tom's Desk |
+| Term | Permanent since 2026-12-31, with no expiry; weighed on its catches at each model-change review and kept unless the new model plainly makes it redundant |
 
 Each firing is one `judgement.answered` row with a thin label, an abstain, or a failure, followed by
-the clarify turn. Each firing's answers are labelled by shape 5, so at expiry the record shows how
+the clarify turn. Each firing's answers are labelled by shape 5, so at a model-change review the record shows how
 many firings changed what was built, beside how many fired.
 
 ## Not here

@@ -396,7 +396,7 @@ The SDLC uses two:
    goes to `clarify`: one inspecting turn, one message with the material
    questions, the assumed answers, and the approach. A guard Tom granted on
    2026-10-01 (incidents fabrikam #894, a library project's #191 and #188; mission
-   items 3 and 6; ninety-day expiry). Clarify raised fidelity on one-line
+   items 3 and 6; permanent, with no expiry). Clarify raised fidelity on one-line
    requests and changed nothing on precise ones; asked unconditionally it
    hurt once (#633), so it is never the default (rebuild-baseline.md,
    Aggregate). **Built:** the judge runner asks before any turn and the
