@@ -328,9 +328,9 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
     return first, "\n".join(rest), said["recommend"], said["command"], said["priority"]
 
 
-# a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:`, `Important:`, and on a
-# person's desk `Type:` and `Options:` lines
-LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options", "again")
+# a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:`, `Important:`, `File:`
+# (`thread`), and on a person's desk `Type:` and `Options:` lines
+LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options", "again", "file")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -410,9 +410,10 @@ def _row(machine: str, project: str, key: str, since, needed: str, context: str,
 
     urgent, important = _rated(rank, said, note, today or datetime.now(TZ).date())
     s = said or {}
+    where = "\n".join(x for x in (where or "", *(f"{FILE} {f}" for f in _labelled(note, "file")[:1])) if x)
     return [
         _plain(needed), _plain("\n".join(x for x in (again(note), context) if x))[:CELL], _plain(recommend), cmd, project,
-        since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where or "", f"{machine}:{key}",
+        since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where, f"{machine}:{key}",
         "1" if urgent == "Yes" else "2" if important == "Yes" else "3", "", hold,
         s.get("type") or "", _plain(s.get("title")), _plain(s.get("options")), _plain(s.get("then")),
         urgent, important,
@@ -970,6 +971,22 @@ def card(r: list[str], today: date) -> list[str]:
     links = f"Thread: {where}" if where.startswith("http") else where
     return [a["Key"], "", today.isoformat(), urgent, important, "", kind, title, a["Needed"], a["Context"],
             options, proposed, a["Then"], links, a["Project"], a["Command"], a["Waiting since"], ""]  # fmt: skip
+
+
+FILE = "File:"  # a note's file for the card (the toms-desk skill), its own line of the Links after the thread
+URLS = re.compile(r"https?://\S+")
+
+
+def thread(links: str) -> str:
+    """The thread of an item's Links: its first link not on the `File:` line."""
+    return next((m[0] for line in links.splitlines() if not line.strip().startswith(FILE)
+                 if (m := URLS.search(line))), "")  # fmt: skip
+
+
+def filed(links: str) -> str:
+    """The file an item's Links name on their `File:` line, a link or a path; "" for none."""
+    return next((line.strip()[len(FILE):].strip() for line in links.splitlines()
+                 if line.strip().startswith(FILE)), "")  # fmt: skip
 
 
 def at_computer(item: dict[str, str]) -> bool:

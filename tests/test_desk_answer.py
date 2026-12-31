@@ -408,6 +408,11 @@ class Wire:
         self.dm: list[dict] = []  # Valor's plain posts in Tom's DM
         self.links: dict[tuple, str] = {}  # (channel, ts) -> the workspace's own link to it
         self.asked: list[tuple] = []
+        self.uploads: list[tuple] = []  # (channel, name, bytes, thread_ts)
+
+    async def upload(self, channel, name, data, *, thread_ts):
+        self.uploads.append((channel, name, data, thread_ts))
+        return f"F{len(self.uploads)}"
 
     async def message_link(self, channel, ts):
         self.asked.append((channel, ts))
@@ -452,6 +457,9 @@ class Wire:
 
     def heading(self, ts):
         return next((b["text"]["text"] for b in self.shown[ts][1] if b["type"] == "header"), "")
+
+    def kinds(self, ts):
+        return [b["type"] for b in self.shown[ts][1]]
 
 
 def board(fresh, g, monkeypatch):
@@ -1189,6 +1197,7 @@ def test_starting_over_retires_each_card_still_waiting_and_posts_the_top_one_wit
         assert [b["type"] for b in w.shown[ts][1]] == ["section"]
     assert list(w.shown) == [A, B, C, D] and w.shown[D][0] == "Second"
     assert w.heading(D) == "a" and set(w.buttons(D)) == ALL  # the same project as C, named again
+    assert w.kinds(D)[0] == "header"  # a restart's first card: no line between projects
     assert [a["choice"] for a in answered] == ["approve", "later"]
     assert [decision(g, n) for n in (2, 3, 4)] == ["Approved: ship it", "", ""]
     assert E not in w.shown and len(delivered) == 1
@@ -1397,7 +1406,8 @@ def test_the_list_holds_open_commands_and_mac_steps_oldest_first_by_day_with_the
     ])  # fmt: skip
     g.tabs[desk.ITEMS] += [
         row("m-test:q:t1:q1", "Sign in", since="2026-12-28 09:00:00", Copy="make login", Title="Sign in"),
-        row("m-test:q:t2:q1", "No link", since="2026-12-28 11:00:00", Copy="ls", Links=""),
+        row("m-test:q:t2:q1", "No link", since="2026-12-28 11:00:00", Copy="ls",
+            Links="Tom's DM on Slack\nFile: https://drive.example.com/f/1"),  # a file is never the thread
         row("m-test:q:t3:q1", "Answered", Copy="ls", Answer="Done"),
         row("m-test:q:t4:q1", "Closed", Copy="ls", Closed="2026-12-29: settled"),
         row("m-test:q:t5:q1", "Held", Copy="ls", hold="tax"),
@@ -1446,3 +1456,193 @@ def test_the_watch_lists_what_waits_at_his_computer_after_the_items_on_tom_s_des
     assert [r[0] for r in g.tabs[desk.COMPUTER] if any(r)] == ["Key", "m-test:q:t1:q1"]
     assert set(seen) == {desk.SHEET}
     assert watch.runner.__kwdefaults__["laptop"] is desk_answer.reconcile
+
+
+# -- between projects, and a card's file (Tom's Desk, 2026-12-31) ---------------------------
+
+
+def test_the_first_card_of_the_next_project_opens_with_the_line_between_them_and_a_divider(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    """Tom: "Use option C with a line between projects"."""
+    g = sheet(row("m-test:q:t1:q1", "First", rank="1"), row("m-test:q:t2:q1", "Second", Project="b"),
+              row("m-test:q:t3:q1", "Third", Project="b"))  # fmt: skip
+    cards, w = board(fresh, g, monkeypatch)
+    C = "1797000002.0"
+    line = "a done · next: b, 2 waiting · 2 left in all"  # the card posted counted in both
+
+    async def go():
+        await cards.tick()
+        assert w.kinds(A) == ["header", "rich_text", "actions", "context"]  # the first card: no line
+        await cards.tap(w, press(w, A, "approve"))
+        assert w.kinds(B) == ["context", "divider", "header", "rich_text", "actions", "context"]
+        assert w.shown[B][1][0]["elements"][0]["text"] == line and w.heading(B) == "b"
+        g.tabs[desk.ITEMS][2][desk.ITEMS_HEADER.index("Question")] = "Second, reworded"
+        await cards.tap(w, press(w, B, "approve"))  # refused as changed: redrawn, the line kept
+        assert w.said(B).startswith("Second, reworded") and w.shown[B][1][0]["elements"][0]["text"] == line
+        await cards.tap(w, press(w, B, "no"))
+        assert w.kinds(B)[:3] == ["context", "divider", "header"]  # kept once answered
+        assert w.kinds(C)[0] == "rich_text"  # the same project: no line, no heading
+
+    with bridges.operator(tmp_path):
+        run(go())
+
+
+def test_the_line_says_a_project_is_done_only_when_none_of_its_items_is_open():
+    item = {"Key": "k2", "Project": "b"}
+    assert slack_cards._between("a", item, [{"Key": "k1", "Project": "a"}, item]) == (
+        "next: b, 1 waiting · 2 left in all"
+    )
+    assert slack_cards._between("a", item, []) == "a done · next: b, 1 waiting · 1 left in all"
+
+
+def test_a_file_link_shows_beside_the_thread_and_is_never_the_thread(fresh, tmp_path, monkeypatch, now):
+    drive = "https://drive.example.com/file/d/1"
+    g = sheet(row("m-test:q:t1:q1", "First", Links=f"Thread: https://slack.com/archives/C1/p1\nFile: {drive}"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+
+    with bridges.operator(tmp_path):
+        run(go())
+    links = [e for e in w.shown[A][1][1]["elements"][0]["elements"] if e["type"] == "link"]
+    assert [(e["text"], e["url"]) for e in links] == [
+        ("Open the thread", "https://slack.com/archives/C1/p1"), ("Open the file", drive)]  # fmt: skip
+    assert w.uploads == []
+    assert desk.thread(f"File: {drive}\nThread: https://t.example/1") == "https://t.example/1"
+    assert desk.thread(f"File: {drive}") == "" and desk.filed("Thread: https://t.example/1") == ""
+
+
+def _look(cards):
+    cards._looked = float("-inf")
+    return cards.tick()
+
+
+def test_a_file_goes_into_the_cards_thread_once_and_the_card_says_so(fresh, tmp_path, monkeypatch, now):
+    monkeypatch.setattr(slack_cards.core_settings, "VALOR_FOLDER", tmp_path / "Valor")
+    (tmp_path / "Valor" / "projects").mkdir(parents=True)
+    (tmp_path / "Valor" / "projects" / "plan.pdf").write_bytes(b"%PDF")
+    g = sheet(row("m-test:q:t1:q1", "First", Links="Thread: https://slack.com/archives/C1/p1\nFile: projects/plan.pdf"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        await _look(cards)
+        async with await db.connect(fresh) as conn:
+            return await desk_answer.card(conn)
+
+    with bridges.operator(tmp_path):
+        card = run(go())
+    assert w.uploads == [(f"D-{TOM}", "plan.pdf", b"%PDF", A)]  # once, into the card's own thread
+    assert w.said(A).endswith(slack_cards.IN_THREAD) and "image" not in w.kinds(A)
+    assert card["ts"] == A and card["item"]["Filed"] == "F1"
+
+
+def test_an_image_shows_on_the_card_once_slack_takes_it_and_stays_when_redrawn(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "Desktop" / "Valor").mkdir(parents=True)
+    (tmp_path / "Desktop" / "Valor" / "flow.png").write_bytes(b"png")
+    g = sheet(row("m-test:q:t1:q1", "First", Links="Thread: https://slack.com/archives/C1/p1\nFile: ~/Desktop/Valor/flow.png"))
+    cards, w = board(fresh, g, monkeypatch)
+    real, refused = w.update, []
+
+    async def update(channel, ts, text, blocks):
+        if any(b["type"] == "image" for b in blocks) and not refused:
+            refused.append(ts)
+            raise Refused("invalid_blocks")  # still processing the file
+        await real(channel, ts, text, blocks)
+
+    w.update = update
+
+    async def shown():
+        async with await db.connect(fresh) as conn:
+            return (await desk_answer.card(conn))["item"].get("Shown")
+
+    async def go():
+        await cards.tick()
+        assert refused == [A] and "image" not in w.kinds(A) and w.said(A).endswith(slack_cards.IN_THREAD)
+        assert await shown() is None
+        await cards.tick()  # no look yet: no retry
+        assert w.kinds(A).count("image") == 0
+        await _look(cards)
+        assert w.kinds(A) == ["header", "rich_text", "image", "actions", "context"]
+        assert w.shown[A][1][2]["slack_file"] == {"id": "F1"} and await shown() == "yes"
+        await cards.tap(w, press(w, A, "approve"))
+        assert "image" in w.kinds(A) and "You answered" in w.said(A)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert len(w.uploads) == 1
+
+
+def test_an_upload_slack_refuses_leaves_the_card_answerable_and_the_next_look_tries_again(
+    fresh, tmp_path, monkeypatch, now, delivered
+):
+    (tmp_path / "plan.pdf").write_bytes(b"%PDF")
+    g = sheet(row("m-test:q:t1:q1", "First", Links=f"Thread: https://slack.com/archives/C1/p1\nFile: {tmp_path}/plan.pdf"))
+    cards, w = board(fresh, g, monkeypatch)
+    real = w.upload
+
+    async def down(*a, **k):
+        raise slack_cards.WireError("upload answered 500")
+
+    async def go():
+        w.upload = down
+        await cards.tick()
+        await cards.tick()
+        assert list(w.shown) == [A] and slack_cards.IN_THREAD not in w.said(A)
+        w.upload = real
+        await _look(cards)
+        assert w.said(A).endswith(slack_cards.IN_THREAD)
+        await cards.tap(w, press(w, A, "approve"))
+        assert "You answered" in w.said(A)  # recorded all along: not out of date
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert len(w.uploads) == 1
+
+
+def test_a_file_not_on_this_mac_yet_is_said_so_and_uploaded_at_the_look_after_it_arrives(
+    fresh, tmp_path, monkeypatch, now
+):
+    later = tmp_path / "later.pdf"
+    g = sheet(row("m-test:q:t1:q1", "First", Links=f"Thread: https://slack.com/archives/C1/p1\nFile: {later}"))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        assert w.said(A).endswith("The file later.pdf is not on this Mac yet.") and w.uploads == []
+        later.write_bytes(b"%PDF")
+        await cards.tick()
+        assert w.uploads == []  # waits for a look
+        await _look(cards)
+        await _look(cards)
+
+    with bridges.operator(tmp_path):
+        run(go())
+    assert len(w.uploads) == 1 and w.said(A).endswith(slack_cards.IN_THREAD) and "not on this Mac" not in w.said(A)
+
+
+def test_a_card_s_file_is_found_by_home_relative_and_absolute_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(slack_cards.core_settings, "VALOR_FOLDER", tmp_path / "Desktop" / "Valor")
+    assert slack_cards._path("~/Desktop/Valor/x.pdf") == tmp_path / "Desktop" / "Valor" / "x.pdf"
+    assert slack_cards._path("projects/x.pdf") == tmp_path / "Desktop" / "Valor" / "projects" / "x.pdf"
+    assert slack_cards._path("/tmp/x.pdf") == slack_cards.Path("/tmp/x.pdf")
+
+
+def test_a_notes_file_line_goes_to_the_links_after_the_thread_and_not_the_context():
+    note = "Approve the launch post\nIt goes out Friday.\nFile: projects/post.png\nRecommend: Approve it"
+    first, rest, recommend, _, _ = desk._lines(note)
+    assert (first, rest, recommend) == ("Approve the launch post", "It goes out Friday.", "Approve it")
+    when = datetime(2026, 12, 31, tzinfo=UTC)
+    got = desk._row("m", "a", "k", when, first, rest, recommend, "", "https://slack.com/archives/C1/p1", note=note)
+    plain = desk._row("m", "a", "k", when, first, rest, recommend, "", "https://slack.com/archives/C1/p1")
+    assert len(got) == len(plain) == len(desk.LAPTOP_HEADER)
+    links = desk.card(got, when.date())[desk.ITEMS_HEADER.index("Links")]
+    assert links == "Thread: https://slack.com/archives/C1/p1\nFile: projects/post.png"
+    assert desk.card(plain, when.date())[desk.ITEMS_HEADER.index("Links")] == "Thread: https://slack.com/archives/C1/p1"
+    assert desk.filed(links) == "projects/post.png" and desk.thread(links) == "https://slack.com/archives/C1/p1"

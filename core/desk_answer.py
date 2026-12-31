@@ -73,6 +73,7 @@ class Recorded:
     new: bool  # False: the same answer was already there
     words: str  # what Tom gave: the button's label, or his words
     next: Item | None  # the next open item
+    items: tuple[Item, ...] = ()  # every open item, `next` among them
 
 
 def face(item: Item) -> str:
@@ -204,13 +205,12 @@ async def waiting(conn, google: desk.Google = desk.own) -> tuple[list[Item], set
 
 
 HERE = "Your computer"
-LINK = re.compile(r"https?://\S+")
 
 
 async def publish_computer(google: desk.Google = desk.own) -> bool:
     """The `desk.COMPUTER` tab to what waits on Tom at a computer, for
     Yudame Tools' menu bar to read: each open card with a command to copy,
-    its link the first in its Links, and each open row of the Macs tab, its
+    its link its thread (`desk.thread`), and each open row of the Macs tab, its
     link its Context; else the Sheet. Since is a day for both, oldest
     first. Written only when it differs, the tab added when missing.
     Whether it wrote."""
@@ -220,7 +220,7 @@ async def publish_computer(google: desk.Google = desk.own) -> bool:
             i["Title"] or i["Question"],
             i["Project"],
             HERE,
-            next(iter(LINK.findall(i["Links"])), desk.URL),
+            desk.thread(i["Links"]) or desk.URL,
             i["Asked since"][:10],
         ]
         for i in _open(await _items(google), {}, computer=True)
@@ -294,7 +294,8 @@ async def record_desk_answer(
         was = latest.get(key)
         standing = was if was and (item is None or _answers(was, item)) else None
         if standing and standing["choice"] == choice:
-            return Recorded(False, gave(standing), next(iter(_open(items, latest)), None))
+            left = _open(items, latest)
+            return Recorded(False, gave(standing), next(iter(left), None), tuple(left))
         if standing and standing["passed"]:
             raise Passed(key)
         if item is None or desk.answered(item) or item["Closed"].strip():
@@ -318,7 +319,8 @@ async def record_desk_answer(
         }
         await ledger.append(conn, STREAM, "desk.answered", answer)
         latest = await _latest(conn)
-    return Recorded(True, said["gave"], next(iter(_open(items, latest)), None))
+    left = _open(items, latest)
+    return Recorded(True, said["gave"], next(iter(left), None), tuple(left))
 
 
 def gave(a: dict[str, Any]) -> str:

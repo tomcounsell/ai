@@ -27,10 +27,12 @@ import logging
 import re
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from bridges.slack.wire import SlackWire, WireError
 from core import desk as core_desk
+from core import settings as core_settings
 
 log = logging.getLogger("valor.slack")
 
@@ -49,6 +51,8 @@ OFF = "My cards here stopped working at "  # how each notice of an outage starts
 AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not slow
 # A message link with no workspace in it (`record.link`): `p` and its ts without the dot.
 BARE = re.compile(r"https://slack\.com/archives/([CDG][A-Z0-9]+)/p(\d{7,})(?:\?.*)?")
+IN_THREAD = "1 file in the thread"
+IMAGES = (".png", ".jpg", ".jpeg", ".gif")  # shown on the card itself as well (Slack's image block)
 BUTTONS = (("approve", "Approve"), ("no", "No"), ("later", "Later"), ("note", "Answer in words"))
 
 
@@ -80,30 +84,55 @@ def blocks(
     buttons: bool = True,
     heading: str = "",
 ) -> list[dict[str, Any]]:
-    """The card: its project's `heading` when it opens that project's run,
-    the item, its thread (its `Link`, else the first link of its Links), then its
+    """The card: when it opens a project's run after another project's, the
+    line between them (`Between`) and a divider; its project's `heading` when it opens that
+    project's run; the item, its thread (its `Link`, else `desk.thread` of its Links), its
+    file (`desk.filed`: a link as "Open the file", a file once in the thread (`Filed`) or
+    not on this Mac (`Missing`) said so, an image (`Shown`) on the card); then its
     buttons, or what came of it (`said`). An empty field
     is left out (Tom, 2026-12-29: "better to just leave the whole line out")."""
     parts: list[dict[str, Any]] = []
     for name, text in core_desk.shown_parts(item):  # the words an answer to it is recorded against
         lead = "" if not parts else "\n" if name == "Context" else "\n\n"
         parts.append({"type": "text", "text": lead + _field(name, text), **({"style": {"bold": True}} if name == "Question" else {})})
-    if (url := item.get("Link") or _thread(item["Links"])).startswith("http"):
+    file = core_desk.filed(item["Links"])
+    if (url := item.get("Link") or core_desk.thread(item["Links"])).startswith("http"):
         parts += [
             {"type": "text", "text": "\n"},
             {"type": "link", "url": url, "text": "Open the thread"},
         ]
+    if file.startswith("http"):
+        parts += [
+            {"type": "text", "text": "  ·  " if url.startswith("http") else "\n"},
+            {"type": "link", "url": file, "text": "Open the file"},
+        ]
+    elif file and (item.get("Filed") or item.get("Missing")):
+        told = IN_THREAD if item.get("Filed") else f"The file {Path(file).name} is not on this Mac yet."
+        parts.append({"type": "text", "text": f"\n{told}"})
     if said:
         parts.append({"type": "text", "text": f"\n\n{_cut(said)}", "style": {"italic": True}})
     value = {"key": item["Key"], "seen": face}
     choices = (("undo", "Undo"),) if undo else BUTTONS if buttons else ()
     return [
         *(
+            [
+                {"type": "context", "elements": [{"type": "plain_text", "text": item["Between"]}]},
+                {"type": "divider"},
+            ]
+            if item.get("Between")
+            else []
+        ),
+        *(
             [{"type": "header", "text": {"type": "plain_text", "text": _cut(heading, 150)}}]
             if heading
             else []
         ),
         {"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": parts}]},
+        *(
+            [{"type": "image", "slack_file": {"id": item["Filed"]}, "alt_text": Path(file).name}]
+            if item.get("Shown") and item.get("Filed")
+            else []
+        ),
         *(
             [{"type": "actions", "elements": [_button(a, label, value) for a, label in choices]}]
             if choices
@@ -129,9 +158,22 @@ def cut(item: dict[str, str]) -> tuple[str, ...]:
     return tuple(n for n, t in core_desk.shown_parts(item) if _field(n, t) != whole(n, t))
 
 
-def _thread(links: str) -> str:
-    """The first link of a card's Links (`Name: URL` lines, the thread first)."""
-    return next((w for w in links.split() if w.startswith("http")), "")
+def _path(file: str) -> Path:
+    """Where a card's file is on this Mac: `~` the home folder, a relative
+    path in the shared Valor folder, an absolute one as written."""
+    path = Path(file).expanduser()
+    return path if path.is_absolute() else core_settings.VALOR_FOLDER / path
+
+
+def _between(was: str, item: dict[str, str], items: list[dict[str, str]]) -> str:
+    """The line between project `was` and `item`'s (Tom's Desk, 2026-12-31, option C): `was`
+    done when none of its items is open, then the next project's open items and all of
+    them, `item` counted in each."""
+    keys = {i["Key"]: i["Project"] for i in items} | {item["Key"]: item["Project"]}
+    now = item["Project"]
+    done = "" if was in keys.values() else f"{was} done · "
+    mine = sum(p == now for p in keys.values())
+    return f"{done}next: {now}, {mine} waiting · {len(keys)} left in all"
 
 
 def _hint() -> dict[str, Any]:
@@ -202,7 +244,7 @@ class Cards:
             top = items[0] if items else None
             if restart is not None:
                 await self._start_over(conn, wire, items, computer)
-                await self._show(conn, wire, top, fresh=True)
+                posted = await self._show(conn, wire, top, items, fresh=True)
                 await desk.restarted(conn, restart)
             else:
                 if (last := await desk.card(conn)) is not None:
@@ -213,7 +255,9 @@ class Cards:
                     elif gap is not None:
                         await self._mark(conn, wire, last, AGAIN)
                         top = same
-                await self._show(conn, wire, top)
+                posted = await self._show(conn, wire, top, items)
+            if (card := await desk.card(conn)) is not None and card["ts"] != posted:
+                await self._attach(conn, wire, card)  # each look, until its file is shown
             if self._gap == gap:
                 self._gap = None
 
@@ -333,11 +377,12 @@ class Cards:
                     cut=cut(item) if item else (), cut_at=CUT,
                 )  # fmt: skip
             except desk.Changed as e:
-                await self._mark(conn, wire, card | {"item": e.item}, "")
+                await self._mark(conn, wire, card | {"item": card["item"] | e.item}, "")  # its Link, file kept
                 return
             except desk.Gone:
                 await self._mark(conn, wire, card, "No longer waiting on you.")
-                await self._show(conn, wire, next(iter(await desk.open_items(conn)), None))
+                items = await desk.open_items(conn)
+                await self._show(conn, wire, next(iter(items), None), items)
                 return
             except desk.Passed:
                 await self._mark(conn, wire, card, PASSED)
@@ -349,7 +394,7 @@ class Cards:
             log.info("answer to %s recorded %.2f s after the tap", where["key"], time.time() - tapped)
             said = f"You answered: {got.words}"
             await self._mark(conn, wire, card, said, undo=True)
-            await self._show(conn, wire, got.next)
+            await self._show(conn, wire, got.next, list(got.items))
         await asyncio.sleep(desk.UNDO_S)
         async with self._lock, self.kernel.conn() as conn:
             await desk.settle(conn)
@@ -381,28 +426,40 @@ class Cards:
         *,
         undo: bool = False,
         still: bool = False,
-    ) -> None:
+    ) -> bool:
         """The card as it stands now, on the ledger and in place in Slack:
-        with `said` it is closed, unless `still` open."""
-        item = card["item"]
+        with `said` it is closed, unless `still` open. Whether Slack took it."""
         opened = still or not said
-        heading = card.get("heading", "")
-        await self.kernel.desk.carded(conn, item, card["channel"], card["ts"], opened, heading)
-        shown = blocks(item, self.kernel.desk.face(item), said, undo=undo, buttons=opened, heading=heading)
+        await self.kernel.desk.carded(conn, card["item"], card["channel"], card["ts"], opened, card.get("heading", ""))
+        return await self._draw(wire, card, said, undo=undo, opened=opened)
+
+    async def _draw(self, wire: SlackWire, card: dict[str, Any], said: str, *, undo: bool, opened: bool) -> bool:
+        """The card redrawn in place in Slack; whether Slack took it."""
+        item = card["item"]
+        shown = blocks(item, self.kernel.desk.face(item), said, undo=undo, buttons=opened,
+                       heading=card.get("heading", ""))  # fmt: skip
         try:
             await wire.update(card["channel"], card["ts"], _cut(item["Question"]), shown)
         except WireError as e:
             log.warning("the card for %s was not updated: %s", item["Key"], e)
+            return False
+        return True
 
-    async def _show(self, conn, wire: SlackWire, item: dict[str, str] | None, *, fresh: bool = False) -> None:
-        """A card for `item`, unless one is open; `fresh`, the first of a new run."""
+    async def _show(
+        self, conn, wire: SlackWire, item: dict[str, str] | None, items: list[dict[str, str]], *, fresh: bool = False
+    ) -> str | None:
+        """A card for `item`, unless one is open; `fresh`, the first of a new
+        run; `items` the open ones, counted on the line between projects. Its ts."""
         desk = self.kernel.desk
         if item is None or await desk.card(conn) is not None:
-            return
-        # The project named once, on the first card of its run (Tom, 2026-12-29).
+            return None
+        # The project named once, on the first card of its run (Tom, 2026-12-29), and after another
+        # project's, the line between them (Tom's Desk, 2026-12-31: "option C with a line between projects").
         last = None if fresh else await desk.posted(conn)
         heading = item["Project"] if last is None or last["item"]["Project"] != item["Project"] else ""
-        thread = _thread(item["Links"])
+        if heading and last is not None:
+            item |= {"Between": _between(last["item"]["Project"], item, items)}
+        thread = core_desk.thread(item["Links"])
         link = await self._link(thread)
         if link != thread:
             item = item | {"Link": link}  # kept with the card, so a redraw shows it too
@@ -410,7 +467,42 @@ class Cards:
         ts = await wire.post_blocks(
             channel, _cut(item["Question"]), blocks(item, desk.face(item), heading=heading)
         )
+        card = {"item": item, "channel": channel, "ts": ts, "heading": heading}
         await desk.carded(conn, item, channel, ts, True, heading)
+        await self._attach(conn, wire, card)
+        return ts
+
+    async def _attach(self, conn, wire: SlackWire, card: dict[str, Any]) -> None:
+        """The open card's file (Tom's Desk, 2026-12-31: "try all", the options page's a, b
+        and c), from its `File:` line: a link is on the card already; a file is uploaded
+        into the card's thread once it is on this Mac, said so on the card, and an image
+        put on the card too once Slack takes it. Called again on each look until done."""
+        item = card["item"]
+        file = core_desk.filed(item["Links"])
+        image = file.lower().endswith(IMAGES)
+        if not file or file.startswith("http") or (item.get("Filed") and (item.get("Shown") or not image)):
+            return
+        if not item.get("Filed"):
+            path = _path(file)
+            if not path.is_file():
+                if not item.get("Missing"):
+                    await self._mark(conn, wire, card | {"item": item | {"Missing": "yes"}}, "")
+                return
+            try:
+                got = await wire.upload(card["channel"], path.name, path.read_bytes(), thread_ts=card["ts"])
+            except (WireError, OSError) as e:
+                log.warning("the file of the card for %s was not uploaded: %s", item["Key"], e)
+                return
+            item = {k: v for k, v in item.items() if k != "Missing"} | {"Filed": got}
+            if not image:
+                await self._mark(conn, wire, card | {"item": item}, "")
+                return
+            await self.kernel.desk.carded(conn, item, card["channel"], card["ts"], True, card.get("heading", ""))
+        shown = item | {"Shown": "yes"}  # Slack may refuse it while it still processes the file
+        if await self._draw(wire, card | {"item": shown}, "", undo=False, opened=True):
+            await self.kernel.desk.carded(conn, shown, card["channel"], card["ts"], True, card.get("heading", ""))
+        elif "Filed" not in card["item"]:
+            await self._draw(wire, card | {"item": item}, "", undo=False, opened=True)
 
     async def _link(self, url: str) -> str:
         """The workspace's own link to the message `url` names, which the

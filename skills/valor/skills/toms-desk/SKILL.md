@@ -59,6 +59,25 @@ When Tom says "put it on my desk", or something waits on him:
      it is due within a working day; `Important: no` when it is routine,
      easy to undo, and your default would do. (An old `Priority: 1`, `2`
      or `3` still reads as Do now, Schedule, Drop.)
+   - `File: <a file or a link>`, when a PDF, diagram or video helps him
+     decide. Tom is trying three ways of showing one (Tom's Desk,
+     2026-12-31: "try all and I'll tell you after using which is best"),
+     so use each where it fits while he compares; what the line names
+     sets what his Slack card does:
+     - a file (PDF, video, anything): it is posted into the card's own
+       thread, where Slack previews or plays it, and the card says "1 file
+       in the thread";
+     - a PNG, JPG or GIF: the same, and the image also shows on the card,
+       above the buttons;
+     - a link: an "Open the file" link beside "Open the thread". For a
+       file he might edit, upload it to Valor's Drive with `gws drive`,
+       share it with Tom with no notification email, and give its link.
+
+     The cards come from one Mac, so put a file in the shared Valor folder
+     (`~/Desktop/Valor/...`; a path with no folder in front is taken from
+     there), never in a task workspace or `$TMPDIR`, which that Mac cannot
+     see. Until the folder has synced, the card says the file is not on
+     that Mac yet and adds it within about 5 minutes of its arrival.
    - `Hold: <why>`, when he has put it on hold. It stays on the Sheet as
      an FYI line and gets no card. Every tax item has `Hold: tax`.
    - The note names Tom. A post wait in a team room shows on the desk only
@@ -99,7 +118,9 @@ is what the wording reads.
 ## Walking Tom through his desk
 
 The cards in his Slack DM and the canvas take one project at a time: all
-of one project's items, its name once as a heading, before the next; the
+of one project's items, its name once as a heading, before the next (in
+Slack, a divider and a grey line before it, such as "Alpha done · next:
+Beta, 3 waiting · 7 left in all"; Tom, 2026-12-31); the
 project whose own first card ranks highest first, and within each by
 label (Do now, Delegate, Schedule, Drop), then Order, then oldest. A
 walk-through in any session (going through his items one by one, in a
