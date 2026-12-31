@@ -636,7 +636,7 @@ oldest first: each task's open question and each post a chat session
 awaits a reply to, with its note, since when, and the hours waited, in
 Tom's working hours too, Monday to Friday 09:00 to 18:00 his time), `memory WORDS [--limit] [--offset]`, which searches the
 project's memory as recall reads it ([memory.md](memory.md), Search), and
-`facts`, `sources`, `fact add|supersede|confirm`, `entity add|alias`,
+`facts`, `sources`, `fact add|supersede|confirm|unmerge`, `entity add|alias`,
 `link` and `source`, which read and write what is true about the project
 over time ([memory.md](memory.md), Facts), a POST of the gateway's
 `record/facts`; `act start|answer|steer|stop|used`, a chat session's task action

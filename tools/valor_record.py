@@ -206,6 +206,8 @@ def fact_write(args: argparse.Namespace) -> dict | None:
     `core/memory.py` `fact_write` takes it; None for a read."""
     if args.verb == "fact" and args.op == "confirm":
         return {"op": "confirm", "fact": args.fact, "answer": args.answer, "by": args.by}
+    if args.verb == "fact" and args.op == "unmerge":
+        return {"op": "unmerge", "fact": args.fact}
     if args.verb == "fact":
         w = {"op": "fact" if args.op == "add" else "supersede", "claim": args.claim, "kind": args.kind,
              "source": args.source, "since": args.since, "source_at": args.source_at, "about": args.about,
@@ -312,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         help="theirs, to share it with as a writer (the canvas writes need edit access); on a live desk too",
     )
     d_open.add_argument("--answer", help="how they answer Valor, for a row with no link; on a live desk too")
-    fact = sub.add_parser("fact", help="add, supersede or confirm a fact").add_subparsers(
+    fact = sub.add_parser("fact", help="add, supersede, confirm or unmerge a fact").add_subparsers(
         dest="op", required=True
     )
     for op in ("add", "supersede"):
@@ -337,6 +339,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("fact")
     c.add_argument("--answer", required=True, help="the ledger row of the person's answer (<ledger>/<id>)")
     c.add_argument("--by", default="tom")
+    um = fact.add_parser(
+        "unmerge", help="undo a merge of a person's notes: each fact it merged is live again, and it is not"
+    )
+    um.add_argument("fact", help="the merged fact")
     entity = sub.add_parser("entity", help="add an entity or a name it has had").add_subparsers(
         dest="op", required=True
     )
@@ -401,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         o.add_argument("--by", required=True, help="who asked or said it")
         o.add_argument("--key", help="the request's key (default: a hash of the request)")
         ops.append(o)
-    for p in [*leaves, d_rows, d_open, c, e, a, link, src, *ops]:
+    for p in [*leaves, d_rows, d_open, c, um, e, a, link, src, *ops]:
         p.add_argument("--json", action="store_true", help="print the kernel's JSON")
     args = parser.parse_args(argv)
     if (

@@ -66,8 +66,6 @@ on a Mac with no session to hear it (the Mac watching the main Mac, whose
 session may be what is down), it is a fatal Sentry event instead.
 """
 
-import asyncio
-import contextlib
 import json
 import shlex
 import shutil
@@ -81,7 +79,7 @@ import sentry_sdk
 from core import desk, desk_answer, health, intake, ledger, machine, notices, routines, tasks, workspace
 from core.remote import KERNEL, ssh
 from core.routines import Context, Ran
-from core.settings import resolve_model, settings
+from core.settings import settings
 
 HOLDS = "~/.config/brew-nightly"
 UNREACHABLE_REPORT = timedelta(hours=24)
@@ -185,48 +183,6 @@ async def _macs(ctx, seen: dict[str, list[str]], sheet: Callable[..., Awaitable[
             )
 
 
-class _Words:
-    """`desk.Word` for one watch run: one `claude -p` on the light seat
-    each, through a gateway started at the first, on a run task of the
-    watch's objective (the `hours` routine's pattern); `close` ends it."""
-
-    def __init__(self, ctx):
-        self.ctx, self.run_id, self.gw, self.base = ctx, None, None, None
-        self.held = contextlib.AsyncExitStack()
-
-    async def __call__(self, text: str, system: str = desk.WORDING) -> str:
-        from core.gateway import ClaudeLogin, Gateway, ask
-
-        if self.base is None:
-            self.run_id = await tasks.start_child(
-                self.ctx.conn, self.ctx.objective, ceiling=self.ctx.routine.ceiling,
-                marker={"objective": self.ctx.routine.name}, by="routine",
-                via=f"python -m core routine {self.ctx.routine.name}", routine=self.ctx.routine.name,
-                instruction=f"routine {self.ctx.routine.name}: word Tom's asks", model=resolve_model("light"),
-            )  # fmt: skip
-            self.home = Path(settings.work_dir).expanduser() / self.run_id / "words"
-            self.home.mkdir(parents=True, exist_ok=True)
-            # The gateway records this lock as each call's holder.
-            await self.held.enter_async_context(routines.holding(self.ctx.conn, f"run:{self.run_id}"))
-            self.gw = Gateway(self.ctx.dsn, credential=ClaudeLogin())
-            await self.gw.start()
-            self.base = self.gw.issue(self.run_id, "words")
-        return await ask(settings.claude, self.base, self.home, "light", system, text)
-
-    async def close(self) -> None:
-        if self.run_id is None:
-            return
-        try:
-            if self.gw is not None:
-                try:
-                    await self.gw.drain(self.run_id)
-                finally:
-                    await self.gw.close()
-        finally:
-            await self.held.aclose()
-            await asyncio.to_thread(workspace.rmtree, self.home.parent)
-
-
 REPAIR = (
     "{host}'s update has failed since {since} UTC, at {step}: {reason}. It takes no merged change until "
     'that is cleared. Repair it yourself; Tom is not told (2026-11-24: "don\'t report to me. self-heal"). '
@@ -325,7 +281,7 @@ def runner(
         macs = {p.stem for p in folder.glob("*.json")}
         await desk.deliver(ctx.conn, desk.read_decided(folder), macs, mine)
         used: dict[str, Any] = {}
-        say = word(ctx) if word is not None else _Words(ctx)
+        say = word(ctx) if word is not None else routines.Words(ctx, desk.WORDING, "word Tom's asks")
         try:
             rows = await desk.asks(ctx.conn, say, desk.words(folder), used)
             desk.save(rows, folder, used)
@@ -344,7 +300,7 @@ def runner(
             # Last, on the same calls' run, so a page that cannot be written holds up no desk.
             await _pages(ctx, say)
         finally:
-            if isinstance(say, _Words):
+            if isinstance(say, routines.Words):
                 await say.close()
         return getattr(say, "run_id", None)
 

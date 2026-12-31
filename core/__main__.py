@@ -838,6 +838,7 @@ def _routine_runners() -> dict:
     from routines.conditions import runner as conditions
     from routines.hours import runner as hours
     from routines.invites import runner as invites
+    from routines.pages import runner as pages
     from routines.review import runner as review
     from routines.summary import runner as summary
     from routines.verify import runner as verify
@@ -856,6 +857,7 @@ def _routine_runners() -> dict:
         "verify": verify.run,
         "hours": hours.runner(),
         "invites": invites.runner(),
+        "pages": pages.runner(),
         "restart": restart.runner(),
         "review": review.runner(),
         "summary": summary.runner(),

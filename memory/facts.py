@@ -47,7 +47,7 @@ DEPTH, MOST_DEPTH = 2, 6
 
 class Fact(popoto.Model):
     """One claim about the project, true from `since` until a successor
-    supersedes it. `source` cites where it came from (`commit:<sha>`,
+    supersedes it (a merge supersedes several). `source` cites where it came from (`commit:<sha>`,
     `telegram:<chat>/<message>`, `<ledger>/<row>`); `reported` and
     `evidence` hold a claim that has both, and `why_differs` the reason."""
 
@@ -66,6 +66,10 @@ class Fact(popoto.Model):
     supersedes = popoto.StringField(null=True)
     reason = popoto.StringField(null=True)
     about = popoto.ListField(null=True)
+    # A merge (docs/memory.md, People): every fact it superseded, `supersedes` the first.
+    merges = popoto.ListField(null=True)
+    # A fact put back by undoing that merge.
+    undoes = popoto.StringField(null=True)
     validity = popoto.ValidityField()
 
     class Meta:
@@ -159,14 +163,24 @@ def remake(rows: list[dict[str, Any]]) -> None:
     made: dict[str, Fact] = {}
     for v in sorted(rows, key=lambda v: (v["since"], v["ledger"], int(v["key"]))):
         new = Fact(**v, validity=v["since"])
-        old = made.get(v["supersedes"] or "") or (
-            fact(v["ledger"], v["project"], v["client"], v["supersedes"]) if v["supersedes"] else None
-        )
-        if old is None:
-            new.save()
-        else:
-            SupersessionProtocol.save_and_invalidate(new, closes=old, at=v["since"])
+        closes = [
+            made.get(n) or fact(v["ledger"], v["project"], v["client"], n)
+            for n in (v.get("merges") or [v["supersedes"]] if v["supersedes"] else [])
+        ]
+        _close(new, [o for o in closes if o is not None], v["since"])
         made[ref(v["ledger"], v["key"])] = new
+
+
+def _close(new: Fact, old: list[Fact], at: float) -> None:
+    """Save `new` closing each of `old` at `at`. Popoto keeps one back link
+    per fact, which each close rewrites, so the first (`supersedes`) is
+    closed last and the back link names it."""
+    if not old:
+        new.save()
+        return
+    SupersessionProtocol.save_and_invalidate(new, closes=old[-1], at=at)
+    for o in reversed(old[:-1]):
+        SupersessionProtocol.invalidate(o, at=at, superseded_by=new)
 
 
 def fold(name: str) -> str:
@@ -270,23 +284,60 @@ def prepare(
             "since": since,
             "about": [_entity_ref(ledger, project, client, n) for n in write.get("about") or []],
         }
-        payload.update({k: write[k] for k in ("reported", "evidence", "why_differs") if write.get(k)})
+        payload.update(
+            {k: write[k] for k in ("reported", "evidence", "why_differs", "undoes") if write.get(k)}
+        )
         if op == "fact":
             return [("fact.added", payload)], None
-        old = fact(ledger, project, client, _text(write, "old"))
-        if old is None:
-            raise ValueError(f"no fact {write['old']!r} in this project")
-        head = SupersessionProtocol.chain(old)[-1]
-        if (head.ledger, head.key) != (old.ledger, old.key):
-            raise ValueError(
-                f"{ref(old.ledger, old.key)} is superseded by {ref(head.ledger, head.key)}; supersede that"
-            )
-        if since < old.since:
-            raise ValueError(
-                f"the new fact's date {day(since)} precedes the start of {ref(old.ledger, old.key)}, {day(old.since)}"
-            )
-        payload.update(old=ref(old.ledger, old.key), reason=_text(write, "reason"))
+        asked = write.get("old")
+        olds = []
+        for name in dict.fromkeys(asked if isinstance(asked, list) else [_text(write, "old")]):
+            old = fact(ledger, project, client, name)
+            if old is None:
+                raise ValueError(f"no fact {name!r} in this project")
+            head = SupersessionProtocol.chain(old)[-1]
+            if (head.ledger, head.key) != (old.ledger, old.key):
+                raise ValueError(
+                    f"{ref(old.ledger, old.key)} is superseded by {ref(head.ledger, head.key)}; supersede that"
+                )
+            if since < old.since:
+                raise ValueError(
+                    f"the new fact's date {day(since)} precedes the start of {ref(old.ledger, old.key)}, {day(old.since)}"
+                )
+            olds.append(ref(old.ledger, old.key))
+        if not olds:
+            raise ValueError("supersede needs old")
+        payload.update(old=olds[0], reason=_text(write, "reason"))
+        if len(olds) > 1:
+            payload["merges"] = olds
         return [("fact.superseded", payload)], None
+    if op == "unmerge":
+        note = fact(ledger, project, client, write.get("fact", ""))
+        if note is None:
+            raise ValueError(f"no fact {write.get('fact')!r} in this project")
+        name = ref(note.ledger, note.key)
+        if not note.merges:
+            raise ValueError(f"{name} is not a merge of several facts")
+        head = SupersessionProtocol.chain(note)[-1]
+        if (head.ledger, head.key) != (note.ledger, note.key):
+            raise ValueError(f"{name} is superseded by {ref(head.ledger, head.key)}; undo that")
+        since = max(when(write["since"]) if write.get("since") is not None else datetime.now(UTC).timestamp(),
+                    note.since)  # fmt: skip
+        out = []
+        for n, source in enumerate(note.merges):
+            was = fact(ledger, project, client, source)
+            if was is None:
+                raise ValueError(f"{name} merged {source}, which is not in this project")
+            payload = {"kind": was.kind, "claim": was.claim, "source": was.source, "source_at": was.source_at,
+                       "since": since, "about": list(was.about or []), "undoes": name,
+                       **{k: getattr(was, k) for k in ("reported", "evidence", "why_differs") if getattr(was, k)}}  # fmt: skip
+            if n == 0:
+                out.append(
+                    ("fact.superseded", {**payload, "old": name, "reason": f"undoes the merge {name}"})
+                )
+            else:
+                out.append(("fact.added", payload))
+        return out, None
     if op == "confirm":
         found = fact(ledger, project, client, write.get("fact", ""))
         if found is None:
@@ -337,7 +388,9 @@ def prepare(
         if write.get("at") is not None:
             payload["at"] = when(write["at"])
         return [("source.read", payload)], None
-    raise ValueError(f"no write {op!r}; one of fact, supersede, confirm, entity, alias, link, source")
+    raise ValueError(
+        f"no write {op!r}; one of fact, supersede, unmerge, confirm, entity, alias, link, source"
+    )
 
 
 def _entity_ref(ledger: str, project: str, client: str, name: str) -> str:
@@ -374,13 +427,13 @@ def take(unit: dict[str, Any]) -> None:
             key=key, ledger=ledger, **where, kind=p["kind"], claim=p["claim"], source=p["source"],
             source_at=float(p["source_at"]), since=float(p["since"]), about=list(p.get("about") or []),
             reported=p.get("reported"), evidence=p.get("evidence"), why_differs=p.get("why_differs"),
-            supersedes=p.get("old"), reason=p.get("reason"), validity=float(p["since"]),
+            supersedes=p.get("old"), reason=p.get("reason"), merges=p.get("merges"), undoes=p.get("undoes"),
+            validity=float(p["since"]),
         )  # fmt: skip
-        old = fact(ledger, unit["project"], unit["client"], p["old"]) if p.get("old") else None
-        if old is None:
-            new.save()
-        else:
-            SupersessionProtocol.save_and_invalidate(new, closes=old, at=float(p["since"]))
+        closes = [
+            fact(ledger, unit["project"], unit["client"], n) for n in p.get("merges") or [p.get("old")] if n
+        ]
+        _close(new, [o for o in closes if o is not None], float(p["since"]))
         for n, target in enumerate(p.get("about") or []):
             _link(unit, f"{key}.{n}", ref(ledger, key), target, "about", p["source"])
     elif kind == "fact.confirmed":
@@ -421,6 +474,7 @@ def _shown(
         "status": "confirmed" if c else "inferred", "confirmed_by": c.answer if c else None,
         "about": [names.get(a, a) for a in f.about or []],
         **{k: getattr(f, k) for k in ("reported", "evidence", "why_differs") if getattr(f, k)},
+        **({"merges": f.merges} if f.merges else {}), **({"undoes": f.undoes} if f.undoes else {}),
     }  # fmt: skip
     out["entry"] = entry(out)
     return out
@@ -448,7 +502,7 @@ def _context(
     project: str, client: str
 ) -> tuple[list[Fact], dict[str, Fact], dict[str, Confirmation], dict[str, str]]:
     facts = list(Fact.query.filter(project=project, client=client))
-    successors = {f.supersedes: f for f in facts if f.supersedes}
+    successors = {o: f for f in facts for o in (f.merges or [f.supersedes] if f.supersedes else [])}
     names = {ref(f.ledger, f.key) for f in facts}
     confirmed = {c.fact: c for c in Confirmation.query.all() if c.fact in names}
     entities = {ref(e.ledger, e.key): e.name for e in Entity.query.filter(project=project, client=client)}
@@ -645,7 +699,7 @@ def _roster(project: str, client: str, internal: tuple[str, ...]):
 def pages(dsn: str, *, project: str, client: str, internal: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     """Each of the project's people with what their page is written from:
     their live `PAGE` facts, in that order, oldest first within a kind, as
-    `entry` prints them, and a `digest` of those facts that changes when
+    `entry` prints them (`shown`: each as `read` gives it), and a `digest` of those facts that changes when
     one does. `aliases` are every name they go by, folded."""
     use(dsn)
     persons, aliases, live, inside = _roster(project, client, internal)
@@ -657,10 +711,12 @@ def pages(dsn: str, *, project: str, client: str, internal: tuple[str, ...] = ()
                        key=lambda f: (order[fold(f.kind)], f.since, int(f.key)))  # fmt: skip
         team = "internal" if inside(name) else "external"
         said = [e.name, team, *(f"{f.kind}|{f.since}|{f.claim}" for f in facts)]
+        shown = [_shown(f, successors, confirmed, names) for f in facts]
         out.append({
             "person": name, "name": e.name, "team": team,
             "aliases": sorted({fold(a) for a in [e.name, *aliases.get(name, [])]}),
-            "facts": [_shown(f, successors, confirmed, names)["entry"] for f in facts],
+            # A page says how to work with them, not why a fact was superseded.
+            "facts": [entry({**s, "reason": None}) for s in shown], "shown": shown,
             "digest": hashlib.sha256("\n".join(said).encode()).hexdigest()[:24],
         })  # fmt: skip
     return out

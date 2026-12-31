@@ -259,6 +259,28 @@ built on Facts with no model of its own:
   after some are closed hands the rest and one with nothing changed hands
   nothing; `people loops` alone prints each project's live and closed
   counts.
+- **A page is kept short** (Tom, 2026-12-30: "a scheduled pruner should
+  compact those sheets so they can't grow indefinitely"). Each Sunday the
+  `pages` routine ([routines.md](routines.md)) compacts every person
+  whose page is over 1,000 tokens (`memory.LIMIT`, of the facts' entries a
+  turn reads; a page's entries leave out why a fact was superseded). One
+  light-seat call (`memory.COMPACTING`) is given their page facts this
+  Mac's ledger wrote, by kind, numbered within each, never a `team` fact
+  or a confirmed one (a person's own answer stays word for word), and asked
+  for at most as many notes as fit half the limit. Each note merges
+  repeats, keeps the newer of two where one replaced the other, or
+  shortens one; the substance of `role`, `style`, `rules` and `trust` is
+  kept. A note's kind is its group's and its numbers find only that
+  group's facts. Each note is its own write, a supersede of every fact it
+  came from (`old` a list: the row's `old` is the first, `merges` all of
+  them, each closed by it, and the note's back link names the first), so
+  each source's history ends at the note and a source a note already took
+  is refused as any superseded fact is, the run's other notes going on.
+  While a page is still over and the last call shrank it, up to three
+  calls. Nothing is deleted: `valor-record fact unmerge NOTE` (the
+  `unmerge` write) supersedes the note with its first source again and
+  adds the others back, each marked `undoes` NOTE, and the next
+  compaction is told never to put those back in one note.
 - **Internal** is a live `team` fact `internal`, or the operator by name
   or alias (`persona/identity.toml`); anyone else, unmarked included, is
   external. Internal ranks 0.5 higher on a loose match.

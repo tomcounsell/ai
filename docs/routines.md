@@ -309,6 +309,19 @@ The routines the kernel holds:
   with the run's directory when the run ends, failed or not. The latest is
   carried in every working and chat session's Brief in that project
   (`core/record.py` `summary`); it is posted to no one (Tom, 2026-11-16).
+- **pages** (Sundays 03:00, ceiling `act`, installed on every Mac; [the
+  plan](plans/48559061-page-pruner.md); Tom, 2026-12-30: "a scheduled
+  pruner should compact those sheets so they can't grow indefinitely"):
+  for each project placed on this Mac, each person whose page is over
+  `memory.LIMIT` (1,000 tokens, at four characters a token, of the facts'
+  entries a turn reads) is compacted (`memory.compact`): up to three
+  light-seat calls on one run task (`routines.Words`, as the watch words
+  Tom's asks), each while the page is still over and the last shrank it.
+  The summary is one line per person compacted (tokens before and after,
+  notes written, a refused note, a failed call, still over); a run with
+  anyone still over is `failed`, one with no page over is `nothing_due`.
+  The watch writes the changed pages again on its next run
+  ([memory.md](memory.md), People).
 - **review** (02:00 daily, ceiling `act`, installed on every Mac; [the
   plan](plans/f5683c8d-nightly-review.md)): each Mac's open items, over
   every spec (its ledger holds other Macs' projects' tasks too), reported

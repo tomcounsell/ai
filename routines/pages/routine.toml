@@ -1,0 +1,18 @@
+name = "pages"
+runner = "pages"
+ceiling = "act"
+model = "light"
+mission_item = "Tom's ask (rule 2): the pages on people are compacted so they cannot grow indefinitely"
+need = [
+    "Tom, 2026-12-30 (#valor-dev, message 1798627239.026209): \"a scheduled pruner should compact those sheets so they can't grow indefinitely\"",
+    "2026-12-30 backups: most people have two or three notes, one person on one Mac about 150, roughly 7,000 tokens",
+]
+created = 2026-12-31
+purpose = "No person's page grows past about 1,000 tokens: each week the notes on anyone over it are merged and shortened."
+review = 2027-03-31
+instruction = "For each project placed on this Mac, compact the page of each person over the limit: merge repeats, drop what a newer note replaced, shorten the wording; keep role, style, rules and trust."
+
+[schedule]
+weekday = 0
+hour = 3
+minute = 0
