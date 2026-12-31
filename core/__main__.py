@@ -19,6 +19,12 @@ facts --project NAME_OR_FILE apply FILE
 facts --project NAME_OR_FILE read [--as-of DATE] [--kind K] [--history FACT]
       [--related NAME [--depth N]] [--sources] [--json]
                                the project's facts, as `valor-record facts`
+people loops [--hand]          per project, the live and closed `owed` and `ask`
+                               facts this Mac's ledger wrote; `--hand` hands each
+                               project's live ones, and its senders with no
+                               page, to its product room's session (else the
+                               operator's) to make tasks and waits (docs/memory.md,
+                               People). Run in the kernel job's environment
 memory mark RECORD [--by] [--via]
                                mark a record (`<ledger>/<key>`, as its
                                Remembered label names it) a standard of
@@ -1246,6 +1252,11 @@ async def _run(args) -> None:
             print(json.dumps(await memory.ingest(conn)))
         elif args.command == "facts":
             await _facts(conn, args)
+        elif args.command == "people":
+            try:
+                print(json.dumps(await memory.loops(conn, hand=args.hand), indent=1))
+            except memory.Unavailable as exc:
+                raise SystemExit(str(exc)) from None
         elif args.command == "status":
             state = await tasks.status(conn, args.task_id)
             state["metered_spending"] = _usd(state["spent_usd_micros"])
@@ -1697,6 +1708,8 @@ def main() -> None:
     facts_read.add_argument("--depth", type=int)
     facts_read.add_argument("--sources", action="store_true")
     facts_read.add_argument("--json", action="store_true")
+    people_cmd = sub.add_parser("people").add_subparsers(dest="people_command", required=True)
+    people_cmd.add_parser("loops").add_argument("--hand", action="store_true")
     sub.add_parser("settings")
     sub.add_parser("judgement-keys")
     sub.add_parser("openai-key").add_argument("--name", default="OPENAI_API_KEY")

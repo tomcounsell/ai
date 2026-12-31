@@ -83,6 +83,8 @@ os.environ["VALOR_WORK"] = tempfile.mkdtemp(prefix="valor-test-work-")
 atexit.register(shutil.rmtree, os.environ["VALOR_WORK"], True)
 os.environ["VALOR_PERFORMING_DIR"] = tempfile.mkdtemp(prefix="valor-test-performing-")
 atexit.register(shutil.rmtree, os.environ["VALOR_PERFORMING_DIR"], True)
+os.environ["VALOR_PAGES"] = tempfile.mkdtemp(prefix="valor-test-pages-")
+atexit.register(shutil.rmtree, os.environ["VALOR_PAGES"], True)
 # An empty projects folder of the run's own, so the suite never reads or
 # writes the private one (`settings.PRIVATE_PROJECTS`).
 os.environ["VALOR_PROJECTS"] = tempfile.mkdtemp(prefix="valor-test-projects-")

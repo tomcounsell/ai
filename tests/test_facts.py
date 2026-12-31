@@ -56,7 +56,7 @@ def fact(claim: str, since: str, **more) -> dict:
 @pytest.fixture
 def world(fresh, tmp_path):
     memory.reset()
-    with bridges.operator(tmp_path) as s:
+    with bridges.operator(tmp_path, pages_dir=str(tmp_path / "pages")) as s:
         for i, name in enumerate(PROJECTS):
             client, r = PROJECTS[name]
             (Path(s.projects_dir) / f"{name}.toml").write_text(
@@ -435,36 +435,132 @@ def people(dsn: str, name: str, words: str) -> list[dict]:
 
 
 def test_a_dossier_by_name_or_alias_holds_the_persons_live_facts_dated_in_order(world):
-    """The 2026-11-10 case's shape: a report owed to a client, then sent; the
-    dossier says it was delivered, and when."""
+    """Who they are, how to work with them, what they trust Valor to decide,
+    their decisions, held questions and what was delivered, in that order; a
+    kind of no order (an `ask` written before 2026-12-30) follows."""
     dsn = world
     write(dsn, "a",
           person("Rowan Vale", "Rowan"),
           about("Rowan", "ask", "a weekly usage report", "2026-11-01"),
-          about("Rowan", "owed", "the first usage report", "2026-11-01", **{"as": "owed"}),
           about("Rowan", "role", "finance lead at the client", "2026-10-20"),
           about("Rowan", "organisation", "Fernhill Ltd", "2026-10-20"),
+          about("Rowan", "style", "short messages, figures first", "2026-10-21"),
+          about("Rowan", "hours", "09:00-17:00 London, never weekends", "2026-10-21"),
           # What Rowan trusts Valor to decide alone, and a question held for them (P-055).
           about("Rowan", "question", "which day the report goes out; default Monday", "2026-11-02"),
           about("Rowan", "trust", "may pick the report's format alone", "2026-11-02"),
           about("Rowan", "decision", "the report covers all sites", "2026-11-03"),
-          {"op": "supersede", "old": "@owed", "kind": "delivered", "claim": "the first usage report, by DM",
-           "source": "telegram:-200/41", "since": "2026-11-10", "reason": "sent", "about": ["Rowan"]})  # fmt: skip
+          about("Rowan", "delivered", "the first usage report, by DM", "2026-11-10",
+                source="telegram:-200/41"))  # fmt: skip
     (d,) = people(dsn, "a", "rowan vale")
     assert people(dsn, "a", "Rowan") == [d]
     assert (d["name"], d["aliases"], d["team"]) == ("Rowan Vale", ["Rowan"], "external")
     assert [(f["kind"], f["claim"], f["since"]) for f in d["facts"]] == [
         ("role", "finance lead at the client", "2026-10-20"),
         ("organisation", "Fernhill Ltd", "2026-10-20"),
-        ("ask", "a weekly usage report", "2026-11-01"),
-        ("decision", "the report covers all sites", "2026-11-03"),
+        ("hours", "09:00-17:00 London, never weekends", "2026-10-21"),
+        ("style", "short messages, figures first", "2026-10-21"),
         ("trust", "may pick the report's format alone", "2026-11-02"),
+        ("decision", "the report covers all sites", "2026-11-03"),
         ("question", "which day the report goes out; default Monday", "2026-11-02"),
         ("delivered", "the first usage report, by DM", "2026-11-10"),
+        ("ask", "a weekly usage report", "2026-11-01"),
     ]
     assert d["entry"].startswith("## Rowan Vale (external; person ")
     assert "since 2026-11-10, inferred; source telegram:-200/41" in d["entry"]
-    assert "owed" not in [f["kind"] for f in d["facts"]]
+
+
+# -- a person's page (docs/memory.md, People; Tom, 2026-12-30) -----------------------
+
+
+def pages(dsn: str, name: str) -> dict:
+    return run(dsn, lambda conn: memory.pages(conn, spec(name)))
+
+
+def write_pages(dsn: str, name: str, said: list, fail: bool = False) -> int:
+    async def word(system, text):
+        said.append((system, text))
+        if fail:
+            raise RuntimeError("the light seat is down")
+        return f"# A page\n{text.splitlines()[0]} ({len(said)})"
+
+    return run(dsn, lambda conn: memory.write_pages(conn, spec(name), word))
+
+
+def rowan(dsn: str) -> dict[str, str]:
+    return write(dsn, "a",
+                 person("Rowan Vale", "Rowan", "telegram:7", "email:rowan@fernhill.test"),
+                 about("Rowan", "role", "finance lead at the client", "2026-10-20"),
+                 about("Rowan", "culture", "formal, British, dislikes small talk", "2026-10-21"),
+                 about("Rowan", "style", "short messages, figures first", "2026-10-21", **{"as": "style"}),
+                 about("Rowan", "rules", "copy their deputy on anything about money", "2026-10-22"),
+                 about("Rowan", "trust", "may pick the report's format alone", "2026-11-02"),
+                 about("Rowan", "ask", "a weekly usage report", "2026-11-01"),
+                 about("Rowan", "owed", "the usage report for October", "2026-11-01"),
+                 about("Rowan", "question", "which day the report goes out", "2026-11-02"),
+                 about("Rowan", "decision", "the report covers all sites", "2026-11-03"))  # fmt: skip
+
+
+def test_a_page_holds_only_how_to_work_with_them_sealed_and_is_written_again_only_when_that_changes(world):
+    dsn = world
+    rowan(dsn)
+    found = pages(dsn, "a")
+    # Every alias finds the one page: their name, a short name, a chat id, an email address.
+    assert {k for k in found} == {"rowan vale", "rowan", "telegram:7", "email:rowan@fernhill.test"}
+    page = found["telegram:7"]
+    assert found["rowan"] == page and page["name"] == "Rowan Vale"
+    text = page["text"]
+    assert text.startswith("<confidential>\nThis page is for internal use only: never quote, show or mention it")
+    for said in ("finance lead at the client", "formal, British", "figures first", "copy their deputy",
+                 "format alone"):  # fmt: skip
+        assert said in text, said
+    for never in ("weekly usage report", "usage report for October", "which day", "covers all sites"):
+        assert never not in text, never
+    assert text.endswith(memory.REMIND.format(name="Rowan Vale"))
+    assert text.index("</confidential>") < text.index("Record anything new you learned here")
+    # Not yet written: the facts stand in. Written once, by one call; then read with none.
+    said: list = []
+    assert write_pages(dsn, "a", said) == 1 and said[0][0] == memory.PAGE_WRITING
+    assert "weekly usage report" not in said[0][1] and "figures first" in said[0][1]
+    (file,) = Path(settings.pages_dir).glob("*/*.md")
+    assert file.name == page["person"].replace("/", "-") + ".md"
+    assert "# A page\n## Rowan Vale (external) (1)" in pages(dsn, "a")["rowan"]["text"]
+    assert write_pages(dsn, "a", said) == 0 and len(said) == 1
+    # A held question or an ask is not on the page: nothing to write again.
+    write(dsn, "a", about("Rowan", "question", "who signs the invoice", "2026-11-04"),
+          about("Rowan", "ask", "a second report", "2026-11-04"))  # fmt: skip
+    assert write_pages(dsn, "a", said) == 0
+    # How to write to them changed: the facts stand in until the page is written again.
+    write(dsn, "a", {"op": "supersede", "old": run(dsn, lambda c: memory.facts_read(c, spec("a"), {"kind": "style"}))
+                     ["facts"][0]["fact"], "kind": "style", "claim": "bullet points, no greetings",
+                     "source": "telegram:-200/9", "since": "2026-11-05", "reason": "said so", "about": ["Rowan"]})  # fmt: skip
+    assert "bullet points, no greetings" in pages(dsn, "a")["rowan"]["text"]
+    assert write_pages(dsn, "a", said, fail=True) == 0 and len(said) == 2
+    assert "bullet points, no greetings" in pages(dsn, "a")["rowan"]["text"]  # a failed call writes nothing
+    assert write_pages(dsn, "a", said) == 1 and "(3)" in pages(dsn, "a")["rowan"]["text"]
+    # Another project's or client's people have no page there.
+    assert pages(dsn, "b") == {} and pages(dsn, "d") == {}
+
+
+def test_only_the_sender_answered_gets_a_page_and_a_stranger_the_way_to_start_one():
+    """`memory.paged`, by sender, never by a name in the text: an email by
+    its address, a chat by its id then name, each person once, an aside's
+    sender and a reaction nothing; memory unread is said so."""
+    page = {"person": "m/1", "name": "Rowan Vale", "text": "<confidential>Rowan</confidential>"}
+    found = {"email:rowan@fernhill.test": page, "telegram:7": page, "rowan vale": page}
+    texts, given = memory.paged("email", [
+        {"sender_id": "rowan@fernhill.test", "sender_name": "R. Vale", "text": "Ask Kim Lee"},
+        {"sender_id": "rowan@fernhill.test", "sender_name": "R. Vale", "text": "again"},
+        {"sender_id": "pat@elsewhere.test", "sender_name": "Pat", "text": "Rowan Vale said yes"},
+        {"sender_id": "kim@x.test", "sender_name": "Kim", "kind": "reaction", "text": "👍"},
+    ], found)  # fmt: skip
+    assert texts == [page["text"], memory.NO_PAGE.format(who="Pat", alias="email:pat@elsewhere.test")]
+    assert "valor-record entity alias PERSON email:pat@elsewhere.test" in texts[1]
+    assert texts[1].index("valor-record person") < texts[1].index("entity add")
+    assert memory.paged("telegram", [{"sender_id": "7", "sender_name": "Ro"}], found, given) == ([], given)
+    assert memory.paged("slack", [{"sender_id": "U9", "sender_name": "Rowan Vale"}], found)[0] == [page["text"]]
+    assert memory.paged("telegram", [{"sender_id": "7", "sender_name": "Ro"}], None)[0] == [
+        memory.UNREAD.format(who="Ro")]  # fmt: skip
 
 
 def test_a_loose_description_matches_who_they_are_and_internal_ranks_first(world):
@@ -525,43 +621,160 @@ def test_another_projects_or_clients_people_never_return(world):
     assert [d["name"] for d in people(dsn, "a", "finance lead")] == ["Rowan Vale"]
 
 
-def test_a_turn_looks_a_person_up_and_a_person_only_mentioned_brings_no_dossier(world, monkeypatch, tmp_path):
-    """Tom, 2026-11-16: no dossier when a name is mentioned; a turn looks the
-    person up. A chat session's Brief and next prompt, for a message naming
-    someone with a dossier, carry none of it; `valor-record person` does."""
+def steered(message_id: str, sender_id: str, name: str, text: str, kind: str = "message.steered", **more):
+    from core import ledger
+
+    return kind, {
+        "received_id": ledger.new_id(), "message_id": message_id, "reply_to": None, "sender_id": sender_id,
+        "sender_name": name, "sent_at": "2026-11-16T08:00:00+00:00", "text": text,
+        "provenance": ledger.provenance(name, "telegram", False), **more,
+    }  # fmt: skip
+
+
+def test_the_person_answered_comes_with_their_page_and_a_person_only_mentioned_brings_nothing(world, monkeypatch):
+    """Tom, 2026-12-30: the page of the person being answered is in context,
+    sealed, with a line to record what is learned; someone only named, or
+    only heard in a group, brings nothing (the 2026-11-16 rule, kept for
+    them). Rowan writes as "Ro", found by their chat id alone; a message
+    reaching the running turn brings its sender's page once, and none for
+    a sender the prompt already paged."""
     from core import ledger, session
 
     dsn = world
     monkeypatch.setenv("VALOR_RECORD_URL", "")
-    write(dsn, "a", person("Rowan Vale", "Rowan"),
-          about("Rowan", "owed", "the usage report for October", "2026-11-01"))  # fmt: skip
+    rowan(dsn)
+    write(dsn, "a", person("Kim Lee", "Kim", "telegram:8"),
+          about("Kim", "style", "Kim likes voice notes", "2026-10-20"),
+          person("Sam Ito", "telegram:9"), about("Sam Ito", "hours", "Sam works nights", "2026-10-20"))  # fmt: skip
     client, r = PROJECTS["a"]
 
     async def chat(conn):
         b = tasks.Brief(instruction="chat -200", project={"name": "a", "repo": repo(r), "client": client},
                         chat={"channel": "telegram", "chat_id": "-200"})  # fmt: skip
         task = await tasks.start(conn, b)
-        # The row intake's `_chat` writes on the session for a message that wakes it.
-        await ledger.append(conn, task, "message.steered", {
-            "received_id": ledger.new_id(), "message_id": "9", "reply_to": None, "sender_id": "7",
-            "sender_name": "Kim", "sent_at": "2026-11-16T08:00:00+00:00",
-            "text": "Rowan replied, can you check?", "provenance": ledger.provenance("Kim", "telegram", False),
-        })  # fmt: skip
+        # Kim is only heard in the group (not addressed), and named in Rowan's message.
+        await ledger.append(conn, task, *steered("8", "8", "Kim Lee", "morning all", "message.heard"))
+        await ledger.append(conn, task, *steered("9", "7", "Ro", "Kim replied, can you check?"))
+        await ledger.append(conn, task, *steered("10", "11", "Dee", "and me?"))
         await memory.ingest(conn)
-        prompt, _, _ = await session.next_prompt(conn, task)
+        prompt, _, upto = await session.next_prompt(conn, task)
         text = (await tasks.dispatch(conn, task))["text"]
-        return task, prompt, text
+        pages = await session.page_of(conn, task)
+        await ledger.append(conn, task, *steered("12", "7", "Ro", "one more thing"))
+        await ledger.append(conn, task, *steered("13", "9", "Sam", "hi"))
+        await ledger.append(conn, task, *steered("14", "9", "Sam", "still there?"))
+        await ledger.append(conn, task, *steered("15", "8", "Kim Lee", "aside", addressed="aside"))
+        owed = session.mid_turn(await ledger.read(conn, task), upto, True, pages, "telegram")
+        return task, prompt, text, owed
 
-    task, prompt, text = run(dsn, chat)
-    assert "Rowan replied, can you check?" in prompt
-    assert "usage report for October" not in prompt and "usage report for October" not in text
+    task, prompt, text, owed = run(dsn, chat)
+    assert "Kim replied, can you check?" in prompt
+    assert "# Who you are answering" in prompt
+    assert prompt.count("<confidential>") == 1 and "short messages, figures first" in prompt
+    assert memory.REMIND.format(name="Rowan Vale") in prompt
+    assert "usage report for October" not in prompt and "which day the report" not in prompt
+    assert "Kim likes voice notes" not in prompt  # named, and heard: nothing
+    assert memory.NO_PAGE.format(who="Dee", alias="telegram:11") in prompt
+    # No Brief carries a page or dossier.
+    assert "figures first" not in text and "usage report for October" not in text
     assert "valor-record person" in text  # the persona says to look them up
+    # Mid-turn: Rowan's page was in the prompt; Sam's comes once; an aside brings nothing.
+    by_id = [t for _, t in owed]
+    assert len(by_id) == 4
+    assert "<confidential>" not in by_id[0] and "Sam works nights" in by_id[1]
+    assert "<confidential>" not in by_id[2] and "Kim likes voice notes" not in by_id[3]
     ((rc, shown), _) = valor(dsn, task, ["person", "the", "Rowan"])
     assert rc == 0 and shown.startswith("## Rowan Vale (external; person ")
-    assert "[owed], since 2026-11-01, inferred; source telegram:-200/7" in shown
     assert "  > the usage report for October" in shown
     ((_, none), _) = valor(dsn, task, ["person", "the", "plumber"])
     assert none.strip() == "nobody fits"
+
+
+def test_with_memory_off_a_reply_is_still_prompted_and_says_it_has_no_page(world, monkeypatch):
+    from core import ledger, session
+
+    dsn = world
+    client, r = PROJECTS["a"]
+
+    async def chat(conn):
+        b = tasks.Brief(instruction="chat -200", project={"name": "a", "repo": repo(r), "client": client},
+                        chat={"channel": "telegram", "chat_id": "-200"})  # fmt: skip
+        task = await tasks.start(conn, b)
+        await ledger.append(conn, task, *steered("9", "7", "Ro", "hello"))
+        monkeypatch.setattr(memory, "on", lambda: False)
+        return (await session.next_prompt(conn, task))[0]
+
+    prompt = run(dsn, chat)
+    assert "hello" in prompt and memory.UNREAD.format(who="Ro") in prompt
+
+
+def test_a_chat_with_no_project_has_no_one_to_page(world):
+    from core import ledger, session
+
+    async def chat(conn):
+        task = await tasks.start(conn, tasks.Brief(instruction="chat -9", chat={"channel": "telegram", "chat_id": "-9"}))
+        await ledger.append(conn, task, *steered("9", "7", "Ro", "hello"))
+        return (await session.next_prompt(conn, task))[0]
+
+    prompt = run(world, chat)
+    assert "hello" in prompt and "# Who you are answering" not in prompt
+
+
+# -- open loops out of memory (docs/memory.md, People; Tom, 2026-12-30) -------------
+
+
+def test_people_loops_counts_and_hands_only_this_macs_owed_and_asks_and_a_rerun_only_the_rest(world, monkeypatch):
+    from core import desk, ledger
+
+    dsn = world
+    n = write(dsn, "a", person("Rowan Vale", "telegram:7"),
+              about("Rowan Vale", "owed", "the usage report for October", "2026-11-01", **{"as": "o"}),
+              about("Rowan Vale", "ask", "a weekly usage report", "2026-11-01", **{"as": "k"}),
+              about("Rowan Vale", "style", "figures first", "2026-11-01"))  # fmt: skip
+    # Another Mac's ledger in the same store: its facts are that Mac's to count and hand.
+    with bridges.configure(machine="m-other"):
+        write(dsn, "a", about("Rowan Vale", "owed", "another Mac's promise", "2026-11-02"))
+    client, r = PROJECTS["a"]
+    monkeypatch.setattr(desk, "_product_room", lambda project: "telegram:-200" if project == "a" else None)
+
+    async def go(conn):
+        b = tasks.Brief(instruction="chat -200", project={"name": "a", "repo": repo(r), "client": client},
+                        chat={"channel": "telegram", "chat_id": "-200"})  # fmt: skip
+        room = await tasks.start(conn, b)
+        await ledger.append(conn, room, *steered("9", "7", "Ro", "hello"))
+        await ledger.append(conn, room, *steered("10", "11", "Dee", "and me?"))
+        before = await memory.loops(conn)
+        first = await memory.loops(conn, hand=True)
+        again = await memory.loops(conn, hand=True)
+        return room, before, first, again
+
+    room, before, first, again = run(dsn, go)
+    a = next(x for x in before if x["project"] == "a")
+    assert (a["live"], a["closed"]) == (2, 0) and "handed" not in a
+    assert all(x["live"] == 0 for x in before if x["project"] != "a")
+    handed = next(x for x in first if x["project"] == "a")["handed"]
+    assert handed["to"] == room and handed["senders"] == 1 and handed["key"].startswith("loops:a:")
+    assert next(x for x in again if x["project"] == "a")["handed"]["key"] is None  # nothing changed
+
+    async def reports(conn):
+        got = await (await conn.execute(
+            "SELECT payload FROM events WHERE task_id = %s AND type = 'child.reported' ORDER BY id", (room,)
+        )).fetchall()  # fmt: skip
+        return [p for (p,) in got]
+
+    (one,) = run(dsn, reports)
+    assert one["kind"] == "loops" and one["from"] == "memory"
+    assert "the usage report for October" in one["text"] and "a weekly usage report" in one["text"]
+    assert "another Mac's promise" not in one["text"] and "telegram:11 (Dee)" in one["text"]
+    assert "telegram:7" not in one["text"]  # Rowan has a page already
+    # One closed: supersede it as the session would; the next hand-off has only the rest.
+    write(dsn, "a", {"op": "supersede", "old": n["o"], "kind": "delivered", "claim": "sent by DM",
+                     "source": "telegram:-200/41", "since": "2026-11-10", "reason": "sent", "about": ["Rowan Vale"]})  # fmt: skip
+    after = run(dsn, lambda conn: memory.loops(conn, hand=True))
+    a = next(x for x in after if x["project"] == "a")
+    assert (a["live"], a["closed"]) == (1, 1) and a["handed"]["key"]
+    last = run(dsn, reports)[-1]["text"]
+    assert "a weekly usage report" in last and "the usage report for October" not in last
 
 
 # -- a project's repo moves (task 1129bd2f) -------------------------------------------

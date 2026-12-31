@@ -4915,3 +4915,45 @@ def test_the_call_names_things_by_what_they_are_and_claims_done_only_what_a_tool
     assert "never for a read-back or an answer, nor with an id, code or acronym." in flat
     for prompt in (call.READ_UP, call.UPDATE):
         assert "Name each thing by what it is, never its id, code or acronym." in " ".join(prompt.split())
+
+
+def _pages(team, hang=None):
+    async def pages(conn, spec):
+        assert spec.name == team.project
+        if hang is not None:
+            await hang.wait()
+        return {"tom counsell": {"person": "m/1", "name": TOM, "text": "<confidential>Tom's page</confidential>"}}
+
+    return pages
+
+
+def test_each_person_in_the_call_known_by_name_has_their_page_in_its_context(dsn, team, quick, monkeypatch):
+    """Tom, 2026-12-30: on a call, the page of every known person present, added
+    as they join (docs/memory.md, People); someone unknown adds nothing."""
+    from core import memory
+
+    monkeypatch.setattr(memory, "pages", _pages(team))
+
+    async def go():
+        c = await in_call(dsn, team)  # Tom and Logan
+        assert await until(lambda: "<confidential>Tom's page</confidential>" in c.the.context_sent)
+        return c.the.context_sent
+
+    sent = run(go())
+    assert sent.count("<confidential>") == 1  # nothing on Logan
+
+
+def test_a_page_read_that_hangs_holds_up_no_check_of_who_is_here(dsn, team, quick, monkeypatch):
+    from core import memory
+
+    monkeypatch.setattr(memory, "pages", _pages(team, asyncio.Event()))
+    monkeypatch.setattr(call, "EMPTY_S", 0.3)
+
+    async def go():
+        c = await in_call(dsn, team)
+        c.page.people = [ME]
+        reason = await asyncio.wait_for(c.running, 10)
+        return reason, c.the.context_sent
+
+    reason, sent = run(go())
+    assert reason == "everyone else had left" and "<confidential>" not in sent

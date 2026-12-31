@@ -55,8 +55,9 @@ what it wrote; the same write asked twice writes once. Everything starts
 inferred; only `fact confirm`, naming a person's answer, confirms.
 `person` prints the dossier of each of the project's people a name, an
 alias or a loose description fits, best first: internal or external, and
-their live facts (team, role, organisation, asks, decisions, what is owed
-and delivered), each dated and sourced (docs/memory.md, People).
+their live facts (team, role, organisation, culture, hours, style,
+rules, trust, decisions, held questions), each dated and sourced
+(docs/memory.md, People).
 `act` is a chat session's hands on its tasks, done now, in the turn
 (`core/gateway.py`, `tools/chat_tasks.py`): it starts, answers, steers or
 stops a task, or marks a delivered one used (`used`: who used it, and

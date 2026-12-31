@@ -69,6 +69,14 @@ passes each reminder (`context_report`), and a turn that leaves
 collected. Claude Code compacts it only past the forced compaction
 (`core.settings.compaction`). Either way the summary follows
 `skills/sdlc/compact.md`, through Valor's PreCompact hook.
+
+The person a chat answers has their page in context (docs/memory.md,
+People): each sender of a message meant for Valor in the prompt (`_answering`),
+found by their channel id or name, gets their page sealed in
+`<confidential>`, or a line that there is none yet (`memory.paged`); and a
+message that reaches a running turn brings its sender's page with it, once
+a turn, from the pages read as the turn starts. Someone only named in a
+message brings nothing.
 """
 
 import asyncio
@@ -167,6 +175,7 @@ async def run(
                 # A chat spends the wakes owed now; a task's turn spends every
                 # pending one, so a task has at most the wake its latest turn set.
                 woke = [spent_as(w) for w in (owed(got, now_at) if b.chat else wakes(got))]
+            pages = await page_of(conn, task_id) if b.chat and asked is None else False
             rows = await ledger.read(conn, task_id) if state is State.PATCH and asked is None else []
         if asked is not None:
             advised = await advise(gateway, task_id, dsn, alive, asked)
@@ -187,7 +196,9 @@ async def run(
                 state=state,
                 offered=performers.offered(b.max_effect_class),
                 read_upto=read_upto,
-                steering=lambda rows, upto=read_upto, chat=bool(b.chat): mid_turn(rows, upto, chat),
+                steering=lambda rows, upto=read_upto, chat=b.chat, pages=pages: mid_turn(
+                    rows, upto, bool(chat), pages, (chat or {}).get("channel", "")
+                ),
             )
         except tasks.TaskStopped:
             return {"status": "stopped"}
@@ -338,12 +349,59 @@ def chat_waiting(rows: list[dict]) -> bool:
     )
 
 
-def mid_turn(rows: list[dict], read_upto: int, chat: bool) -> list[tuple[int, str]]:
+def _answering(rows: list[dict]) -> list[dict]:
+    """The messages a chat's next prompt shows (`chat_prompt`) that are
+    meant for Valor: woken, and not a mere aside."""
+    f = machine.fold(rows)
+    return [
+        r["payload"] for r in rows
+        if r["type"] == "message.steered" and int(r.get("id") or 0) > f.steer_since and r["id"] not in f.spent
+        and r["payload"].get("addressed") != "aside"
+    ]  # fmt: skip
+
+
+async def page_of(conn, task_id: str) -> dict[str, dict[str, str]] | None | bool:
+    """The pages of a chat session's project's people (`memory.pages`);
+    None when memory cannot be read; False for a session with no project,
+    which has no people to page or add."""
+    from core import memory, record
+
+    try:
+        return await memory.pages(conn, await record.spec_of(conn, task_id))
+    except record.NotFound:
+        return False
+    except memory.Unavailable:
+        return None
+
+
+def _paged(channel: str, messages: list[dict], pages, given=()) -> tuple[list[str], set[str]]:
+    """`memory.paged`, or nothing for a session with no project (`page_of` False)."""
+    from core import memory
+
+    return ([], set(given)) if pages is False else memory.paged(channel, messages, pages, given)
+
+
+def _pages_line(texts: list[str]) -> str:
+    return "\n\n".join(["# Who you are answering", "", *texts]) if texts else ""
+
+
+def mid_turn(
+    rows: list[dict],
+    read_upto: int,
+    chat: bool,
+    pages: dict[str, dict[str, str]] | None | bool = False,
+    channel: str = "",
+) -> list[tuple[int, str]]:
     """What a running turn whose prompt read the rows up to `read_upto` is
     owed: each `message.steered` row after it, by id, rendered as the next
     prompt would render it (`_steering`; for a chat, `intake.chat_line`,
-    with the chat's heard messages since the one before it)."""
+    with the chat's heard messages since the one before it). For a chat,
+    the sender's page from `pages` (`memory.paged`) follows, once a turn,
+    unless the prompt gave it."""
     from core import intake
+
+    before = [r for r in rows if int(r.get("id") or 0) <= read_upto]
+    given = _paged(channel, _answering(before), pages)[1] if chat else set()
 
     shown = reactions.shown(rows)
     later = _steered_later(rows)
@@ -359,7 +417,9 @@ def mid_turn(rows: list[dict], read_upto: int, chat: bool) -> list[tuple[int, st
         if r["type"] != "message.steered":
             continue
         if chat:
-            owed.append((r["id"], "\n".join(["In the chat since your last step:", *heard])))
+            texts, given = _paged(channel, [p] if p.get("addressed") != "aside" else [], pages, given)
+            owed.append((r["id"], "\n".join(["In the chat since your last step:", *heard])
+                         + (f"\n\n{_pages_line(texts)}" if texts else "")))  # fmt: skip
             heard = []
         else:
             owed.append((r["id"], _steering([p], shown)))
@@ -1709,7 +1769,10 @@ async def next_prompt(conn, task_id: str, now: datetime | None = None) -> tuple[
         places = await _send_places(conn, rows, b.chat, f.last_collected)
         report = _effects_report(f.last_collected, (await tasks.status(conn, task_id))["effects"], places)
         woken = _wake_report(owed(rows, now or datetime.now(UTC)))
-        parts = (first, chat_prompt(rows), woken, _failure_report(rows), limit.sent(rows), _advice_report(rows),
+        answering = _answering(rows)
+        pages = await page_of(conn, task_id) if answering else False
+        who = _pages_line(_paged(b.chat["channel"], answering, pages)[0])
+        parts = (first, chat_prompt(rows), who, woken, _failure_report(rows), limit.sent(rows), _advice_report(rows),
                  _errors_report(f.last_collected), report, context_report(rows, tasks.turn_model(b)))  # fmt: skip
         return "\n\n".join(x for x in parts if x) or "Continue.", f.session, read_upto
     if f.session is None and any(r["type"] == "workspace.removed" for r in rows):

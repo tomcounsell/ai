@@ -2098,7 +2098,9 @@ def test_the_ops_role_keeps_private_notes_asks_less_learns_trust_and_keeps_a_rhy
     for line in (
         "Tom can read and the client never sees",
         "It is a view of the record, not a second store",
-        "run once for each of `owed`, `ask`, `decision`, `trust` and `question`",
+        "run once for each of `decision`, `trust` and `question`",
+        # Tom, 2026-12-30: what is owed and asked is a task or a wait, not a fact.
+        "Open loops are tasks and waits, never facts",
         "`python3 sheet.py notes <project> --share tom@yuda.me < notes.md`",
         "Never link it, quote it or name it in a client's room",
         "decide yourself what a person's `trust` fact covers",

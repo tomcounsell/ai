@@ -282,7 +282,8 @@ the dev chat, `valor-record act start --in` it, status `approved`).
 
 **After shipping.** When it ships, tell the room and whoever asked for it
 what the item now does for them, benefit first, with anything they must do
-up front; their `owed` fact becomes `delivered`, as for any send. Set
+up front; the task or wait that held their ask is closed, as for any
+send. Set
 `review on` 14 days after the merge. When `due` lists it, read the outcome
 (the metric, usage, support, the client's word) against the revert result
 its rabbit holes named, write keep, iterate or revert with the reason in its Pitches row, and mark

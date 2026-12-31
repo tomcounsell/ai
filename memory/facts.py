@@ -18,6 +18,7 @@ half-open: as of the instant a fact is superseded, its successor holds and
 it does not.
 """
 
+import hashlib
 import math
 import re
 from datetime import UTC, datetime
@@ -520,8 +521,12 @@ def _related(ledger, project, client, query, successors, confirmed, names) -> di
 
 # -- people -------------------------------------------------------------------------
 
+# A person's page (docs/memory.md, People): who they are and how to work with them, never what is
+# owed, asked or held. `culture`, `hours` (working hours and zone), `style` (how they like to be
+# written to) and `rules` (rules of engagement) are its own kinds.
+PAGE = ("team", "role", "organisation", "culture", "hours", "style", "rules", "trust")
 # A dossier's fact kinds, in the order it shows them; any other kind follows.
-DOSSIER = ("team", "role", "organisation", "ask", "decision", "trust", "question", "owed", "delivered")
+DOSSIER = (*PAGE, "decision", "question", "delivered")
 # The kinds that say who a person is, so a description matches them.
 WHO = ("team", "role", "organisation")
 # Words a description drops before matching: filler, and the words of asking.
@@ -611,6 +616,77 @@ def _words(text: str) -> set[str]:
     return out
 
 
+def _roster(project: str, client: str, internal: tuple[str, ...]):
+    """The project's people (entities of kind `person`) by name, their
+    aliases (as written), their live facts, and whether each is internal:
+    a live `team` fact whose claim is `internal`, or a name in `internal`."""
+    where = {"project": project, "client": client}
+    persons = {ref(e.ledger, e.key): e for e in Entity.query.filter(**where) if fold(e.kind) == "person"}
+    aliases: dict[str, list[str]] = {}
+    for a in Alias.query.filter(**where):
+        if a.entity in persons:
+            aliases.setdefault(a.entity, []).append(a.name)
+    live: dict[str, list[Fact]] = {}
+    for f in Fact.query.filter(**where, validity__current=True):
+        for a in f.about or []:
+            if a in persons:
+                live.setdefault(a, []).append(f)
+    ours = {fold(n) for n in internal if fold(n)}
+
+    def inside(name: str) -> bool:
+        team = [f for f in live.get(name, []) if fold(f.kind) == "team"]
+        if team:
+            return fold(max(team, key=lambda f: f.since).claim) == "internal"
+        return any(fold(a) in ours for a in aliases.get(name, []))
+
+    return persons, aliases, live, inside
+
+
+def pages(dsn: str, *, project: str, client: str, internal: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """Each of the project's people with what their page is written from:
+    their live `PAGE` facts, in that order, oldest first within a kind, as
+    `entry` prints them, and a `digest` of those facts that changes when
+    one does. `aliases` are every name they go by, folded."""
+    use(dsn)
+    persons, aliases, live, inside = _roster(project, client, internal)
+    _, successors, confirmed, names = _context(project, client)
+    order = {k: i for i, k in enumerate(PAGE)}
+    out = []
+    for name, e in persons.items():
+        facts = sorted((f for f in live.get(name, []) if fold(f.kind) in order),
+                       key=lambda f: (order[fold(f.kind)], f.since, int(f.key)))  # fmt: skip
+        team = "internal" if inside(name) else "external"
+        said = [e.name, team, *(f"{f.kind}|{f.since}|{f.claim}" for f in facts)]
+        out.append({
+            "person": name, "name": e.name, "team": team,
+            "aliases": sorted({fold(a) for a in [e.name, *aliases.get(name, [])]}),
+            "facts": [_shown(f, successors, confirmed, names)["entry"] for f in facts],
+            "digest": hashlib.sha256("\n".join(said).encode()).hexdigest()[:24],
+        })  # fmt: skip
+    return out
+
+
+# What is owed and asked: open loops, which belong as tasks and waits, not on a page (Tom, 2026-12-30).
+LOOPS = ("owed", "ask")
+
+
+def loops(dsn: str, *, ledger: str, project: str, client: str) -> dict[str, Any]:
+    """The project's `LOOPS` facts taken from `ledger` alone: those still
+    live, as `entry` prints them, and how many are closed (superseded)."""
+    use(dsn)
+    mine = [
+        f for f in Fact.query.filter(project=project, client=client, ledger=ledger) if fold(f.kind) in LOOPS
+    ]
+    live = {ref(f.ledger, f.key) for f in Fact.query.filter(project=project, client=client, ledger=ledger,
+                                                              validity__current=True)}  # fmt: skip
+    _, successors, confirmed, names = _context(project, client)
+    shown = [_shown(f, successors, confirmed, names) for f in sorted(mine, key=lambda f: int(f.key))]
+    return {
+        "live": [s for s in shown if s["fact"] in live],
+        "closed": sum(s["fact"] not in live for s in shown),
+    }
+
+
 def people(
     dsn: str, *, ledger: str, project: str, client: str, about: str, internal: tuple[str, ...] = ()
 ) -> dict[str, Any]:
@@ -627,26 +703,8 @@ def people(
     `internal` (the operator's). Each dossier holds the person's live facts,
     `DOSSIER` kinds first, oldest first within a kind."""
     use(dsn)
-    where = {"project": project, "client": client}
-    persons = {ref(e.ledger, e.key): e for e in Entity.query.filter(**where) if fold(e.kind) == "person"}
-    aliases: dict[str, list[str]] = {}
-    for a in Alias.query.filter(**where):
-        if a.entity in persons:
-            aliases.setdefault(a.entity, []).append(a.name)
+    persons, aliases, live, inside = _roster(project, client, internal)
     _, successors, confirmed, names = _context(project, client)
-    live: dict[str, list[Fact]] = {}
-    for f in Fact.query.filter(**where, validity__current=True):
-        for a in f.about or []:
-            if a in persons:
-                live.setdefault(a, []).append(f)
-    ours = {fold(n) for n in internal if fold(n)}
-
-    def inside(name: str) -> bool:
-        team = [f for f in live.get(name, []) if fold(f.kind) == "team"]
-        if team:
-            return fold(max(team, key=lambda f: f.since).claim) == "internal"
-        return any(fold(a) in ours for a in aliases.get(name, []))
-
     exact = entity(ledger, project, client, about) if fold(about) else None
     asked, roster = _words(about), False
     if exact is not None and ref(exact.ledger, exact.key) in persons:

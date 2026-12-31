@@ -54,7 +54,9 @@ and delivers the answers they gave on it (`desk.keep`).
 An ask not yet worded as Tom's row is worded by
 one call on the light seat (`desk.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its
-blocks. A Mac not back
+blocks; on the same run, each person in this Mac's projects whose page
+facts changed has their page written again (`memory.write_pages`,
+`memory.PAGE_WRITING`). A Mac not back
 from its weekly restart is the restart routine's to report
 (`core/restart.py`), in the slot Tom is present for.
 
@@ -192,7 +194,7 @@ class _Words:
         self.ctx, self.run_id, self.gw, self.base = ctx, None, None, None
         self.held = contextlib.AsyncExitStack()
 
-    async def __call__(self, text: str) -> str:
+    async def __call__(self, text: str, system: str = desk.WORDING) -> str:
         from core.gateway import ClaudeLogin, Gateway, ask
 
         if self.base is None:
@@ -209,7 +211,7 @@ class _Words:
             self.gw = Gateway(self.ctx.dsn, credential=ClaudeLogin())
             await self.gw.start()
             self.base = self.gw.issue(self.run_id, "words")
-        return await ask(settings.claude, self.base, self.home, "light", desk.WORDING, text)
+        return await ask(settings.claude, self.base, self.home, "light", system, text)
 
     async def close(self) -> None:
         if self.run_id is None:
@@ -326,6 +328,7 @@ def runner(
         say = word(ctx) if word is not None else _Words(ctx)
         try:
             rows = await desk.asks(ctx.conn, say, desk.words(folder), used)
+            await _pages(ctx, say)
         finally:
             if isinstance(say, _Words):
                 await say.close()
@@ -343,6 +346,18 @@ def runner(
         # Each client board's answers, read as its client's account, to its product room (`desk.pass_on`).
         await desk.pass_on(ctx.conn)
         return getattr(say, "run_id", None)
+
+    async def _pages(ctx, say) -> None:
+        """Each person's page in this Mac's projects written again where
+        their facts changed (`memory.write_pages`), on the same calls'
+        run; with memory unread, none."""
+        from core import memory
+
+        for spec in workspace.Spec.here():
+            try:
+                await memory.write_pages(ctx.conn, spec, lambda system, text: say(text, system=system))
+            except memory.Unavailable:
+                return
 
     async def run(ctx: Context) -> Ran:
         watched = settings.watch if targets is None else targets

@@ -876,7 +876,7 @@ def test_pending_takes_only_macos_updates_of_the_running_major_release():
 
 def watch(dsn, objective, peers, own, targets=(), sheet=None, laptop=None, asks=None):
     def word(ctx):
-        async def say(text):
+        async def say(text, system=None):
             return f"worded: {text}"
 
         say.run_id = "words-run"

@@ -809,8 +809,8 @@ TOOLS = [
          "by": {"type": "array", "items": {"type": "string"}}},
          "required": ["readback"]}},
     {"name": "person", "description": "A person's dossier on this project, by their name or a loose description: "
-     "internal or external, and their dated facts (role, organisation, asks, decisions, what is owed and "
-     'delivered). With "everyone", the project\'s people, its own team first, with role and organisation.',
+     "internal or external, and their dated facts (role, organisation, how to work with them, what they "
+     'trust you to decide, decisions). With "everyone", the project\'s people, its own team first, with role and organisation.',
      "parameters": {"type": "object", "properties": {"about": {"type": "string"}},
      "required": ["about"]}},
     {"name": "leave", "description": "Leave the call once your reply is said: when someone plainly asks you "
@@ -1535,6 +1535,7 @@ class Call:
         self.named = re.compile(rf"(?i:\b(?:{re.escape(first)}|{MISHEARD}))(?:\b|(?=[A-Z]))")
         self.sheet: str | None = None  # the project's backlog Sheet, read as the call starts (`run`)
         self.instruction = ""  # the mind's (`system`), as the call starts
+        self.pages: dict[str, str] = {}  # each known person's sealed page, by participant id (`_page`)
         self.socket, self.clock = socket, clock
         # An invited call joined before its start waits for the others, and
         # to be let in, from the start (docs/plans/invite-calls.md).
@@ -1854,6 +1855,7 @@ class Call:
         here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
         if self.unheard_since is not None:
             here += f"\n{DEAF_NOTE}"
+        here += "".join(f"\n\n{self.pages[i]}" for i in sorted(self.present) if i in self.pages)
         state = self.state()
         parts = [self.instruction, here, state, notes, READING_LINE if self.reading else ""]
         if so_far and self.lines:
@@ -2399,6 +2401,25 @@ class Call:
             return f"the people records could not be read: {exc}"
         return "\n\n".join(d["entry"] for d in found["people"]) or "nobody recorded fits that"
 
+    async def _page(self, who: str, name: str) -> None:
+        """The page of the person who joined as `name`, by an exact name or
+        alias (`memory.pages`), kept for the context; nothing for anyone
+        unknown. Off the watch's loop, so a slow read holds up nothing."""
+        from core import memory
+
+        spec = self._spec("no pages")
+        if spec is None:
+            return
+        try:
+            async with await self._connect() as conn:
+                found = await memory.pages(conn, spec)
+        except Exception as exc:  # noqa: BLE001 - the call goes on without it
+            _log(f"call {self.id}: {name}'s page not read: {exc!r}")
+            return
+        hit = found.get(" ".join(name.split()).casefold())
+        if hit:
+            self.pages[who] = hit["text"]
+
     async def _backlog(self, about: str) -> str:
         """`sheet.py lookup` on what was described, or the whole Queue in
         its order (`OVERVIEW`'s columns), as compact JSON; run apart from
@@ -2755,6 +2776,8 @@ class Call:
                 )
                 if p["id"] not in seen:
                     seen.add(p["id"])
+                    if p["name"] and p["name"] != mine:
+                        self._spawn(self._page(p["id"], p["name"]))
                     first = (p["name"] or "").split()[:1]
                     if first and p["name"] != mine and first[0] not in self.first_names:
                         self.first_names += first

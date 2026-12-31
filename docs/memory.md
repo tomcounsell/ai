@@ -229,20 +229,32 @@ session that knew nothing of the report Valor had sent them, and it denied
 sending it. A dossier per person, per project and client like every fact,
 built on Facts with no model of its own:
 
-- **A person** is an entity of kind `person`, under every alias. Facts
-  `--about` them carry free-text kinds a dossier shows first, in order:
-  `team` (`internal` or `external`), `role`, `organisation`, `ask`,
-  `decision`, `trust` (a kind of decision they let Valor make alone,
-  P-055), `question` (one held for them, asked only when it blocks work),
-  `owed`, `delivered`; any other kind follows. A send of
-  something owed supersedes the `owed` fact with a `delivered` one, and
-  an answered `question` is superseded with a `decision` that is the
-  answer's pair, verbatim (`fact add --kind decision --answer ROW`: what
-  they read and what they gave, written confirmed by that row; a decision
-  claim typed without `--answer` is refused, `core/record.py` `decision`;
-  Tom, 2026-12-30), citing where it was settled (the ops role's
-  end-of-day sweep closes any left open), so the live dossier says what
-  was sent and settled, and when.
+- **A person** is an entity of kind `person`, under every alias, their
+  channel ids among them (`<channel>:<sender id>`, an email
+  `email:<lowercased address>`). Facts `--about` them carry free-text
+  kinds a dossier shows first, in order: `team` (`internal` or
+  `external`), `role`, `organisation`, `culture`, `hours` (working hours
+  and zone), `style` (how they like to be written to), `rules` (rules of
+  engagement), `trust` (a kind of decision they let Valor make alone,
+  P-055), `decision`, `question` (one held for them, asked only when it
+  blocks work), `delivered`; any other kind follows. An answered
+  `question` is superseded with a `decision` stating the answer, citing
+  where it was settled (the ops role's end-of-day sweep closes any left
+  open).
+- **No open loops.** What someone asks for, is owed or is promised is a
+  task or a wait, not a fact (Tom, 2026-12-30: they "belong in a task
+  system, not memory"). The `owed` and `ask` facts written before are
+  moved by `python -m core people loops --hand` on each Mac: per project,
+  the live ones its ledger wrote (another Mac's in the shared store are
+  that Mac's), handed as a `loops` report from `memory` to the product
+  room's session, else the operator's (as the desk hands a held
+  question), with the project's senders of the last 30 days that no alias
+  names. The session closes each: done, superseded by `delivered` or
+  `decision` with its evidence; else by a `moved` fact naming the task or
+  wait it made. The report's key is the digest of what it hands, so a run
+  after some are closed hands the rest and one with nothing changed hands
+  nothing; `people loops` alone prints each project's live and closed
+  counts.
 - **Internal** is a live `team` fact `internal`, or the operator by name
   or alias (`persona/identity.toml`); anyone else, unmarked included, is
   external. Internal ranks 0.5 higher on a loose match.
@@ -259,8 +271,30 @@ built on Facts with no model of its own:
   has a `person` tool. Facts are written as Valor works, from 2026-11-16
   (the persona's "Know the people"), and each project's past record was
   read in once on 2026-11-16 (P-034), on the Mac that holds it.
-- **Never injected.** No Brief, chat prompt or call instruction carries a
-  dossier: someone only mentioned brings none into context until looked
-  up (`tests/test_facts.py`). No one is shown their own dossier; asked what
-  Valor knows about them, a person hears their name, role and organisation
-  (persona text, not a filter).
+- **A page on the person being answered** (Tom, 2026-12-30: "the sheets
+  on people must be in context when addressing people"). A person's page
+  is written from their live `team`, `role`, `organisation`, `culture`,
+  `hours`, `style`, `rules` and `trust` facts only (`memory/facts.py`
+  `PAGE`), never what is asked, owed, decided or held. Each watch run
+  writes the page of each person in the Mac's projects whose page facts
+  changed, by one call on the light seat (`memory.PAGE_WRITING`), to
+  `settings.pages_dir` (the kernel key directory, which a turn's profile
+  denies), its first line the digest of the facts it was written from;
+  a page whose facts have changed since, or not yet written, is read as
+  those facts. Only these bring a page into context, sealed
+  `<confidential>` (for internal use only: never quoted, shown or
+  mentioned to anyone) with one line to record anything new learned about
+  how to work with them (`memory.SEALED`, `REMIND`): a chat prompt, for
+  each sender of a message meant for Valor in it (woken, not an aside),
+  found by their channel id, then their name; a message reaching a
+  running turn, for its sender, once a turn, unless the prompt gave it,
+  from the pages read as the turn starts; and a call, for each
+  participant found by name as they join, read off the call's loop. A
+  sender no alias finds gets one line instead (`memory.NO_PAGE`): look
+  them up, alias them their channel id, and only if no one is there add
+  them. Someone only mentioned brings nothing, and no Brief carries a
+  page or dossier (`tests/test_facts.py`). No one is shown their own
+  dossier or page; asked what Valor knows about them, a person hears
+  their name, role and organisation (persona text, not a filter).
+  Writes Valor starts unprompted (a follow-up on a wake, a new email)
+  carry no page.

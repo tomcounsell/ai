@@ -392,6 +392,12 @@ class Settings:
                 / "performing"),
         )
     )  # fmt: skip
+    # Each person's page as last written (`core/memory.py` `pages`), in the
+    # kernel key directory, which a turn's profile denies: the pages are
+    # every project's people, and a turn reads only its own project's.
+    pages_dir: str = field(
+        default_factory=lambda: _env("VALOR_PAGES", str(Path(_passfile()).parent / "pages"))
+    )
 
     # -- the model provider ---------------------------------------------------
     upstream: str = field(default_factory=lambda: _env("VALOR_UPSTREAM", "https://api.anthropic.com"))

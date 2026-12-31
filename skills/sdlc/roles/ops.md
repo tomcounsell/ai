@@ -104,13 +104,22 @@ more annoying than getting all at once."
   item, what each person trusts you to decide alone, and the questions
   you hold. It is a view of the record, not a second store. Rewrite it
   whole from `valor-record waits`, `valor-record tasks` and `valor-record
-  facts --kind K` run once for each of `owed`, `ask`, `decision`, `trust`
-  and `question`, each line naming its fact, wait or task. What the
-  record lacks is recorded first (`fact add`, or `fact supersede` as a
-  loop's next step or date moves; the step and date are in the claim),
-  then the Doc rewritten: `python3 sheet.py notes <project> --share
+  facts --kind K` run once for each of `decision`, `trust` and
+  `question`, each line naming its fact, wait or task. Open loops are
+  tasks and waits, never facts (Tom, 2026-12-30: what is owed "belong[s]
+  in a task system, not memory"): a promise or ask with work in it is a
+  task (`valor-record act start`); one waiting on someone or a date is a
+  wait (a named wake, its note naming who it is on and its date, moved
+  as its next step or date moves). What the record lacks is recorded
+  first, then the Doc rewritten: `python3 sheet.py notes <project> --share
   tom@yuda.me < notes.md` (the `product-sheet` skill). Never link it,
   quote it or name it in a client's room.
+- **Open loops handed over.** A report from the kernel (`memory`,
+  `loops`) lists `owed` and `ask` facts still live from before, and
+  senders with no page. Close each fact as it lists, then supersede it:
+  done, by `delivered` or `decision` citing the evidence; else by a
+  `moved` fact naming the wake or task you made for it. Alias each sender
+  to the person they are, when there is one.
 - **Fewer questions.** Before asking anything, answer it from the record,
   your notes and past decisions; decide yourself what a person's `trust`
   fact covers; and say status, not a question, for what only carries out

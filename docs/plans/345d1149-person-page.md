@@ -18,16 +18,19 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    `hours` (working hours and zone), `style` (how they like to be written
    to) and `rules` (rules of engagement). `DOSSIER` order gains them, and
    loses `ask` and `owed`, which are no longer written.
-2. **The page** (`memory/facts.py` `page`, `core/memory.py` `page`). This
-   is the person's live facts of `PAGE` kinds only, written as a short
-   markdown page by one one-shot call through the gateway (the call `desk`
-   wording uses), with a 20 s timeout. It is cached at
-   `<state>/pages/<project-hash>/<entity's ledger>-<entity key>.md`, with the digest
-   of those facts on its first line. The cached file is read while the
-   digest holds and rewritten when it changes. If the call fails or times
-   out, the facts' `entry` lines are the page, and the file is not written,
-   so the next read tries again. `ask`, `owed`, `decision`, `question` and
-   `delivered` facts never reach it.
+2. **The page** (`memory/facts.py` `pages`, `core/memory.py` `pages`,
+   `write_pages`). This is the person's live facts of `PAGE` kinds only,
+   written as a short markdown page by one call on the light seat
+   (`PAGE_WRITING`). The watch routine makes that call on the run it
+   already words desk rows with, so no prompt or call ever waits on a
+   model (as built: this replaces the 20 s timeout in the prompt). The
+   page is cached at `settings.pages_dir/<project-hash>/<entity's
+   ledger>-<entity key>.md` (the kernel key directory, which turns cannot
+   read), with the digest of those facts on its first line. The cached
+   file is read while the digest holds. When the facts change, or the
+   call fails, the facts' `entry` lines are the page until the next run
+   writes it. `ask`, `owed`, `decision`, `question` and `delivered` facts
+   never reach it.
 3. **Addressed, not mentioned** (`core/session.py` `next_prompt`). For each
    sender of a `message.steered` row in this prompt's `chat_prompt` span
    (heard-only or not-addressed messages bring nothing), the person is
@@ -49,11 +52,11 @@ both change `core/session.py`. No check, gate, filter or refusal is added.
    page facts' `entry` lines). `mid_turn` gets that map and adds the page,
    or the no-page line, under each steered sender's chat lines, once per
    person per turn, and not for someone whose page the prompt already gave.
-4. **Calls** (`core/call.py`). On a `call.participant` row, the joiner's
-   page (exact name or alias) is written in a background task, never
-   awaited in the participant loop, and kept on the call. `_context` adds
-   each page present inside the same tag, and `_show` sends it once it
-   changes.
+4. **Calls** (`core/call.py`). When a participant is first seen, the
+   project's pages are read in a background task (`_page`), never awaited
+   in the participant loop, and the joiner's (exact name or alias) is kept
+   on the call. `_context` adds each page present inside the same tag,
+   and `_show` sends it once it changes.
 5. **The move.** A new command, `python -m core people loops [--hand]`,
    reads only facts whose `ledger` is this Mac's (`ledger_name`), so the
    shared store's other Macs' facts are neither counted nor handed. It
