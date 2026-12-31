@@ -404,7 +404,8 @@ CALL_ADDRESSED = JudgementTask(
     consumer={
         "proceed": "to_valor lets the reply Live began sound (core/call.py, `_judge`); not_to_valor drops it "
         "unheard",
-        "caution": "the reply sounds: a line that may be to him leans answered",
+        "caution": "the reply sounds in a 1:1 or when the line names him (a line that may be to him leans "
+        "answered); in a group an unnamed one is dropped (`Call.group`, call 336ed64467f1)",
     },
     serves="Mission item 1",
     guard="none: the call's turn rule, when Valor speaks (Tom, 2026-11-17: a group call he does not lead), no gate on "

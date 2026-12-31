@@ -1561,7 +1561,7 @@ class Call:
         self.sheet: str | None = None  # the project's backlog Sheet, read as the call starts (`run`)
         self.instructions = {False: "", True: ""}  # the mind's two cuts (`system`), as the call starts
         self.pages: dict[str, str] = {}  # each known person's sealed page, by participant id (`_page`)
-        self.asides = 0  # the lines judged not to Valor with one participant here: two make it a room (`group`)
+        self.asides: set[int] = set()  # the lines judged not to Valor with one participant here: two make a room
         self.socket, self.clock = socket, clock
         # An invited call joined before its start waits for the others, and
         # to be let in, from the start (docs/plans/invite-calls.md).
@@ -1873,7 +1873,7 @@ class Call:
         leaves a 1:1 one (Tom on another app, call bc875b01ad8e). The team around Tom's microphone ran as a
         1:1, read-backs and all (call 336ed64467f1, 2026-12-31). Which cut Live is told (`instruction`),
         whether an unsure line is answered (`_judge`), and whether an answer waits for a pause (`_send`)."""
-        return len(self.present) > 1 or self.asides >= 2
+        return len(self.present) > 1 or len(self.asides) >= 2
 
     @property
     def instruction(self) -> str:
@@ -1986,18 +1986,19 @@ class Call:
             self._spawn(self._verdict(reply, None, f"{name} was not talking to you"))
             return
         before = "\n".join(re.sub(r"^\[[^]]*\] (.*?) \([^)]*\): ", r"\1: ", x) for x in self.lines[max(0, at - 6) : at])
-        self._spawn(self._judge(reply, f"{name}: {text}", before or "(nothing)", bool(self.named.search(text))))
+        self._spawn(self._judge(reply, f"{name}: {text}", before or "(nothing)", bool(self.named.search(text)), at))
 
-    async def _judge(self, reply: Reply, line: str, before: str, named: bool = True) -> None:
+    async def _judge(self, reply: Reply, line: str, before: str, named: bool = True, at: int = -1) -> None:
         """`call.addressed` asked of the line the reply answers: not to him, the reply is dropped
         unheard; to him it may sound; unsure, failed or later than `JUDGE_S`, it may sound when the line
         `named` him or the call is a 1:1, and is dropped in a group (`group`: of three unasked lines said
         in a room, one unsure and two late, call 336ed64467f1). Its result, whenever it comes, counts an
-        aside with one participant here (`asides`)."""
+        aside with one participant here (`asides`), the call's line `at` once however often it is judged
+        (Live asks again after a reply is dropped: one line judged nine times, the live 1:1 test)."""
         from core.judgement_tasks import CALL_ADDRESSED
 
         here = ", ".join(sorted(self.names.get(i, "someone") for i in self.present)) or "no one"
-        if self.asides >= 2 and len(self.present) == 1:
+        if self.group and len(self.present) == 1:
             here += " (several people around one microphone)"
         inputs = {"line": line, "before": before, "here": here}
         # Not cancelled at `JUDGE_S`, which would wait on its record's write: left to finish on its own.
@@ -2007,7 +2008,7 @@ class Call:
         self.metering.add(asking)
         asking.add_done_callback(self.metering.discard)
         if len(self.present) == 1:
-            asking.add_done_callback(self._aside)
+            asking.add_done_callback(lambda done: self._aside(done, at))
         await asyncio.wait({asking}, timeout=JUDGE_S)
         try:
             j = asking.result()
@@ -2019,13 +2020,13 @@ class Call:
         ok = to == "to_valor" or (to is None and (named or not self.group))
         await self._verdict(reply, ok, f"{line.partition(': ')[0]} was not talking to you")
 
-    def _aside(self, asking: asyncio.Future) -> None:
+    def _aside(self, asking: asyncio.Future, at: int) -> None:
         """A judgement done, late or not: a line not to Valor with one participant here is an aside, and
         the second makes the call a group, its cut shown to Live at once (`_show`)."""
         with contextlib.suppress(Exception):
             if asking.result().answered and (asking.result().payload.get("picked") or {}).get("to") == "not_to_valor":
-                self.asides += 1
-                if self.asides == 2:
+                was, _ = self.group, self.asides.add(at)
+                if self.group and not was:
                     _log(f"call {self.id}: one participant is a room: a group call from now")
                     self._spawn(self._show())
 

@@ -1099,7 +1099,7 @@ def test_a_second_aside_judged_after_judge_s_still_makes_the_room_a_group(dsn, t
 
     c, told, done_ = run(go())
     # Late, the second was said as a 1:1's would be; its result, when it came, made the room a group.
-    assert said_texts(done_) == ["Mm."] and c.the.asides == 2
+    assert said_texts(done_) == ["Mm."] and len(c.the.asides) == 2
     assert told.startswith(c.the.instructions[True])
 
 
@@ -1119,8 +1119,30 @@ def test_a_one_to_one_with_one_aside_keeps_its_read_backs_and_answers_an_unsure_
         return c, told, await effects(dsn, c.the.id)
 
     c, told, done_ = run(go())
-    assert not c.the.group and c.the.asides == 1 and said_texts(done_) == ["Forty a seat."]
+    assert not c.the.group and len(c.the.asides) == 1 and said_texts(done_) == ["Forty a seat."]
     assert told.startswith(c.the.instructions[False]) and "read it back in a sentence" in told
+
+
+def test_one_line_judged_again_and_again_is_one_aside_and_the_call_stays_a_one_to_one(dsn, team, quick):
+    """The live 1:1 test (2026-12-31): Live asked again after each dropped reply, and the one line it
+    answered was judged nine times; counted nine asides, the 1:1 turned group. One line is one aside."""
+
+    judge = Judge()
+
+    async def go():
+        c = await in_call(dsn, team, alone(), judge=judge)
+        c.gemini.minds += [["Mm."]]
+        await says(c, TOMS, "Hang on, I'm on the other call.")
+        await settle(c.the)
+        for _ in range(3):  # Live begins replies again to the same line
+            c.gemini.minds.append(["Mm."])
+            c.gemini.play(c.session)
+            await settle(c.the)
+        await finish(c)
+        return c
+
+    c = run(go())
+    assert len(judge.asked) == 4 and len(c.the.asides) == 1 and not c.the.group
 
 
 def test_in_a_group_an_unnamed_line_the_judgement_is_unsure_of_is_not_answered(dsn, team, quick):

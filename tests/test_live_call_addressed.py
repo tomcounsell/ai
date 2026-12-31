@@ -77,6 +77,9 @@ ONE = [
     ("Tom: Hello?", "(nothing)", True),
     ("Tom: What's open for today?", "Valor: Hi Tom.", True),
     ("Tom: Can you check when the release went out?", "Valor: Two decisions are open.", True),
+    # A decision told to him in a 1:1 is to him: he reads it back (Tom, 2026-12-31).
+    ("Tom: Valor, the directory stays on the website for now, and the app gets it later. That's decided.",
+     "(nothing)", True),
 ]  # fmt: skip
 CASES = [(line, before, to, GROUP_HERE) for line, before, to in LINES] + [
     (line, before, to, "Room 4") for line, before, to in ROOM] + [(line, before, to, "Tom") for line, before, to in ONE]

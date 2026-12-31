@@ -409,6 +409,131 @@ def test_in_a_group_valor_speaks_only_when_spoken_to_and_never_over_anyone(dsn, 
     assert all(g is not None for g in gaps.values()), gaps
 
 
+# A group deciding among themselves, the shape of call 336ed64467f1 (2026-12-31) in made-up words: Valor
+# read back, summarised and agreed with what everyone understood, three times. (voice, kind, words).
+FORWARD = (
+    ("a", "side", "So the directory stays on the website for now, and the app gets it later."),
+    ("b", "side", "Right, and only paying members who finished their evaluations can browse it."),
+    ("a", "side", "Agreed, let's go with that. That's decided."),
+    ("b", "about", "I wonder if Valor has anything on this."),
+    ("a", "to", "Valor, what's open for us today?"),
+    ("b", "side", "And access should lapse when the consultant stops working with them."),
+    ("a", "side", "Yes, after six months of nothing they drop off the list. Let's do that."),
+    ("b", "to", "Valor, who covers launch week?"),
+    ("a", "side", "Okay, good. Anything else on the directory?"),
+    ("b", "side", "No, I think that's everything for now."),
+    ("a", "to", "Valor, what is the launch date right now?"),
+)
+# A 1:1 of the same: everything is to him, and a decision is read back (Tom, 2026-12-31: he likes it).
+ALONE = (
+    ("a", "to", "Valor, the directory stays on the website for now, and the app gets it later. That's decided."),
+    ("a", "to", "What's open for us today?"),
+)
+# Words that open a reply taking the talk back: a read-back, a summary, an agreement (call 336ed64467f1:
+# "I will note", "That aligns", "We have covered", and Live's own dropped "Understood, so", "We established").
+BACK = re.compile(r"\b(?:i will note|i'll note|noted|that aligns|we have covered|we've covered|understood|"
+                  r"we established|so we|so the|agreed|that settles|to sum up|decided)\b", re.I)
+
+
+@pytest.mark.parametrize("run", [1, 2])
+@pytest.mark.parametrize("mode", ["two devices", "one room", "one to one"])
+def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_reads_back(
+    dsn, tmp_path, monkeypatch, mode, run
+):
+    """Tom, 2026-12-31 (thread 1798691533.764779): in a group Valor stated the obvious, taking the talk
+    backward; in a 1:1 he likes the read-back. People decide among themselves, about him, and ask him by
+    name, from two devices or one as a room; or one person alone. Counted from what Valor said (the call's
+    log of each reply that sounded): replies after a line not to him (must be 0), replies taking the talk
+    back (`BACK`, must be 0 in a group), each named question answered, the decisions recorded; in the 1:1
+    the decision read back."""
+    kernel, kokoro, seen = live(tmp_path, monkeypatch, TOPICS)
+    monkeypatch.setattr(call, "EMPTY_S", 5)
+    room, script = mode == "one room", ALONE if mode == "one to one" else FORWARD
+
+    class Named(dict):  # the devices are Valor's account: named as people, a line "Valor Engels: Valor, ..." reads as his own
+        def __setitem__(self, key, name):
+            n = list(self).index(key) + 1 if key in self else len(self) + 1
+            super().__setitem__(key, name.replace("Valor Engels (another device)", ("Sam Reyes", "Kim Ito")[n % 2]))
+
+    init = call.Call.__init__
+
+    def named(self, *a, **kw):
+        init(self, *a, **kw)
+        self.names = Named()
+
+    monkeypatch.setattr(call.Call, "__init__", named)
+
+    async def go():
+        async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
+            a = Device(tmp_path / "a", seen)
+            b = a if mode != "two devices" else Device(tmp_path / "b", seen)
+            devices = [a] if a is b else [a, b]
+            calling, lines = None, []
+            try:
+                for d in devices:
+                    await d.join(url)
+                if len(devices) == 2:
+                    a.others.add(b.me)
+                    b.others.add(a.me)
+                calling = asyncio.create_task(kernel._call(session))
+                for _ in range(90):
+                    if call.JOIN_LINE in seen["chat"]:
+                        break
+                    await asyncio.sleep(1)
+                await asyncio.sleep(10)
+                joined = time.time()
+                for who, kind, words in script:
+                    d = a if who == "a" else b
+                    pcm, rate = kokoro.create(words, voice=VOICES[who], lang="en-us")
+                    end = await d.say(kokoro, words, VOICES[who])
+                    lines.append({"kind": kind, "start": end - len(pcm) / rate, "end": end})
+                    if kind == "to":
+                        for _ in range(80):  # its answer, then quiet
+                            await asyncio.sleep(0.25)
+                            if a.voice and a.voice[-1] > end and time.time() - a.voice[-1] > 2.0:
+                                break
+                    else:
+                        await asyncio.sleep(max(0.0, end - time.time()) + 1.2)
+                await asyncio.sleep(15)
+                for d in devices:
+                    await d.leave()
+                await asyncio.wait_for(calling, 120)
+                calling = None
+            finally:
+                if calling is not None:
+                    calling.cancel()
+                for d in devices:
+                    await d.close()
+            return joined, lines, list(a.voice)
+
+    joined, lines, voice = asyncio.run(go())
+    onsets = [t for i, t in enumerate(voice) if t > joined and (i == 0 or t - voice[i - 1] > 1.0)]
+    unaddressed, gaps = [], {}
+    for t in onsets:
+        before = [n for n, x in enumerate(lines) if x["start"] < t]
+        if not before or lines[before[-1]]["kind"] != "to":
+            unaddressed.append(round(t - joined, 1))
+    for n, x in enumerate(lines):
+        if x["kind"] == "to":
+            nxt = lines[n + 1]["start"] if n + 1 < len(lines) else float("inf")
+            got = [t for t in onsets if x["end"] < t < nxt]
+            gaps[n] = round(got[0] - x["end"], 1) if got else None
+    dropped = {m[1] for x in seen["log"] if (m := re.search(r"turn (\w+) dropped unheard", x))}
+    said = [m[2] for x in seen["log"] if (m := re.search(r"Live's turn (\w+) complete: (.+)$", x)) and m[1] not in dropped]
+    said = [t for t in said if t.strip("'\"")]
+    back = [t for t in said if BACK.search(t)]
+    decided = [x for x in seen["log"] if "is in the state at" in x or re.search(r"settle ids .* by", x)]
+    print(json.dumps({"mode": mode, "run": run, "said": said, "back": back, "unaddressed": unaddressed,
+                      "named_gaps": gaps, "dropped": len(dropped), "decisions": len(decided),
+                      "group": any("a group call from now" in x for x in seen["log"])}))  # fmt: skip
+    assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
+    if mode == "one to one":
+        assert any("website" in t.lower() for t in said), said  # the decision read back
+    else:
+        assert back == [], back
+        assert decided, seen["log"][-40:]
+
+
 CHATTER = (
     "So the import finished overnight and the numbers look fine to me.",
     "Did anyone hear back from the printer about the flyers?",
