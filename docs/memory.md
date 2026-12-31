@@ -41,7 +41,7 @@ Mac's own kernel database, as memory's role.
   chat message: a person's `message.received` once intake has bound it to
   a task and that task has run a turn, so it has its project (one bound
   to none makes nothing), each of Valor's
-  `telegram`, `slack`, `whatsapp`, `imessage` and `local` `send_message`
+  `telegram`, `slack`, `whatsapp` and `imessage` `send_message`
   and `email.send` sends once its outcome is `done` (a refused, held or
   failed send never is; a call's are left out), and the kernel's
   `notice.sent` notices from before 2026-11-01. Each is kept verbatim (its
