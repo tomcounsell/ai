@@ -570,7 +570,9 @@ async def _unit(conn, ledger_id: int, projects: dict[str, tuple[str, str]]) -> d
 async def _chat_rows(conn, done: set[int], projects: dict[str, tuple[str, str]]) -> list[dict[str, Any]]:
     """The chat messages memory has not taken, as `memory.chats.take` takes
     them: each `message.received` once intake has bound it (bound to no
-    task: no project), each send of `SENDS` once its outcome is `done`
+    task: no project; bound to a task that has run no turn, whose project a
+    task started by message only gets when provisioned: left untaken until
+    it has), each send of `SENDS` once its outcome is `done`
     (taken by the outcome's row, its text from the intent, or the held row
     for an intent written without it), and each `notice.sent` of the
     kernel's notices before 2026-11-01 with its `notice.requested` text.
@@ -642,11 +644,22 @@ async def _chat_rows(conn, done: set[int], projects: dict[str, tuple[str, str]])
                 speaker="Valor",
                 text=text,
             )
+        if row["task_id"] and not await _turned(conn, row["task_id"]):
+            continue  # its project is settled at its first turn: taken then, as ingest's own rows are
         if row["task_id"] and row["task_id"] not in projects:
             projects[row["task_id"]] = await _project(conn, row["task_id"])
         row["project"], row["client"] = projects.get(row["task_id"] or "", ("", ""))
         rows.append(row)
     return rows
+
+
+async def _turned(conn, task_id: str) -> bool:
+    row = await (
+        await conn.execute(
+            "SELECT 1 FROM events WHERE task_id = %s AND type = 'turn.started' LIMIT 1", (task_id,)
+        )
+    ).fetchone()
+    return row is not None
 
 
 async def chats(conn, complete: Callable[[str], str] | None = None) -> dict[str, Any]:

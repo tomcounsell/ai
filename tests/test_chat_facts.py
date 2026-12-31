@@ -173,6 +173,25 @@ def test_a_quiet_thread_becomes_facts_of_its_projects_recall_only(world):
     assert not any(r["text"] == "the zebra ships on Friday" for r in found["records"])
 
 
+def test_a_message_that_started_a_task_waits_for_its_first_turn(world):
+    """A task started by message has no repo until it is provisioned: its
+    message is taken once the task has run a turn, never dropped."""
+
+    async def seed(conn):
+        task = await tasks.start(conn, tasks.Brief(instruction="zebra request", project={"name": "a"}))
+        await received(conn, "telegram:-1", "1", "zebra request from Tom", task)
+        before = (await memory.ingest(conn))["turns"]
+        provisioned = {"project": {"name": "a", "repo": repo("a"), "client": "acme"}}
+        await ledger.append(conn, task, "workspace.provisioned", {"fields": provisioned})
+        await ledger.append(conn, task, "turn.started", {"turn_id": ledger.new_id(), "state": "plan"})
+        after = (await memory.ingest(conn))["turns"]
+        await memory.chats(conn, Model())
+        return before, after
+
+    assert go(world, seed) == (0, 1)
+    assert facts(world, "a") == ["noted: Pat: zebra request from Tom"]
+
+
 def test_one_chat_with_two_projects_makes_a_thread_of_each(world):
     """A Tom DM carrying a reply bound to an a task, then a message bound to
     a b task: each project's facts come only from its own turns."""

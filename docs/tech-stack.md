@@ -195,7 +195,7 @@ with popoto's extra and is unused. Status: **not used**.
 ### Memory
 
 popoto [20] 1.11.0's Postgres backend, pinned to its main at a03946d6, in the kernel database's schema `memory` under the
-role `valor_memory`, with no Redis I/O and no model calls ([memory.md](memory.md)). The kernel reads
+role `valor_memory`, with no Redis I/O and no model calls but `memory chats`, which extracts chat facts with muse-ember on OpenRouter ([memory.md](memory.md), Chat facts). The kernel reads
 it only through `core/memory.py`. Status: **in use**. Serves the Evidence item "Tom's feedback,
 both directions": the corrections and exemplar ledgers live in the kernel's events table, and
 episodic memory recalls Tom's earlier words into later Briefs of the same project. Retrieved
@@ -489,7 +489,7 @@ is metered like any other task.
 
 **Secrets.** Kernel-held secrets live in the kernel key directory, which
 the sandbox profile denies: the kernel databases' passwords in a libpq
-password file, Jev's key in `judgement-keys`, the OpenAI key in `openai-key` and
+password file, Jev's key in `judgement-keys` (with the OpenRouter key chat facts use, read from 1Password), the OpenAI key in `openai-key` and
 the Gemini key a Meet call and the judgement fallback use in `google-key` beside it, copied from the
 vault `.env` by `python -m core judgement-keys` and `python -m core
 openai-key`, and read from 1Password by `python -m core google-key` ([machine.md](machine.md),

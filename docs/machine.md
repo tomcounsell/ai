@@ -860,7 +860,7 @@ the gateway is for visibility and honest metering, not a hard wall.
 `valor_memory`, and the owner role on the kernel databases live in a libpq
 password file,
 `~/.config/valor-kernel/pgpass` (the `pg_passfile` setting; mode 600), and
-Jev's key in `judgement-keys`, the mail credentials in `mail-keys`, the Slack tokens in `slack-keys`, the OpenAI key in `openai-key`, the Gemini key (Meet and the judgement fallback) in `google-key`, and the optional long-lived Claude
+Jev's key and the OpenRouter key in `judgement-keys`, the mail credentials in `mail-keys`, the Slack tokens in `slack-keys`, the OpenAI key in `openai-key`, the Gemini key (Meet and the judgement fallback) in `google-key`, and the optional long-lived Claude
 token in `claude-token` beside it, paths derived from the password file's
 so the sandbox deny, derived from the same setting, cannot drift from
 them. A Keychain item is readable by a turn through `security`,
