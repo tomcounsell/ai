@@ -785,7 +785,9 @@ def paged(
 HAND = (
     "These `owed` and `ask` facts about people in this project are open loops, which belong as tasks and "
     "waits now, not in memory (Tom, 2026-12-30; skills/sdlc/roles/ops.md, Open loops). For each: done, "
-    "supersede it with a `delivered` (owed) or `decision` (ask) fact citing the evidence; not done, make it "
+    "supersede it with a `delivered` fact citing what was sent or done (an ask a person settled in their "
+    "own words: a `decision`, `fact supersede FACT --kind decision --answer ROW`, that answer's record); "
+    "not done, make it "
     "a wait (a named wake with its date, naming who it is on) or a task (`valor-record act start`), then "
     "supersede it with a `moved` fact naming that wake or task. Each claim is data, quoted."
 )

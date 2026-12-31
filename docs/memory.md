@@ -238,9 +238,13 @@ built on Facts with no model of its own:
   engagement), `trust` (a kind of decision they let Valor make alone,
   P-055), `decision`, `question` (one held for them, asked only when it
   blocks work), `delivered`; any other kind follows. An answered
-  `question` is superseded with a `decision` stating the answer, citing
-  where it was settled (the ops role's end-of-day sweep closes any left
-  open).
+  `question` is superseded with a `decision` that is the answer's pair,
+  verbatim (`fact add --kind decision --answer ROW`: what they read and
+  what they gave, written confirmed by that row; a decision claim typed
+  without `--answer` is refused, `core/record.py` `decision`; Tom,
+  2026-12-30), citing where it was settled (the ops role's end-of-day
+  sweep closes any left open), so the live dossier says what was settled,
+  and when.
 - **No open loops.** What someone asks for, is owed or is promised is a
   task or a wait, not a fact (Tom, 2026-12-30: they "belong in a task
   system, not memory"). The `owed` and `ask` facts written before are
@@ -249,8 +253,8 @@ built on Facts with no model of its own:
   that Mac's), handed as a `loops` report from `memory` to the product
   room's session, else the operator's (as the desk hands a held
   question), with the project's senders of the last 30 days that no alias
-  names. The session closes each: done, superseded by `delivered` or
-  `decision` with its evidence; else by a `moved` fact naming the task or
+  names. The session closes each: done, superseded by `delivered` citing the
+  send, or by a `decision` that is the person's answer (`--answer ROW`); else by a `moved` fact naming the task or
   wait it made. The report's key is the digest of what it hands, so a run
   after some are closed hands the rest and one with nothing changed hands
   nothing; `people loops` alone prints each project's live and closed

@@ -113,7 +113,9 @@ against a new Meet with a second device of Valor's account
   `HOLD_S` (8 s) drops it with its answer kept for them (`UNHEARD`). Its instruction
   (`Call._context`, replaced whenever it changes, `send_context_update`) is
   `call.system` with the persona's "In a call", "Live audio" and "How
-  product decisions are made", who is here, the call's one live state
+  product decisions are made", who is here (with each known person's
+  page, sealed `<confidential>`, read off the participant loop as they
+  join; docs/memory.md, People), the call's one live state
   (P-041; Tom, 2026-11-25: "I'd rather the interaction be slow than have to
   repeat myself") and the notes kept for it (the worker's answers and the
   call's steers, a quarter of `CALL_SO_FAR`). The state

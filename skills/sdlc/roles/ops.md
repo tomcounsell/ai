@@ -117,7 +117,8 @@ more annoying than getting all at once."
 - **Open loops handed over.** A report from the kernel (`memory`,
   `loops`) lists `owed` and `ask` facts still live from before, and
   senders with no page. Close each fact as it lists, then supersede it:
-  done, by `delivered` or `decision` citing the evidence; else by a
+  done, by `delivered` citing what was sent or done, or, for an ask a
+  person settled, by a `decision` that is their answer (`--answer ROW`); else by a
   `moved` fact naming the wake or task you made for it. Alias each sender
   to the person they are, when there is one.
 - **Fewer questions.** Before asking anything, answer it from the record,

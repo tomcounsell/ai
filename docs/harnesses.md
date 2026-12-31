@@ -697,7 +697,8 @@ Claude Code) gets an inbox, `<work_dir>/<task>/steer/<turn>`, beside its TMPDIR
 and named as `VALOR_STEER`. The runner's one notify loop hears both the task's
 stop and each `message.steered` row of the task, and writes every message the
 turn is owed (`session.mid_turn`: after the prompt's `read_upto`, rendered as
-the next prompt would render it; for a chat, with the heard messages before it)
+the next prompt would render it; for a chat, with the heard messages before it,
+and the sender's page once a turn unless the prompt gave it)
 as `<id>.md`. A listening session the database drops (a restart of its
 server, docs/machine.md) is listened again on a new one once the database
 answers, and a stop or steer written meanwhile is caught up; delivery waits

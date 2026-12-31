@@ -997,6 +997,39 @@ def test_a_sheet_that_cannot_be_written_fails_the_run_after_the_watchs_own_work(
     assert "watch.held" in types and "watch.needs" not in types
 
 
+def test_pages_are_written_last_so_one_that_fails_holds_up_no_desk(fresh, heard, tmp_path, monkeypatch):
+    """docs/memory.md, People: the watch writes changed pages on the run that
+    words desk rows, after every desk, so an error in a page leaves the desks
+    written; the calls' run is still closed."""
+    from core import memory
+    from routines.watch import runner as w
+
+    objective = run(new_task(fresh))
+    done = []
+
+    async def keep(conn):
+        done.append("keep")
+
+    async def pass_on(conn):
+        done.append("pass_on")
+
+    async def broken(conn, spec, word):
+        done.append("pages")
+        raise RuntimeError("the page store is full")
+
+    monkeypatch.setattr(w.desk, "keep", keep)
+    monkeypatch.setattr(w.desk, "pass_on", pass_on)
+    monkeypatch.setattr(memory, "write_pages", broken)
+    one = w.workspace.Spec.from_dict({"name": "p", "repo": "https://example.test/p.git", "kind": "plain",
+                                      "suite": "true"})  # fmt: skip
+    here = w.workspace.Spec.here
+    monkeypatch.setattr(w.workspace.Spec, "here", classmethod(lambda cls: [*here(), one]))
+    with pytest.raises(RuntimeError, match="page store"):
+        watch(fresh, objective, Peers(), _empty, sheet=heard.reconcile, asks=tmp_path / "asks")
+    assert done == ["keep", "pass_on", "pages"]
+    assert (tmp_path / "asks" / f"{settings.machine}.json").exists()
+
+
 def test_every_mac_saves_its_asks_and_only_the_main_mac_puts_every_macs_on_the_laptop_tab_last(
     fresh, heard, tmp_path, monkeypatch
 ):

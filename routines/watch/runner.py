@@ -56,7 +56,7 @@ one call on the light seat (`desk.WORDING`), through a gateway this run
 starts only then, on a run of its own, as the `hours` routine titles its
 blocks; on the same run, each person in this Mac's projects whose page
 facts changed has their page written again (`memory.write_pages`,
-`memory.PAGE_WRITING`). A Mac not back
+`memory.PAGE_WRITING`), last, after every desk. A Mac not back
 from its weekly restart is the restart routine's to report
 (`core/restart.py`), in the slot Tom is present for.
 
@@ -328,23 +328,24 @@ def runner(
         say = word(ctx) if word is not None else _Words(ctx)
         try:
             rows = await desk.asks(ctx.conn, say, desk.words(folder), used)
+            desk.save(rows, folder, used)
+            if mine:
+                macs = desk.load(folder)
+                live = {r[desk.ASK_KEY] for rows in macs.values() for r in rows}
+                # An answer tapped meanwhile (`desk_answer.settle`) finds its row before or after this, never during.
+                async with ctx.conn.transaction():
+                    await ledger.lock(ctx.conn, desk_answer.TAB)
+                    decided = await laptop(macs)
+                desk.save_decided(decided, folder, live)
+            # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
+            await desk.keep(ctx.conn)
+            # Each client board's answers, read as its client's account, to its product room (`desk.pass_on`).
+            await desk.pass_on(ctx.conn)
+            # Last, on the same calls' run, so a page that cannot be written holds up no desk.
             await _pages(ctx, say)
         finally:
             if isinstance(say, _Words):
                 await say.close()
-        desk.save(rows, folder, used)
-        if mine:
-            macs = desk.load(folder)
-            live = {r[desk.ASK_KEY] for rows in macs.values() for r in rows}
-            # An answer tapped meanwhile (`desk_answer.settle`) finds its row before or after this, never during.
-            async with ctx.conn.transaction():
-                await ledger.lock(ctx.conn, desk_answer.TAB)
-                decided = await laptop(macs)
-            desk.save_decided(decided, folder, live)
-        # Everyone else's desk among this Mac's projects, from the same waits (`desk.keep`).
-        await desk.keep(ctx.conn)
-        # Each client board's answers, read as its client's account, to its product room (`desk.pass_on`).
-        await desk.pass_on(ctx.conn)
         return getattr(say, "run_id", None)
 
     async def _pages(ctx, say) -> None:

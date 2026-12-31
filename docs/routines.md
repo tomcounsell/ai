@@ -258,7 +258,11 @@ The routines the kernel holds:
   realign kept (`health`'s `kept`) gets one task to land or drop it. A
   repair's end is a quiet result; only its question, for what only Tom
   holds, wakes the operator chat's session. The update's own notice to the
-  failing Mac's session, after three tries, stays as it is.
+  failing Mac's session, after three tries, stays as it is. On the run that
+  words desk rows, each person in this Mac's projects whose page facts
+  changed has their page written again (`memory.write_pages`, one
+  light-seat call each; docs/memory.md, People); a page not written stays
+  as it was, read as its facts, and is tried again next run.
   On the main Mac (the one with an operator chat), each run puts every read
   health's `needs`, its own and each target's, on the "At Valor's Macs" tab
   of Tom's Desk (`core/desk.py`) in one reconcile after its other work: a new need is a
