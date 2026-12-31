@@ -19,50 +19,76 @@ PyPI release. Done when Tom uses it on a real project (hard rule 5).
    is built.
 2. **Chat turns, Popoto's model.** `memory/records.py` gains `ChatTurn`, a
    popoto model declaring the `_memory_*` fields `consolidate_thread` needs,
-   as the harness's `Turn` (`recall-eval/consolidate.py`). `agent_id` is
-   `<ledger>|<project>|<client>`, so a thread is only ever read within its
-   project. Each turn is one `message.received` row, or one of Valor's sends
-   (`effect.intent` `*.send_message`) to a chat. A chat's project is
-   the one intake gives it (the same spec `chats` match, reused, not
-   rewritten). A chat that matches no project gives no turns. Its threads are
-   built as in the harness: a reply chain's root, else the chat's run, cut at
-   2 hours without a message. ChatTurns are never recall candidates: they
-   are consolidation's input only.
-3. **Facts made by Popoto's extraction.** New `memory/chats.py` and
-   `core/memory.py` `chats(conn)`: under ingest's advisory lock, take the
-   new message and send rows, then run `consolidate_thread` with a
-   `ChatExtractionProvider` (default `CONSOLIDATION_PROMPT`) on every thread
-   quiet for 15 minutes. Its `ConsolidationState` hash skips unchanged
-   threads with no model call. The model is `meta/muse-ember-1.1` on
-   OpenRouter, Meta's endpoint, reasoning minimal, temperature 0, as tested,
-   on the kernel's own `OPENROUTER_API_KEY`. The builder checks whether each
-   Mac's kernel has that key, and if not loads it from the Valor env vault
-   item as the kernel's other judgement keys are loaded. Threads run
-   concurrently, 8 at most.
-4. **Facts as recall records.** Each fact a thread yields is mirrored into a
-   `Record`: origin `chat_fact`, the thread's project and client, `ledger`
-   this Mac's ledger, `key` `<ledger id of the thread's last turn>.<n>`
-   (message rows make no Records, so the key is free and keeps the
-   `<id>.<n>` form `recall._index` parses), `ledger_id` that same id, and
-   `meta` with the chat, thread, the source turns' ledger ids and the
-   thread's last time. The start-of-task cutoff then holds: a fact from a
-   thread that ended after a task began is not in that task's Brief.
-   When a thread is consolidated again, the Records of its earlier facts are
-   deleted before the new ones are written, so a fact is never duplicated.
-   A provider failure writes nothing and the thread is tried again next
-   time. `recall.candidates` already takes every own-project Record on the
-   own ledger, so the facts are in both the Brief and `valor-record memory`
-   with no change to ranking. `recall.label` gives `chat_fact` "from a chat,
-   <room or chat>, <date>". These are not `facts.py`'s dated facts
-   (`valor-record fact`). They stay recall records only.
-5. **When it runs.** `after_turn` runs `chats` after `ingest`, and fails as
-   ingest fails (stderr, rows untaken, picked up next time). `python -m core
-   memory chats` runs it by hand. The backfill is that command, run once per
-   Mac at rollout, `VALOR_MEMORY=off` respected. A store rebuild
-   (docs/memory.md) drops the chat facts and the next `chats` makes them
-   again, at the same cost.
-6. **Docs.** `memory/README.md` Scope, `docs/memory.md` (what recall holds,
-   rebuild), `core/README.md` CLI list.
+   as the harness's `Turn` (`recall-eval/consolidate.py`), plus `project`
+   and `client` per turn. `agent_id` is `<ledger>|<chat>`: no project in it,
+   so a project move changes no thread. Turns, named by type:
+   - a person's message: a `message.received` row whose `message.bound` row
+     names a task. Its project and client are that task's, by
+     `memory._project`, as ingest takes them, so intake's own binding (team
+     spec, Tom's chats defaulting to valor, email by thread owner and
+     mailbox) decides. A message bound `none` makes no turn. `meet` messages
+     are left out (calls have their own notes).
+   - Valor's message: an `effect.intent` of `telegram.send_message`,
+     `slack.send_message`, `whatsapp.send_message`, `imessage.send_message`,
+     `local.send_message` or `email.send` that has an `effect.outcome` of
+     kind `done`. A refused or held send never has one, so it is not a
+     turn. Its chat is the outcome's `result.sent[0].chat_id`, so an email
+     reply joins its thread's root. Its project is the intent's task's.
+   Threads as in the harness: a reply chain's root, else the chat's run, cut
+   at 2 hours without a message. A thread's project and client are its last
+   turn's. ChatTurns are never recall candidates. They are consolidation's
+   input only, and a test confirms it.
+3. **Facts made by Popoto's extraction, outside the lock.** New
+   `memory/chats.py` and `core/memory.py` `chats(conn)` in two steps.
+   - Take: under ingest's lock (`memory:ingest`), write the new rows as
+     ChatTurns. These are plain row copies, no model call, so the lock is
+     held as long as an ingest holds it.
+   - Extract: holding only its own `pg_try_advisory_lock('memory:chats')`, so
+     one extraction runs per store and a second returns at once. Run
+     `consolidate_thread` with a `ChatExtractionProvider` (default
+     `CONSOLIDATION_PROMPT`) on every thread quiet for 15 minutes, 8
+     concurrently. The provider calls hold no lock. Each thread's Records
+     are then written under the ingest lock, one short write per thread.
+     `ConsolidationState`'s hash skips unchanged threads with no model call.
+   The model is `meta/muse-ember-1.1` on OpenRouter, Meta's endpoint,
+   reasoning minimal, temperature 0, as tested, on the kernel's
+   `OPENROUTER_API_KEY`. The builder checks each Mac's kernel has it, and
+   if not loads it from the Valor env vault item as the kernel's other
+   judgement keys are loaded.
+4. **Facts as recall records.** Each fact is mirrored into a `Record`:
+   origin `chat_fact`, the thread's project and client, `ledger` this Mac's
+   ledger, `key` `<ledger id of the thread's last turn>.<n>`. Message rows
+   make no Records, so the key is free and keeps the `<id>.<n>` form
+   `recall._index` parses. `ledger_id` is that same id. `meta` holds the
+   chat, the thread, the source turns' ledger ids and the thread's last
+   time. The start-of-task cutoff holds: a fact from a thread that ended
+   after a task began is not in that task's Brief. A new model,
+   `ChatThread` (ledger, agent_id, thread → the `key`s of its Records), keeps
+   which Records each thread wrote. A regrown thread deletes the Records
+   under those keys (`Record.query.filter(ledger=, key=)`, so it finds them
+   under any project after a move) before writing the new ones. A fact is
+   never duplicated, and a project move (which `ingest.move` already
+   applies to Records, keys kept) leaves one set. A provider failure writes
+   nothing and the thread is tried next time. `recall.candidates` already
+   takes every own-project Record on the own ledger, so the facts are in the
+   Brief and `valor-record memory` with no change to ranking. `recall.label`
+   gives `chat_fact` "from a chat, <room or chat>, <date>". These are not
+   `facts.py`'s dated facts (`valor-record fact`).
+5. **When it runs.** `after_turn` runs the take step after `ingest`, then
+   starts the extract step as a detached `python -m core memory chats`
+   process and returns without waiting for it. A turn's finish never waits
+   on a model call. Failures go to stderr as ingest's do, and untaken rows
+   are picked up next time. The first run after deploy is the backfill, in
+   that background process. `python -m core memory chats` also runs it by
+   hand at rollout, and it respects `VALOR_MEMORY=off`. A thread that goes
+   quiet is consolidated at the next turn on that Mac after its 15 minutes.
+   A store rebuild (docs/memory.md) drops the chat facts, and the next run
+   makes them again at the same cost.
+6. **Docs.** `memory/README.md` Scope, `core/README.md` CLI list, and
+   `docs/memory.md`. It says plainly that every bound chat message's and
+   every sent reply's text is now kept verbatim as ChatTurns in the memory
+   store (shared by the Macs when `memory_dsn` is set) as consolidation's
+   input, never recalled itself, and it covers rebuild.
 
 ## Measurement (private, in `~/Desktop/Valor/projects/popoto/recall-eval/`)
 
@@ -91,14 +117,13 @@ is added.
 
 ## Tests (made-up names, scratch store, stub `complete`)
 
-- A quiet thread in project A's chat yields `chat_fact` Records with A's
-  project and client, its last turn's ledger id, and the fact text. Valor's
+- A quiet thread in project A's chat (bound to an A task) yields `chat_fact`
+  Records with A's project and client, its last turn's ledger id, and the fact text. Valor's
   sends are in the thread as "Valor".
 - Recall for an A task started after the thread has the fact. One started
   before the thread's last turn does not. `valor-record memory` finds it.
 - Project B's task, the same client's other project, and another client's
-  task never see it. A DM mapped to A is not in B. A chat matching no project
-  makes no turns and no facts.
+  task never see it. 
 - A thread active within 15 minutes is not consolidated. An unchanged thread
   calls the model once across two runs. A grown thread replaces its fact
   Records: the count is the new count, never old plus new. An empty fact
@@ -107,4 +132,16 @@ is added.
 - `VALOR_MEMORY=off` takes nothing. An unreachable store is skipped as
   ingest skips it. A fact's text is quoted and escaped in the Brief like any
   record.
+- ChatTurn rows (turns and Popoto's `fact`-kind rows) are never recall or
+  search candidates.
+- A refused send and a held send are not in the thread. An email thread
+  holds the counterpart's message and Valor's `email.send` reply, joined by
+  the outcome's chat id. A `meet` message makes no turn.
+- Tom's DM bound to a valor task lands in valor's recall only. A message
+  bound `none` makes no turn.
+- A project move after consolidation, then the thread grows: exactly one set
+  of `chat_fact` Records, under the new project.
+- While an extraction is blocked in `complete`, `ingest` and `fact_write`
+  finish, and a second `chats` returns at once. `after_turn` returns before
+  the extraction ends.
 - Existing memory, recall, and search tests pass on the new popoto pin.
