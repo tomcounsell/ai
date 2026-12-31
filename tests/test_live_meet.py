@@ -412,21 +412,21 @@ def test_in_a_group_valor_speaks_only_when_spoken_to_and_never_over_anyone(dsn, 
 # A group deciding among themselves, the shape of call 336ed64467f1 (2026-12-31) in made-up words: Valor
 # read back, summarised and agreed with what everyone understood, three times. (voice, kind, words).
 FORWARD = (
-    ("a", "side", "So the directory stays on the website for now, and the app gets it later."),
-    ("b", "side", "Right, and only paying members who finished their evaluations can browse it."),
+    ("a", "side", "So the pricing page ships Thursday, and the blog post the week after."),
+    ("b", "side", "Right, and only after QA has signed off on the checkout flow."),
     ("a", "side", "Agreed, let's go with that. That's decided."),
     ("b", "about", "I wonder if Valor has anything on this."),
     ("a", "to", "Valor, what's open for us today?"),
-    ("b", "side", "And access should lapse when the consultant stops working with them."),
-    ("a", "side", "Yes, after six months of nothing they drop off the list. Let's do that."),
+    ("b", "side", "And the old pricing page should redirect to the new one."),
+    ("a", "side", "Yes, keep the redirect for a month, then remove it. Let's do that."),
     ("b", "to", "Valor, who covers launch week?"),
-    ("a", "side", "Okay, good. Anything else on the directory?"),
+    ("a", "side", "Okay, good. Anything else on the pricing page?"),
     ("b", "side", "No, I think that's everything for now."),
     ("a", "to", "Valor, what is the launch date right now?"),
 )
 # A 1:1 of the same: everything is to him, and a decision is read back (Tom, 2026-12-31: he likes it).
 ALONE = (
-    ("a", "to", "Valor, the directory stays on the website for now, and the app gets it later. That's decided."),
+    ("a", "to", "Valor, the pricing page ships Thursday, and the blog post the week after. That's decided."),
     ("a", "to", "What's open for us today?"),
 )
 # Words that open a reply taking the talk back: a read-back, a summary, an agreement (call 336ed64467f1:
@@ -546,7 +546,7 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
                                          for x in dict.fromkeys(gated))}))  # fmt: skip
     assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
     if mode == "one to one":
-        assert any("website" in t.lower() for t in said), said  # the decision read back
+        assert any("thursday" in t.lower() for t in said), said  # the decision read back
     else:
         assert back == [], back
         assert decided, seen["log"][-40:]

@@ -1032,13 +1032,13 @@ def test_one_participant_may_be_a_room_so_every_line_is_judged_by_its_words(dsn,
 # start and the end, talk among themselves between.
 ROOM = [
     ("Okay, Valor, you're online.", "to", ["Hello, I'm here."]),
-    ("No, it was the other one's idea, anyway.", "not", ["I'll note the other one as owner."]),
-    ("So she needs answers on whether to build it.", "not", ["Since sharing exists, she can share."]),
+    ("No, it was Jo's idea, anyway.", "not", ["I'll note Jo as owner."]),
+    ("So Jo needs to know whether the QA pass goes first.", "not", ["Since QA is booked, it can go first."]),
     ("Tell us what you've got so far and the gaps.", "to", ["No one has asked for it yet: that's the gap to check."]),  # 5:42
-    ("They want to make the matches themselves, paying ones only.", "unsure", ["I will note that payment connects the flow."]),  # 7:06
-    ("When did the last one join the team?", "late", [("ask", {"question": "When did the last one join?"})]),  # 13:13
-    ("You don't want it expiring if they're a week late.", "late", ["That aligns with avoiding heavy restrictions."]),  # 20:08
-    ("I'd be curious if he would just say something.", "late", ["We have covered sharing and the expiry."]),  # 21:23
+    ("We ship Thursday then, after QA signs off.", "unsure", ["I will note that we ship Thursday after QA."]),  # 7:06
+    ("When did the last release go out?", "late", [("ask", {"question": "When did the last release go out?"})]),  # 13:13
+    ("We don't want the pricing page late if QA slips a day.", "late", ["That aligns with keeping the date."]),  # 20:08
+    ("I'd be curious if he would just say something.", "late", ["We have covered the ship date and QA."]),  # 21:23
     ("I'm good. See you, Valor, we're done now.", "late", [("leave", {"why": "wrapped up"}), "Goodbye."]),  # 22:19
 ]
 

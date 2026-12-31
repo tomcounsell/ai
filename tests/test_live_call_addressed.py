@@ -73,7 +73,7 @@ ROOM = [
     ("Room 4: Great, thanks. Right, moving on, Jo, how's hiring going?", "Valor: Kim owns it.", False),
     # a decision among the room is theirs (the live room test, 2026-12-31)
     ("Room 4: Agreed, let's go with that. That's decided.",
-     "Room 4: So the directory stays on the website for now and the app gets it later.", False),
+     "Room 4: So the pricing page ships Thursday and the blog post the week after.", False),
 ]  # fmt: skip
 # A 1:1: one person, talking to him.
 ONE = [
@@ -81,9 +81,9 @@ ONE = [
     ("Tom: What's open for today?", "Valor: Hi Tom.", True),
     ("Tom: Can you check when the release went out?", "Valor: Two decisions are open.", True),
     # A decision told to him in a 1:1 is to him: he reads it back (Tom, 2026-12-31).
-    ("Tom: Valor, the directory stays on the website for now, and the app gets it later. That's decided.",
+    ("Tom: Valor, the pricing page ships Thursday, and the blog post the week after. That's decided.",
      "(nothing)", True),
-    ("Tom: Valor, the directory stays on the website for now and the app gets it later. That's decided.",
+    ("Tom: Valor, the pricing page ships Thursday and the blog post the week after. That's decided.",
      "Valor: Valor here, recording for notes.", True),
     ("Tom: Valor, we go with the second vendor. That's decided.", "Valor: Hi Tom.", True),
 ]  # fmt: skip
