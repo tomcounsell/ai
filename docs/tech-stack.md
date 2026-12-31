@@ -39,7 +39,7 @@ outside the model is AI Control [4].
 |---|---|---|
 | Language | Python 3.14, pinned in `.python-version` | in use |
 | Environments and lockfile | uv, `uv.lock` | in use |
-| Runtime dependencies | `psycopg[binary]` 3, `aiohttp`, `telethon`, `popoto[postgres]==1.10.0` | in use |
+| Runtime dependencies | `psycopg[binary]` 3, `aiohttp`, `telethon`, `popoto[postgres]` at main a03946d6 (1.11.0, untagged) | in use |
 | Tests | pytest, real Postgres, a `spend` marker on every live test | in use |
 | Property tests | Hypothesis: the state machine's fold; the effect ceiling down the tree next | in use |
 | Schemas | frozen dataclasses in `core/` | in use; Pydantic open |
@@ -48,7 +48,7 @@ outside the model is AI Control [4].
 | Driver and schema | psycopg 3 async, hand-written SQL, one idempotent `core/schema.sql` | in use |
 | Queue and coordination | Postgres only: advisory locks, `LISTEN`/`NOTIFY` | in use |
 | Redis | none | in use (absent by decision) |
-| Memory | popoto 1.10.0's Postgres backend, schema `memory`, role `valor_memory` | in use in each Mac's kernel database; the shared store across the four Macs built (`memory_dsn`), its host chosen with a second Mac's install |
+| Memory | popoto 1.11.0 (a commit of its main, a03946d6, until that release is tagged)'s Postgres backend, schema `memory`, role `valor_memory` | in use in each Mac's kernel database; the shared store across the four Macs built (`memory_dsn`), its host chosen with a second Mac's install |
 | Model gateway | in-house aiohttp proxy, Anthropic Messages and OpenAI Responses routes | in use |
 | Model prices | a dated table in `core/settings.py` | in use |
 | Model seats | a pinned registry in `core/settings.py`, each seat a harness and a model: frontier, chat, reviewer, light, reviewer_openai; the judgement legs pinned beside it | in use |
@@ -194,7 +194,7 @@ with popoto's extra and is unused. Status: **not used**.
 
 ### Memory
 
-popoto [20] 1.10.0's Postgres backend, pinned, in the kernel database's schema `memory` under the
+popoto [20] 1.11.0's Postgres backend, pinned to its main at a03946d6, in the kernel database's schema `memory` under the
 role `valor_memory`, with no Redis I/O and no model calls ([memory.md](memory.md)). The kernel reads
 it only through `core/memory.py`. Status: **in use**. Serves the Evidence item "Tom's feedback,
 both directions": the corrections and exemplar ledgers live in the kernel's events table, and
