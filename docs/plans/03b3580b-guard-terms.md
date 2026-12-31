@@ -40,7 +40,7 @@ The situational questions (delivered as text, not built), including the ~350 che
 ## Tests (documented behaviour)
 
 - The paragraph is identical in `CLAUDE.md`, the rendered persona, and every directory README (existing test, new text).
-- Every `SEEDED` guard has a term; the five permanent and eight trial ids are as listed.
+- Every `SEEDED` guard has a term; the five permanent and six trial ids are as listed.
 - `due`: a permanent guard years past `expires`, never fired, is not listed; a quiet trial guard past `expires` is; a trial guard fired 10 days ago is not; `nightly.hold` with a `watch.held` row 10 days ago is not, and with one 100 days ago is.
 - `expiry_runner`: a quiet trial guard reaches the `valor` session as one `expiry` notice carrying the guard head; a second run in the same period makes no second notice, including when another guard or a routine review has joined the list (that one gets its own notice); a run 91 days later makes one.
 - `migrate`: a correction 1 with `via` "CLAUDE.md, seeded by migrate" (the live form), and one with "persona/governance.md, seeded by migrate", is each withdrawn once (a second migrate writes nothing) and is gone from `in_force`; a correction 1 not seeded by migrate is untouched; a fresh ledger gets no correction 1.
