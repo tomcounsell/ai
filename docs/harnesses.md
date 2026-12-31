@@ -643,7 +643,8 @@ over time ([memory.md](memory.md), Facts), a POST of the gateway's
 done in the turn, a POST of `record/act` whose outcome it prints
 ([plans/act-then-report.md](plans/act-then-report.md)); `person WORDS`, the dossier of each of
 the project's people a name or loose description fits ([memory.md](memory.md),
-People); and `desk rows NAME` and `desk open NAME --folder F --email E`,
+People); `page NAME`, the sealed page on someone the turn is about to write
+to first, or how to start one, a GET of `record/page`; and `desk rows NAME` and `desk open NAME --folder F --email E`,
 what waits on a person and their desk Sheet made or found, a GET and a POST
 of `record/desk` (`core/desk.py`; here because the turn cannot reach Postgres). The kernel answers it: each harness sets `VALOR_RECORD_URL`, the
 turn's gateway base URL with `/record`, and the gateway's `record/` route

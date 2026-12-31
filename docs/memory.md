@@ -285,7 +285,7 @@ built on Facts with no model of its own:
   `settings.pages_dir` (the kernel key directory, which a turn's profile
   denies), its first line the digest of the facts it was written from;
   a page whose facts have changed since, or not yet written, is read as
-  those facts. Only these bring a page into context, sealed
+  those facts. These bring a page into context, sealed
   `<confidential>` (for internal use only: never quoted, shown or
   mentioned to anyone) with one line to record anything new learned about
   how to work with them (`memory.SEALED`, `REMIND`): a chat prompt, for
