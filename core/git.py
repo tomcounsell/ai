@@ -737,7 +737,7 @@ def replay(
             for meta, path in zip(fields[0::2], fields[1::2], strict=False):
                 _, mode, _, new, status = meta.removeprefix(":").split()
                 if status == "D":
-                    call("update-index", "--force-remove", "--", path, extra_env=index)
+                    call("--literal-pathspecs", "rm", "-q", "--cached", "-f", "--", path, extra_env=index)
                 else:
                     call("update-index", "--add", "--cacheinfo", f"{mode},{new},{path}", extra_env=index)
             tree = call("write-tree", extra_env=index)
