@@ -70,7 +70,8 @@ API as a separate plugin. No code was copied; the practice was, and
 Where this differs, and why:
 
 - **stdio JSON-RPC, not localhost HTTP.** The child speaks on its stdin and
-  stdout through `bridges/rpc.py`, the iMessage bridge's mechanism. No
+  stdout through `bridges/rpc.py`, the iMessage bridge's mechanism, and
+  its console output goes to stderr, so stdout carries JSON-RPC only. No
   port, bearer token or pidfile, so Hermes's port-release, pidfile and
   auth-proof fixes do not arise.
 - **The read rule before any download.** Hermes's open policies download a

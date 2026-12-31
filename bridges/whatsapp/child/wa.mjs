@@ -18,6 +18,7 @@
 // its media. It logs nothing but states and counts: Baileys's logger is
 // silent, and no message text, jid or key is written to stderr.
 
+import "./stdio.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -49,6 +50,7 @@ const FAILING_AFTER = 5; // distinct decrypt failures with no success (session_h
 
 const say = (obj) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...obj }) + "\n");
 const note = (method, params) => say({ method, params });
+const show = (line) => process.stdout.write(`${line}\n`); // pair's lines, for the person at the terminal
 const log = (line) => process.stderr.write(`whatsapp child: ${line}\n`);
 
 const kept = new Map(); // message id -> WAMessage, the newest KEEP
@@ -310,15 +312,15 @@ async function pair() {
       if (qr && args.qr) {
         const QR = await import("qrcode");
         await QR.toFile(args.qr, qr, { width: 512 });
-        console.log(`qr: ${args.qr}`);
+        show(`qr: ${args.qr}`);
       }
       if (qr && phone && !asked) {
         asked = true;
         const code = await s.requestPairingCode(phone);
-        console.log(`code: ${code.slice(0, 4)}-${code.slice(4)}`);
+        show(`code: ${code.slice(0, 4)}-${code.slice(4)}`);
       }
       if (connection === "open") {
-        console.log("paired");
+        show("paired");
         setTimeout(() => process.exit(0), 3000); // let creds.update land
       }
       if (connection === "close") {

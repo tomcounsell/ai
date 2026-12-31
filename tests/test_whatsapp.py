@@ -456,3 +456,29 @@ def test_a_link_by_code_or_by_qr_counts_as_paired_for_run_and_pair(creds, paired
     got = subprocess.run([settings.node, str(wa.CHILD / "linked.mjs"), "--check"], input=json.dumps(creds),
                          capture_output=True, text=True, check=False)  # fmt: skip
     assert got.returncode == (0 if paired else 1), got.stderr
+
+
+def test_console_lines_go_to_stderr_so_stdout_is_json_rpc_only(tmp_path):
+    """libsignal's `console.info("Closing session", ...)` reached the child's
+    stdout and broke `rpc.py`'s JSON reader (#3697): `stdio.mjs`, imported
+    before Baileys, sends console output to stderr, and pair's lines are
+    written to stdout directly."""
+    from core.settings import settings
+
+    script = tmp_path / "child.mjs"
+    script.write_text(
+        f"import {json.dumps(str(wa.CHILD / 'stdio.mjs'))};\n"
+        'console.info("Closing session:", {x: 1}); console.log("Opening session"); console.debug("dbg");\n'
+        'process.stdout.write(JSON.stringify({jsonrpc: "2.0", method: "state", params: {}}) + "\\n");\n'
+    )
+    got = subprocess.run([settings.node, str(script), "run"], capture_output=True, text=True, check=True)
+    assert [json.loads(line) for line in got.stdout.splitlines()] == [
+        {"jsonrpc": "2.0", "method": "state", "params": {}}
+    ]
+    assert "Closing session" in got.stderr and "Opening session" in got.stderr and "dbg" in got.stderr
+
+    source = (wa.CHILD / "wa.mjs").read_text()
+    imports = [line for line in source.splitlines() if line.startswith("import ")]
+    assert imports[0] == 'import "./stdio.mjs";'
+    pair = source.split("async function pair")[1]
+    assert "console." not in source and all(f"show({w}" in pair for w in ("`qr: ", "`code: ", '"paired"'))
