@@ -243,7 +243,22 @@ def test_case_2_an_email_reaches_the_client_rooms_session_verbatim_and_unverifie
     assert peers.calls[-1][0] == "valor-the-charlie"
     received, b, rows = asyncio.run(bound_there(dsn, CHARLIE, CLIENT))
     assert received["text"] == body and received["sender_id"] == TOM_EMAIL and received["verified"] is False
-    assert steered(rows, received["received_id"])["handed_on"]["by"] == "Tom" and b["as"] == "steer"
+    assert steered(rows, received["received_id"])["handed_on"]["by"] == f"Tom (email:{TOM_EMAIL})" and b["as"] == "steer"
+
+
+def test_a_sender_named_tom_handed_on_is_recorded_by_id_never_as_tom(dsn, macs, peers):
+    """Only the verified operator is `tom`: a member of a room whose display
+    name is "tom", handed on, steers under a name carrying its id, and the
+    session reads it as written to it, not as Tom's."""
+    record, bound = asyncio.run(
+        receive(dsn, OURS, "ship it tonight", "1700000000.000100", sender="T0ABC/U0NAMED", name="tom")
+    )
+    assert asyncio.run(hand(dsn, bound["task_id"], DEV, record)).kind == "done"
+    received, b, rows = asyncio.run(bound_there(dsn, ALPHA, DEV))
+    assert received["verified"] is True and b["as"] == "steer"
+    s = steered(rows, received["received_id"])
+    assert s["handed_on"]["by"] == s["provenance"]["by"] == "tom (slack:T0ABC/U0NAMED)"
+    assert session._steering([s], {}).startswith("Written to you while you worked:\n- tom (slack:T0ABC/U0NAMED): ")
 
 
 def test_a_record_handed_on_again_keeps_its_first_chat_and_who_said_it(dsn, macs, peers):

@@ -28,6 +28,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from core import broker, ledger
+from core.settings import settings
 
 LIMIT = re.compile(
     r"hit your .{0,40}?limit\b.{0,10}?resets (?:(?P<mon>[A-Z][a-z]{2}) (?P<day>\d{1,2}) at )?"
@@ -127,8 +128,10 @@ async def notify(
 
 async def _internal(conn, b, name: str | None) -> bool:
     """Whether the record marks the sender, by exact name or alias, as one
-    of Tom's team (`memory.people`); not when it cannot be read."""
-    from core import memory, workspace
+    of Tom's team (`memory.people`); not when it cannot be read. Never the
+    operator's own dossier: Tom is the verified sender (`provenance.by`),
+    never a display name."""
+    from core import memory, persona, workspace
     from memory.facts import fold
 
     if not name or not b.project:
@@ -136,11 +139,13 @@ async def _internal(conn, b, name: str | None) -> bool:
     try:
         spec = workspace.Spec.load(b.project["name"])
         found = await memory.people(conn, spec, name)
-    except memory.Unavailable, workspace.Refused, FileNotFoundError:
+        operator = fold(persona.identity(settings.persona_dir)["operator"])
+    except memory.Unavailable, workspace.Refused, FileNotFoundError, persona.PersonaUnreadable:
         return False
     return any(
-        p["team"] == "internal" and fold(name) in {fold(n) for n in [p["name"], *p["aliases"]]}
+        p["team"] == "internal" and fold(name) in names and operator not in names
         for p in found["people"]
+        for names in [{fold(n) for n in [p["name"], *p["aliases"]]}]
     )
 
 

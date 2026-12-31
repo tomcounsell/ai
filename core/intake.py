@@ -30,7 +30,8 @@ anyone's, binds to it, with no rights by sender, as in the old system:
 one that wakes it is a `message.steered` row, bound `steer`; any other is
 a quiet `message.heard` row, bound `heard`, which reaches the session
 with the next one that wakes it. Each names its sender (`by` is the
-display name, `tom` for Tom; the received row keeps the `sender_id`).
+display name, with its channel id when it reads as Tom; `tom` only for the
+verified operator; the received row keeps the `sender_id`).
 Every message wakes it, except in a chat the spec lists under
 `mentions`, where only one naming Valor (`MENTION`) or replying to a
 post of Valor's, or to a message up a reply chain from one, does; each
@@ -592,6 +593,16 @@ def _from_operator(p: dict[str, Any]) -> bool:
     return False
 
 
+def _named(p: dict[str, Any]) -> str:
+    """Who a message is recorded as: `tom` for the verified operator
+    (`_from_operator`), else the sender's name (else id), carrying the
+    channel id when the name reads as Tom, so only the operator is `tom`."""
+    if _from_operator(p):
+        return "tom"
+    name = p.get("sender_name") or p["sender_id"]
+    return f"{name} ({p['channel']}:{p['sender_id']})" if name.casefold() == "tom" else name
+
+
 def team_spec(p: dict[str, Any]) -> workspace.Spec | None:
     """The project whose team chat the message is in: a group chat or
     someone else's DM a spec of this machine lists, other than Tom's own
@@ -723,7 +734,7 @@ async def _unread(conn, task_id: str | None, p: dict[str, Any]) -> str:
     """What the session hears when a message could not be bound: its words
     quoted, where and who sent it; the error stays on `message.bound`."""
     said = notices.short(p.get("text"), 60)
-    who = "Tom" if _from_operator(p) else (p.get("sender_name") or "someone")
+    who = "Tom" if _from_operator(p) else _named(p) if p.get("sender_name") else "someone"
     sentence = (
         f"{who}'s message {p['message_id']} on {p['channel']}"
         + (f' ("{said}")' if said else "")
@@ -843,7 +854,7 @@ async def _bind(conn, p: dict[str, Any]) -> str | None:
         text = (p.get("text") or "").strip()
         if f"{p['channel']}:{p['chat_id']}" == team.update_chat and UPDATE_COMMAND.fullmatch(text):
             as_ = await _bound(conn, p, None, "update")
-            by = "tom" if _from_operator(p) else (p.get("sender_name") or p["sender_id"])
+            by = _named(p)
             reply = {"channel": p["channel"], "chat_id": p["chat_id"], "message_id": p["message_id"]}
             await request_update(conn, by=by, via=p["channel"], reply=reply)
             return as_
@@ -961,13 +972,7 @@ async def _chat(
             task_id = brief.id
     stop = own and not handed_on and text.casefold() == "stop"
     as_ = await _bound(conn, p, task_id, "stop" if stop else "steer" if wakes else "heard")
-    by = (
-        handed_on["by"]
-        if handed_on
-        else "tom"
-        if _from_operator(p)
-        else (p.get("sender_name") or p["sender_id"])
-    )
+    by = handed_on["by"] if handed_on else _named(p)
     if brief is not None:
         await tasks.start(conn, brief, by=by, via=channel)
         await ledger.lock(conn, f"task:{task_id}")
@@ -1067,7 +1072,9 @@ async def answer_of(conn, m: dict[str, Any], *, asked_post: str | None = None) -
         raise LookupError(
             f"message {m.get('message_id')} answers no post of Valor's: name the post it answers (--asked-post)"
         )
-    by = "Tom" if _from_operator(m) else (m.get("sender_name") or m.get("sender_id") or "someone")
+    by = (
+        "Tom" if _from_operator(m) else _named(m) if m.get("sender_name") or m.get("sender_id") else "someone"
+    )
     return ledger.said(
         await _post_text(conn, post), str(m.get("text") or ""), chose=False, reacted=reaction, by=by,
         via=f"{m['channel']} {'reaction' if reaction else 'message'}", at=str(m.get("sent_at") or ""),

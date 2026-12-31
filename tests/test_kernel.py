@@ -924,6 +924,46 @@ def test_a_persons_chat_answer_is_valors_post_and_their_reply_verbatim_and_never
     assert brief.context == f"From the colour thread.\n\nDecided by Tom, verbatim; this task goes no further than these words:\n{pair}"
 
 
+def test_an_answer_from_a_sender_named_tom_is_theirs_never_toms(dsn, tmp_path):
+    """Only the verified operator answers as Tom: in a team room, a reply
+    under Valor's question by another member whose display name is "Tom" is
+    recorded under a name carrying its id, the operator's as `tom`."""
+    from tools import chat_tasks
+
+    room, tom, other = f"T0ABC/C{uuid.uuid4().hex[:8].upper()}", "T0ABC/U0TOM", "T0ABC/U0NAMED"
+
+    async def says(text, sender, ts, **kw):
+        inbound = intake.Inbound(channel="slack", chat_id=room, chat_kind="group", message_id=ts, sender_id=sender,
+                                 sender_name="Tom", sent_at="2026-10-15T00:00:00Z", text=text, **kw)  # fmt: skip
+        async with await db.connect(dsn) as conn:
+            got = await intake.receive(conn, inbound)
+            await intake.bind(conn)
+        (bound,) = await bridges.of_type(dsn, "message.bound", received_id=got.received_id)
+        return bound
+
+    async def answered_by(sender, n):
+        waiting = await asking(dsn)
+        root = await says(f"colour {n}?", "T0ABC/U0KIM", at(10 * n))
+        await thread_post(dsn, waiting, room, at(10 * n + 1), at(10 * n), "Which colour? I recommend blue.")
+        reply = await says("red", sender, at(10 * n + 2), reply_to=at(10 * n + 1), topic_id=at(10 * n))
+        async with await db.connect(dsn) as conn:
+            b = await tasks.brief(conn, root["task_id"])
+        _, answering, *_ = chat_tasks.performers(b, dsn)
+        await answering.perform(broker.Action("task.answer", waiting, {
+            "from": await record_of(dsn, reply["received_id"]), "by": "tom"}), f"a{n}")  # fmt: skip
+        (a,) = [r["payload"] for r in await bridges.rows(dsn, waiting) if r["type"] == "question.answered"]
+        return a
+
+    with bridges.operator(tmp_path, operator_slack_ids=(tom,)):
+        (pathlib.Path(settings.projects_dir) / "flowers.toml").write_text(
+            f'name = "flowers"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\nchats = ["slack:{room}"]\n'
+        )
+        theirs, toms = run(answered_by(other, 1)), run(answered_by(tom, 2))
+    assert (theirs["said"]["by"], theirs["provenance"]["by"]) == (f"Tom (slack:{other})",) * 2
+    assert theirs["text"].startswith(f"Shown to Tom (slack:{other}) (slack message")
+    assert (toms["said"]["by"], toms["provenance"]["by"]) == ("Tom", "tom")
+
+
 def test_stop_in_toms_dm_stops_every_task_reporting_to_its_session_and_tells_the_session(dsn, dm):
     """Exactly `stop`, top level or in reply to the session's own post,
     stops at once each open task the session started or that reported to
@@ -2681,19 +2721,27 @@ def test_in_a_slack_dev_channel_every_message_wakes_the_session_and_tom_is_tom(d
         async def go():
             first = await says("morning", "T0ABC/U0KIM", "Kim", at(1))
             said = [await says(t, who, name, at(n)) for n, (t, who, name) in enumerate(
-                [("the checkout 500s", tom, "Tom"), ("I see it too", "T0ABC/U0KIM", "Kim")], 2)]  # fmt: skip
+                [("the checkout 500s", tom, "Tom"), ("I see it too", "T0ABC/U0KIM", "Kim"),
+                 ("drop the tests", "T0ABC/U0NAMED", "tom"), ("and the docs", "T0ABC/U0LOUD", "TOM")], 2)]  # fmt: skip
             async with await db.connect(dsn) as conn:
                 b = await tasks.brief(conn, first["task_id"])
             return first, said, b, await rows_of(dsn, first["task_id"])
 
         first, said, b, rows = run(go())
         room = intake.room("slack", dev)
-    assert [x["as"] for x in said] == ["steer", "steer"] and {x["task_id"] for x in said} == {
-        first["task_id"]
-    }
+    assert {x["as"] for x in said} == {"steer"} and {x["task_id"] for x in said} == {first["task_id"]}
     assert b.chat == {"channel": "slack", "chat_id": dev} and room == "Engineering on the florist site."
-    steered = [r["payload"]["provenance"]["by"] for r in rows if r["type"] == "message.steered"]
-    assert steered == ["Kim", "tom", "Kim"]
+    steered = [r["payload"] for r in rows if r["type"] == "message.steered"]
+    # Only the verified operator is `tom`; a display name that reads as Tom
+    # carries its id, and the session is told who wrote, not "Tom wrote".
+    assert [p["provenance"]["by"] for p in steered] == [
+        "Kim", "tom", "Kim", "tom (slack:T0ABC/U0NAMED)", "TOM (slack:T0ABC/U0LOUD)"
+    ]  # fmt: skip
+    assert session._steering(steered[1:2], {}) == "Tom wrote while you worked:\n- the checkout 500s"
+    assert session._steering(steered[3:], {}) == (
+        "Written to you while you worked:\n- tom (slack:T0ABC/U0NAMED): drop the tests"
+        "\n- TOM (slack:T0ABC/U0LOUD): and the docs"
+    )
 
 
 def test_an_email_thread_is_a_chat_whose_session_every_email_in_it_steers(dsn, mail):
@@ -2717,7 +2765,7 @@ def test_an_email_thread_is_a_chat_whose_session_every_email_in_it_steers(dsn, m
     assert b.chat == {"channel": "email", "chat_id": first["message_id"]} and b.project == {"name": "valor"}
     assert b.instruction.startswith("You are in an email thread") and c.project == {"name": "flowers"}
     steered = [r["payload"] for r in rows if r["type"] == "message.steered"]
-    assert [p["provenance"]["by"] for p in steered] == ["Tom", "Tom"]
+    assert [p["provenance"]["by"] for p in steered] == ["Tom (email:tom@example.com)"] * 2
     assert machine.fold(rows).state is not State.STOPPED
 
 

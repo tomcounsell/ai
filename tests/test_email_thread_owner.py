@@ -169,7 +169,7 @@ def test_toms_reply_in_a_project_rooms_thread_steers_the_room_session_on_its_mac
         room,
     )
     assert none_yet == []
-    assert [s["provenance"]["by"] for s in steered] == ["Tom", "Pat"]
+    assert [s["provenance"]["by"] for s in steered] == [f"Tom (email:{bridges.OPERATOR_EMAIL})", "Pat"]
     assert {s["thread_tag"] for s in steered} == {f"an email in the thread {root}"}
     assert [a["as"] for a in after] == ["steer", "steer"] and after[0]["task_id"] == after[1][
         "task_id"

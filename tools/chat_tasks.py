@@ -331,7 +331,7 @@ class TaskSteer(_ChatTask):
         first = m.get("handed_on") or {
             "chat": found[0]["chat"], "channel": m["channel"], "message_id": m["message_id"],
             "verified": bool(m.get("verified")),
-            "by": "tom" if intake._from_operator(m) else (m.get("sender_name") or m["sender_id"]),
+            "by": intake._named(m),
         }  # fmt: skip
         keep = ("chat", "channel", "message_id", "verified", "by")
         handed_on = {

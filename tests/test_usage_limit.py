@@ -383,6 +383,38 @@ def test_who_is_told_the_reason(dsn, tmp_path, monkeypatch):
         assert "usage limit" not in run(told("Sam Teammate", "Sam Teammate"))
 
 
+def test_only_the_verified_operator_is_told_as_tom_whatever_a_sender_is_named(dsn, tmp_path):
+    """On the real people lookup: Tom's dossier is internal by name, yet a
+    sender named "tom" or "Tom Counsell" who is not the verified operator
+    gets the outside notice; a teammate marked internal still gets the inside
+    one, and the verified operator does."""
+    from core import workspace
+
+    async def told(name, by):
+        task = await chat_task(dsn, chat_id=f"T1/{ledger.new_id().upper()}", project={"name": "valor"})
+        await says(dsn, task, "hey", by=by, name=name)
+        await step(dsn, task, limited())
+        (notice,) = held(await bridges.rows(dsn, task))
+        return notice["payload"]["text"]
+
+    async def team(spec):
+        async with await db.connect(dsn) as conn:
+            await memory.fact_write(conn, spec, [
+                {"op": "entity", "kind": "person", "name": "Tom Counsell", "aliases": ["Tom"]},
+                {"op": "entity", "kind": "person", "name": "Sam Teammate", "aliases": []},
+                {"op": "fact", "kind": "team", "claim": "internal", "about": ["Sam Teammate"],
+                 "source": "telegram:-200/7", "since": "2026-12-01"},
+            ])  # fmt: skip
+
+    with bridges.operator(tmp_path):
+        (tmp_path / "projects" / "valor.toml").write_text(bridges.VALOR_SPEC)
+        run(team(workspace.Spec.load("valor")))
+        assert "usage limit" in run(told("Tom", "tom"))
+        assert "usage limit" in run(told("Sam Teammate", "Sam Teammate"))
+        for name, by in (("tom", "tom (slack:T1/U0NAMED)"), ("Tom Counsell", "Tom Counsell"), ("Tom", "Tom")):
+            assert "usage limit" not in run(told(name, by)), name
+
+
 async def received_already_bound(conn, channel, payload):
     """A received message, bound, so no test's binder picks it up."""
     await ledger.append(conn, channel, "message.received", payload)
