@@ -47,9 +47,12 @@ to a main commit, no PyPI release. Done when Tom uses it on a real project.
    retries next run. Recall's candidates already take them. No ranking
    change. `recall.label` reads "from a chat, <room>, <date>".
 6. **When.** `after_turn` takes, then starts `python -m core memory chats`
-   detached, without waiting. The first run is the backfill. It also runs by
-   hand at rollout and respects `VALOR_MEMORY=off`. A thread is consolidated
-   at the first turn on its Mac after its quiet 15 minutes.
+   detached when a thread is due, without waiting; so does each watch run
+   (every 30 minutes), so a quiet Mac's threads still get facts. The first
+   run is the backfill. It respects `VALOR_MEMORY=off`. A message is taken
+   only once its `message.bound` exists and a send only once its `done`
+   outcome does, so a reply whose outcome lands after the turn is taken by
+   the next ingest. Turns and Records are kept under `moved(project)`.
 7. **Docs.** `memory/README.md`, `core/README.md`, `docs/memory.md`: every
    bound message and sent reply or notice is kept verbatim as ChatTurns in
    the memory store (shared when `memory_dsn` is set), never recalled itself.
