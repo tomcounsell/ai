@@ -174,6 +174,9 @@ HARNESS = {State.PLAN, State.CRITIQUE, State.BUILD, State.CHECKS, State.PATCH}
 # Started whenever ready, outside `max_turns`: a question to Tom (clarify)
 # never waits on the build of another task.
 AT_ONCE = {State.JUDGE, State.CLARIFY, State.MERGE}
+# A background step whose last row is older than this is served as foreground,
+# in ready order (docs/routines.md, "Background work").
+BACKGROUND_WAIT = timedelta(hours=1)
 LABEL = "com.valor.kernel"
 # A bridge's lock connection (`core.bridge.serve`): its channel, and its stamp.
 BRIDGE_CONNECTION = re.compile(r"valor-([a-z]+)(?:@([0-9a-z]+))?")
@@ -1295,7 +1298,8 @@ class Kernel:
             self.since.pop(task_id, None)
             await self.settle(task_id)
             return False
-        latest = max((r["id"] for r in rows if not ledger.quiet(r)), default=0)
+        last = max((r for r in rows if not ledger.quiet(r)), key=lambda r: r["id"], default=None)
+        latest = last["id"] if last else 0
         self.since[task_id] = latest
         if task_id in self.parked:
             if latest <= self.parked[task_id]:
@@ -1316,7 +1320,15 @@ class Kernel:
         if f.state in AT_ONCE:
             self._start(task_id, self._step(task_id, latest), latest)
         elif f.state in HARNESS:
-            return (await tasks.background(conn, task_id), latest, task_id)
+            # Background waits behind foreground, but not for an urgent fix nor
+            # past `BACKGROUND_WAIT` after its last row, then it takes its place
+            # in ready order (Cowboy, 2026-12-31: three act-at-once fixes had no
+            # step for 11.5 hours behind a steady stream of foreground steps).
+            waited = last is not None and datetime.now(UTC) - last["at"] > BACKGROUND_WAIT
+            background = await tasks.background(conn, task_id) and not (
+                waited or await tasks.urgent(conn, task_id)
+            )
+            return (background, latest, task_id)
         return None
 
     def _start(self, task_id: str, coro, latest: int) -> None:

@@ -671,6 +671,84 @@ def test_ready_work_runs_foreground_first_then_in_start_order_moved_by_placement
     assert ran == [tom, b, c, a] and after == 4
 
 
+async def _starved(fresh, monkeypatch, *, aged: bool, **routine_kw):
+    """With one slot and two foreground tasks that each write a row every
+    step (so one is always ready), the order four steps go in, as
+    ("f1"|"f2"|"r") labels. With `aged`, every row is past `BACKGROUND_WAIT`."""
+    calls = []
+
+    async def stepping(ctx):
+        calls.append(ctx.task_id)
+        async with await db.connect(ctx.dsn) as conn:
+            await ledger.append(conn, ctx.task_id, "test.moved", {})  # the step's own rows
+        return {"status": "moved"}
+
+    f1, f2 = await new_task(fresh), await new_task(fresh)
+    r = await new_task(fresh, **routine_kw)
+    for t in (r, f1, f2):  # the routine task ready first, as the 01:34 fixes were
+        await scripted.run_judge(fresh, t, "precise")
+    if aged:  # its rows past the wait, as the ledger's `at` cannot be set back
+        monkeypatch.setattr(serve, "BACKGROUND_WAIT", timedelta(0))
+    monkeypatch.setattr(serve, "settings", dataclasses.replace(serve.settings, max_turns=1))
+    kernel = only(serve.Kernel(None, {State.PLAN: stepping}, None, fresh), f1, f2, r)
+    await ticks(kernel, fresh, 4)
+    names = {f1: "f1", f2: "f2", r: "r"}
+    return [names[c] for c in calls]
+
+
+async def _fix_marked(fresh, now: bool) -> str:
+    """A routine's fix task as `findings.start_fix` starts it, under a routine objective."""
+    objective = await new_task(fresh, routine="security")
+    async with await db.connect(fresh) as conn:
+        finding = {"keys": ["security:acme/app:secret:x"], "source": "security"} | (
+            {"now": True} if now else {}
+        )
+        return await tasks.start(
+            conn, tasks.Brief(instruction="fix", parent_id=objective, routine="security", max_effect_class="act"),
+            marker={"sdlc": 1, "finding": finding},
+        )  # fmt: skip
+
+
+def test_an_act_at_once_routine_fix_gets_the_next_slot_while_foreground_keeps_stepping(
+    fresh, op, monkeypatch
+):
+    """Cowboy, 2026-12-31: three `now` fixes from the security review had no
+    step for 11.5 hours while foreground steps kept the slots full."""
+
+    async def go():
+        objective = await new_task(fresh, routine="security")
+        async with await db.connect(fresh) as conn:
+            parent = await tasks.start(  # the `now` mark on an ancestor counts too
+                conn, tasks.Brief(instruction="fix", parent_id=objective, routine="security"),
+                marker={"sdlc": 1, "finding": {"keys": ["k"], "source": "security", "now": True}},
+            )  # fmt: skip
+            urgent = await tasks.urgent(conn, parent), await tasks.background(conn, parent)
+        return urgent, await _starved(fresh, monkeypatch, aged=False, parent_id=parent, routine="security")
+
+    (urgent, background), order = run(go())
+    # Still background work for the catch table (`routines.catches`); foreground only to the scheduler.
+    assert urgent and background
+    assert order[0] == "r"
+
+
+def test_a_routine_step_waits_behind_foreground_until_an_hour_after_its_last_row(fresh, op, monkeypatch):
+    fresh_order = run(_starved(fresh, monkeypatch, aged=False, routine="security"))
+    assert "r" not in fresh_order  # under the hour, foreground first, as before
+    aged_order = run(_starved(fresh, monkeypatch, aged=True, routine="security"))
+    # Past the hour, it takes its place in ready order: ready before both, served first,
+    # then behind the foreground steps ready before its next one.
+    assert aged_order[:3] == ["r", "f1", "f2"]
+
+
+def test_only_a_now_marked_finding_makes_a_routine_task_urgent(fresh):
+    async def go():
+        week, now = await _fix_marked(fresh, False), await _fix_marked(fresh, True)
+        async with await db.connect(fresh) as conn:
+            return [await tasks.urgent(conn, t) for t in (week, now, await new_task(fresh))]
+
+    assert run(go()) == [False, True, False]
+
+
 def test_a_placement_after_a_failed_step_keeps_the_failure_and_its_backoff():
     at = datetime.now(UTC)
     rows_ = [

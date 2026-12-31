@@ -270,6 +270,8 @@ def test_a_note_starts_one_fix_per_finding_in_the_dev_room_and_none_twice_across
     assert asyncio.run(_chat_of(fresh, parent)) == ROOM
     assert "act on it at once" in fixes[0]["instruction"] and "on KEV" in fixes[0]["instruction"]
     assert "not urgent" in fixes[1]["instruction"] and "at once" not in fixes[1]["instruction"]
+    # The `now` fix is marked for the scheduler to serve as foreground; the `week` one is not.
+    assert fixes[0]["marker"]["finding"].get("now") is True and "now" not in fixes[1]["marker"]["finding"]
     for f in fixes:
         assert "follow the project's own practice" in f["instruction"] and "lands by push" in f["instruction"]
         assert "rather than push" in f["instruction"] and "dev room hears" in f["instruction"]
@@ -445,6 +447,7 @@ def test_a_kev_listed_open_alert_starts_one_now_fix_in_the_dev_room_on_any_day(f
     ran = fire(fresh, "dependencies", day, s, GitHub(alerts={"acme/app": [VITE_ALERT]}), kev=Kev(LISTED))
     (fix,) = s.fixes()
     assert fix["marker"]["finding"]["keys"] == KEYS and fix["project"] == "alpha"
+    assert fix["marker"]["finding"]["now"] is True
     assert asyncio.run(_chat_of(fresh, fix["parent"])) == ROOM
     assert "act on it at once" in fix["instruction"]
     for fact in ("npm/vite", "package-lock.json", "(development)", "severity high", "opened 2026-12-17",

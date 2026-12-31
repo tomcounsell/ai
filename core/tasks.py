@@ -797,6 +797,25 @@ async def background(conn, task_id: str) -> bool:
     return await routine_of(conn, task_id) is not None
 
 
+async def urgent(conn, task_id: str) -> bool:
+    """Whether the task or an ancestor was started for a `now` finding (a
+    live secret, an exploited vulnerability: `findings.start_fix`'s
+    `finding.now`), which the scheduler serves as foreground."""
+    row = await (
+        await conn.execute(
+            "WITH RECURSIVE up (id) AS ("
+            "  SELECT %s::text"
+            "  UNION ALL"
+            "  SELECT d.body->>'parent_id' FROM documents d JOIN up ON d.kind = 'task' AND d.id = up.id"
+            "  WHERE d.body->>'parent_id' IS NOT NULL"
+            ") SELECT 1 FROM events e JOIN up ON e.task_id = up.id"
+            " WHERE e.type = 'task.started' AND (e.payload->'finding'->>'now')::boolean LIMIT 1",
+            (task_id,),
+        )
+    ).fetchone()
+    return row is not None
+
+
 # -- the queue (docs/plans/ask-reconciliation.md) ---------------------------------
 
 

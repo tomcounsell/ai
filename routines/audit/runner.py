@@ -312,7 +312,7 @@ async def kev_check(
             parent = await findings.fix_parent(ctx.conn, spec, "now", ctx.objective)
             task, new = await findings.start_fix(
                 ctx.conn, finding, parent=parent, routine=ctx.routine, start_project=ctx.start_project,
-                project=spec.name,
+                project=spec.name, now=True,
             )  # fmt: skip
             (made if new else kept).append(task)
     await ledger.append(

@@ -393,7 +393,12 @@ ninety-day review below asks whether it earned its place.
 
 **Background work.** Work under a task or ancestor with `Brief.routine` is background; everything
 else is foreground. At most `settings.max_turns` harness jobs run at once (`docs/machine.md`), and
-the kernel starts a foreground step before a background one when the slots are short. Nothing a
+the kernel starts a foreground step before a background one when the slots are short. Two
+background steps are served as foreground, in the order steps became ready: a fix started for a
+`now` finding (a live secret or an exploited vulnerability; its `task.started` marker carries
+`finding.now`, on it or an ancestor), and any step an hour after its task's last row
+(`serve.BACKGROUND_WAIT`), so a steady stream of foreground work never starves a routine's task.
+`tasks.background` itself is unchanged, so the catch table still leaves these tasks out. Nothing a
 running turn does is interrupted for it.
 
 ## What a routine may do

@@ -138,6 +138,7 @@ async def start_fix(
     routine: routines.Routine,
     start_project: StartProject,
     project: str | None = None,
+    now: bool = False,
 ) -> tuple[str, bool]:
     """(task id, started). Under the session locks `finding:<key>` for each
     key, taken in sorted order and held through provisioning to
@@ -145,7 +146,8 @@ async def start_fix(
     started False. Otherwise one task starts on `project` (its spec's branch;
     `routines/audit`), else the routine's project and branch, a child of `parent`, at the routine's ceiling and model, with
     `Brief.routine` set (background work) and the marker
-    `{"sdlc": 1, "finding": {"keys", "source"}}`."""
+    `{"sdlc": 1, "finding": {"keys", "source"}}`, with `"now": true` for a
+    `now` finding, which the kernel serves as foreground (`tasks.urgent`)."""
     if not finding.keys:
         raise ValueError("a finding has at least one key")
     if not (project or routine.project):
@@ -161,6 +163,8 @@ async def start_fix(
             if found:
                 return found, False
         marker: dict[str, Any] = {"sdlc": 1, "finding": {"keys": list(finding.keys), "source": routine.name}}
+        if now:
+            marker["finding"]["now"] = True
         task_id = await start_project(
             conn,
             parent=parent,
@@ -264,7 +268,7 @@ async def harvest_note(
             parent = await fix_parent(conn, spec, when, objective)
             task, new = await start_fix(
                 conn, finding(keys, when, said), parent=parent, routine=routine,
-                start_project=start_project, project=project,
+                start_project=start_project, project=project, now=when == "now",
             )  # fmt: skip
             (made if new else kept).append(task)
     gone = sorted({m.group(1) for m in FIXED.finditer(note or "")} & await held_ended(conn, prefix))
