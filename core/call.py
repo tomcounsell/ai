@@ -1977,11 +1977,16 @@ class Call:
         if self.judge is None or reply.typed or (asked and not new):
             return
         reply.verdict = asyncio.get_running_loop().create_future()
+        self._line(reply, late=True)
+
+    def _line(self, reply: Reply, *, late: bool = False) -> None:
+        """`_gate` on the last line heard since Valor last spoke. His own post in the chat since (a group's
+        decision, recorded from the state) is no answer: it dropped his answer to the named question
+        before it (the live group test, 2026-12-31). With none, Live may have begun before its transcript
+        of the words came (`late`): they are waited for (`_late`)."""
         at = next((i for i in range(len(self.lines) - 1, -1, -1) if "] Valor (" not in self.lines[i]), None)
-        # His own post in the chat since (a group's decision, recorded from the state) is no answer: it
-        # dropped his answer to the named question before it (the live group test, 2026-12-31).
         if at is None or any("] Valor (spoke" in x for x in self.lines[at + 1 :]):  # nothing said since he spoke
-            self._spawn(self._verdict(reply, None, "nothing was said to you"))
+            self._spawn(self._late(reply) if late else self._verdict(reply, None, "nothing was said to you"))
             return
         line = self.lines[at]
         name, _, text = line.partition("] ")[2].partition(" (")
@@ -1992,6 +1997,15 @@ class Call:
             return
         before = "\n".join(re.sub(r"^\[[^]]*\] (.*?) \([^)]*\): ", r"\1: ", x) for x in self.lines[max(0, at - 6) : at])
         self._spawn(self._judge(reply, f"{name}: {text}", before or "(nothing)", bool(self.named.search(text)), at))
+
+    async def _late(self, reply: Reply) -> None:
+        """A reply begun on words its transcript had not yet brought (`LAG_S`): Live answered "who covers
+        launch week?" before the line came, and it was dropped as said to no one (the live room test,
+        2026-12-31). What comes within `LAG_S` is the line it answers, gated as any; nothing, it is dropped."""
+        await asyncio.sleep(LAG_S)
+        if self.heard.strip() and not reply.dropped:
+            reply.to = await self._close_stretch() or reply.to
+        self._line(reply)
 
     async def _judge(self, reply: Reply, line: str, before: str, named: bool = True, at: int = -1) -> None:
         """`call.addressed` asked of the line the reply answers: not to him, the reply is dropped

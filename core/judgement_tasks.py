@@ -368,8 +368,8 @@ ADDRESSED = JudgementTask(
 # Gemini first: on made-up lines shaped as the 2026-11-30 and 2026-12-02 group calls' cases, 48 of 48
 # right, 0.48 s median (docs/plans/b9cf7466-group-call-ack.md, restored from before f2ed4737b).
 CALL_ADDRESSED_LABELS = {
-    "to_valor": "said to Valor now: the speaker asks him something, tells him something (a decision made, "
-    "news) or greets him, expecting him to answer or take note; a question straight on from his last answer, with no one else addressed; or, with "
+    "to_valor": "said to Valor now: the speaker asks him something, tells him something (by name, a decision "
+    "made or news) or greets him, expecting him to answer or take note; a question straight on from his last answer, with no one else addressed; or, with "
     "one person here and no sign of others with them, what they say",
     "not_to_valor": "not said to him: said to someone else, talk among the others, about him (his name, or he "
     "or him, inside what one person tells another), or quoting or imagining words to him (you could say hey "

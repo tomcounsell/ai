@@ -71,6 +71,9 @@ ROOM = [
      "Room 4: Sure. I think Valor has the notes from last week anyway.", True),
     ("Room 4: And who owns the pricing page?", "Room 4: Valor, what did we decide about the launch date?\nValor: Thursday the ninth.", True),
     ("Room 4: Great, thanks. Right, moving on, Jo, how's hiring going?", "Valor: Kim owns it.", False),
+    # a decision among the room is theirs (the live room test, 2026-12-31)
+    ("Room 4: Agreed, let's go with that. That's decided.",
+     "Room 4: So the directory stays on the website for now and the app gets it later.", False),
 ]  # fmt: skip
 # A 1:1: one person, talking to him.
 ONE = [

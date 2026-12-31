@@ -1165,6 +1165,28 @@ def test_a_post_of_his_own_after_a_named_question_leaves_his_answer_to_it_to_sou
     assert said_texts(run(go())) == ["The support rota is open."]
 
 
+@pytest.mark.parametrize("words", ["Valor, who covers launch week?", None])
+def test_a_reply_begun_before_its_words_were_transcribed_is_gated_on_them_when_they_come(dsn, team, quick, words):
+    """The live room test (2026-12-31): Live answered "who covers launch week?" before its transcript of
+    it came, and the reply was dropped as said to no one. Words within `LAG_S` are the line it answers;
+    none, it is dropped."""
+    judge = Judge(to={"Valor, who covers launch week?"})
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        await talk(c.the, LOGAN, 0.4)
+        c.gemini.minds.append(["Kim covers it."])
+        c.gemini.play(c.session)  # Live begins with no words yet heard
+        await asyncio.sleep(0.1)
+        if words:
+            await push(c.session, heard(words))
+        await settle(c.the)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == (["Kim covers it."] if words else [])
+
+
 def test_in_a_group_an_unnamed_line_the_judgement_is_unsure_of_is_not_answered(dsn, team, quick):
     """With two others, a line straight on from his answer is judged; unsure, it was said (task
     f1996893), and now waits: in a group, only a named line leans answered."""
