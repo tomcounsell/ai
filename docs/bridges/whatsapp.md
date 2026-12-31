@@ -221,6 +221,7 @@ on the resend check.
 
 `bridges/whatsapp/__init__.py` (the bridge: receive, perform, lookup,
 `install`), `child/wa.mjs` (the Baileys child, `run` and `pair`),
+`child/stdio.mjs` (imported first, sends console output to stderr),
 `child/linked.mjs` (whether the creds hold a completed link),
 `child/package.json` and its lockfile, `__main__.py` (`run`, `pair`,
 `install`, `--plist`); `bridges/rpc.py`, shared with iMessage; `tests/test_whatsapp.py`
