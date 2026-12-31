@@ -1,5 +1,5 @@
 """Valor in Google Meet, the kernel's side (docs/plans/meet.md): `meet.join`
-from a group chat opens one call session, reports that Valor is joining
+from a project's chat, group or DM, opens one call session, reports that Valor is joining
 and, once it is in, the link, once; the
 call session runs no turn and owes no notice; its end is written once,
 answers the questions Tom's read-backs settle, refuses what it never
@@ -124,31 +124,79 @@ async def end(dsn, session_id, reason="the call ended", **kw) -> bool:
 # -- joining -----------------------------------------------------------------------
 
 
-def test_meet_join_is_offered_to_a_group_chats_session_and_never_a_dm():
-    """A Telegram group or a Slack channel, with a workspace; never a DM,
-    an email thread, or a task that is no chat session."""
+def test_meet_join_is_offered_to_a_group_chat_or_a_dm_a_project_takes_and_never_another(team, tmp_path):
+    """Tom, 2026-12-31: "To the extent a DM chat is tied to a project, users
+    should be able to have a call same as if it was requested in the
+    respective projects Ops group channel." A group chat, or a DM a spec
+    lists by id (his own Slack DM, the case refused that day) or by a
+    Slack `/*` catch (a person's id, no kind on the Brief), on any channel;
+    never a DM no spec takes, an email thread, a session with no
+    workspace, or a task that is no chat."""
+    (tmp_path / "projects" / "beta.toml").write_text(
+        'name = "beta"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\nchats = ['
+        '"slack:T0ABC/U0TOM", "slack:T0DEF/*", "telegram:179144806", "imessage:+15550001111", '
+        '"whatsapp:+15550002222"]\n'
+    )
 
     def brief(channel, chat_id, workspace="/w"):
         return tasks.Brief(
             instruction="x", workspace=workspace, chat={"channel": channel, "chat_id": chat_id}
         )
 
-    assert meet.group_chat({"channel": "telegram", "chat_id": "-1001234"})
-    assert meet.group_chat({"channel": "slack", "chat_id": "T0ABC/C0123"})
-    assert meet.group_chat({"channel": "slack", "chat_id": "T0ABC/G0123"})
-    assert not meet.group_chat({"channel": "telegram", "chat_id": "179144806"})
-    assert not meet.group_chat({"channel": "slack", "chat_id": "T0ABC/U0123"})
-    assert not meet.group_chat({"channel": "email", "chat_id": "<a@b>"})
-    assert not meet.group_chat(None)
     from core.__main__ import _performers
 
-    offered = _performers(brief("slack", "T0ABC/C0123")).offered("act")
-    assert any(u.startswith("`meet.join`") for u in offered)
-    for b in (brief("slack", "T0ABC/U0123"), brief("telegram", "42"), brief("slack", "T0ABC/C0123", None),
+    def offered(b):
+        return any(u.startswith("`meet.join`") for u in _performers(b).offered("act"))
+
+    for channel, chat_id in [("telegram", "-1001234"), ("slack", "T0ABC/C0123"), ("slack", "T0ABC/G0123"),
+                             ("slack", "T0ABC/U0TOM"), ("slack", "T0DEF/U0ANYONE"), ("telegram", "179144806"),
+                             ("imessage", "+15550001111"), ("whatsapp", "+15550002222")]:  # fmt: skip
+        assert meet.calls_from({"channel": channel, "chat_id": chat_id}), chat_id
+        assert offered(brief(channel, chat_id)), chat_id
+    for chat in [{"channel": "slack", "chat_id": "T0ABC/U0OTHER"}, {"channel": "telegram", "chat_id": "42"},
+                 {"channel": "imessage", "chat_id": "+15559999999"}, {"channel": "email", "chat_id": "<a@b>"},
+                 None]:  # fmt: skip
+        assert not meet.calls_from(chat), chat
+    for b in (brief("slack", "T0ABC/U0OTHER"), brief("telegram", "42"), brief("slack", "T0ABC/U0TOM", None),
               tasks.Brief(instruction="x", workspace="/w")):  # fmt: skip
-        assert not any(u.startswith("`meet.join`") for u in _performers(b).offered("act"))
+        assert not offered(b)
     # A call's own say and post are no turn's to request.
-    assert not any(u.startswith("`meet.") and "join" not in u for u in offered)
+    assert not any(u.startswith("`meet.") and "join" not in u
+                   for u in _performers(brief("slack", "T0ABC/C0123")).offered("act"))  # fmt: skip
+
+
+def test_a_call_asked_in_a_projects_dm_opens_under_that_project_and_answers_in_the_dm(dsn, team, tmp_path):
+    """The call from a listed DM is the group chat's call: under the DM's
+    project, its link and reports to the DM's session and thread."""
+    dm = "T0ABC/U0LOGAN"
+    spec = tmp_path / "projects" / f"{team.project}.toml"
+    spec.write_text(spec.read_text().replace(f'chats = ["slack:{team.chat}"]',
+                                             f'chats = ["slack:{team.chat}", "slack:{dm}"]'))  # fmt: skip
+
+    async def go():
+        inbound = intake.Inbound(channel="slack", chat_id=dm, chat_kind="dm", message_id=at(1),
+                                 sender_id="T0ABC/ULOGAN", sender_name="Logan", sent_at="2026-10-31T02:00:00Z",
+                                 text="Can you call me about the launch?")  # fmt: skip
+        async with await db.connect(dsn) as conn:
+            got = await intake.receive(conn, inbound)
+            await intake.bind(conn)
+        (bound,) = await bridges.of_type(dsn, "message.bound", received_id=got.received_id)
+        async with await db.connect(dsn) as conn:
+            brief = await tasks.brief(conn, bound["task_id"])
+        out = await join(dsn, brief, [])
+        async with await db.connect(dsn) as conn:
+            b = await tasks.brief(conn, out.result["session_id"])
+            info = await call.marker(conn, out.result["session_id"])
+            await call.entered(conn, out.result["session_id"])
+        return brief, out, b, info, await reports(dsn, brief.id)
+
+    brief, out, b, info, got = run(go())
+    assert brief.chat["chat_id"] == dm and meet.calls_from(brief.chat)
+    assert out.kind == "done" and b.project == {"name": team.project}
+    assert info["asked_by"] == {"channel": "slack", "chat_id": dm, "reply_to": at(1), "topic_id": None,
+                                "session": brief.id}  # fmt: skip
+    (link,) = [r for r in got if r["about_key"].endswith(":link")]
+    assert URL in link["text"]
 
 
 def test_a_join_opens_one_call_session_reports_joining_with_no_link_and_starts_its_process(dsn, team):

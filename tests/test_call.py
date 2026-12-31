@@ -4102,6 +4102,17 @@ def test_a_spoken_answer_answers_what_was_asked_with_the_specific_or_says_it_doe
     assert "concrete case behind it" in calls and "How product decisions are made" in calls
 
 
+def test_a_projects_dm_gets_a_call_as_its_group_chat_does():
+    """Tom, 2026-12-31: a DM tied to a project gets a call "same as if it
+    was requested in the respective projects Ops group channel"; the rule
+    that a DM gets none is gone, and a thread-less chat's reply_to is named."""
+    converse = " ".join((Path(__file__).parent.parent / "skills/sdlc/converse.md").read_text().split())
+    calls = converse[converse.index("**Calls.**") : converse.index("**An invited call.**")]
+    assert calls.startswith("**Calls.** In a project's chat, a group or a DM")
+    assert "A DM gets no call" not in converse and "calls start from a group chat" not in converse
+    assert "on iMessage and WhatsApp, which have no threads, the asking message's id" in calls
+
+
 def test_a_call_ask_is_answered_and_joined_in_one_turn_with_notes_from_what_it_holds():
     """Tom, 2026-11-16 (P-033): the link took 2-3 minutes, a wake and a
     reading turn before the join. The turn that sees the ask sends the line

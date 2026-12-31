@@ -1,7 +1,7 @@
 # Google Meet
 
 Valor in a Google Meet call as itself (docs/plans/meet.md): asked for in a
-group chat, it joins first and reads up on the topic while it joins, posts
+project's chat, a group or a DM, it joins first and reads up on the topic while it joins, posts
 the link in that thread once it is in,
 speaks from one Gemini Live session (`gemini-live-1`: it hears, answers and
 speaks; task f65b0b74) when it is addressed, says a worker's answer to a question asked
@@ -24,14 +24,14 @@ against a new Meet with a second device of Valor's account
 
 | Mechanism | Serves |
 |---|---|
-| `meet.join` offered to group chats only; the call has the asking chat's project, room and ceiling | Tom's scope (2026-10-27): anyone in a chat group, never a DM, with that chat's access |
+| `meet.join` offered to group chats and to DMs a project spec takes; the call has the asking chat's project, room and ceiling | Tom's scope (2026-10-27): with that chat's access; 2026-12-31: "To the extent a DM chat is tied to a project, users should be able to have a call same as if it was requested in the respective projects Ops group channel" |
 | Every word said or posted is a `meet.say` or `meet.send_message` effect on the call's session; each written answer's thread copy is the chat's own send | Constraint "Bounded authority, metered spending"; Tom (2026-10-31): written answers in the call and in the thread |
 | The call's end written once, by its process or by the kernel's sweep | Constraint "Reliable stop, recovery, and correction" |
 | Tom's read-backs answer his decisions through the asking chat's session, with no 👍 in chat, 1:1 or group | Tom, 2026-11-25: "Meets display name is trustworthy enough for our purposes" (after a 1:1 call's 👍 held a build 28 minutes) |
 
 ## The pieces
 
-- **`meet.join`** (`act`), a group chat session's: target a Meet link, a
+- **`meet.join`** (`act`), a group chat session's or a project DM's: target a Meet link, a
   Zoom meeting link ([zoom.md](zoom.md)), or
   `new` (`gws meet spaces create`, open to anyone with the link), payload
   the thread asked in (`reply_to`, `topic_id`), `prep`, the session's

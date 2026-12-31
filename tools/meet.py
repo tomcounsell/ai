@@ -1,10 +1,12 @@
 """`meet.join` (`act`): Valor into a Google Meet call, or a Zoom meeting
-from its link (docs/bridges/zoom.md), asked for in a group chat
+from its link (docs/bridges/zoom.md), asked for in a project's chat
 (docs/plans/meet.md).
 
-Offered to the session of a group chat only (Tom, 2026-10-27: anyone in a
-chat group, not a DM): a Telegram group (its id negative) or a Slack
-channel. The target is a Meet link, or `new` for a Meet made now with the
+Offered to the session of a group chat, or of a DM a project spec takes
+(Tom, 2026-12-31: "To the extent a DM chat is tied to a project, users
+should be able to have a call same as if it was requested in the
+respective projects Ops group channel"); a DM no spec takes and an email
+thread get none. The target is a Meet link, or `new` for a Meet made now with the
 Meet API (`gws meet spaces create`), open to anyone with its link, which
 only the asking thread is given, so no one waits to be let in. The payload
 names the thread it was asked in (`reply_to`, Telegram's `topic_id`) and
@@ -37,16 +39,24 @@ from typing import Any
 
 from bridges import zoom
 from bridges.meet import google
-from core import broker, call, channels, db, tasks
+from core import broker, call, channels, db, intake, tasks
 from core.settings import settings
 
 ROOT = Path(__file__).resolve().parents[1]
 MEET_URL = re.compile(r"https://meet\.google\.com/([a-z]+-[a-z]+-[a-z]+)/?(?:\?.*)?")
 
 
-def group_chat(chat: dict[str, str] | None) -> bool:
-    """A group chat (`channels.group`); never a DM."""
-    return bool(chat) and channels.group(chat["channel"], chat["chat_id"])
+def calls_from(chat: dict[str, str] | None) -> bool:
+    """A group chat (`channels.group`), or a DM a project spec on any Mac
+    takes, by its id or a Slack `/*` catch (`intake._taking`); never an
+    email thread."""
+    if not chat or chat["channel"] == "email":
+        return False
+    channel, chat_id = chat["channel"], chat["chat_id"]
+    return (
+        channels.group(channel, chat_id)
+        or intake._taking(channel, chat_id, anywhere=True, kind=chat.get("chat_kind")) is not None
+    )
 
 
 async def create_space(env: dict[str, str] | None = None) -> tuple[str, str]:
@@ -174,5 +184,5 @@ class MeetJoin:
 
 
 def performers(brief: tasks.Brief, dsn: str | None = None) -> list:
-    """`meet.join` for a group chat's session; none for any other task."""
-    return [MeetJoin(brief, dsn)] if group_chat(brief.chat) and brief.workspace else []
+    """`meet.join` for a group chat's session or a project DM's; none for any other task."""
+    return [MeetJoin(brief, dsn)] if calls_from(brief.chat) and brief.workspace else []

@@ -15,7 +15,7 @@ Items 4, 5 and 7's hearing, answering and summary are replaced by
 and speaks, and Gemini summarises the recording.
 
 **Ask.** Tom (2026-10-26, 27, 31): Valor joins Meet like any user from a
-group chat's ask, with that chat's access, and answers when addressed; the
+group chat's ask (2026-12-31: or a DM a project takes), with that chat's access, and answers when addressed; the
 link goes in that thread; written answers go to the Meet chat with a copy
 in the thread; the summary is an attached document, never a long text.
 

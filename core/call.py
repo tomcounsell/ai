@@ -2,7 +2,7 @@
 process that is Valor in it.
 
 **The call session.** `meet.join` (`tools/meet.py`), requested by a group
-chat's session, opens one (`begin`): a root chat session on channel `meet`,
+chat's or a project DM's session, opens one (`begin`): a root chat session on channel `meet`,
 its chat id the meeting code, under the asking chat's project and at its
 ceiling, so its worker has that chat's access (`tasks.dispatch` gives it
 the asking chat's room). Its `task.started` carries `call`: the link,
