@@ -6,7 +6,7 @@ Everything that defines Valor as one identity.
 
 - Identity, voice, and conduct.
 - What acting as Valor means for tone and for what may be sent under Valor's name.
-- One persona: `identity.toml`, `turn.md`, `voice.md`, `conduct.md`, `governance.md`, and `delivery.md`. `core/persona.py` renders them at the head of every turn's text, reading nothing outside this directory; a section `ONLY` names ("In a call", the two team-chat sections) goes only to the kind of turn it is written for (a call's worker, a chat session). `governance.md` holds the governance paragraph and the "Tests are not governance." paragraph in the same words as `CLAUDE.md`. Every fresh session (critique, review, docs) gets a task's persona. A Claude Code subagent gets none of it but the working rules: `governance.md` and the conduct sections `core/persona.py` `WORKER` names (`persona.worker`).
+- One persona: `identity.toml`, `turn.md`, `voice.md`, `conduct.md`, `governance.md`, and `delivery.md`. `core/persona.py` renders them at the head of every turn's text, reading nothing outside this directory; a section `ONLY` names ("In a call", "In a 1:1 call", "In a group call", the two team-chat sections) goes only to the kind of turn it is written for (a call's worker, a chat session). `governance.md` holds the governance paragraph and the "Tests are not governance." paragraph in the same words as `CLAUDE.md`. Every fresh session (critique, review, docs) gets a task's persona. A Claude Code subagent gets none of it but the working rules: `governance.md` and the conduct sections `core/persona.py` `WORKER` names (`persona.worker`).
 - This README is not rendered.
 
 Every outbound message and PR leaves as Valor. There is no per-space identity and no mode that sends as anyone else.
@@ -16,7 +16,7 @@ Governed by [docs/persona.md](../docs/persona.md).
 ## Imports
 
 - Imports nothing. It holds text, not code.
-- Read by: `core/persona.py`, which `core/tasks.py` calls when it renders a turn, and which `core/call.py` calls for the "In a call" and "Live audio" sections of `conduct.md` in a Live call's instruction (`persona.section`). Nothing else reads these files.
+- Read by: `core/persona.py`, which `core/tasks.py` calls when it renders a turn, and which `core/call.py` calls for the "In a call" section with its 1:1 or group one, and "Live audio", of `conduct.md` in a Live call's instruction (`persona.section`). Nothing else reads these files.
 
 ## Effect classes
 

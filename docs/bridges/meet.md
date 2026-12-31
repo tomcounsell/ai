@@ -101,7 +101,13 @@ against a new Meet with a second device of Valor's account
   (`call.addressed`, `Call._judge`); any other is dropped. With one
   participant every line is judged. Judged not to him, the reply is
   dropped before a sound; unsure, failed or later than `JUDGE_S` (2 s), it
-  sounds. A turn the call asked for (a failed post said aloud, a worker's
+  sounds in a 1:1 or when the line named him, and is dropped in a group
+  (`Call.group`): two or more others, or one participant with two lines
+  judged not to him, whenever each judgement finished (a room: the team
+  around Tom's microphone ran as a 1:1, and three restatements no one
+  asked for sounded, one unsure and two late, call 336ed64467f1,
+  2026-12-31; one aside leaves a 1:1 one). In a group a worker's answer
+  waits to be asked for, never said at a pause. A turn the call asked for (a failed post said aloud, a worker's
   answer at a 1:1's pause) with nothing said since, and a typed line's, are
   not judged. A dropped reply has no `meet.say`, its tool calls do nothing
   (`NOT_DONE`; but `leave` when the words name him: "Valor, you can leave"
@@ -112,8 +118,13 @@ against a new Meet with a second device of Valor's account
   sound; the person it answers going on drops it, and talk going on
   `HOLD_S` (8 s) drops it with its answer kept for them (`UNHEARD`). Its instruction
   (`Call._context`, replaced whenever it changes, `send_context_update`) is
-  `call.system` with the persona's "In a call", "Live audio" and "How
-  product decisions are made", who is here (with each known person's
+  `call.system` in its cut for the call (`CUTS`, Tom, 2026-12-31: a 1:1
+  reads decisions back and leads, a group never restates and answers
+  forward), with the persona's "In a call" and "In a 1:1 call" or "In a
+  group call", "Live audio" and "How product decisions are made", both
+  cuts rendered as the call starts and the one for `Call.group` sent
+  whenever it changes (who is here, read every `STATE_S`, or a room's
+  second aside at once), who is here (with each known person's
   page, sealed `<confidential>`, read off the participant loop as they
   join; docs/memory.md, People), the call's one live state
   (P-041; Tom, 2026-11-25: "I'd rather the interaction be slow than have to

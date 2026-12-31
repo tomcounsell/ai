@@ -2798,7 +2798,9 @@ def test_each_kind_of_turn_gets_only_its_own_rooms_sections_from_one_text():
         kind: [persona.section(d, t) for t, k in persona.ONLY.items() if k == kind]
         for kind in ("chat", "call")
     }
-    assert set(persona.ONLY) == {"In a call", "In a team chat", "Writing in a team chat or a DM"}
+    assert set(persona.ONLY) == {
+        "In a call", "In a 1:1 call", "In a group call", "In a team chat", "Writing in a team chat or a DM"
+    }  # fmt: skip
     for title in persona.ONLY:
         assert f"### {title}" not in task and persona.section(d, title)[40:200] not in task
     for kept in ("### Own the outcome", "### Run the project", "### Live audio", "### Take correction",

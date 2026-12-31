@@ -750,16 +750,15 @@ INSTRUCTIONS = (
     "line): plain sentences, never lists, ids or symbols. When nothing is yours to answer, say nothing at "
     "all: you stay silent. Never read a [note] aloud.\n\n"
 
-    '- When to speak is "In a call" below: with one other person, lead the call as it says.\n'
+    "{when}"
     "- The meeting now is the call's one record of what is open and decided: speak on a topic from it. "
     "Follow the person's order. A decided or covered topic stays decided: never ask or "
     "raise it again, under any name, whatever an older line says. Asked what was decided, answer from the "
     "meeting now, with no tool.\n"
     "- When anyone decided something since your last reply (picks an option, says yes or no, says it is "
-    "decided), read it back in a sentence, then call `settle` once for each, after the words. Choosing what "
-    "to discuss, a proposal and your recommendation are no decision. The ids are only those "
-    "`open_decisions` returned; with none, give none. Only Tom settles open decisions; a correction is a new "
-    "`settle`. Nothing follows the read-back in that reply.\n"
+    "decided), {decided} Choosing what to discuss, a proposal and your recommendation are no decision. The "
+    "ids are only those `open_decisions` returned; with none, give none. Only Tom settles open decisions; a "
+    "correction is a new `settle`.{after}\n"
     "- Never name a topic, figure or person that the meeting now, the call or a tool does not hold, nor a "
     "time or effort estimate unless asked: those are Tom's.\n"
     "- Call `settle`, `ask`, `post` or `leave` with your reply.\n"
@@ -782,6 +781,26 @@ INSTRUCTIONS = (
     "because the meeting's scheduled time has passed.\n\n"
     "How you work, from your persona:\n\n{conduct}\n\n{audio}\n\n{process}"
 )
+# The instruction's two cuts (Tom, 2026-12-31, thread 1798691533.764779: in a 1:1 he likes the read-back and
+# the question-answer lead; in a group, stating what everyone understood takes it backward; his 04:55 "does it
+# make sense to bifurcate the system prompt"), with the persona's section of the same name (`system`).
+CUTS = {
+    False: {
+        "section": "In a 1:1 call",
+        "when": '- When to speak is "In a call" and "In a 1:1 call" below: lead the call as they say.\n',
+        "decided": "read it back in a sentence, then call `settle` once for each, after the words.",
+        "after": " Nothing follows the read-back in that reply.",
+    },
+    True: {
+        "section": "In a group call",
+        "when": (
+            '- When to speak is "In a call" and "In a group call" below. Answered, add something new in one '
+            "or two sentences; with nothing new, say nothing.\n"
+        ),
+        "decided": "call `settle` once for each and say nothing of it.",
+        "after": "",
+    },
+}
 NOW_TYPED = "Answer what {name} typed; your reply is posted in the call's chat, not said."
 UNPOSTED = "the call's chat failed, so the room has not seen this; say it aloud now, as it is: {text}"
 # A worker's answer the chat failed is retold, never read out whole: read out, one was a 37.6 s
@@ -956,18 +975,24 @@ def app(kind: str) -> str:
     return "Google Meet" if kind == "Meet" else kind
 
 
-def system(project: str, sheet: bool = False, kind: str = "Meet") -> str:
+def system(project: str, sheet: bool = False, kind: str = "Meet", group: bool = False) -> str:
     """The mind's standing instruction: Valor in the call, its tools, and
-    the persona's "In a call" and "Live audio" sections and its "How
-    product decisions are made" (Valor's own process as the project's ops lead, Tom, 2026-11-13),
-    read as the call starts; with a `sheet`, when to use `backlog`. What
+    the persona's "In a call" section with its 1:1 or group one (`CUTS`, `group`), its "Live audio"
+    and its "How product decisions are made" (Valor's own process as the project's ops lead, Tom,
+    2026-11-13), read as the call starts; with a `sheet`, when to use `backlog`. What
     changes from turn to turn (who is here, the meeting now, the call so
     far) is the turn's own (`Call.prompt`)."""
+    cut = CUTS[group]
     return INSTRUCTIONS.format(
         app=app(kind),
         name=persona.identity(settings.persona_dir)["name"],
         project=project or "Valor",
-        conduct=persona.section(settings.persona_dir, "In a call"),
+        when=cut["when"],
+        decided=cut["decided"],
+        after=cut["after"],
+        conduct=persona.section(settings.persona_dir, "In a call")
+        + "\n\n"
+        + persona.section(settings.persona_dir, cut["section"]),
         audio=persona.section(settings.persona_dir, "Live audio"),
         process=persona.section(settings.persona_dir, "How product decisions are made"),
         backlog=BACKLOG_LINE if sheet else "",
@@ -1534,8 +1559,9 @@ class Call:
         # Run into the next word too ("ValorStop", the transcriber, 2026-11-25).
         self.named = re.compile(rf"(?i:\b(?:{re.escape(first)}|{MISHEARD}))(?:\b|(?=[A-Z]))")
         self.sheet: str | None = None  # the project's backlog Sheet, read as the call starts (`run`)
-        self.instruction = ""  # the mind's (`system`), as the call starts
+        self.instructions = {False: "", True: ""}  # the mind's two cuts (`system`), as the call starts
         self.pages: dict[str, str] = {}  # each known person's sealed page, by participant id (`_page`)
+        self.asides = 0  # the lines judged not to Valor with one participant here: two make it a room (`group`)
         self.socket, self.clock = socket, clock
         # An invited call joined before its start waits for the others, and
         # to be let in, from the start (docs/plans/invite-calls.md).
@@ -1840,6 +1866,19 @@ class Call:
             elif failed:
                 await asyncio.sleep(1)
 
+    @property
+    def group(self) -> bool:
+        """A group call: two or more others here, or one participant who is a room (Tom, 2026-12-30: the
+        team around one microphone), told by two of its lines judged not to Valor (`asides`); one aside
+        leaves a 1:1 one (Tom on another app, call bc875b01ad8e). The team around Tom's microphone ran as a
+        1:1, read-backs and all (call 336ed64467f1, 2026-12-31). Which cut Live is told (`instruction`),
+        whether an unsure line is answered (`_judge`), and whether an answer waits for a pause (`_send`)."""
+        return len(self.present) > 1 or self.asides >= 2
+
+    @property
+    def instruction(self) -> str:
+        return self.instructions[self.group]
+
     def _context(self, *, so_far: bool = False) -> str:
         """What Live is told as its instruction, replaced whenever it changes
         (`_show`): Valor in the call (`system`), who is here, the meeting now
@@ -1853,7 +1892,7 @@ class Call:
             kept.insert(0, text)
         kept += [SAY_ANSWER.format(question=q, answer=a) for q, a in self.say_next]
         notes = "Kept for you:\n" + "".join(f"- {k}\n" for k in kept) if kept else ""
-        here = self._here(sorted(self.names.get(i, "someone") for i in self.present))
+        here = self._here(sorted(self.names.get(i, "someone") for i in self.present), self.group)
         if self.unheard_since is not None:
             here += f"\n{DEAF_NOTE}"
         here += "".join(f"\n\n{self.pages[i]}" for i in sorted(self.present) if i in self.pages)
@@ -1947,14 +1986,19 @@ class Call:
             self._spawn(self._verdict(reply, None, f"{name} was not talking to you"))
             return
         before = "\n".join(re.sub(r"^\[[^]]*\] (.*?) \([^)]*\): ", r"\1: ", x) for x in self.lines[max(0, at - 6) : at])
-        self._spawn(self._judge(reply, f"{name}: {text}", before or "(nothing)"))
+        self._spawn(self._judge(reply, f"{name}: {text}", before or "(nothing)", bool(self.named.search(text))))
 
-    async def _judge(self, reply: Reply, line: str, before: str) -> None:
+    async def _judge(self, reply: Reply, line: str, before: str, named: bool = True) -> None:
         """`call.addressed` asked of the line the reply answers: not to him, the reply is dropped
-        unheard; to him, unsure, failed or later than `JUDGE_S`, it may sound."""
+        unheard; to him it may sound; unsure, failed or later than `JUDGE_S`, it may sound when the line
+        `named` him or the call is a 1:1, and is dropped in a group (`group`: of three unasked lines said
+        in a room, one unsure and two late, call 336ed64467f1). Its result, whenever it comes, counts an
+        aside with one participant here (`asides`)."""
         from core.judgement_tasks import CALL_ADDRESSED
 
         here = ", ".join(sorted(self.names.get(i, "someone") for i in self.present)) or "no one"
+        if self.asides >= 2 and len(self.present) == 1:
+            here += " (several people around one microphone)"
         inputs = {"line": line, "before": before, "here": here}
         # Not cancelled at `JUDGE_S`, which would wait on its record's write: left to finish on its own.
         asking = asyncio.ensure_future(
@@ -1962,6 +2006,8 @@ class Call:
         )
         self.metering.add(asking)
         asking.add_done_callback(self.metering.discard)
+        if len(self.present) == 1:
+            asking.add_done_callback(self._aside)
         await asyncio.wait({asking}, timeout=JUDGE_S)
         try:
             j = asking.result()
@@ -1970,7 +2016,18 @@ class Call:
             _log(f"call {self.id}: turn {reply.id} not judged: {exc!r}")
             to = None
         _log(f"call {self.id}: turn {reply.id} judged {to}")
-        await self._verdict(reply, to != "not_to_valor", f"{line.partition(': ')[0]} was not talking to you")
+        ok = to == "to_valor" or (to is None and (named or not self.group))
+        await self._verdict(reply, ok, f"{line.partition(': ')[0]} was not talking to you")
+
+    def _aside(self, asking: asyncio.Future) -> None:
+        """A judgement done, late or not: a line not to Valor with one participant here is an aside, and
+        the second makes the call a group, its cut shown to Live at once (`_show`)."""
+        with contextlib.suppress(Exception):
+            if asking.result().answered and (asking.result().payload.get("picked") or {}).get("to") == "not_to_valor":
+                self.asides += 1
+                if self.asides == 2:
+                    _log(f"call {self.id}: one participant is a room: a group call from now")
+                    self._spawn(self._show())
 
     async def _verdict(self, reply: Reply, ok: bool | None, why: str) -> None:
         if not ok:
@@ -2202,7 +2259,7 @@ class Call:
         reply under way or waiting for its say's release (a held "shall we ...?" read as quiet, and a view
         was given over it; the kernel's suite under load, 2026-12-30), and no one has spoken for `QUIET_S` since his last reply ended, while `still`
         holds and the one person is here. False when one of those ends first."""
-        while still() and len(self.present) == 1 and not self.leaving.is_set():
+        while still() and len(self.present) == 1 and not self.group and not self.leaving.is_set():
             if (
                 self.out is None and self.reply is None and not self.heard and self.heard_at is None
                 and not any(r.over is not None and not r.over.done() for r in self.replies.values())
@@ -2504,7 +2561,7 @@ class Call:
         done, failed = [], []
         if post.answer and post.aloud:  # said, never posted in the call's chat (`ASKED`); the thread has it
             self.say_next.append(post.answer)
-            if len(self.present) == 1:
+            if len(self.present) == 1 and not self.group:
                 self._spawn(self._answer_when_quiet(post.answer))
         for i, part in enumerate(bridge.split_text("meet", post.text) if not post.aloud else []):
             payload = {"text": part, **({"settles": post.settles} if post.settles and i == 0 else {}),
@@ -2858,7 +2915,7 @@ class Call:
         _log(f"call {self.id}: rejoined")
 
     @staticmethod
-    def _here(names: list[str]) -> str:
+    def _here(names: list[str], group: bool = False) -> str:
         """Who is in the call. With one other person, whatever they say is
         to Valor (Tom's "Hello", unanswered, 2026-11-05); with more, the next
         item waits to be asked for (a settled item's reply opened it, live
@@ -2869,7 +2926,10 @@ class Call:
         addressed" aloud for two minutes while Tom talked to someone on
         another app (call bc875b01ad8e, 2026-12-02; its prompt replayed, 16
         of 150 did so, 0 of 150 with the exception named, and lines to Valor
-        still answered 120 of 120)."""
+        still answered 120 of 120). One participant who is a room (`group`) is a group (call
+        336ed64467f1, 2026-12-31)."""
+        if len(names) == 1 and group:
+            names = [f"{names[0]} (several people around one microphone)", "others in the room"]
         if len(names) == 1:
             return (
                 f"Only {names[0]} is here with you: everything they say is to you, so answer it, unless they "
@@ -3283,7 +3343,7 @@ class Call:
                 self.sheet = next(
                     (m[1] for t in (spec.rooms.values() if spec else []) if (m := SHEET_URL.search(t))), None
                 )
-                self.instruction = system(self.project or "", bool(self.sheet), self.kind)
+                self.instructions = {g: system(self.project or "", bool(self.sheet), self.kind, g) for g in CUTS}
                 lanes += [self._lane(c) for c in (self.live(), self.mix(), self.watch())]
                 await self.leaving.wait()
         except Exception as exc:  # noqa: BLE001  the call ends, saying why

@@ -569,6 +569,14 @@ started. So **Speak when addressed** moves from the call's instruction
 into the persona's "In a call", which a call's worker reads too: in a group, a question is
 Valor's only when it names him or follows his own answer. **A missed
 request is owned** says it missed it and asks the worker in that turn.
+Tom, 2026-12-31: in a group Valor read back, summarised and agreed with
+what everyone understood (call 336ed64467f1: three times, the team around
+one microphone, so run as a 1:1); in a 1:1 he likes the read-back. So the
+1:1 rules ("All they say is to you", "Restate what you heard", "Lead the
+call", moved out of "How product decisions are made" and "Lead a 1:1;
+wait in a group") are "In a 1:1 call", and the group's ("Yours only when
+named", **Forward, never back**, "Don't steer") are "In a group call";
+the call is told "In a call" with one of them (`call.CUTS`).
 The call of 2026-11-25 (P-040) asked Tom for a yes before explaining
 anything, asked one after every answer, including for steps that only
 carried out his approved plan, and asked an item he had turned down three
@@ -765,8 +773,8 @@ workspace): "You are Valor Engels.", the identity fields, `turn.md`,
 `voice.md`, `conduct.md`, `governance.md` (which holds the governance
 paragraph and the "Tests are not governance." paragraph in the same words
 as `CLAUDE.md`), then `delivery.md`. A section written for one kind of
-turn goes only to that kind (`persona.ONLY`, Tom, 2026-12-28): "In a call"
-only to a call's worker, "In a team chat" and "Writing in a team chat or a
+turn goes only to that kind (`persona.ONLY`, Tom, 2026-12-28): "In a call",
+"In a 1:1 call" and "In a group call" only to a call's worker, "In a team chat" and "Writing in a team chat or a
 DM" only to a chat session's working turn; a task's turns and the fresh
 sessions get neither. `render` cuts them at the bounds `persona.section`
 reads, so no text is copied. "Live audio" (Tom, 2026-12-14) is its own

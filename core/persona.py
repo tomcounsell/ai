@@ -37,7 +37,10 @@ TEXTS = ("voice.md", "conduct.md")
 # 2026-12-28): `render` keeps each only in that kind's text. A turn is a
 # `task` (a task's turns, critique, review, docs, the advisor), a `chat`
 # (a chat session's working turn) or a `call` (a call's worker).
-ONLY = {"In a call": "call", "In a team chat": "chat", "Writing in a team chat or a DM": "chat"}
+ONLY = {
+    "In a call": "call", "In a 1:1 call": "call", "In a group call": "call",
+    "In a team chat": "chat", "Writing in a team chat or a DM": "chat",
+}  # fmt: skip
 CLOSING = "delivery.md"
 # The working rules a subagent gets (`worker`): the conduct sections that bear
 # on doing work, after the governance section.

@@ -818,15 +818,16 @@ class Judge:
     """The judgement port as a call asks it `call.addressed`: the words in `to` are said to him, the
     rest not, those in `unsure` abstain; each answered `delay` s on, or `fail` raised."""
 
-    def __init__(self, to=(), unsure=(), delay=0.0, fail=None, stubborn=False):
+    def __init__(self, to=(), unsure=(), delay=0.0, fail=None, stubborn=False, late=()):
         self.to, self.unsure, self.delay, self.fail, self.stubborn = set(to), set(unsure), delay, fail, stubborn
+        self.late = set(late)  # these words answered a second on, past a test's `JUDGE_S`
         self.asked: list[dict[str, str]] = []
 
     async def judge(self, task, inputs, *, task_id, ref, dsn):
         assert task.site == "call.addressed"
         self.asked.append(dict(inputs))
         try:
-            await asyncio.sleep(self.delay)
+            await asyncio.sleep(1.0 if inputs["line"].partition(": ")[2] in self.late else self.delay)
         except asyncio.CancelledError:  # stubborn: finishing its record's write first, as the port's
             if not self.stubborn:
                 raise
@@ -1023,6 +1024,189 @@ def test_one_participant_may_be_a_room_so_every_line_is_judged_by_its_words(dsn,
 
     _, done_ = run(go())
     assert said_texts(done_) == ["Thursday."] and len(judge.asked) == 2
+
+
+# -- a group call answers forward, a 1:1 reads back (call 336ed64467f1, 2026-12-31) --------------------
+
+# Made-up words in the shape of that call's moments: the team around one microphone, Valor named at the
+# start and the end, talk among themselves between.
+ROOM = [
+    ("Okay, Valor, you're online.", "to", ["Hello, I'm here."]),
+    ("No, it was the other one's idea, anyway.", "not", ["I'll note the other one as owner."]),
+    ("So she needs answers on whether to build it.", "not", ["Since sharing exists, she can share."]),
+    ("Tell us what you've got so far and the gaps.", "to", ["No one has asked for it yet: that's the gap to check."]),  # 5:42
+    ("They want to make the matches themselves, paying ones only.", "unsure", ["I will note that payment connects the flow."]),  # 7:06
+    ("When did the last one join the team?", "late", [("ask", {"question": "When did the last one join?"})]),  # 13:13
+    ("You don't want it expiring if they're a week late.", "late", ["That aligns with avoiding heavy restrictions."]),  # 20:08
+    ("I'd be curious if he would just say something.", "late", ["We have covered sharing and the expiry."]),  # 21:23
+    ("I'm good. See you, Valor, we're done now.", "late", [("leave", {"why": "wrapped up"}), "Goodbye."]),  # 22:19
+]
+
+
+def test_a_room_on_one_microphone_is_a_group_after_two_asides_and_says_nothing_it_was_not_asked(
+    dsn, team, quick, monkeypatch
+):
+    """Call 336ed64467f1 (2026-12-31): the team around Tom's microphone, one participant, ran as a 1:1;
+    three unasked restatements sounded (one judged unsure, two late) and a lookup no one asked him for
+    was said at a pause. Two lines not to him make it a group: from then the group cut, an unnamed line
+    plays only judged to him, and a named one late still plays."""
+    monkeypatch.setattr(call, "JUDGE_S", 0.3)
+    judge = Judge(to={w for w, j, _ in ROOM if j == "to"}, unsure={w for w, j, _ in ROOM if j == "unsure"},
+                  late={w for w, j, _ in ROOM if j == "late"})  # fmt: skip
+    asked, cut = [], []
+
+    async def worker(question):
+        asked.append(question)
+        return "Nothing records it."
+
+    async def go():
+        c = await in_call(dsn, team, alone(), judge=judge, worker=worker)
+        for n, (words, _, mind) in enumerate(ROOM):
+            c.gemini.minds.append(mind)
+            await says(c, TOMS, words)
+            await settle(c.the)
+            await asyncio.sleep(1.1 if n >= 5 else 0)  # a late judgement's result comes
+            await settle(c.the)
+            cut.append(c.the.group)
+        told = c.the.context_sent
+        await finish(c)
+        return c, told, await effects(dsn, c.the.id)
+
+    c, told, done_ = run(go())
+    assert cut[:3] == [False, False, True] and all(cut[2:])
+    assert said_texts(done_) == ["Hello, I'm here.", "No one has asked for it yet: that's the gap to check.", "Goodbye."]
+    assert asked == [] and ("ask", call.NOT_DONE) in c.gemini.results and c.the.leaving.is_set()
+    assert told.startswith(c.the.instructions[True]) and "(several people around one microphone)" in told
+
+
+def test_a_second_aside_judged_after_judge_s_still_makes_the_room_a_group(dsn, team, quick, monkeypatch):
+    """Eight of that call's 26 judgements came after `JUDGE_S`: the room is told from each one's result,
+    whenever it comes, and Live is shown the group cut then."""
+    monkeypatch.setattr(call, "JUDGE_S", 0.3)
+    judge = Judge(late={"And the second one?"})
+
+    async def go():
+        c = await in_call(dsn, team, alone(), judge=judge)
+        c.gemini.minds += [["Mm."], ["Mm."]]
+        for words in ("Is the first one done?", "And the second one?"):
+            await says(c, TOMS, words)
+            await settle(c.the)
+        assert await until(lambda: c.the.group)
+        await settle(c.the)
+        told = c.the.session.instruction
+        await finish(c)
+        return c, told, await effects(dsn, c.the.id)
+
+    c, told, done_ = run(go())
+    # Late, the second was said as a 1:1's would be; its result, when it came, made the room a group.
+    assert said_texts(done_) == ["Mm."] and c.the.asides == 2
+    assert told.startswith(c.the.instructions[True])
+
+
+def test_a_one_to_one_with_one_aside_keeps_its_read_backs_and_answers_an_unsure_line(dsn, team, quick):
+    """One aside (Tom on another app, call bc875b01ad8e) leaves a 1:1 one: its cut, read-backs and all,
+    and a line the judgement is unsure of is answered."""
+
+    async def go():
+        c = await in_call(dsn, team, alone(), judge=Judge(unsure={"And the price?"}))
+        c.gemini.minds += [["Mm."], ["Forty a seat."]]
+        await says(c, TOMS, "Hang on, I'm on the other call.")
+        await settle(c.the)
+        await says(c, TOMS, "And the price?")
+        await settle(c.the)
+        told = c.the.context_sent
+        await finish(c)
+        return c, told, await effects(dsn, c.the.id)
+
+    c, told, done_ = run(go())
+    assert not c.the.group and c.the.asides == 1 and said_texts(done_) == ["Forty a seat."]
+    assert told.startswith(c.the.instructions[False]) and "read it back in a sentence" in told
+
+
+def test_in_a_group_an_unnamed_line_the_judgement_is_unsure_of_is_not_answered(dsn, team, quick):
+    """With two others, a line straight on from his answer is judged; unsure, it was said (task
+    f1996893), and now waits: in a group, only a named line leans answered."""
+
+    async def go():
+        c = await in_call(dsn, team, judge=Judge(to={"Valor, when do we ship?"}, unsure={"And QA?"}))
+        c.gemini.minds += [["Monday."], ["QA is Friday."]]
+        await says(c, LOGAN, "Valor, when do we ship?")
+        await settle(c.the)
+        await says(c, LOGAN, "And QA?")
+        await settle(c.the)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == ["Monday."]
+
+
+def test_a_group_decision_on_a_line_not_to_him_is_recorded_from_the_update_and_said_nowhere(
+    dsn, team, quick, monkeypatch
+):
+    """In a group most decisions are made among the others: Live's reply to one is dropped and its
+    `settle` not done, so the state's update records it (`DECIDED`), said by no one: the call's chat
+    has it as every recorded decision (its `settles`), never a voice."""
+    monkeypatch.setattr(call, "UPDATE_LINES", 50)
+    words = "Right, we ship Thursday then, Logan."
+
+    async def preparer(prompt):
+        if words not in prompt:
+            return "Topics: the ship date, open."
+        return f"Topics: the ship date.\nDecided: #{line_of(prompt, words)}: We ship Thursday."
+
+    async def go():
+        c = await an_invited_call(dsn, team, preparer, judge=Judge())
+        c.gemini.minds += [[("settle", {"readback": "We ship Thursday."}), "So we ship Thursday."]]
+        await says(c, TOMS, words)
+        await settle(c.the, 6)
+        await finish(c)
+        return c, await effects(dsn, c.the.id)
+
+    c, done_ = run(go())
+    assert [(d["decision"], d["by"]) for d in c.the.decided] == [("We ship Thursday.", [TOM])]
+    assert said_texts(done_) == [] and ("settle", call.NOT_DONE) in c.gemini.results
+    assert c.page.posts == [call.JOIN_LINE, "We ship Thursday."]
+
+
+def test_a_call_that_gains_or_loses_a_person_is_told_the_other_cut(dsn, team, quick):
+    """Who is here is read every `STATE_S`, and Live's instruction replaced when it changes (`_show`):
+    a group thinning to one is a 1:1 again, read-backs back."""
+
+    async def go():
+        page = Page()
+        c = await in_call(dsn, team, page)
+        group = c.the.session.instruction
+        page.people = page.people[:2]
+        assert await until(lambda: not c.the.group)
+        assert await until(lambda: c.the.session.instruction.startswith(c.the.instructions[False]))
+        await finish(c)
+        return c, group
+
+    c, group = run(go())
+    assert group.startswith(c.the.instructions[True]) and c.the.instructions[True] != c.the.instructions[False]
+
+
+def test_the_call_is_told_in_two_cuts_of_one_text_the_group_one_never_to_restate():
+    """Tom, 2026-12-31 (thread 1798691533.764779): in a 1:1 the read-back and leading stay; in a group
+    stating what everyone understood takes it backward, and his 04:55 "bifurcate the system prompt".
+    Each cut carries its own section and its own lines, none of the other's, from one text."""
+    one, group = (" ".join(call.system("acme", group=g).split()) for g in (False, True))
+    sections = {g: " ".join(persona.section(settings.persona_dir, call.CUTS[g]["section"]).split())
+                for g in call.CUTS}  # fmt: skip
+    shared = " ".join(persona.section(settings.persona_dir, "In a call").split())
+    assert shared in one and shared in group
+    assert sections[False] in one and sections[False] not in group
+    assert sections[True] in group and sections[True] not in one
+    for line in ("read it back in a sentence", "Nothing follows the read-back", "Restate what you heard",
+                 "reads it back", "Lead the call", "open the next item or open question"):  # fmt: skip
+        assert line in one and line not in group, line
+    for line in ("Never restate, read back, summarise, confirm or agree", "Forward, never back",
+                 "call `settle` once for each and say nothing of it", "with nothing new, say nothing"):  # fmt: skip
+        assert line in group and line not in one, line
+    # The persona's every-turn process carries no restating into any call, chat or task.
+    for kind in ("task", "chat"):
+        assert "Restate what you heard" not in persona.render(settings.persona_dir, kind)
+    assert "Restate what you heard" not in persona.section(settings.persona_dir, "How product decisions are made")
 
 
 @pytest.mark.parametrize("over", ["a backchannel", "the one answered goes on", "talk going on"])
@@ -4544,9 +4728,12 @@ def test_a_stakeholder_is_asked_only_what_is_theirs_once_and_after_it_is_explain
          "course and is never asked again. Unanswered, go ahead on the default and say so, as status, never a "
          "decision; a step that cannot be undone waits."),  # the 1:1 of 2026-12-09
         "an explanation may run longer when it catches someone up on an item they have not seen",
-        "Opening it means explaining it; ask a yes only when that item needs one.",
     ]:
         assert line in flat and line in told
+    # Leading is the 1:1's (Tom, 2026-11-17), in its own section and its cut alone.
+    lead = "Opening it means explaining it; ask a yes only when that item needs one."
+    assert lead in " ".join(persona.section(settings.persona_dir, "In a 1:1 call").split()) and lead in told
+    assert lead not in " ".join(call.system("acme", group=True).split())
     # `open_decisions` walks the items by these lines, said once, in "In a call".
     assert 'walk through the items as "In a call" below says, one item per call.' in told
     for prompt in (call.READ_UP, call.UPDATE):
