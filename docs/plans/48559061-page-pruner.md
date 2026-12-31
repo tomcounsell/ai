@@ -23,15 +23,13 @@ check; nothing new refuses.
    close the first (`old`) last, so the note's reverse link names `old`.
    `Fact` gains `merges` (ListField, null) and `undoes` (String, null; item
    4). `_context` maps each merged source to the note, so each source's
-   `history` and `entry` say "superseded by" it. The note's own page entry
-   stays short: its `reason` is "merged N notes", and the sources sit in
-   `merges` and in history, not on the page. Nothing is deleted.
+   `history` and `entry` say "superseded by" it. A page's entries leave out why a fact was superseded (found in build: a shortened note's reason line made the page longer), so a note costs only its label and claim; its sources sit in `merges` and in history. Nothing is deleted.
 2. **Compacting** (`core/memory.py` `compact`, `COMPACTING`, `LIMIT = 1000`).
    A page's size is `len(_plain(p)) / 4` tokens. `_plain` is what a turn
    reads when the written page is stale, labels included. Labels run about
    30 tokens per fact, so the size comes down by cutting the number of facts.
    For each person over `LIMIT`, one call on the light seat gets their live
-   page facts that no confirmation backs, grouped by kind, each numbered
+   page facts this Mac's ledger wrote (critique: a rebuild takes only its own ledger, so a merge across ledgers could find its source missing) that no confirmation backs, grouped by kind, each numbered
    within its group. `team` is left out, and so are confirmed facts, which
    stay verbatim as the person's own answer: a merged note would otherwise
    come back as Valor's guess. The reply is JSON keyed by group, each a list
