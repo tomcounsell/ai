@@ -219,7 +219,7 @@ against a new Meet with a second device of Valor's account
   the group-call judgement of whether a line was to him
   (`call.addressed`), one reply at a time and three sentences at most,
   going on after a sound cut him off, and the next topic as a turn of its own
-  after a read-back. Yudame is no longer respelled for the call's voice:
+  after a 1:1's read-back (a group gets none). Yudame is no longer respelled for the call's voice:
   Live speaks its own audio, so the text cannot be changed before it is
   said.
   A worker's answer to an `ask` made aloud is said, never posted in the
