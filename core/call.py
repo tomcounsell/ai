@@ -1570,6 +1570,7 @@ class Call:
         self.names: dict[str, str] = {}
         self.first_names: list[str] = []  # who was in the call, for its title
         self.present: set[str] = set()  # who else is in the call now
+        self.came: set[str] = set()  # who else was ever in it: none, no notes are made (`summarise`)
         self.heard_last: dict[str, Any] | None = None  # the page's last `heard` (`_deaf`)
         self.unheard_since: float | None = None  # since when audio arrives and goes out as no one's
         self.lost_at = 0.0  # when the page last showed audio arriving as no one's
@@ -2750,7 +2751,7 @@ class Call:
         (`_deaf`) rejoins once, and deaf again leaves. Each round, Live is
         told the context once it has changed (`_show`): who is here, the
         state's update, a worker's answer or a steer."""
-        start, alone, down, seen, came, inside = self.clock(), None, None, set(), set(), self.clock()
+        start, alone, down, seen, inside = self.clock(), None, None, set(), self.clock()
         rejoined = False
         while not self.leaving.is_set():
             state = await self.page.state()
@@ -2764,7 +2765,7 @@ class Call:
                 break
             others = [p for p in state["people"] if not p["me"] and not NOTETAKER.search(p["name"] or "")]
             self.present = {p["id"] for p in others}
-            came |= self.present
+            self.came |= self.present
             mine = next((p["name"] for p in state["people"] if p["me"]), None)
             for p in state["people"]:
                 if p["me"]:
@@ -2787,9 +2788,9 @@ class Call:
                         )
             now = self.clock()
             alone = None if others else alone or now
-            if came and alone is not None and now - alone >= EMPTY_S:
+            if self.came and alone is not None and now - alone >= EMPTY_S:
                 self.leave("everyone else had left")
-            elif not came and now - start >= ALONE_S + self.early:
+            elif not self.came and now - start >= ALONE_S + self.early:
                 self.leave("no one else came")
             up = self.socket is None or self.socket.up
             down = None if up else down or now
@@ -3093,13 +3094,15 @@ class Call:
         """The call kept as Yudame Tools keeps a meeting, with Gemini's
         notes on it: the recording, its transcript and the notes staged
         apart and moved into the store whole, and the summary document
-        beside them. None when nothing was heard or the call was stopped;
-        `{"error"}` when Gemini failed, and no other model writes one."""
+        beside them. None when nothing was heard, no one else came (Tom,
+        2026-12-31: "No need to even create any notes if there was no
+        meeting") or the call was stopped; `{"error"}` when Gemini failed,
+        and no other model writes one."""
         if self.recording is None:
             return None
         self.recording.close()
         staging, wav = self.staging, self.recording.path
-        if self.hard or not self.lines:
+        if self.hard or not self.lines or not self.came:
             shutil.rmtree(staging, ignore_errors=True)
             return None
         from core import spending

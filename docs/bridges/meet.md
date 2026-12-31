@@ -323,7 +323,9 @@ against a new Meet with a second device of Valor's account
   of its devices, so text Valor posted is never read as a typed line,
   whoever the chat names (his own post came back as another device's
   line and was answered, the live test, 2026-11-30).
-- **After the call**, the recording (two channels, Valor and the others)
+- **After the call**, unless no one else came (no notes, no Doc and no
+  `notes` report: Tom, 2026-12-31, "No need to even create any notes if
+  there was no meeting"), the recording (two channels, Valor and the others)
   goes to Gemini (`settings.summary_model`, through the Files API) with
   the transcript; the call is moved whole into Yudame Tools' meetings
   (`settings.meetings_store`) in the app's own files, its notes in the

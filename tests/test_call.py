@@ -3621,6 +3621,36 @@ def test_a_call_only_a_notetaker_came_to_is_one_no_one_came_to(dsn, team, quick,
     assert run(go()) == "no one else came"
 
 
+def test_a_call_no_one_else_came_to_makes_no_notes_doc_and_no_notes_report(dsn, team, quick, monkeypatch):
+    """Call ec61411344a2 (2026-12-31) ended "no one else came" and still made a notes Doc and a `notes`
+    report. Tom: "No need to even create any notes if there was no meeting". With a line of Valor's own
+    in the call, nothing is summarised or kept in the store, so the app has no Doc to make, and the sweep
+    sends no notes report; the ended report still says no one came."""
+    monkeypatch.setattr(call, "ALONE_S", 0.3)
+
+    async def go():
+        page, gemini = Page(), Gemini()
+        page.people = [ME, BOT]
+        brief, the = await a_call_of(dsn, team, page, gemini)
+        gemini.minds.append(["Hello?"])
+        the.lines.append("[00:00] Valor (typed): Valor here, recording for notes.")
+        reason = await asyncio.wait_for(the.run(), 10)
+        async with await db.connect(dsn) as conn:
+            sent = await call.notes_due(conn, datetime.now(UTC) + timedelta(minutes=61))
+        return the, gemini, reason, sent, await bridges.rows(dsn, brief.id), await bridges.rows(dsn, the.id)
+
+    the, gemini, reason, sent, rows, call_rows = run(go())
+    assert reason == "no one else came" and the.lines
+    assert gemini.summarised == [] and not (the.store.exists() and list(the.store.iterdir()))
+    (kept,) = [r["payload"] for r in call_rows if r["type"] == "call.ended"]
+    assert "folder" not in kept and sent == []
+    keys = [r["payload"]["about_key"] for r in rows if r["type"] == "child.reported"]
+    assert not [k for k in keys if ":notes" in k]
+    (ended,) = [r["payload"]["text"] for r in rows if r["type"] == "child.reported"
+                and r["payload"]["about_key"].endswith(":ended")]  # fmt: skip
+    assert "ended: no one else came" in ended and "Google Doc" not in ended
+
+
 @pytest.mark.parametrize("name", ["Tom Counsell", "Ottervale Lee", "Logan Reyes", "Fathoms Deep"])
 def test_a_person_is_never_taken_for_a_notetaker(name):
     assert not call.NOTETAKER.search(name)
