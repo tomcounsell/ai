@@ -101,7 +101,7 @@ to the client's product room (`core/desk.py` `pass_on`).
 | K | Options | Valor | choices, `A \| B \| C` (Choose; optional for Approve and Do) |
 | L | Proposed | Valor | the recommended choice, word for word one of the buttons |
 | M | Then | Valor | what happens after the answer |
-| N | Links | Valor | one per line, `Name: URL`; the thread first; a note's file as a `File:` line (a link or a path in the shared Valor folder) |
+| N | Links | Valor | one per line, `Name: URL`; the thread first; a note's file as a `File:` line (a link, or a path: relative ones in the shared Valor folder) |
 | O | Project | Valor | for the grouping and the filter |
 | P | Copy | Valor | what the person does at a computer: a command to paste, the page or settings path; set means the item waits at their computer, with no card on their phone |
 | Q | Asked since | Valor | date the item first waited on them |

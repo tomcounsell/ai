@@ -472,20 +472,35 @@ a Block Kit card with Approve, No, Later and Answer in words (a modal).
 Items come one project at a time, from the Items tab (the project whose
 own first card ranks highest first; within it Do now, Delegate, Schedule,
 Drop, then Order, then age), and a card that opens a project's run, or
-follows no earlier card, carries the project's name as its heading. A card
+follows no earlier card, carries the project's name as its heading; one that
+opens a project's run after another project's card first has a grey line and
+a divider (Tom's Desk, 2026-12-31, option C;
+[plan](../plans/767761d6-desk-card-between-and-files.md)), as
+"Alpha done · next: Beta, 3 waiting · 7 left in all": "done" only when no
+item of the earlier project is open, both counts with the card itself. A card
 leaves out an empty recommendation, context or link rather than print a
 filler line. An item with a Copy waits at Tom's computer and has no card
 (`desk.at_computer`, Tom, 2026-12-30; [plan](../plans/d4c7b143-at-your-computer.md)):
 it is never offered, not again after Later, and a card posted before its
 current Items row gained a Copy says "This one needs your computer, so it
 waits for you there, on your desk Sheet." (`AT_COMPUTER`), here and on a
-restart. Its "Open the thread" link is the first link in the row's Links, except
+restart. Its "Open the thread" link is the first link in the row's Links not
+on its `File:` line (`desk.thread`), except
 that a bare `https://slack.com/archives/<C>/p<ts>` link (which opens a
 browser) is swapped for the workspace's own link from `chat.getPermalink`,
 which the Slack app opens in place ([plan](../plans/desk-card-links.md)):
 each workspace's wire is asked in turn, the answer is kept with the card
 for its redraws, and a link no workspace gives is shown as it is. The Sheet
-keeps its Links. `python -m core desk restart` starts the cards over: on its next
+keeps its Links. A note's `File:` line (its row's Links, after the thread) is
+shown three ways side by side while Tom tries them (Tom's Desk, 2026-12-31:
+"try all"): a link as "Open the file" beside the thread; any other file
+uploaded into the card's thread once the card is posted, the card then
+saying "1 file in the thread"; and a PNG, JPG or GIF also as an image on
+the card, once Slack takes it. A relative path is in the shared Valor
+folder, a `~/` one in the home folder, an absolute one as written; a file not yet
+on the Mac says "The file <name> is not on this Mac yet." Each tick tries
+the open card's upload and image again until they take. A changed item's
+redraw keeps the card's link, line and file. `python -m core desk restart` starts the cards over: on its next
 tick the bridge turns every card whose item still waits on Tom into "Replaced
 by a new card below.", with nothing answered, and posts the top item with
 its project heading. A
