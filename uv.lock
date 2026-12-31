@@ -1205,15 +1205,11 @@ wheels = [
 
 [[package]]
 name = "popoto"
-version = "1.10.1"
-source = { registry = "https://pypi.org/simple" }
+version = "1.11.0"
+source = { git = "https://github.com/tomcounsell/popoto?rev=a03946d69953965dc588400fd34258f4583020d2#a03946d69953965dc588400fd34258f4583020d2" }
 dependencies = [
     { name = "msgpack" },
     { name = "redis" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/28/8c5c30a2953823283f7190dd72af47926a07b39aab08f54ba0d7ceea662c/popoto-1.10.1.tar.gz", hash = "sha256:64b22cb73ecc578f6d5912fc16179338256f49bd316a43cd76d8eaf596b842b4", size = 1088367, upload-time = "2026-10-16T09:30:24.854Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/9e/1ccd8eac64d5f6d68f73b3da8853e481f6fc945a138a55e44b38947c4fff/popoto-1.10.1-py3-none-any.whl", hash = "sha256:52108411b837235b0764711557e9fbdd086f55249eed73b590539240298c0a97", size = 1163323, upload-time = "2026-10-16T09:30:22.972Z" },
 ]
 
 [package.optional-dependencies]
@@ -1971,7 +1967,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "onnx-asr", extras = ["cpu", "hub"], specifier = ">=0.12" },
     { name = "playwright", specifier = ">=1.64.1" },
-    { name = "popoto", extras = ["postgres"], specifier = "==1.10.1" },
+    { name = "popoto", extras = ["postgres"], git = "https://github.com/tomcounsell/popoto?rev=a03946d69953965dc588400fd34258f4583020d2" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "sentry-sdk", specifier = ">=2.73.0" },

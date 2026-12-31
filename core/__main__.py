@@ -8,6 +8,10 @@ secure-login                   the kernel databases' password file, the kernel's
 memory ingest                  take the ledger rows memory has not taken (run
                                after every turn; by hand, the rollout's backfill
                                or a rebuild)
+memory chats [--dsn DSN]       consolidate each chat thread quiet for fifteen
+                               minutes into recall's chat facts with muse-ember
+                               on OpenRouter (started after a turn that leaves
+                               one due; by hand, the rollout's backfill)
 facts --project NAME_OR_FILE apply FILE
                                append a JSONL file of fact writes (docs/memory.md,
                                Facts) to the project's facts on this Mac; prints
@@ -116,7 +120,8 @@ run TASK_ID                    run the task through the state machine until it
                                a leg pointed at its default endpoint needs its
                                key in the kernel's key file, and a missing one
                                refuses the run, naming it
-judgement-keys                 copy Jev's key from the vault
+judgement-keys                 copy Jev's key and the OpenRouter key chat
+                               facts are extracted with from the vault
                                .env into the kernel's key file (mode 600);
                                prints each name with written, kept, or
                                missing, never a value
@@ -1465,6 +1470,13 @@ def _sync(args) -> bool:
         print(settings.as_shell())
     elif args.command == "memory" and args.memory_command == "bench":
         print(json.dumps(memory.bench(args.questions, args.dumps, args.out, args.scratch), indent=1))
+    elif args.command == "memory" and args.memory_command == "chats":
+
+        async def go():
+            async with await db.connect(args.dsn, application_name="valor memory chats") as conn:
+                return await memory.chats(conn)
+
+        print(json.dumps(asyncio.run(go())))
     elif args.command == "google-sign-in":
         from bridges.meet.google import Account
         from core import signin
@@ -1478,7 +1490,9 @@ def _sync(args) -> bool:
         raise SystemExit(call.sign_in(Account(args.account.lower()) if args.account else None))
     elif args.command == "judgement-keys":
         try:
-            status = credentials.copy_keys(settings.vault_env, settings.judgement_keyfile, [JEV_KEY])
+            status = credentials.copy_keys(
+                settings.vault_env, settings.judgement_keyfile, [JEV_KEY, memory.OPENROUTER_KEY]
+            )
         except FileNotFoundError:
             raise SystemExit(f"no vault .env at {settings.vault_env}") from None
         for name, what in status.items():
@@ -1685,6 +1699,7 @@ def main() -> None:
     )
     memory_cmd = sub.add_parser("memory").add_subparsers(dest="memory_command", required=True)
     memory_cmd.add_parser("ingest")
+    memory_cmd.add_parser("chats").add_argument("--dsn")
     mark = memory_cmd.add_parser("mark")
     mark.add_argument("record")
     mark.add_argument("--by", default="valor")

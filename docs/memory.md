@@ -4,7 +4,7 @@ Serves Mission item 5 and the Evidence item "Tom's feedback, both
 directions": a preference Tom stated in one task reaches the Brief of a
 later task in the same project that never stated it.
 
-Memory is popoto [20] 1.10.0's Postgres backend, owned by `valor_memory`,
+Memory is popoto [20]'s Postgres backend (pinned to a commit of its main, 1.11.0, until that release is tagged), owned by `valor_memory`,
 which holds no privilege on `events` or `documents`. `VALOR_MEMORY=off` means no import, no ingest,
 and no section.
 
@@ -34,7 +34,35 @@ Mac's own kernel database, as memory's role.
   id, under an advisory lock; `python -m core memory ingest` runs the same
   by hand.
 - **Raw entries**, no model call: raw turn ingestion beat LLM extraction
-  on judged accuracy in popoto's measurement [20].
+  on judged accuracy in popoto's measurement [20]. Chats are the one
+  exception (Chat facts, below).
+- **Chat facts.** Tom, Tom's Desk 2026-12-31, "Approve" on "Say yes to
+  start saving chats as facts in Valor's recall". Ingest also takes each
+  chat message: a person's `message.received` once intake has bound it to
+  a task (one bound to none makes nothing), each of Valor's
+  `telegram`, `slack`, `whatsapp`, `imessage` and `local` `send_message`
+  and `email.send` sends once its outcome is `done` (a refused, held or
+  failed send never is; a call's are left out), and the kernel's
+  `notice.sent` notices from before 2026-11-01. Each is kept verbatim (its
+  first 1500 characters, as the extraction was tested) as a
+  `ChatTurn` in the memory store (shared by the Macs when `memory_dsn` is
+  set), with the project and client of the task it was bound to or sent
+  from, as popoto's consolidation input; a `ChatTurn` is never recalled
+  itself. A thread is the turns of one chat, project and client that reply
+  to one another, or else run on within two hours, so one extraction never
+  sees two projects' or clients' turns. Once a thread has had no turn for
+  fifteen minutes, `python -m core memory chats` (started detached after a
+  turn or a watch run that finds one due, so no turn waits on it, one run
+  per store at a time) runs popoto's `consolidate_thread` on it with
+  muse-ember on OpenRouter (the kernel's `OPENROUTER_API_KEY`, copied by
+  `judgement-keys`), asking again only when the thread changed. Each fact
+  becomes a recall record of origin `chat_fact` in the thread's project and
+  client, keyed by the ledger id of the thread's last turn, so recall and
+  search find it as any record and a task begun before that turn does not;
+  a regrown thread's records are replaced, never added to. The model calls
+  hold no lock; each thread's records are written under ingest's. A
+  failed call writes nothing and the thread is tried again. A rebuild
+  makes the chat facts again, at the model's cost.
 - **Recall.** A working session's Brief gains a Remembered section after
   the corrections: BM25 over the task's instruction, among the records of
   the task's own project (its spec's `repo`), plus the records Valor has
@@ -71,8 +99,8 @@ Mac's own kernel database, as memory's role.
   its Remembered entry, quoted as data. It reads only: no ingest, no
   write. Memory off, or a store that cannot be reached, answers with the
   reason. A chat message's own words are not a record (a turn's prompt is
-  left out of its transcript entries); `valor-record messages --search`
-  finds them.
+  left out of its transcript entries), only the facts drawn from its
+  thread; `valor-record messages --search` finds the words.
 - **The project's summary.** Recall and search find a record by its
   words; neither says where a project stands. The `summary` routine
   ([routines.md](routines.md)) keeps a page per project, rebuilt on a

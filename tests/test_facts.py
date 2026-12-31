@@ -229,7 +229,7 @@ def test_writes_are_keyed_a_rebuild_restores_them_and_they_make_no_record(world,
     assert {k: names[k] for k in first} == first and rows(dsn) == count + 4
     assert write(dsn, "a", *batch) == names and rows(dsn) == count + 4
     # Fact rows make no record, and the kernel's ingest takes nothing again.
-    assert run(dsn, memory.ingest) == {"rows": 0, "records": 0}
+    assert run(dsn, memory.ingest) == {"rows": 0, "records": 0, "turns": 0}
     with psycopg.connect(run(dsn, lambda conn: _mdsn(conn))) as m:
         assert m.execute("SELECT count(*) FROM memory.record WHERE origin <> 'correction'").fetchone()[0] == 0
     before = (

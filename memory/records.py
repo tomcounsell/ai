@@ -73,6 +73,55 @@ class Confined(popoto.Model):
         backend = "postgres"
 
 
+class ChatTurn(popoto.Model):
+    """One message of a chat, in its own words: a person's, or one Valor
+    sent. `agent_id` is `<ledger>|<chat>|<project>|<client>`, so a thread
+    only ever holds one project's and client's turns. Never a recall
+    candidate: it is popoto's consolidation's input (`chats.py`), which
+    also writes its facts here, kind `fact`, with no thread."""
+
+    uid = popoto.AutoKeyField()
+    agent_id = popoto.KeyField()
+    thread = popoto.KeyField(default="")
+    mid = popoto.KeyField(default="")
+    row = popoto.IntField(default=0)
+    content = popoto.StringField(default="")
+    speaker = popoto.StringField(null=True, default=None)
+    occurred_at = popoto.DatetimeField(null=True, default=None)
+    memory_kind = popoto.StringField(default="turn")
+    derived_from = popoto.ListField(default=list)
+    _memory_speaker_field = "speaker"
+    _memory_time_field = "occurred_at"
+    _memory_thread_field = "thread"
+    _memory_order_field = "occurred_at"
+    _memory_kind_field = "memory_kind"
+    _memory_sources_field = "derived_from"
+
+    class Meta:
+        backend = "postgres"
+
+
+class ChatThread(popoto.Model):
+    """One thread of `ChatTurn`s: its chat, project and client, its last
+    turn's ledger id and time, the last turn it was consolidated at
+    (`done`), and the keys of the `chat_fact` Records it wrote, which the
+    next consolidation replaces."""
+
+    ledger = popoto.KeyField()
+    agent_id = popoto.KeyField()
+    thread = popoto.KeyField()
+    chat = popoto.StringField(default="")
+    project = popoto.StringField(default="")
+    client = popoto.StringField(default="")
+    last_id = popoto.IntField(default=0)
+    last_at = popoto.FloatField(default=0.0)
+    done = popoto.IntField(default=0)
+    keys = popoto.ListField(default=list)
+
+    class Meta:
+        backend = "postgres"
+
+
 class Moved(popoto.Model):
     """A project whose repo moved: its rows are kept under `to`, and any
     row taken later for `project` is too. Made from a `memory.moved` row."""

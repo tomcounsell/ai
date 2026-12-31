@@ -299,6 +299,10 @@ def runner(
             await desk.pass_on(ctx.conn)
             # Last, on the same calls' run, so a page that cannot be written holds up no desk.
             await _pages(ctx, say)
+            # A chat thread that went quiet since this Mac's last turn gets its facts (`memory.start_due`).
+            from core import memory
+
+            await memory.start_due(ctx.conn)
         finally:
             if isinstance(say, routines.Words):
                 await say.close()

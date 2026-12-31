@@ -10,7 +10,7 @@ dependencies = [
     "mcp>=2.3.0",
     "onnx-asr[cpu,hub]>=0.12",
     "playwright>=1.64.1",
-    "popoto[postgres]==1.10.1",
+    "popoto[postgres] @ git+https://github.com/tomcounsell/popoto@a03946d69953965dc588400fd34258f4583020d2",
     "psutil>=7.2.2",
     "psycopg[binary]>=3.2",
     "sentry-sdk>=2.73.0",
@@ -54,5 +54,6 @@ min_confidence = 60
 ignore_names = [
     "handle_*", "*DeclHandler", "Meta", "words", "validity", "graph", "isolation_level",
     "created_at", "error_cost", "on_abstain", "consumer", "serves", "posted_failed",
+    "speaker", "memory_kind",  # popoto consolidation reads ChatTurn fields by their declared names
     "_ping",  # Telethon's sender reads it; the Telegram wire resets it
 ]

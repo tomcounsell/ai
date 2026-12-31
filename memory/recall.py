@@ -163,6 +163,9 @@ def label(origin: str, meta: dict[str, Any], name: str = "") -> str:
     """The header line the kernel writes for a record: which record (its
     `ref`, which a mark or a correction names), and whose words, from the
     row's provenance; a transcript entry is always the turn's."""
+    if origin == "chat_fact":
+        at = datetime.fromtimestamp(float(meta.get("ledger_at") or 0), UTC).date().isoformat()
+        return f"record {_one_line(name)}, a fact drawn from the chat {_one_line(meta.get('chat', ''))}, {at}"
     task = _one_line(meta.get("task_id", ""))
     head = f"task {task}, record {_one_line(name)}" if name else f"task {task}"
     if origin == "transcript":

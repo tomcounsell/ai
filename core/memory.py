@@ -50,8 +50,14 @@ and a rebuild is every Mac ingesting its own again.
   effects run after the turn, and the writer reads back what it wrote.
 - A correction naming a record (`corrections.record(..., record=...)`)
   confines it to its own client.
+- `ingest` also takes each chat message, a bound one or a send of
+  Valor's that went out (`_chat_rows`), as a turn of its chat's thread;
+  `chats(conn)` consolidates each thread quiet for fifteen minutes into
+  `chat_fact` records (`memory/chats.py`, docs/memory.md, Chat facts).
 - `after_turn(dsn)` is `ingest` on a connection of its own, run by
-  `run_turn` once the turn slot is released; its failure goes to stderr.
+  `run_turn` once the turn slot is released, then `start_due`, which
+  starts `chats` detached when a thread is due; its failure goes to
+  stderr.
 
 Memory grants nothing and nothing waits on it: a failure never stops a
 turn.
@@ -63,8 +69,11 @@ import hashlib
 import json
 import re
 import socket
+import subprocess
 import sys
 import threading
+import time
+import urllib.request
 from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -103,6 +112,27 @@ CORRECTIONS = "corrections"
 MARKS = "memory"
 STREAMS = (CORRECTIONS, MARKS)
 LOCK = "memory:ingest"
+# One extraction of chat facts per store at a time (`chats`).
+CHATS_LOCK = "memory:chats"
+# Valor's sends that are chat messages; a call's (`meet.send_message`) are not.
+SENDS = (
+    "telegram.send_message",
+    "slack.send_message",
+    "whatsapp.send_message",
+    "imessage.send_message",
+    "local.send_message",
+    "email.send",
+)
+# Threads consolidated at once, and the model that reads them: muse-ember on
+# Meta's endpoint, reasoning minimal, as the live-recall test ran it.
+WORKERS = 8
+OPENROUTER_KEY = "OPENROUTER_API_KEY"
+EXTRACTION = {
+    "model": "meta/muse-ember-1.1",
+    "temperature": 0,
+    "provider": {"order": ["Meta"], "allow_fallbacks": False},
+    "reasoning": {"effort": "minimal"},
+}
 # How long the store has to answer before recall goes without it.
 REACH_SECONDS = 2.0
 
@@ -488,7 +518,10 @@ async def ingest(conn) -> dict[str, Any]:
             unit["ledger"] = name
             records += await asyncio.to_thread(m.save, mdsn, unit)
             rows += 1
-        return {"rows": rows, "records": records}
+        from memory import chats as c
+
+        turns = await asyncio.to_thread(c.take, mdsn, name, await _chat_rows(conn, done, projects))
+        return {"rows": rows, "records": records, "turns": turns}
     finally:
         await conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (LOCK,))
 
@@ -534,6 +567,168 @@ async def _unit(conn, ledger_id: int, projects: dict[str, tuple[str, str]]) -> d
     }
 
 
+async def _chat_rows(conn, done: set[int], projects: dict[str, tuple[str, str]]) -> list[dict[str, Any]]:
+    """The chat messages memory has not taken, as `memory.chats.take` takes
+    them: each `message.received` once intake has bound it (bound to no
+    task: no project), each send of `SENDS` once its outcome is `done`
+    (taken by the outcome's row, its text from the intent, or the held row
+    for an intent written without it), and each `notice.sent` of the
+    kernel's notices before 2026-11-01 with its `notice.requested` text.
+    The project and client are the row's task's, as ingest takes them."""
+    ids = await (
+        await conn.execute(
+            "SELECT r.id FROM events r WHERE (r.type = 'message.received' AND EXISTS ("
+            "  SELECT 1 FROM events b WHERE b.type = 'message.bound' "
+            "  AND b.payload->>'received_id' = r.payload->>'received_id')) "
+            "OR (r.type = 'effect.outcome' AND r.payload->>'kind' = 'done' "
+            "  AND jsonb_typeof(r.payload->'result'->'sent') = 'array') "
+            "OR (r.type = 'notice.sent' AND jsonb_typeof(r.payload->'sent') = 'array') ORDER BY r.id"
+        )
+    ).fetchall()
+    new = [i for (i,) in ids if i not in done]
+    if not new:
+        return []
+    found = await (
+        await conn.execute(
+            "SELECT r.id, r.type, extract(epoch FROM r.at)::float8, r.task_id, r.payload, "
+            "(SELECT b.payload->>'task_id' FROM events b WHERE b.type = 'message.bound' "
+            "  AND b.payload->>'received_id' = r.payload->>'received_id'), "
+            "(SELECT COALESCE(i.payload, h.payload) FROM events o "
+            "  LEFT JOIN events i ON i.type = 'effect.intent' AND i.payload->>'effect_id' = o.payload->>'effect_id' "
+            "  LEFT JOIN events h ON h.type = 'effect.held' AND h.payload->>'effect_id' = o.payload->>'effect_id' "
+            "  WHERE o.id = r.id AND r.type = 'effect.outcome'), "
+            "(SELECT jsonb_build_object('task_id', n.task_id, 'text', n.payload->>'text', "
+            "  'reply_to', n.payload->>'reply_to') FROM events n WHERE r.type = 'notice.sent' "
+            "  AND n.type = 'notice.requested' AND n.payload @> jsonb_build_object('notice_id', r.payload->'notice_id') "
+            "  LIMIT 1) "
+            "FROM events r WHERE r.id = ANY(%s) ORDER BY r.id",
+            (new,),
+        )
+    ).fetchall()
+    rows = []
+    for rid, type_, at, task_id, p, bound, intended, notice in found:
+        row: dict[str, Any] = {"id": rid, "at": at}
+        if type_ == "message.received":
+            row.update(
+                task_id=bound,
+                chat=f"{p.get('channel')}:{p.get('chat_id')}",
+                mid=p.get("message_id"),
+                parent=p.get("reply_to"),
+                speaker=p.get("sender_name") or "someone",
+                text=p.get("text") or "",
+            )
+        else:
+            sent = ((p.get("result") or {}).get("sent") if type_ == "effect.outcome" else p.get("sent")) or [
+                {}
+            ]
+            if type_ == "effect.outcome":
+                d = intended or {}
+                what = d.get("payload") or {}
+                if d.get("action_type") not in SENDS:
+                    task_id = None
+                text, parent = what.get("text") or what.get("body") or "", what.get("reply_to")
+            else:
+                notice = notice or {}
+                task_id, text, parent = (
+                    notice.get("task_id"),
+                    notice.get("text") or "",
+                    notice.get("reply_to"),
+                )
+            row.update(
+                task_id=task_id,
+                chat=f"{sent[0].get('channel')}:{sent[0].get('chat_id')}",
+                mid=sent[0].get("message_id"),
+                parent=parent,
+                speaker="Valor",
+                text=text,
+            )
+        if row["task_id"] and row["task_id"] not in projects:
+            projects[row["task_id"]] = await _project(conn, row["task_id"])
+        row["project"], row["client"] = projects.get(row["task_id"] or "", ("", ""))
+        rows.append(row)
+    return rows
+
+
+async def chats(conn, complete: Callable[[str], str] | None = None) -> dict[str, Any]:
+    """Consolidate every chat thread quiet for fifteen minutes into recall
+    Records (`memory.chats`), at most one run per store: a second returns
+    at once. The model calls hold no lock; each thread's Records are
+    written under ingest's. `complete` is the model, by default muse-ember
+    on OpenRouter with the kernel's key. Returns the threads consolidated,
+    the Records written and the threads that failed, which are tried again
+    next run, or why it did not run."""
+    if not on():
+        return {"memory": "off"}
+    from memory import chats as c
+
+    mdsn = dsn_for(conn)
+    why = await asyncio.to_thread(unreachable, mdsn)
+    if why:
+        return {"skipped": f"the store could not be reached ({why})"}
+    got = await (
+        await conn.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", (CHATS_LOCK,))
+    ).fetchone()
+    if not got[0]:
+        return {"skipped": "another run is consolidating"}
+    try:
+        name = ledger_name(conn)
+        due = await _due(mdsn, name)
+        if not due:
+            return {"threads": 0, "records": 0, "failed": 0}
+        if complete is None:
+            from core import credentials
+
+            try:
+                key = credentials.read_key(settings.judgement_keyfile, OPENROUTER_KEY)
+            except credentials.MissingKey as exc:
+                return {"skipped": str(exc)}
+            complete = functools.partial(_openrouter, key)
+        gate, writing = asyncio.Semaphore(WORKERS), asyncio.Lock()
+        done = {"threads": 0, "records": 0, "failed": 0}
+
+        async def one(thread: dict[str, str]) -> None:
+            async with gate:
+                made = await asyncio.to_thread(c.consolidate, mdsn, thread, complete)
+            if made is None:
+                done["failed"] += 1
+                return
+            async with writing:
+                await conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (LOCK,))
+                try:
+                    done["records"] += await asyncio.to_thread(c.write, mdsn, name, made)
+                finally:
+                    await conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (LOCK,))
+            done["threads"] += 1
+
+        await asyncio.gather(*(one(t) for t in due))
+        return done
+    finally:
+        await conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (CHATS_LOCK,))
+
+
+async def _due(mdsn: str, name: str) -> list[dict[str, str]]:
+    from psycopg.errors import UndefinedTable
+
+    from memory import chats as c
+
+    try:
+        return await asyncio.to_thread(c.due, mdsn, name, time.time())
+    except UndefinedTable:
+        return []  # a store nothing was ever written to (a new Mac's) has no threads
+
+
+def _openrouter(key: str, prompt: str) -> str:
+    """One completion of `prompt` by `EXTRACTION`'s model on OpenRouter."""
+    body = json.dumps({**EXTRACTION, "messages": [{"role": "user", "content": prompt}]}).encode()
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read())["choices"][0]["message"]["content"] or ""
+
+
 async def _project(conn, task_id: str) -> tuple[str, str]:
     """The task's project (its spec's `repo`) and client."""
     if task_id in STREAMS:
@@ -549,18 +744,43 @@ async def _project(conn, task_id: str) -> tuple[str, str]:
 
 
 async def after_turn(dsn: str) -> None:
-    """Ingest on a connection of its own; a failure, or a store that cannot
-    be reached, is written to stderr and the rows stay untaken until the
-    next ingest."""
+    """Ingest on a connection of its own, then, when a chat thread is due,
+    start `python -m core memory chats` on its own, without waiting for it;
+    a failure, or a store that cannot be reached, is written to stderr and
+    the rows stay untaken until the next ingest."""
     if not on():
         return
     try:
         async with await db.connect(dsn, application_name="valor memory ingest") as conn:
             done = await ingest(conn)
-        if "skipped" in done:
-            print(f"memory: ingest skipped: {done['skipped']}", file=sys.stderr)
+            if "skipped" in done:
+                print(f"memory: ingest skipped: {done['skipped']}", file=sys.stderr)
+            else:
+                await start_due(conn, dsn)
     except Exception as exc:  # noqa: BLE001  reported; the turn's rows are written
         print(f"memory: ingest failed: {_reason(exc)}", file=sys.stderr)
+
+
+async def start_due(conn, dsn: str | None = None) -> bool:
+    """When a chat thread is due, `python -m core memory chats` on the
+    kernel database `dsn` (the default's when None), detached: its output
+    goes to this process's stderr, and nothing waits for it. Returns
+    whether it was started. Run after each turn and each watch run."""
+
+    mdsn = dsn_for(conn)
+    if not on() or await asyncio.to_thread(unreachable, mdsn):
+        return False
+    if not await _due(mdsn, ledger_name(conn)):
+        return False
+    await asyncio.to_thread(
+        subprocess.Popen,
+        [sys.executable, "-m", "core", "memory", "chats", *(["--dsn", dsn] if dsn else [])],
+        cwd=str(Path(__file__).resolve().parent.parent),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return True
 
 
 def reset() -> None:
