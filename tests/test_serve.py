@@ -520,7 +520,17 @@ def test_a_report_a_chat_sessions_own_step_wrote_steps_it_once_more(fresh, op):
     assert after_report and stepped == 2 and not still
 
 
-def test_a_chat_session_whose_turn_fails_waits_for_its_backoff(fresh, op):
+@pytest.fixture
+def long_backoff(monkeypatch):
+    """A failed step's backoff, and its cap, a day: the wall clock the kernel
+    reads (`router.retry_due`) never makes a retry due within a test, however
+    long its Mac stalls (verify at 019b2d48c35a: a 703 s suite ran past the
+    60 s backoff, and the retry it made due was a second call)."""
+    monkeypatch.setattr(router, "STEP_BACKOFF_S", 86400.0)
+    monkeypatch.setattr(router, "STEP_BACKOFF_MAX_S", 86400.0)
+
+
+def test_a_chat_session_whose_turn_fails_waits_for_its_backoff(fresh, op, long_backoff):
     """A chat's message its turns have not taken does not step it again
     past a failed step's backoff: an outage does not end the session."""
     calls = []
@@ -562,7 +572,9 @@ def read_fails_once_after(monkeypatch) -> list:
 
 
 @pytest.mark.parametrize("pause", [0, 0.25])
-def test_a_failed_chat_step_whose_read_after_fails_still_waits_for_its_backoff(fresh, op, monkeypatch, pause):
+def test_a_failed_chat_step_whose_read_after_fails_still_waits_for_its_backoff(
+    fresh, op, monkeypatch, pause, long_backoff
+):
     """Verify red at 1420a70cb under `-n auto`: one failed read after the
     step parked the task at the row before it, its own `step.failed`
     unparked it, and it was stepped again at once. With `pause` past
@@ -615,7 +627,7 @@ def test_a_moved_step_whose_read_after_fails_is_stepped_in_its_new_state(fresh, 
     assert armed == [True, "raised"] and len(planned) == 1
 
 
-def test_a_chat_steps_own_report_before_a_failed_read_still_gets_a_turn(fresh, op, monkeypatch):
+def test_a_chat_steps_own_report_before_a_failed_read_still_gets_a_turn(fresh, op, monkeypatch, long_backoff):
     """The report a chat's failed step wrote itself is not taken as seen when
     the read after the step fails: the next tick steps it for the report."""
     calls, armed = [], read_fails_once_after(monkeypatch)
