@@ -9,71 +9,84 @@ page's media options a, b and c, side by side, on the one card path
 
 ## What is built
 
-1. **Between projects (option C).** When `_show` posts the first card of a
-   new project's run and an earlier card belonged to another project, the
-   card opens with a grey context line, a divider, then the heading it has
-   today: `Alpha done · next: Beta, 3 waiting · 7 left in all`. "Alpha
-   done ·" only when no open item of Alpha remains; the counts are from the
-   open items (`desk.waiting`'s list), so `_show` takes that list instead of
-   one item (`Recorded` carries the list it already computes as `next`).
-   The line is kept with the card as `item["Between"]`, like `Link`, so a
-   redraw shows it. The first card ever, or after a restart, has no line
-   and no divider. No per-card count (option B is not built).
-2. **A `File:` line in the wake note** (the skill's card section). `_row`
-   reads it into a new last `LAPTOP_HEADER` column, `File` (old rows pad,
-   as `card()` already does); `_lines` leaves it out of the context; `card()`
-   writes it as a second Links line: `Thread: <url>` then `File: <value>`.
-   The Sheet carries only that name or link. `_thread` takes the first link
-   of a line that is not `File:`.
+1. **Between projects (option C).** `_show(conn, wire, item, items)`: `item`
+   is the card to post, as today (tick's gap re-ask still passes `same`);
+   `items` is the open list, for counts only. `Recorded` gains `items` (the
+   open list it already computes); `next` is unchanged. When the card opens
+   a new project's run after a card of another project, it opens with a grey
+   context line, a divider, then today's heading:
+   `Alpha done · next: Beta, 3 waiting · 7 left in all`. Both counts include
+   the card being posted (Beta's open items; all open items). "Alpha done ·"
+   only when no open item of Alpha remains. Kept as `item["Between"]`, like
+   `Link`, so redraws show it. The first card ever, or after a restart: no
+   line, no divider. No per-card count (option B is not built).
+2. **A `File:` line in the wake note.** `_lines` takes it out of the
+   context; `_row` appends it to the row's existing "Answer here" value as a
+   second line (`<where>\nFile: <value>`), so `card()` writes Links as
+   `Thread: <url>` then `File: <value>`. **No column is added**: ask rows
+   stay 17 long, and a Mac not yet updated, the main one that writes Items
+   included, writes the same Links; rollout order does not matter. `_thread`
+   takes the first link not on a `File:` line.
 3. **The card shows the file by what the line names**, one rule:
-   - **c, a link** (`http…`, a Drive file shared with Tom): "Open the file"
-     beside "Open the thread". No upload.
-   - **a, a file in the shared Valor folder** (a path under
-     `settings.VALOR_FOLDER`, relative or `~/…`): after posting, the bridge
-     uploads it into the card's own thread (`wire.upload`, `thread_ts` the
-     card's ts) and redraws the card with "1 file in the thread". The file id
-     is kept as `item["Filed"]`.
-   - **b, a PNG, JPG or GIF there**: the same upload, and the redraw adds an
-     image block (`slack_file` by that id) above the buttons.
-   - **Not on this Mac yet** (iCloud still syncing): the card says "<name>
-     reaches the thread once it is on this Mac." `tick`, at its next Sheet
-     look, uploads it for the open card and redraws; once, as `Filed` says.
+   - **c, a link** (`http…`): "Open the file" beside "Open the thread".
+   - **a, any other file**: a relative or `~/` path resolves against the
+     shared Valor folder (`settings.VALOR_FOLDER`); any other path is used
+     as written. After the card is posted **and recorded**, the bridge
+     uploads it into the card's thread (`wire.upload`, `thread_ts` the
+     card's ts); a `WireError` is logged and tick retries, since `Filed` is
+     unset. On success the card is redrawn "1 file in the thread" and the
+     file id kept as `item["Filed"]`.
+   - **b, a PNG, JPG or GIF**: the same upload (so b includes a's file in
+     the thread), and the redraw adds an image block (`slack_file` by id)
+     above the buttons, kept as `item["Shown"]` once Slack takes it. While
+     Slack refuses it (still processing), the card shows a's text, and each
+     tick redraws an open card with `Filed` and no `Shown` until it is
+     taken.
+   - **Not found** (iCloud still syncing, or a wrong path): the card says
+     "The file <name> is not on this Mac yet." Each tick looks again for
+     the open card and uploads once it appears. A path that never appears
+     keeps that line; it is the truth, and the card is answerable as ever.
+   Uploads run inside tick's lock; a large video holds Tom's taps until it
+   is done. Accepted for the trial; the delivery names it.
 4. **Redraws keep what the card was given.** `_answer`'s `Changed` branch
-   lays the fresh Sheet item over the card's own (`Link`, `Between`, `Filed`
-   stay); today it drops `Link`.
-5. **Skill text.** The toms-desk card section: the `File:` line, what each
-   kind shows, that a path must be in the shared Valor folder, and that
-   Tom is trying all three to pick one.
+   lays the fresh Sheet item over the card's own (`Link`, `Between`,
+   `Filed`, `Shown` stay); today it drops `Link`.
+5. **Skill text** (toms-desk card section): the `File:` line; a Drive file
+   for c is uploaded with `gws drive` to Valor's Drive and shared with Tom
+   with no notification email, its link the line; a path for a or b; what
+   each shows; and that while Tom compares, sessions use each kind where it
+   fits, so he sees all three.
 
 ## Out of scope
 
-Option d (Slack's video player: a new Slack permission and a hosted video;
-the brief scopes three). Option B's counts. The canvas and other people's
-desks (their Links get the line; nothing new is drawn). Re-posting cards
-already up. No check, gate or limit is added: no governance.
+Option d (a new Slack permission and a hosted video; the brief scopes
+three). Option B. The canvas and other desks draw nothing new (their Links
+carry the line). Cards already up. No check, gate, limit or path refusal:
+no governance.
 
 ## Unknown first
 
-Whether an image block may point at a just-uploaded private file by
-`slack_file` id with Valor's user token, and how soon after upload. The
-builder tries it first in Valor's own self-DM with the real wire; if Slack
-refuses, b is reported as not working, not faked another way.
+Whether Slack takes an image block pointing at a just-uploaded file by
+`slack_file` id with Valor's user token, and after how long. The builder
+tries it in Valor's self-DM with the real wire, at once and after retries
+a tick apart. If it never takes, b is reported not working, not faked.
 
 ## Tests (tests/test_desk_answer.py, tests/test_desk.py; made-up names)
 
-- A project switch: line, divider, heading in that order, with the right
-  counts; "done" dropped while the old project still has an open item; the
-  first card and a restart card have neither.
-- A redraw (an answer, Undo, `Changed`) keeps line, image and file text.
-- Link: "Open the file" beside the thread link, no upload; a File link
-  with no Thread line is not taken as the thread.
-- A PDF: uploaded once into the card's thread, card redrawn "1 file in the
-  thread", no image block. A PNG: the image block above the actions.
-- Missing file: the waiting text, no upload; it appears, the next tick
-  uploads and redraws; a later tick does not upload again. Relative and
-  `~/` paths resolve to the shared folder.
-- A note's `File:` line lands in Links after Thread and not in the Context;
-  a note without one leaves Links as today; an old short row still pads.
+- Project switch: line, divider, heading in order; counts include the
+  posted card; "done" dropped while the old project has an open item;
+  first and restart cards have neither; the gap re-ask posts `same`.
+- Redraws (answer, Undo, `Changed`) keep line, link, file text and image.
+- Link: "Open the file", no upload; a File link is never the thread.
+- PDF: recorded, then uploaded once into the thread, redrawn, no image.
+  PNG: image above the actions; a refused image redraw shows a's text and
+  the next tick redraws with the image.
+- Upload raises: the card stays recorded (no duplicate, tap not OLD); the
+  next tick uploads.
+- Missing file: the waiting line, no upload; it appears, the next tick
+  uploads once. Relative, `~/` and absolute paths resolve as stated.
+- A note's `File:` line lands in Links after Thread, not in the Context;
+  none leaves Links as today; ask rows stay `len(LAPTOP_HEADER)`.
 
 Full suite under 5 minutes. Merge by the kernel; each Mac's update job
 rolls it out. A real card of each kind only if an open item has a file;
