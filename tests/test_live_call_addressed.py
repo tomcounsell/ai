@@ -80,6 +80,9 @@ ONE = [
     # A decision told to him in a 1:1 is to him: he reads it back (Tom, 2026-12-31).
     ("Tom: Valor, the directory stays on the website for now, and the app gets it later. That's decided.",
      "(nothing)", True),
+    ("Tom: Valor, the directory stays on the website for now and the app gets it later. That's decided.",
+     "Valor: Valor here, recording for notes.", True),
+    ("Tom: Valor, we go with the second vendor. That's decided.", "Valor: Hi Tom.", True),
 ]  # fmt: skip
 CASES = [(line, before, to, GROUP_HERE) for line, before, to in LINES] + [
     (line, before, to, "Room 4") for line, before, to in ROOM] + [(line, before, to, "Tom") for line, before, to in ONE]

@@ -1145,6 +1145,26 @@ def test_one_line_judged_again_and_again_is_one_aside_and_the_call_stays_a_one_t
     assert len(judge.asked) == 4 and len(c.the.asides) == 1 and not c.the.group
 
 
+def test_a_post_of_his_own_after_a_named_question_leaves_his_answer_to_it_to_sound(dsn, team, quick):
+    """The live group test (2026-12-31): a decision the others made was posted in the chat (recorded from
+    the state) as Logan asked him what was open, and the reply Live began after its tool's answer was
+    dropped as "nothing was said to you". Only what he says is a reply; his post is not."""
+    judge = Judge(to={"Valor, what's open for us today?"})
+
+    async def go():
+        c = await in_call(dsn, team, judge=judge)
+        await says(c, LOGAN, "Valor, what's open for us today?")
+        await settle(c.the)
+        c.the.lines.append("[0:09] Valor (typed): We ship Thursday.")
+        c.gemini.minds.append(["The support rota is open."])
+        c.gemini.play(c.session)
+        await settle(c.the)
+        await finish(c)
+        return await effects(dsn, c.the.id)
+
+    assert said_texts(run(go())) == ["The support rota is open."]
+
+
 def test_in_a_group_an_unnamed_line_the_judgement_is_unsure_of_is_not_answered(dsn, team, quick):
     """With two others, a line straight on from his answer is judged; unsure, it was said (task
     f1996893), and now waits: in a group, only a named line leans answered."""
@@ -1223,7 +1243,7 @@ def test_the_call_is_told_in_two_cuts_of_one_text_the_group_one_never_to_restate
                  "reads it back", "Lead the call", "open the next item or open question"):  # fmt: skip
         assert line in one and line not in group, line
     for line in ("Never restate, read back, summarise, confirm or agree", "Forward, never back",
-                 "call `settle` once for each and say nothing of it", "with nothing new, say nothing"):  # fmt: skip
+                 "call `settle` once for each and say nothing of it", "with nothing new, say nothing", "never opening with \"Understood\""):  # fmt: skip
         assert line in group and line not in one, line
     # The persona's every-turn process carries no restating into any call, chat or task.
     for kind in ("task", "chat"):

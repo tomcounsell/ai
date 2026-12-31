@@ -794,8 +794,10 @@ CUTS = {
     True: {
         "section": "In a group call",
         "when": (
-            '- When to speak is "In a call" and "In a group call" below. Answered, add something new in one '
-            "or two sentences; with nothing new, say nothing.\n"
+            '- When to speak is "In a call" and "In a group call" below. This is a group: everyone heard what '
+            "was said and decided, so never say it back. Named, give only what is new (the answer, a fact, what "
+            'is needed, a next step) in one or two sentences, never opening with "Understood", "Got it", '
+            '"Noted", "So" or a summary; with nothing new, say nothing.\n'
         ),
         "decided": "call `settle` once for each and say nothing of it.",
         "after": "",
@@ -1975,7 +1977,9 @@ class Call:
             return
         reply.verdict = asyncio.get_running_loop().create_future()
         at = next((i for i in range(len(self.lines) - 1, -1, -1) if "] Valor (" not in self.lines[i]), None)
-        if at is None or at < len(self.lines) - 1:  # nothing said since he last spoke
+        # His own post in the chat since (a group's decision, recorded from the state) is no answer: it
+        # dropped his answer to the named question before it (the live group test, 2026-12-31).
+        if at is None or any("] Valor (spoke" in x for x in self.lines[at + 1 :]):  # nothing said since he spoke
             self._spawn(self._verdict(reply, None, "nothing was said to you"))
             return
         line = self.lines[at]

@@ -431,8 +431,9 @@ ALONE = (
 )
 # Words that open a reply taking the talk back: a read-back, a summary, an agreement (call 336ed64467f1:
 # "I will note", "That aligns", "We have covered", and Live's own dropped "Understood, so", "We established").
-BACK = re.compile(r"\b(?:i will note|i'll note|noted|that aligns|we have covered|we've covered|understood|"
-                  r"we established|so we|so the|agreed|that settles|to sum up|decided)\b", re.I)
+BACK = re.compile(r"^\W*(?:so\b|okay,? so|got it|i (?:will|'ll) note|noted|that aligns|understood|agreed|"
+                  r"that settles|to sum up|just to confirm|what i'm hearing|we(?: have|'ve)? (?:covered|established|decided)|"
+                  r"(?:the|this) .{0,40}(?:stays|is decided))", re.I)
 
 
 @pytest.mark.parametrize("run", [1, 2])
@@ -462,6 +463,20 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
         self.names = Named()
 
     monkeypatch.setattr(call.Call, "__init__", named)
+    judge, judged = call.Call._judge, []
+
+    async def judging(self, reply, line, *a):
+        await judge(self, reply, line, *a)
+        judged.append((line, reply.dropped))
+
+    monkeypatch.setattr(call.Call, "_judge", judging)
+    gate, gated = call.Call._gate, []
+
+    def gating(self, reply, new):
+        gate(self, reply, new)
+        gated.append(self.lines[-1].partition("] ")[2][:90] if self.lines else "")
+
+    monkeypatch.setattr(call.Call, "_gate", gating)
 
     async def go():
         async with asked_call(tmp_path, dsn) as (url, session, _asking, _join):
@@ -525,7 +540,7 @@ def test_in_a_group_valor_answers_forward_and_never_restates_and_a_one_to_one_re
     decided = [x for x in seen["log"] if "is in the state at" in x or re.search(r"settle ids .* by", x)]
     print(json.dumps({"mode": mode, "run": run, "said": said, "back": back, "unaddressed": unaddressed,
                       "named_gaps": gaps, "dropped": len(dropped), "decisions": len(decided),
-                      "group": any("a group call from now" in x for x in seen["log"])}))  # fmt: skip
+                      "group": any("a group call from now" in x for x in seen["log"]), "judged": judged, "gated": gated}))  # fmt: skip
     assert unaddressed == [] and all(g is not None for g in gaps.values()), (unaddressed, gaps)
     if mode == "one to one":
         assert any("website" in t.lower() for t in said), said  # the decision read back
