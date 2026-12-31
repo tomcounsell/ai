@@ -158,7 +158,9 @@ either (see Judgement).
 **Two turns at a time.** The kernel runs at most `settings.max_turns` harness turns or checks at
 once on a machine (`VALOR_MAX_TURNS`, default 2, set from the RAM plan above), whatever task they
 belong to; a build turn, the verifier's turn, and a routine's turn take the same slots. A task whose
-turn is ready while every slot is held waits in Postgres, in order, foreground work first. This is a
+turn is ready while every slot is held waits in Postgres, in order, foreground work first (a routine's
+fix for a `now` finding, and any routine step an hour after its task's last row, count as
+foreground: [routines.md](routines.md), "Background work"). This is a
 scheduling rule, not a check on the agent: it fits the 16 GB constraint, and it serves Mission item
 1, since a turn swapped to disk or killed by memory pressure is a lost turn Tom has to notice.
 
