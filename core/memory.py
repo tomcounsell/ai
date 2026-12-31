@@ -120,7 +120,6 @@ SENDS = (
     "slack.send_message",
     "whatsapp.send_message",
     "imessage.send_message",
-    "local.send_message",
     "email.send",
 )
 # Threads consolidated at once, and the model that reads them: muse-ember on
