@@ -23,12 +23,15 @@ facts --project NAME_OR_FILE apply FILE
 facts --project NAME_OR_FILE read [--as-of DATE] [--kind K] [--history FACT]
       [--related NAME [--depth N]] [--sources] [--json]
                                the project's facts, as `valor-record facts`
-people loops [--hand]          per project, the live and closed `owed` and `ask`
-                               facts this Mac's ledger wrote; `--hand` hands each
-                               project's live ones, and its senders with no
-                               page, to its product room's session (else the
-                               operator's) to make tasks and waits (docs/memory.md,
+people loops [--hand]          per repo, the live and closed `owed` and `ask`
+                               facts this Mac's ledger wrote; `--hand` closes each
+                               handed before with the task, wait or `delivered`
+                               fact that names it where it went, then hands the
+                               rest, and senders with no page, to the project's
+                               chat on whichever Mac serves it (docs/memory.md,
                                People). Run in the kernel job's environment
+people closed                  what here names each of another Mac's handed
+                               loops (JSON on stdin), for that Mac's `--hand`
 memory mark RECORD [--by] [--via]
                                mark a record (`<ledger>/<key>`, as its
                                Remembered label names it) a standard of
@@ -1415,6 +1418,23 @@ def _receive(lookup: bool) -> None:
     print(json.dumps({"received_id": asyncio.run(go())}))
 
 
+def _closed() -> None:
+    """`python -m core people closed`, in the kernel job's environment: on
+    stdin `{"specs": [...], "names": [...]}`, the specs as the asking Mac
+    read them (over ssh this one cannot read its projects folder) and its
+    open loops handed here (`memory.loops`); prints `{"cited": ...}`, what
+    here names each (`memory.cited`)."""
+    _kernel_env()
+    given = json.loads(sys.stdin.read())
+    specs = [workspace.Spec.from_dict(raw) for raw in given["specs"]]
+
+    async def go():
+        async with await db.connect() as conn:
+            return await memory.cited(conn, specs, given["names"])
+
+    print(json.dumps({"cited": asyncio.run(go())}, default=str))
+
+
 def _desk_answered() -> None:
     """`python -m core desk answered`, in the kernel job's environment:
     Tom's answer to an item of this Mac's (JSON on stdin), sent by the main
@@ -1529,6 +1549,8 @@ def _sync(args) -> bool:
         _delegation(args.since, args.until)
     elif args.command == "receive":
         _receive(args.lookup)
+    elif args.command == "people" and args.people_command == "closed":
+        _closed()
     elif args.command == "realign":
         _realign()
     elif args.command == "review-relay":
@@ -1728,6 +1750,7 @@ def main() -> None:
     facts_read.add_argument("--json", action="store_true")
     people_cmd = sub.add_parser("people").add_subparsers(dest="people_command", required=True)
     people_cmd.add_parser("loops").add_argument("--hand", action="store_true")
+    people_cmd.add_parser("closed")
     sub.add_parser("settings")
     sub.add_parser("judgement-keys")
     sub.add_parser("openai-key").add_argument("--name", default="OPENAI_API_KEY")

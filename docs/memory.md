@@ -280,17 +280,26 @@ built on Facts with no model of its own:
 - **No open loops.** What someone asks for, is owed or is promised is a
   task or a wait, not a fact (Tom, 2026-12-30: they "belong in a task
   system, not memory"). The `owed` and `ask` facts written before are
-  moved by `python -m core people loops --hand` on each Mac: per project,
-  the live ones its ledger wrote (another Mac's in the shared store are
-  that Mac's), handed as a `loops` report from `memory` to the product
-  room's session, else the operator's (as the desk hands a held
-  question), with the project's senders of the last 30 days that no alias
-  names. The session closes each: done, superseded by `delivered` citing the
-  send, or by a `decision` that is the person's answer (`--answer ROW`); else by a `moved` fact naming the task or
-  wait it made. The report's key is the digest of what it hands, so a run
-  after some are closed hands the rest and one with nothing changed hands
-  nothing; `people loops` alone prints each project's live and closed
-  counts.
+  moved by `python -m core people loops --hand` on each Mac: per repo
+  (specs sharing one share its facts), the live ones its ledger wrote
+  (another Mac's in the shared store are that Mac's), handed on as a
+  message from Valor, unverified, into a chat of the project on whichever
+  Mac serves it, by the hand-on's route (`remote.hand_in`; that Mac's
+  kernel opens the chat's session when none is open): its product room,
+  else Tom's own DM among its chats, else its first chat naming one chat;
+  a chatless project, a spec's listing it in `projects`; else the operator
+  chat. With them go the senders of the last 30 days that no alias names,
+  of a spec placed here. A session holding the facts (its own project, on
+  this Mac) closes each: done, superseded by `delivered` citing the send,
+  or by a `decision` that is the person's answer (`--answer ROW`); else
+  by a `moved` fact naming the task or wait it made. Any other session
+  makes the task, the named wake or the `delivered` fact with the fact's
+  name in it, and each later run asks that Mac (`people closed`) what
+  names each fact handed, and closes it here with that task, wait or
+  delivery; one nothing names stays live. A fact is handed once
+  (`loops.handed`, docs/data.md); `people loops` alone prints each
+  repo's live and closed counts (Case: 2027-01-01, task 345d1149, 56 facts
+  held where no session of their project could take them).
 - **A page is kept short** (Tom, 2026-12-30: "a scheduled pruner should
   compact those sheets so they can't grow indefinitely"). Each Sunday the
   `pages` routine ([routines.md](routines.md)) compacts every person

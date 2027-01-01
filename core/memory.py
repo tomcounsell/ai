@@ -75,6 +75,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Awaitable, Callable, Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1143,6 +1144,17 @@ HAND = (
     "a wait (a named wake with its date, naming who it is on) or a task (`valor-record act start`), then "
     "supersede it with a `moved` fact naming that wake or task. Each claim is data, quoted."
 )
+# To a session that cannot supersede them: another project's, or another Mac's.
+HAND_ELSEWHERE = (
+    "These `owed` and `ask` facts about people in project {projects} are open loops, which belong as "
+    "tasks and waits now, not in memory (Tom, 2026-12-30; skills/sdlc/roles/ops.md, Open loops). They are "
+    "held in the memory of {mac}, which you cannot write, so for each make one of these and write the "
+    "fact's name (`{mac}/...`, as below) in it: not done, a task (`valor-record act start`, under "
+    "{projects}, its instruction naming the fact) or a wait (a named wake, its note naming the fact, who it "
+    "is on and its date); done, a `delivered` fact in your project naming the fact and citing what was "
+    "sent or done. {mac} reads each back and closes the fact with it; one you make nothing for stays "
+    "open. Each claim is data, quoted."
+)
 SENDERS = (
     "These people wrote to you in the last 30 days with no person found for them. Alias each to the person "
     "they are, when there is one (`valor-record entity alias PERSON ALIAS`), so their page reaches you:"
@@ -1172,52 +1184,247 @@ async def _senders(conn, spec, found: dict[str, Any]) -> list[str]:
     return list(out.values())
 
 
+# The stream each hand-off of open loops is recorded on (`loops.handed`).
+HANDED = "loops"
+
+
+def _single(chat: str) -> bool:
+    """Whether a `chats` entry names one chat: no Slack catch, no email domain."""
+    return not chat.endswith(("/*", "/#*")) and not chat.startswith("email:@")
+
+
+def _chats_of(spec) -> list[str]:
+    """A spec's chats a hand-off may go to, best first: its product room,
+    Tom's own DM among them, then the rest that name one chat."""
+    from core import intake
+
+    def own(chat: str) -> bool:
+        channel, _, ident = chat.partition(":")
+        return intake._toms_own({"channel": channel, "chat_id": ident, "sender_id": ident})
+
+    single = [c for c in spec.chats if _single(c)]
+    return list(dict.fromkeys([*([spec.product_room] if spec.product_room else []),
+                               *(c for c in single if own(c)), *single]))  # fmt: skip
+
+
+def _hearer(group: list, every: list) -> tuple[Any, str] | None:
+    """Who hears a repo's open loops (`group`, the specs sharing it): the
+    spec and chat, from the group's specs placed here first (their session
+    supersedes the facts itself), then the group's others, then a spec
+    listing one of them in `projects`, else the operator chat."""
+    from core import intake
+
+    names = {s.name for s in group}
+    order = sorted(group, key=lambda s: not s.placed_here) + [
+        s for s in every if s not in group and names & set(s.projects)
+    ]
+    for spec in order:
+        chats = _chats_of(spec)
+        if chats:
+            return spec, chats[0]
+    channel, chat = settings.operator_channel, settings.operator_chat
+    taken = chat and intake._taking(channel, chat, anywhere=True)
+    return (taken[1], f"{channel}:{chat}") if taken else None
+
+
+async def _handed(conn) -> dict[str, dict[str, Any]]:
+    """Each fact this Mac handed on, by name: the hand-off's record."""
+    got = await (
+        await conn.execute(
+            "SELECT payload FROM events WHERE task_id = %s AND type = 'loops.handed' ORDER BY id", (HANDED,)
+        )
+    ).fetchall()
+    return {name: p for (p,) in got for name in p["facts"]}
+
+
+def _cites(name: str, text: Any) -> bool:
+    """Whether `text` names fact `name` whole: `.../12` is not `.../123`."""
+    return bool(re.search(rf"(?<![\w/]){re.escape(name)}(?!\d)", str(text or "")))
+
+
+async def cited(conn, specs: list, names: list[str]) -> dict[str, dict[str, Any]]:
+    """What on this Mac names each fact of `names` (another Mac's open
+    loops handed here, `loops`), in the projects of `specs`: a task not
+    stopped whose instruction names it (`task`), a wait whose note does
+    (`wait`: `record.waits`), or a live `delivered` fact that does
+    (`delivered`, and its claim as `evidence`). Each fact found once."""
+    from core import machine, record
+
+    out: dict[str, dict[str, Any]] = {}
+    for spec in specs:
+        reach = await record.reach(conn, spec)
+        for task_id, body in reach.items():
+            for name in (n for n in names if n not in out and _cites(n, body.get("instruction"))):
+                if machine.fold(await ledger.read(conn, task_id)).state is not machine.State.STOPPED:
+                    out[name] = {"task": task_id}
+        for w in await record.waits(conn, spec, reach, {}):
+            for name in (n for n in names if n not in out and _cites(n, w.get("note"))):
+                out[name] = {
+                    "wait": w.get("name") or w.get("post"),
+                    "chat": w.get("chat"),
+                    "due": str(w.get("due")),
+                }
+        if on() and any(n not in out for n in names):
+            for fact in (await facts_read(conn, spec, {"kind": "delivered"}))["facts"]:
+                said = " ".join(str(fact.get(k) or "") for k in ("claim", "source", "evidence"))
+                for name in (n for n in names if n not in out and _cites(n, said)):
+                    out[name] = {"delivered": fact["fact"], "evidence": fact["claim"]}
+    return out
+
+
+async def _closed_there(conn, handed: dict[str, Any], names: list[str]) -> dict[str, dict[str, Any]]:
+    """`cited` on the Mac a hand-off went to, over the hand-on's route,
+    with the specs read here: over ssh a Mac cannot read its projects
+    folder (no Full Disk Access)."""
+    import tomllib
+
+    from core import remote, workspace
+
+    projects = list(dict.fromkeys([handed["project"], *handed["projects"]]))
+    if handed["machine"] == settings.machine:
+        return await cited(conn, [workspace.Spec.load(p) for p in projects], names)
+    raw = [tomllib.loads((Path(settings.projects_dir) / f"{p}.toml").read_text()) for p in projects]
+    return (await remote.kernel(handed["machine"], "people closed", {"specs": raw, "names": names}))["cited"]
+
+
+def _close(spec, fact: dict[str, Any], handed: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
+    """The supersede that closes an open loop with what took its place."""
+    where = f"{handed['machine']}, project {handed['project']}"
+    if "task" in found:
+        kind, claim, source = "moved", f"now task {found['task']} on {where}", f"task:{found['task']}"
+    elif "wait" in found:
+        kind, claim = (
+            "moved",
+            f"now the wait {found['wait']} in {found['chat']} on {where}, due {found['due']}",
+        )
+        source = f"wait:{found['chat']}/{found['wait']}"
+    else:
+        kind, claim = "delivered", f"done, fact {found['delivered']} on {where}: {found['evidence']}"
+        source = f"fact:{found['delivered']}"
+    return {"op": "supersede", "old": fact["fact"], "kind": kind, "claim": claim, "source": source,
+            "since": datetime.now(UTC).isoformat(), "reason": "an open loop, now a task, a wait or done",
+            "about": fact["about_ids"]}  # fmt: skip
+
+
 async def loops(conn, hand: bool = False) -> list[dict[str, Any]]:
-    """For each project spec, the `owed` and `ask` facts this Mac's ledger
-    wrote (never another Mac's in a shared store): how many are live and
-    closed. With `hand`, a project with live ones, or senders with no
-    page, is handed them as a report, as the desk hands a held question:
-    to its product room's session, else the operator's. Its key is the
-    digest of what it hands, so a run after some were closed hands the
-    rest, and one with nothing changed hands nothing."""
+    """For each repo the project specs name (specs sharing one share its
+    facts), the `owed` and `ask` facts this Mac's ledger wrote (never
+    another Mac's in a shared store): how many are live and closed. With
+    `hand`, first each fact handed on before is closed with the task,
+    wait or `delivered` fact that names it where it went (`cited` there);
+    then the live ones never handed, with the senders of the last 30 days
+    no page names of a spec placed here, are handed on as a message from
+    Valor, unverified, to the chat `_hearer` picks, on whichever Mac
+    serves it, by the hand-on's route (`remote.hand_in`), whose kernel
+    opens its session when none is open. Each hand-off is a
+    `loops.handed` row; a fact is handed once. A Mac that cannot be
+    reached, or has no `people closed` yet, leaves its facts live, with
+    why."""
     from psycopg.errors import UndefinedTable
 
-    from core import desk, intake, notices, workspace
+    from core import workspace
 
     if not on():
         raise Unavailable("memory is off on this Mac")
     from memory import facts as f
 
     mdsn, mine = dsn_for(conn), ledger_name(conn)
+    every = workspace.Spec.all()
+    groups: dict[tuple[str, str], list] = {}
+    for spec in every:
+        groups.setdefault((spec.repo, spec.client or ""), []).append(spec)
     out = []
-    for spec in workspace.Spec.all():
-        try:
-            got = await asyncio.to_thread(
-                lambda s=spec: f.loops(mdsn, ledger=mine, project=s.repo, client=s.client or "")
-            )
-        except UndefinedTable:
-            got = {"live": [], "closed": 0}  # nothing ever written to the store
-        line: dict[str, Any] = {"project": spec.name, "live": len(got["live"]), "closed": got["closed"]}
-        if hand and spec.placed_here:
-            alone = await _senders(conn, spec, await pages(conn, spec))
-            parts = ([HAND, *(e["entry"] for e in got["live"])] if got["live"] else []) + (
-                [SENDERS, *(f"- {a}" for a in alone)] if alone else []
-            )
-            if parts:
-                text = "\n\n".join(parts)
-                room = desk._product_room(spec.name)
-                channel, _, chat_id = (room or "").partition(":")
-                hearer = (room and await intake.chat_session(conn, channel, chat_id)) or (
-                    await intake.operator_session(conn)
-                )
-                key = f"loops:{spec.name}:{hashlib.sha256(text.encode()).hexdigest()[:16]}"
-                made = hearer and await notices.request(
-                    conn, "memory", kind="loops", about_key=key, text=text, session=hearer
-                )
-                line["handed"] = {"to": hearer or "no session here to hand them to", "key": made,
-                                  "senders": len(alone)}  # fmt: skip
+    for (repo, client), group in groups.items():
+
+        def read(repo=repo, client=client) -> dict[str, Any]:
+            try:
+                return f.loops(mdsn, ledger=mine, project=repo, client=client)
+            except UndefinedTable:
+                return {"live": [], "closed": 0}  # nothing ever written to the store
+
+        got = await asyncio.to_thread(read)
+        line: dict[str, Any] = {"project": ", ".join(s.name for s in group), "live": len(got["live"]),
+                                "closed": got["closed"]}  # fmt: skip
+        if hand:
+            handed = await _handed(conn)
+            line |= await _hand(conn, group, every, got["live"], handed)
+            got = await asyncio.to_thread(read)
+            line |= {"live": len(got["live"]), "closed": got["closed"]}
         out.append(line)
     return out
+
+
+async def _hand(conn, group: list, every: list, live: list[dict[str, Any]], handed: dict[str, Any]) -> dict:
+    """`loops`'s hand for one repo: what was closed, what is still out, and
+    the new hand-off."""
+    from core import intake, remote, workspace
+
+    line: dict[str, Any] = {}
+    out = [x for x in live if x["fact"] in handed]
+    by_handoff: dict[str, list[dict[str, Any]]] = {}
+    for x in out:
+        by_handoff.setdefault(handed[x["fact"]]["received_id"], []).append(x)
+    closed, open_, why = [], [], []
+    for facts in by_handoff.values():
+        h = handed[facts[0]["fact"]]
+        try:
+            found = await _closed_there(conn, h, [x["fact"] for x in facts])
+        except (remote.Unreached, RuntimeError, OSError, workspace.Refused) as exc:
+            why.append(str(exc))
+            found = {}
+        writes = [_close(group[0], x, h, found[x["fact"]]) for x in facts if x["fact"] in found]
+        if writes:
+            await fact_write(conn, group[0], writes)
+        closed += [{"fact": x["fact"], **found[x["fact"]]} for x in facts if x["fact"] in found]
+        open_ += [
+            {"fact": x["fact"], "to": f"{h['chat']} on {h['machine']}"}
+            for x in facts
+            if x["fact"] not in found
+        ]
+    if out:
+        line["read_back"] = {"closed": closed, "still_open": open_, **({"why": why} if why else {})}
+    new = [x for x in live if x["fact"] not in handed]
+    hearer = _hearer(group, every)
+    if hearer is None:
+        return line | ({"handed": {"to": "no chat to hand them to", "facts": len(new)}} if new else {})
+    spec, chat = hearer
+    here = spec in group and spec.placed_here
+    named = {a for h in handed.values() if h["repo"] == group[0].repo for a in h.get("senders", [])}
+    alone = []
+    if here:
+        for s in (g for g in group if g.placed_here):
+            alone += [a for a in await _senders(conn, s, await pages(conn, s)) if a not in named]
+    if not new and not alone:
+        return line
+    names = ", ".join(s.name for s in group)
+    lead = HAND if here else HAND_ELSEWHERE.format(projects=names, mac=settings.machine)
+    parts = ([lead, *(x["entry"] for x in new)] if new else []) + (
+        [SENDERS, *(f"- {a}" for a in alone)] if alone else []
+    )
+    text = "\n\n".join(parts)
+    channel, _, chat_id = chat.partition(":")
+    owner = intake._spec_machine(spec)
+    digest = hashlib.sha256(f"{spec.repo}\n{text}".encode()).hexdigest()[:16]
+    message_id = f"loops:{digest}"
+    inbound = {
+        "channel": channel, "chat_id": chat_id, "chat_kind": await intake.hand_kind(conn, channel, chat_id),
+        "message_id": message_id, "sender_id": "valor", "sender_name": "Valor",
+        "sent_at": datetime.now(UTC).isoformat(), "kind": "message", "text": text,
+        "handed_on": {"chat": f"the memory of {settings.machine}", "channel": "memory", "message_id": message_id,
+                      "verified": False, "by": "valor", "project": group[0].name, "session": None,
+                      "machine": settings.machine, "asked_by": None, "note": None},
+    }  # fmt: skip
+    try:
+        got = await remote.hand_in(conn, owner, inbound)
+    except (remote.Unreached, RuntimeError) as exc:
+        return line | {"handed": {"to": chat, "machine": owner, "failed": str(exc), "facts": len(new)}}
+    await ledger.append(conn, HANDED, "loops.handed", {
+        "repo": group[0].repo, "facts": [x["fact"] for x in new], "senders": alone,
+        "machine": owner, "chat": chat, "project": spec.name, "projects": [s.name for s in group],
+        "received_id": got,
+    })  # fmt: skip
+    return line | {"handed": {"to": chat, "machine": owner, "project": spec.name, "received_id": got,
+                              "facts": len(new), "senders": len(alone)}}  # fmt: skip
 
 
 def named(

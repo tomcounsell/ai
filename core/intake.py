@@ -1335,6 +1335,20 @@ async def open_session(
     return brief.id, brief
 
 
+async def hand_kind(conn, channel: str, chat_id: str) -> str:
+    """The kind of chat a hand-on goes into: as its messages were recorded
+    here, else "channel" for a Slack channel id no spec lists that a
+    workspace's `/#*` takes on any Mac (hand-ons go into rooms), else
+    "group" or "dm"."""
+    if not channels.group(channel, chat_id):
+        return "dm"
+    found = await recorded_kind(conn, channel, chat_id)
+    if found:
+        return found
+    taken = _taking(channel, chat_id, anywhere=True, kind="channel") if channel == "slack" else None
+    return "channel" if taken is not None and taken[0].endswith("/#*") else "group"
+
+
 async def recorded_kind(conn, channel: str, chat_id: str) -> str | None:
     """The `chat_kind` the chat's latest message was recorded with here, or
     None when it has none."""

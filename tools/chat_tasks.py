@@ -48,7 +48,6 @@ by the question it answered, a steer by its key on the `message.steered`,
 a mark by its `delivery.used` row with the same `by` and note.
 """
 
-import json
 from dataclasses import asdict
 
 from core import (
@@ -278,32 +277,15 @@ class TaskSteer(_ChatTask):
         record is read and closed before the other Mac is reached."""
         into, inbound = await self._handed(action, key)
         owner = intake._spec_machine(into)
-        if owner == settings.machine:
-            async with await db.connect(self.dsn) as conn:
-                got = await intake.receive(conn, intake.Inbound(**inbound))
-            return {"chat": action.payload["in"], "machine": owner, "received_id": got.received_id}
-        status, out = await remote.ssh(
-            remote.host(owner), f"{remote.KERNEL} receive", json.dumps(inbound).encode()
-        )
-        if status == remote.NO_ROUTE:
-            raise broker.Failed(f"no route from {settings.machine} to {owner}: {out.strip()}")
-        return {"chat": action.payload["in"], "machine": owner, "received_id": _received(owner, status, out)}
-
-    async def _kind(self, channel: str, chat_id: str) -> str:
-        """The kind of chat a hand-on goes into: as its messages were recorded
-        here, else "channel" for a Slack channel id no spec lists that a
-        workspace's `/#*` takes on any Mac (hand-ons go into rooms), else
-        "group" or "dm"."""
-        if not channels.group(channel, chat_id):
-            return "dm"
-        async with await db.connect(self.dsn) as conn:
-            found = await intake.recorded_kind(conn, channel, chat_id)
-        if found:
-            return found
-        taken = (
-            intake._taking(channel, chat_id, anywhere=True, kind="channel") if channel == "slack" else None
-        )
-        return "channel" if taken is not None and taken[0].endswith("/#*") else "group"
+        try:
+            if owner == settings.machine:
+                async with await db.connect(self.dsn) as conn:
+                    got = await remote.hand_in(conn, owner, inbound)
+            else:
+                got = await remote.hand_in(None, owner, inbound)
+        except remote.Unreached as exc:
+            raise broker.Failed(str(exc)) from None
+        return {"chat": action.payload["in"], "machine": owner, "received_id": got}
 
     async def _handed(self, action, key: str) -> tuple[workspace.Spec, dict]:
         """The spec owning chat `in`, and the `intake.Inbound` fields of the
@@ -315,7 +297,8 @@ class TaskSteer(_ChatTask):
         channel, _, ident = into.partition(":")
         row = channels.get(channel)
         chat_id = row.normal(ident) if row is not None else ident
-        kind = await self._kind(channel, chat_id)
+        async with await db.connect(self.dsn) as conn:
+            kind = await intake.hand_kind(conn, channel, chat_id)
         taken = intake._taking(channel, chat_id, anywhere=True, kind=kind)
         if taken is None:
             raise broker.Failed(f"no project on any Mac takes {into}")
@@ -373,23 +356,11 @@ class TaskSteer(_ChatTask):
             async with await db.connect(self.dsn) as conn:
                 got = await intake.handed(conn, **named)
         else:
-            status, out = await remote.ssh(
-                remote.host(owner), f"{remote.KERNEL} receive --lookup", json.dumps(named).encode()
-            )
-            if status == remote.NO_ROUTE:
-                raise broker.Unknown(f"no route from {settings.machine} to {owner}: {out.strip()}")
-            got = _received(owner, status, out)
+            try:
+                got = (await remote.kernel(owner, "receive --lookup", named))["received_id"]
+            except remote.Unreached as exc:
+                raise broker.Unknown(str(exc)) from None
         return {"chat": action.payload["in"], "machine": owner, "received_id": got} if got else None
-
-
-def _received(owner: str, status: int, out: str) -> str | None:
-    """The received id `core receive` printed on `owner`; its own error
-    when it failed (a Mac whose update has not reached this code names
-    the command)."""
-    lines = [line for line in out.splitlines() if line.startswith("{")]
-    if status != 0 or not lines:
-        raise RuntimeError(f"{owner} did not record it: {out.strip()[-300:]}")
-    return json.loads(lines[-1])["received_id"]
 
 
 class TaskStop(_ChatTask):

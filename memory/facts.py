@@ -728,7 +728,8 @@ LOOPS = ("owed", "ask")
 
 def loops(dsn: str, *, ledger: str, project: str, client: str) -> dict[str, Any]:
     """The project's `LOOPS` facts taken from `ledger` alone: those still
-    live, as `entry` prints them, and how many are closed (superseded)."""
+    live, as `entry` prints them with the entities they are about
+    (`about_ids`), and how many are closed (superseded)."""
     use(dsn)
     mine = [
         f for f in Fact.query.filter(project=project, client=client, ledger=ledger) if fold(f.kind) in LOOPS
@@ -736,7 +737,10 @@ def loops(dsn: str, *, ledger: str, project: str, client: str) -> dict[str, Any]
     live = {ref(f.ledger, f.key) for f in Fact.query.filter(project=project, client=client, ledger=ledger,
                                                               validity__current=True)}  # fmt: skip
     _, successors, confirmed, names = _context(project, client)
-    shown = [_shown(f, successors, confirmed, names) for f in sorted(mine, key=lambda f: int(f.key))]
+    shown = [
+        {**_shown(f, successors, confirmed, names), "about_ids": list(f.about or [])}
+        for f in sorted(mine, key=lambda f: int(f.key))
+    ]
     return {
         "live": [s for s in shown if s["fact"] in live],
         "closed": sum(s["fact"] not in live for s in shown),

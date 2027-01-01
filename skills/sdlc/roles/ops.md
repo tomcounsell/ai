@@ -114,13 +114,16 @@ more annoying than getting all at once."
   first, then the Doc rewritten: `python3 sheet.py notes <project> --share
   tom@yuda.me < notes.md` (the `product-sheet` skill). Never link it,
   quote it or name it in a client's room.
-- **Open loops handed over.** A report from the kernel (`memory`,
-  `loops`) lists `owed` and `ask` facts still live from before, and
-  senders with no page. Close each fact as it lists, then supersede it:
-  done, by `delivered` citing what was sent or done, or, for an ask a
-  person settled, by a `decision` that is their answer (`--answer ROW`); else by a
-  `moved` fact naming the wake or task you made for it. Alias each sender
-  to the person they are, when there is one.
+- **Open loops handed over.** A message handed on from a Mac's memory,
+  from Valor, lists `owed` and `ask` facts still live from before, and
+  senders with no page. Close each fact as it lists. Held in your own
+  project on this Mac, supersede it: done, by `delivered` citing what was
+  sent or done, or, for an ask a person settled, by a `decision` that is
+  their answer (`--answer ROW`); else by a `moved` fact naming the wake or
+  task you made for it. Held in another Mac's memory (it says so), make
+  the task, the named wake or the `delivered` fact, with the fact's name
+  written in it; that Mac reads it back and closes the fact. Alias each
+  sender to the person they are, when there is one.
 - **Fewer questions.** Before asking anything, answer it from the record,
   your notes and past decisions; decide yourself what a person's `trust`
   fact covers; and say status, not a question, for what only carries out

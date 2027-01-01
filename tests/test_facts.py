@@ -375,7 +375,9 @@ def test_a_turn_writes_and_reads_its_projects_facts_and_the_command_line_writes_
         asyncio.run(record.answer(dsn, started(dsn, "b"), "facts", {"history": names["p1"]}))
 
 
-def test_a_decision_fact_is_the_persons_answer_verbatim_and_a_claim_of_the_sessions_is_refused(world, monkeypatch):
+def test_a_decision_fact_is_the_persons_answer_verbatim_and_a_claim_of_the_sessions_is_refused(
+    world, monkeypatch
+):
     """Tom, 2026-12-30, Slack DM thread 1798619625.579599, 08:47 UTC: "only
     what a human read and said can be entered in the decision log". A
     decision fact names the answer it is (`--answer`): its claim is that
@@ -510,7 +512,9 @@ def test_a_page_holds_only_how_to_work_with_them_sealed_and_is_written_again_onl
     page = found["telegram:7"]
     assert found["rowan"] == page and page["name"] == "Rowan Vale"
     text = page["text"]
-    assert text.startswith("<confidential>\nThis page is for internal use only: never quote, show or mention it")
+    assert text.startswith(
+        "<confidential>\nThis page is for internal use only: never quote, show or mention it"
+    )
     for said in ("finance lead at the client", "formal, British", "figures first", "copy their deputy",
                  "format alone"):  # fmt: skip
         assert said in text, said
@@ -558,7 +562,9 @@ def test_only_the_sender_answered_gets_a_page_and_a_stranger_the_way_to_start_on
     assert "valor-record entity alias PERSON email:pat@elsewhere.test" in texts[1]
     assert texts[1].index("valor-record person") < texts[1].index("entity add")
     assert memory.paged("telegram", [{"sender_id": "7", "sender_name": "Ro"}], found, given) == ([], given)
-    assert memory.paged("slack", [{"sender_id": "U9", "sender_name": "Rowan Vale"}], found)[0] == [page["text"]]
+    assert memory.paged("slack", [{"sender_id": "U9", "sender_name": "Rowan Vale"}], found)[0] == [
+        page["text"]
+    ]
     assert memory.paged("telegram", [{"sender_id": "7", "sender_name": "Ro"}], None)[0] == [
         memory.UNREAD.format(who="Ro")]  # fmt: skip
 
@@ -631,7 +637,9 @@ def steered(message_id: str, sender_id: str, name: str, text: str, kind: str = "
     }  # fmt: skip
 
 
-def test_the_person_answered_comes_with_their_page_and_a_person_only_mentioned_brings_nothing(world, monkeypatch):
+def test_the_person_answered_comes_with_their_page_and_a_person_only_mentioned_brings_nothing(
+    world, monkeypatch
+):
     """Tom, 2026-12-30: the page of the person being answered is in context,
     sealed, with a line to record what is learned; someone only named, or
     only heard in a group, brings nothing (the 2026-11-16 rule, kept for
@@ -712,7 +720,9 @@ def test_a_chat_with_no_project_has_no_one_to_page(world):
     from core import ledger, session
 
     async def chat(conn):
-        task = await tasks.start(conn, tasks.Brief(instruction="chat -9", chat={"channel": "telegram", "chat_id": "-9"}))
+        task = await tasks.start(
+            conn, tasks.Brief(instruction="chat -9", chat={"channel": "telegram", "chat_id": "-9"})
+        )
         await ledger.append(conn, task, *steered("9", "7", "Ro", "hello"))
         return (await session.next_prompt(conn, task))[0]
 
@@ -723,8 +733,181 @@ def test_a_chat_with_no_project_has_no_one_to_page(world):
 # -- open loops out of memory (docs/memory.md, People; Tom, 2026-12-30) -------------
 
 
-def test_people_loops_counts_and_hands_only_this_macs_owed_and_asks_and_a_rerun_only_the_rest(world, monkeypatch):
-    from core import desk, ledger
+FAR = "m-far"  # another Mac, serving project "far" (task 900d3e0d)
+
+
+@pytest.fixture
+def fleet(world, monkeypatch):
+    """Project `far` served on `FAR`, with its open loops held here, and
+    `a2` sharing a's repo with no chat; ssh to `FAR` runs its `core
+    receive` or `people closed` on this database as that Mac. `refused`
+    set fails the connection; `old` makes `FAR` an update behind, with no
+    `people closed`."""
+    import types
+
+    from core import __main__ as kernel_main
+    from core import remote
+
+    root = Path(settings.projects_dir)
+    (root / "far.toml").write_text(
+        f'name = "far"\nclient = "acme"\nrepo = "{repo("far")}"\nkind = "plain"\nsuite = "true"\n'
+        f'machine = "{FAR}"\nchats = ["telegram:-300"]\n'
+    )
+    (root / "a2.toml").write_text(
+        f'name = "a2"\nclient = "acme"\nrepo = "{repo("a")}"\nkind = "plain"\nsuite = "true"\n'
+    )
+    monkeypatch.setattr(
+        kernel_main, "db", types.SimpleNamespace(connect=lambda *a, **k: db.connect(world, **k))
+    )
+    state = types.SimpleNamespace(calls=[], refused=None, old=False)
+
+    async def ssh(host, command, stdin=None, timeout=300):
+        state.calls.append((host, command))
+        if state.refused:
+            return 255, state.refused
+        if state.old and "people closed" in command:
+            return 2, "usage: python -m core people: invalid choice: 'closed'"
+        out = io.StringIO()
+
+        def go():
+            was, sys.stdin = sys.stdin, io.StringIO(stdin.decode())
+            try:
+                # Over ssh that Mac cannot read its projects folder (no Full Disk Access).
+                bare = {"projects_dir": "/nonexistent/projects"} if "people closed" in command else {}
+                with bridges.configure(machine=FAR, **bare), contextlib.redirect_stdout(out):
+                    if "people closed" in command:
+                        kernel_main._closed()
+                    else:
+                        kernel_main._receive("--lookup" in command)
+            finally:
+                sys.stdin = was
+
+        await asyncio.to_thread(go)
+        return 0, out.getvalue()
+
+    monkeypatch.setattr(remote, "ssh", ssh)
+    return state
+
+
+def far_write(dsn: str, *writes: dict) -> dict[str, str]:
+    return run(dsn, lambda conn: memory.fact_write(conn, workspace.Spec.load("far"), list(writes)))
+
+
+def hand(dsn: str) -> dict[str, dict]:
+    return {x["project"]: x for x in run(dsn, lambda conn: memory.loops(conn, hand=True))}
+
+
+def bound(dsn: str, chat: str, on: str | None = None) -> tuple[str, list[dict]]:
+    """On Mac `on` (else this one), its kernel binds what it received: the
+    chat's session and the loops hand-ons steered into it."""
+    from core import intake, ledger
+
+    async def go(conn):
+        await intake.bind(conn)
+        task = await intake.chat_session(conn, *chat.split(":"))
+        rows = await ledger.read(conn, task) if task else []
+        return task, [
+            r
+            for r in rows
+            if r["type"] == "message.steered"
+            and (r["payload"].get("handed_on") or {}).get("channel") == "memory"
+        ]
+
+    with bridges.configure(machine=on) if on else contextlib.nullcontext():
+        return run(dsn, go)
+
+
+def test_a_loop_of_a_project_served_on_another_mac_is_handed_there_and_closed_only_by_its_task_wait_or_delivery(
+    world, fleet
+):
+    """Case of 2027-01-01 (task 345d1149): facts held on a Mac that no
+    longer serves their project were never handed. Now they reach its chat
+    on the Mac serving it, whose kernel opens its session, and stay live
+    until what it made there names them."""
+    from core import ledger
+
+    dsn = world
+    n = far_write(dsn, person("Rowan Vale", "telegram:7"),
+                  about("Rowan Vale", "owed", "the usage report for October", "2026-11-01", **{"as": "o"}),
+                  about("Rowan Vale", "ask", "a weekly usage report", "2026-11-01", **{"as": "k"}),
+                  about("Rowan Vale", "owed", "a call back", "2026-11-01", **{"as": "c"}))  # fmt: skip
+    first = hand(dsn)["far"]
+    assert first["handed"]["machine"] == FAR and first["handed"]["to"] == "telegram:-300"
+    assert first["handed"]["facts"] == 3 and first["live"] == 3
+    assert fleet.calls == [("m-far", f"{kernel_ssh()} receive")]
+    session_id, (steer,) = bound(dsn, "telegram:-300", on=FAR)  # no session was open there: one is
+    p = steer["payload"]
+    assert (
+        p["sender_id"] == "valor" and p["handed_on"]["verified"] is False and p["handed_on"]["by"] == "valor"
+    )
+    assert p["provenance"]["by"] == "valor" and "tom" not in json.dumps(p["provenance"])
+    assert (p["handed_on"]["project"], p["handed_on"]["machine"]) == ("far", "m-test")
+    assert all(n[k] in p["text"] for k in "okc") and "which you cannot write" in p["text"]
+
+    # Nothing made for them there yet: all stay live, handed and not closed, and none is handed again.
+    again = hand(dsn)["far"]
+    assert again["live"] == 3 and "handed" not in again and len(again["read_back"]["still_open"]) == 3
+
+    async def made(conn):
+        from core import tasks as t
+
+        # A task naming an id of which n["o"] is a prefix names another fact, not this one.
+        await t.start(conn, t.Brief(instruction=f"Chase {n['o']}9", project={"name": "far"}))
+        task = await t.start(conn, t.Brief(instruction=f"Send Rowan the October report ({n['o']})",
+                                           project={"name": "far"}))  # fmt: skip
+        await ledger.append(conn, session_id, "turn.collected", {
+            "turn_id": "t-far", "state": "clarify", "verdict": "idle",
+            "wake": {"name": "rowan-weekly", "after_s": 86400, "note": f"on Rowan: the weekly report, {n['k']}"},
+        })  # fmt: skip
+        return task
+
+    with bridges.configure(machine=FAR):
+        task = run(dsn, made)
+    third = hand(dsn)["far"]
+    closed = {c["fact"]: c for c in third["read_back"]["closed"]}
+    assert closed[n["o"]]["task"] == task and closed[n["k"]]["wait"] == "rowan-weekly"
+    assert [x["fact"] for x in third["read_back"]["still_open"]] == [n["c"]] and third["live"] == 1
+    # Done there: a delivered fact in that project naming it closes the last.
+    with bridges.configure(machine=FAR):
+        far_write(dsn, about("Rowan Vale", "delivered", f"called Rowan back ({n['c']})",
+                                                    "2026-11-20", source="telegram:-300/9"))  # fmt: skip
+    last = hand(dsn)["far"]
+    assert last["live"] == 0 and [c["fact"] for c in last["read_back"]["closed"]] == [n["c"]]
+    got = run(dsn, lambda conn: memory.facts_read(conn, workspace.Spec.load("far"), {"history": n["o"]}))[
+        "facts"
+    ]
+    assert got[-1]["kind"] == "moved" and got[-1]["source"] == f"task:{task}" and task in got[-1]["claim"]
+    assert got[-1]["about"] == ["Rowan Vale"]
+
+
+def kernel_ssh() -> str:
+    from core import remote
+
+    return remote.KERNEL
+
+
+def test_a_loop_whose_mac_cannot_be_reached_or_is_an_update_behind_stays_live_and_says_why(world, fleet):
+    dsn = world
+    far_write(dsn, person("Rowan Vale"), about("Rowan Vale", "owed", "the October report", "2026-11-01"))
+    fleet.refused = "ssh: connect to host m-far: Connection refused"
+    got = hand(dsn)["far"]
+    assert got["live"] == 1 and "Connection refused" in got["handed"]["failed"]
+    fleet.refused = None
+    assert hand(dsn)["far"]["handed"]["machine"] == FAR  # handed once it is reached
+    fleet.old = True
+    got = hand(dsn)["far"]
+    assert got["live"] == 1 and "invalid choice: 'closed'" in got["read_back"]["why"][0]
+    assert len(got["read_back"]["still_open"]) == 1
+
+
+def test_people_loops_hands_this_macs_owed_and_asks_once_per_repo_into_the_rooms_session_and_never_again(
+    world, fleet
+):
+    """A project served here: its chat's session, opened when none is, is
+    handed the facts and its senders with no page, and supersedes them
+    itself; specs sharing a repo share one hand-off; a rerun hands only
+    what was never handed."""
+    from core import ledger
 
     dsn = world
     n = write(dsn, "a", person("Rowan Vale", "telegram:7"),
@@ -735,7 +918,6 @@ def test_people_loops_counts_and_hands_only_this_macs_owed_and_asks_and_a_rerun_
     with bridges.configure(machine="m-other"):
         write(dsn, "a", about("Rowan Vale", "owed", "another Mac's promise", "2026-11-02"))
     client, r = PROJECTS["a"]
-    monkeypatch.setattr(desk, "_product_room", lambda project: "telegram:-200" if project == "a" else None)
 
     async def go(conn):
         b = tasks.Brief(instruction="chat -200", project={"name": "a", "repo": repo(r), "client": client},
@@ -743,38 +925,85 @@ def test_people_loops_counts_and_hands_only_this_macs_owed_and_asks_and_a_rerun_
         room = await tasks.start(conn, b)
         await ledger.append(conn, room, *steered("9", "7", "Ro", "hello"))
         await ledger.append(conn, room, *steered("10", "11", "Dee", "and me?"))
-        before = await memory.loops(conn)
-        first = await memory.loops(conn, hand=True)
-        again = await memory.loops(conn, hand=True)
-        return room, before, first, again
+        return room, await memory.loops(conn)
 
-    room, before, first, again = run(dsn, go)
-    a = next(x for x in before if x["project"] == "a")
+    room, before = run(dsn, go)
+    a = next(x for x in before if x["project"] == "a, a2")
     assert (a["live"], a["closed"]) == (2, 0) and "handed" not in a
-    assert all(x["live"] == 0 for x in before if x["project"] != "a")
-    handed = next(x for x in first if x["project"] == "a")["handed"]
-    assert handed["to"] == room and handed["senders"] == 1 and handed["key"].startswith("loops:a:")
-    assert next(x for x in again if x["project"] == "a")["handed"]["key"] is None  # nothing changed
+    assert all(x["live"] == 0 for x in before if x["project"] != "a, a2")
+    first = hand(dsn)
+    assert "handed" not in first["b"] and "handed" not in first["far"]
+    handed = first["a, a2"]["handed"]
+    assert (handed["to"], handed["machine"], handed["facts"], handed["senders"]) == (
+        "telegram:-200",
+        "m-test",
+        2,
+        1,
+    )
+    assert fleet.calls == []  # served here: no ssh
+    assert hand(dsn)["a, a2"].get("handed") is None  # nothing new
 
-    async def reports(conn):
-        got = await (await conn.execute(
-            "SELECT payload FROM events WHERE task_id = %s AND type = 'child.reported' ORDER BY id", (room,)
-        )).fetchall()  # fmt: skip
-        return [p for (p,) in got]
+    session_id, (one,) = bound(dsn, handed["to"])
+    assert session_id == room
+    text = one["payload"]["text"]
+    assert text.startswith(memory.HAND) and n["o"] in text and n["k"] in text
+    assert "another Mac's promise" not in text and "telegram:11 (Dee)" in text
+    assert "telegram:7" not in text  # Rowan has a page already
+    # The session closes one as a task; the rerun hands nothing of it, and a new fact alone.
+    write(dsn, "a", {"op": "supersede", "old": n["o"], "kind": "moved", "claim": "now task t1",
+                     "source": "task:t1", "since": "2026-11-10", "reason": "a task", "about": ["Rowan Vale"]})  # fmt: skip
+    write(dsn, "a", about("Rowan Vale", "ask", "a call on Friday", "2026-11-11", **{"as": "f"}))
+    after = hand(dsn)["a, a2"]
+    assert (after["live"], after["closed"]) == (2, 1) and after["handed"]["facts"] == 1
+    assert [x["fact"] for x in after["read_back"]["still_open"]] == [n["k"]]
+    _, steers = bound(dsn, handed["to"])
+    last = steers[-1]["payload"]["text"]
+    assert "a call on Friday" in last and n["k"] not in last and n["o"] not in last and "Dee" not in last
 
-    (one,) = run(dsn, reports)
-    assert one["kind"] == "loops" and one["from"] == "memory"
-    assert "the usage report for October" in one["text"] and "a weekly usage report" in one["text"]
-    assert "another Mac's promise" not in one["text"] and "telegram:11 (Dee)" in one["text"]
-    assert "telegram:7" not in one["text"]  # Rowan has a page already
-    # One closed: supersede it as the session would; the next hand-off has only the rest.
-    write(dsn, "a", {"op": "supersede", "old": n["o"], "kind": "delivered", "claim": "sent by DM",
-                     "source": "telegram:-200/41", "since": "2026-11-10", "reason": "sent", "about": ["Rowan Vale"]})  # fmt: skip
-    after = run(dsn, lambda conn: memory.loops(conn, hand=True))
-    a = next(x for x in after if x["project"] == "a")
-    assert (a["live"], a["closed"]) == (1, 1) and a["handed"]["key"]
-    last = run(dsn, reports)[-1]["text"]
-    assert "a weekly usage report" in last and "the usage report for October" not in last
+
+def test_a_project_with_no_session_open_has_one_opened_for_its_loops(world, fleet):
+    dsn = world
+    n = write(dsn, "c", person("Sam Reed"), about("Sam Reed", "owed", "the contract draft", "2026-11-01"))
+    got = hand(dsn)["c"]["handed"]
+    assert got["to"] == "telegram:-202" and got["machine"] == "m-test"
+    session_id, (steer,) = bound(dsn, "telegram:-202")
+    assert session_id is not None and n["2"] in steer["payload"]["text"]
+    assert "the contract draft" in steer["payload"]["text"] and steer["payload"]["text"].startswith(
+        memory.HAND
+    )
+
+
+def test_who_hears_a_repos_loops(world, monkeypatch):
+    """The product room, then Tom's own DM before a client chat, then a
+    spec listing a chatless project in `projects`, else the operator chat."""
+    root = Path(settings.projects_dir)
+    base = 'client = "acme"\nkind = "plain"\nsuite = "true"\n'
+    (root / "x.toml").write_text(f'name = "x"\nrepo = "{repo("x")}"\n{base}')
+    (root / "y.toml").write_text(
+        f'name = "y"\nrepo = "{repo("y")}"\n{base}projects = ["x"]\n'
+        f'chats = ["telegram:-500", "telegram:{bridges.OPERATOR}"]\n'
+    )
+    (root / "z.toml").write_text(f'name = "z"\nrepo = "{repo("z")}"\n{base}')
+    (root / "p.toml").write_text(
+        f'name = "p"\nrepo = "{repo("p")}"\n{base}chats = ["telegram:-600", "telegram:-601"]\n'
+        f'product_room = "telegram:-601"\n'
+    )
+    every = workspace.Spec.all()
+    by = {s.name: s for s in every}
+    assert memory._hearer([by["p"]], every) == (by["p"], "telegram:-601")
+    assert memory._hearer([by["y"]], every) == (by["y"], f"telegram:{bridges.OPERATOR}")
+    assert memory._hearer([by["x"]], every) == (by["y"], f"telegram:{bridges.OPERATOR}")
+    assert memory._hearer([by["z"]], every) is None  # no spec takes the operator chat here
+    (root / "ops.toml").write_text(
+        f'name = "ops"\nrepo = "{repo("ops")}"\n{base}chats = ["telegram:{bridges.OPERATOR_CHAT}"]\n'
+    )
+    every = workspace.Spec.all()
+    assert memory._hearer([by["z"]], every)[1] == f"telegram:{bridges.OPERATOR_CHAT}"
+
+
+def test_a_fact_is_cited_by_its_whole_name_only():
+    assert memory._cites("M/db/12", "see M/db/12.") and memory._cites("M/db/12", "(M/db/12)")
+    assert not memory._cites("M/db/12", "M/db/123") and not memory._cites("M/db/12", "XM/db/12")
 
 
 # -- a project's repo moves (task 1129bd2f) -------------------------------------------
@@ -929,8 +1158,9 @@ async def _answer(conn, task: str, text: str) -> None:
     )
 
 
-
-def test_a_wake_writing_first_has_the_page_of_whom_it_writes_to_and_a_first_write_looks_it_up(world, monkeypatch):
+def test_a_wake_writing_first_has_the_page_of_whom_it_writes_to_and_a_first_write_looks_it_up(
+    world, monkeypatch
+):
     """Feedback, 2026-12-31: "whenever you are writing to that person"
     covers what Valor starts. A wake in Rowan's DM brings Rowan's page; a
     wake in a group whose own note names Kim brings Kim's and no one else's;
@@ -960,8 +1190,12 @@ def test_a_wake_writing_first_has_the_page_of_whom_it_writes_to_and_a_first_writ
 
     _, dm = run(dsn, lambda c: woken(c, "7", [("7", "Ro")], "follow up on the report"))
     assert "# Your wake-up" in dm and "figures first" in dm and dm.count("<confidential>") == 1
-    task, group = run(dsn, lambda c: woken(c, "-300", [("8", "Kim Lee"), ("9", "Sam")], "nudge Kim Lee on the invoice"))
-    assert "Kim likes voice notes" in group and "Sam works nights" not in group and "figures first" not in group
+    task, group = run(
+        dsn, lambda c: woken(c, "-300", [("8", "Kim Lee"), ("9", "Sam")], "nudge Kim Lee on the invoice")
+    )
+    assert (
+        "Kim likes voice notes" in group and "Sam works nights" not in group and "figures first" not in group
+    )
     # A message in a group naming Kim still brings nothing: only Valor's own wake note does.
     (rc, page), _ = valor(dsn, task, ["page", "email:rowan@fernhill.test"])
     assert rc == 0 and page.startswith("<confidential>") and "figures first" in page
