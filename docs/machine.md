@@ -521,7 +521,8 @@ scheduler, supervisor, or watchdog on the machine.
   claim does, is on it, an Input card unless a `Type:` line says. It is on
   the desk standard (`docs/desk-standard.md`): an Items tab with a canvas
   over it, which each Mac's watch reconciles by Key for its own clients'
-  desks, writing only A to R, as Tom's Desk is; each pass names the canvas
+  desks, writing only A to R, as Tom's Desk is (a desk that fails is
+  logged and the pass keeps the rest); each pass names the canvas
   Desk, puts it first and hides each `(old)` tab (Tom, 2026-12-30). Links is a row's link, else
   how they answer (a `desk-answer` fact about them, set by `desk open
   --answer`; "Answer on this card" without one). Each answer on a row
@@ -530,7 +531,8 @@ scheduler, supervisor, or watchdog on the machine.
   question supersedes it with a `decision` fact citing the row, and Not
   yet or Hand to leaves it live.
   `valor-record desk rows` prints one (any whole part of a name finds the
-  person across the client; an ambiguous one names the matches), `desk
+  person across the client, someone's own name before another's alias,
+  an alias before a part; an ambiguous one names the matches), `desk
   open` makes or finds it, sharing it with `--email` as a writer when that
   address is not one yet
   (the `toms-desk` skill), through the kernel's record, since a turn
