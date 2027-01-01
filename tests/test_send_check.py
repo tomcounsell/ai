@@ -640,6 +640,13 @@ def test_the_gateway_answers_within_its_total_and_the_row_is_still_written(dsn, 
         return await real(conn, task_id)
 
     monkeypatch.setattr(send_check, "rows_of", slow)
+    check, ran = send_check.check, []
+
+    async def kept(*a, **kw):  # the shielded check, for the test to wait on rather than the wall clock
+        ran.append(asyncio.current_task())
+        return await check(*a, **kw)
+
+    monkeypatch.setattr(send_check, "check", kept)
 
     async def go():
         task, _, tid = await session_turn(dsn, work)
@@ -649,7 +656,9 @@ def test_the_gateway_answers_within_its_total_and_the_row_is_still_written(dsn, 
                 assert await post_check(dsn, gateway, task, tid, body("I'll report back")) == {
                     "feedback": None
                 }
-            await asyncio.sleep(1.0)
+                # Answered past its total while the check ran on: it still writes its row. A wall wait of
+                # 1.0 s a loaded suite outran left no row yet (kernel merge checks, 2027-01-01).
+                await ran[0]
             assert len(await checked(dsn, task)) == 1
         finally:
             await gateway.close()
