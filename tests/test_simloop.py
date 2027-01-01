@@ -15,16 +15,15 @@ from tests.simloop import SimLoop, run
 pytestmark = pytest.mark.spend(usd=0)
 
 
-def test_an_hour_asleep_takes_no_real_time():
+def test_a_wait_moves_the_clock_by_what_was_asked_however_late_the_wake():
     async def go():
         loop = asyncio.get_running_loop()
-        start = loop.time()
-        await asyncio.sleep(3600)
-        return loop.time() - start
+        start, began = loop.time(), time.monotonic()
+        await asyncio.sleep(0.2)
+        return loop.time() - start, time.monotonic() - began
 
-    began = time.monotonic()
-    assert run(go()) == pytest.approx(3600)
-    assert time.monotonic() - began < 1
+    moved, took = run(go())
+    assert moved == pytest.approx(0.2, abs=1e-6) and took >= 0.2
 
 
 def test_a_blocked_loop_moves_no_simulated_time():
@@ -107,14 +106,14 @@ def test_an_open_listening_connection_does_not_stop_the_clock(dsn):
         try:
             waiting = asyncio.create_task(anext(conn.notifies()))
             await asyncio.sleep(0)
-            began = time.monotonic()
-            await asyncio.sleep(120)
+            start = loop.time()
+            await asyncio.sleep(0.3)
             waiting.cancel()
-            return time.monotonic() - began
+            return loop.time() - start
         finally:
             await conn.close()
 
-    assert run(go()) < 5
+    assert run(go()) == pytest.approx(0.3, abs=1e-6)
 
 
 @pytest.mark.parametrize("hang", ["read", "subprocess"])

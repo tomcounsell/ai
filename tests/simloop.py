@@ -1,7 +1,8 @@
 """An event loop on a simulated clock, for tests that drive `core/call.py`.
 
 `SimLoop.time()` moves only when the loop has nothing to run and nothing
-outstanding, and then jumps straight to its next timer. Outstanding is what
+outstanding, and then by the wait to its next timer, waited for real but
+counted as asked, never as long as a loaded machine took to wake. Outstanding is what
 will wake the loop from outside: an fd it waits on (a query in flight, a
 pipe, a socket), an executor job, a subprocess not yet exited, the default
 executor's shutdown. While any is outstanding the loop blocks on real I/O
@@ -36,8 +37,13 @@ class _Selector:
         if loop.stalled:  # a real loop, once one hang has been raised
             return self.real.select(timeout)
         if timeout is not None and not loop.outstanding():
-            loop.now += timeout
-            return []
+            # Waited for real, as a plain loop waits, so a test's pace and CPU are what they were (a
+            # suite of calls run flat out starved the real-Chrome tests beside them, the merge checks,
+            # 2027-01-02); the clock moves by the wait asked, never by how late the machine woke.
+            began = time.monotonic()
+            events = self.real.select(timeout)
+            loop.now += min(timeout, time.monotonic() - began) if events else timeout
+            return events
         events = self.real.select(loop.STALL_S)
         if not events:
             loop.stalled = True

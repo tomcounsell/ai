@@ -48,7 +48,7 @@ On main plus the two carried commits: the whole file 221 passed in 47 s (load 7)
 
 ## Tests
 
-- `tests/test_simloop.py`: `sleep(3600)` returns at once with `time()` 3600 on; a blocking
+- `tests/test_simloop.py`: a wait moves the clock by what it asked, however late the wake; a blocking
   `time.sleep(0.5)` in a coroutine moves no simulated time (load moves no clock); a timer
   due during a pending socket read fires after the read, not before; an open
   `db.listen` does not stop time; a real subprocess's exit is waited for under

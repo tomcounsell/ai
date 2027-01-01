@@ -476,9 +476,9 @@ async def says(c, who, text, seconds=0.4, stall=0.0) -> float:
     """`who` speaks `text` and Live's transcript of it comes: when they stopped, on the loop's clock.
     `stall` blocks the machine that many real seconds between the two, as a loaded suite did."""
     await talk(c.the, who, seconds)
-    time.sleep(stall)  # noqa: ASYNC251  the stall is the point
     stopped = asyncio.get_running_loop().time()
     await until(lambda: not len(c.the.buffers.get(who, ())))
+    time.sleep(stall)  # noqa: ASYNC251  the stall is the point: after the sound is heard, before its words
     await push(c.the.session or c.session, heard(text))
     await c.the._show()
     c.gemini.play(c.the.session or c.session)
