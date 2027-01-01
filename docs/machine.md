@@ -4,13 +4,16 @@ One Valor install runs on one Mac, and the design is for one machine. Valor
 has four Macs, one per client (Tom, 2026-10-11). Every project of a client,
 or every internal Yudame project, runs on that client's Mac, and Valor is
 logged into the same accounts for all of them. Each Mac keeps its own
-kernel Postgres, ledger, and bridges. Exactly four things cross machines:
+kernel Postgres, ledger, and bridges. Exactly five things cross machines:
 the code that runs Valor, the memory store on a shared Postgres (see
-The shared memory store), and a message one chat's session hands to a chat
+The shared memory store), a message one chat's session hands to a chat
 another Mac owns (`valor-record act steer --in`, Tom, 2026-11-24), recorded
 in that Mac's ledger over ssh by its `python -m core receive`
-(`core/remote.py`, the route the `watch` routine reads health by), and
-the dashboard's Delegation page's live read of each other Mac's delegation
+(`core/remote.py`'s `hand_in`, the route the `watch` routine reads health by),
+a Mac's open `owed` and `ask` facts handed on by the same `hand_in` to their
+project's chat on the Mac that serves it, and read back by
+`python -m core people closed` over the same route (docs/memory.md, People),
+and the dashboard's Delegation page's live read of each other Mac's delegation
 metadata (`python -m core delegation` over the same route,
 `core/delegation.py`; counts and times, no content, no task id, nothing
 kept). There is
