@@ -474,6 +474,38 @@ def test_an_update_to_a_tip_ahead_restarts_and_recover_ends_it_kicking_the_dashb
     assert run(asked(fresh)) != request  # ended: the next request is a new one
 
 
+def test_a_rollout_with_a_changed_lockfile_installs_before_the_whatsapp_kick(fresh, tmp_path, monkeypatch):
+    """VALOR-QF (#3698): a start restarting the WhatsApp bridge before setup's
+    `npm ci` left the new child loading a node_modules being rewritten."""
+    monkeypatch.setattr(serve, "BRIDGE_WAIT_S", 0.0)  # the test's bridge never reconnects
+    repo = Repo(tmp_path)
+    sha = repo.land("bridges/whatsapp/child/package-lock.json", '{"lockfileVersion": 3}\n')
+    request = run(asked(fresh))
+    assert run(tick(kernel(fresh, repo, "none"), fresh)) == sha
+    order: list[str] = []
+
+    def setup():
+        order.append("npm ci")
+        return {"fixed": [rollout.BRIDGES["whatsapp"]]}
+
+    async def go():
+        bridge = await holding(fresh, f"valor-whatsapp@{repo.base}", "whatsapp")  # on the old commit
+        try:
+            async with await db.connect(fresh) as conn:
+                return await serve.recover(
+                    conn, checkout=repo.co, running=sha, kick=order.append, setup=setup
+                )
+        finally:
+            await bridge.close()
+
+    assert run(go())["bridges"] == [rollout.BRIDGES["whatsapp"], rollout.UI]
+    assert order == ["npm ci", rollout.BRIDGES["whatsapp"], rollout.UI]
+    (ended,) = typed(updates(fresh), "rollout.ended")
+    assert ended["effect_id"] == request
+    assert ended["setup"] == {"fixed": [rollout.BRIDGES["whatsapp"]]}
+    assert ended["restarted"] == {rollout.BRIDGES["whatsapp"]: repo.base, rollout.UI: None}
+
+
 def test_an_update_to_the_started_commit_ends_up_to_date_that_wake(fresh, tmp_path):
     repo = Repo(tmp_path)
     request = run(asked(fresh))

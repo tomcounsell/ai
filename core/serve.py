@@ -440,6 +440,10 @@ async def recover(
             ending = []
         kicked: dict[str, dict] = {}
         acting = datetime.now(UTC).replace(microsecond=0)
+        # Setup first: its `npm ci` rewrites the WhatsApp child's node_modules,
+        # which a bridge restarted before it would be loading (VALOR-QF, #3698).
+        if ending and setup is not None:
+            kicked |= await _setup(setup)
         if ending and kick is not None:
             try:
                 since = [
@@ -452,13 +456,11 @@ async def recover(
                         )
                     ).fetchall()
                 ]
-                kicked = await restart_bridges(conn, checkout, running, kick, since)
+                kicked |= await restart_bridges(conn, checkout, running, kick, since)
             except Exception as exc:  # noqa: BLE001  the bridges' restart never stops the kernel's start
                 _log(f"the bridges were not restarted: {exc!r}")
                 sentry_sdk.capture_exception(exc)
             done["bridges"] = sorted(kicked.get("restarted", {}))
-        if ending and setup is not None:
-            kicked |= await _setup(setup)
         if ending:
             kicked |= await bridge_states(conn, kicked, acting)
         for task_id, payload in ending:
