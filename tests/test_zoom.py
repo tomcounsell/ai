@@ -10,6 +10,7 @@ import asyncio
 import base64
 import subprocess
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -263,12 +264,66 @@ async def hearing(p, heard, chrome):
     return browser, zp
 
 
-async def wait_for(check, s=10.0):
-    for _ in range(int(s / 0.05)):
-        if check():
+ZOOMS_CLOCK = "window.zoomNode.context.currentTime"  # the fixture's Zoom node: the audio the page hears
+
+
+async def on_the_audio_clock(read, check, *, wall_s=10.0, audio_s=2.0):
+    """Whether `check(t)` came true, `t` the page's audio clock as `read` gives it. Given up only once
+    both `wall_s` of wall and `audio_s` of audio clock have passed, or the audio clock stood still for
+    `wall_s`: a loaded Mac starves headless Chrome's audio thread, whose clock then ran 0.3 s in 10 s
+    of wall (the merge checks, 2027-01-02), so a wall bound alone failed on sound still coming."""
+    loop = asyncio.get_running_loop()
+    began = moved = loop.time()
+    start = last = await read()
+    while True:
+        t = await read()
+        if check(t):
             return True
+        now = loop.time()
+        if t != last:
+            last, moved = t, now
+        if now - moved >= wall_s or (now - began >= wall_s and t - start >= audio_s):
+            return False
         await asyncio.sleep(0.05)
-    return False
+
+
+async def played(read, s):
+    """`s` of the page's audio clock played, then `DELAY_MS` for the page's queue to send it (`page.js`)."""
+    t0 = await read()
+    assert await on_the_audio_clock(read, lambda t: t >= t0 + s)
+    await asyncio.sleep(0.15)
+
+
+@pytest.mark.parametrize(
+    "rate, met, held",
+    [
+        (1.0, 5.0, True),  # a clock at speed and a slow socket: the 10 s of wall still holds
+        (0.05, 20.0, True),  # a clock at a twentieth of the wall's speed: 1 s of sound, waited out
+        (1.0, None, False),  # never: given up at 10 s of wall
+        (0.05, None, False),  # never, on a slow clock: given up at 2 s of sound (40 s of wall)
+        (0.0, None, False),  # a clock standing still: given up at 10 s of wall
+        (1.0, 0.0, True),  # already so: at once
+    ],
+)
+def test_a_page_wait_gives_up_on_the_audio_clock_not_the_walls_alone(rate, met, held, monkeypatch):
+    now = [0.0]  # the wall, moved by each sleep the wait asks for
+
+    async def sleep(s):
+        now[0] += s
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    async def go():
+        asyncio.get_running_loop().time = lambda: now[0]
+
+        async def read():
+            return 7.0 + rate * now[0]
+
+        return await on_the_audio_clock(read, lambda t: met is not None and now[0] >= met)
+
+    assert asyncio.run(go()) is held
+    gave_up = {1.0: 10.0, 0.05: 40.0, 0.0: 10.0}[rate]
+    assert now[0] == pytest.approx(gave_up if met is None else met, abs=0.06)
 
 
 def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking(chrome):
@@ -282,20 +337,21 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking(chrome):
         heard = Heard()
         async with async_playwright() as p:
             browser, zp = await hearing(p, heard, chrome)
+            clock = partial(zp.page.evaluate, ZOOMS_CLOCK)
             await zp.page.evaluate("window.zoomNode.port.postMessage(0.2)")
-            assert await wait_for(lambda: heard.loud.count("2") > 5)
+            assert await on_the_audio_clock(clock, lambda _t: heard.loud.count("2") > 5)
             await zp.page.evaluate("window.fakeStore.state.video.activeNodeId = 3")
-            assert await wait_for(lambda: heard.loud.count("3") > 5)
+            assert await on_the_audio_clock(clock, lambda _t: heard.loud.count("3") > 5)
             switch = heard.loud.index("3")
             await zp.page.evaluate("window.fakeStore.state.video.activeNodeId = 1")  # Valor himself
-            assert await wait_for(lambda: heard.loud.count(call.UNSHOWN) > 5)
+            assert await on_the_audio_clock(clock, lambda _t: heard.loud.count(call.UNSHOWN) > 5)
             await zp.page.evaluate("window.people([[1, 'Valor Engels'], [2, 'Ann']], 1)")  # Bob left
             mark = len(heard.loud)
-            assert await wait_for(lambda: heard.loud[mark + 10 :].count("2") > 5)
+            assert await on_the_audio_clock(clock, lambda _t: heard.loud[mark + 10 :].count("2") > 5)
             await zp.page.evaluate("window.zoomNode.port.postMessage(0)")
-            await asyncio.sleep(0.5)
+            await played(clock, 0.5)
             quiet = len(heard.who)
-            await asyncio.sleep(0.5)
+            await played(clock, 0.5)
             state = await zp.state()
             await browser.close()
             await heard.socket.close()
@@ -332,8 +388,9 @@ def test_people_are_read_from_zooms_map_and_from_the_array_it_kept_before(old, c
             await zp.page.evaluate("window.makeZoomNode()")
             assert await zp.audio()
             await zp.ready()
+            clock = partial(zp.page.evaluate, ZOOMS_CLOCK)
             await zp.page.evaluate("window.zoomNode.port.postMessage(0.2)")
-            assert await wait_for(lambda: heard.loud.count("3") > 5)
+            assert await on_the_audio_clock(clock, lambda _t: heard.loud.count("3") > 5)
             state = await zp.state()
             await browser.close()
             await heard.socket.close()
@@ -371,14 +428,15 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
         heard = Heard()
         async with async_playwright() as p:
             browser, zp = await hearing(p, heard, chrome)
+            clock = partial(zp.page.evaluate, ZOOMS_CLOCK)
             spoke = "(t) => { window.user(1).lastSpokenTime = t; }"
             out = []
             for t, level in ((1, 0), (2, 0), (3, 0), (4, 0.2), (5, 0.2)):
                 await zp.page.evaluate(f"window.zoomNode.port.postMessage({level})")
                 mark = len(heard.loud)
-                await asyncio.sleep(0.5)
-                if level:  # under load the loud sound comes later than half a second
-                    assert await wait_for(lambda m=mark: len(heard.loud) > m + 2)
+                await played(clock, 0.5)
+                if level:  # the loud sound's chunks out to the socket, after the page's queue
+                    assert await on_the_audio_clock(clock, lambda _t, m=mark: len(heard.loud) > m + 2)
                 await zp.page.evaluate(spoke, t)
                 out.append((await zp.state())["heard"]["unknown"])
             await browser.close()
@@ -428,7 +486,7 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
             began = ends[0] - 0.2
             # 0.3 s of it by the audio clock, which a loaded Mac runs behind the wall's (0.11 s played in
             # 0.3 s), counted from where it began, not from before the round trips that queued it.
-            await zp.page.wait_for_function(f"{clock} >= {began} + 0.3", timeout=10_000)
+            assert await on_the_audio_clock(partial(zp.page.evaluate, clock), lambda t: t >= began + 0.3)
             played = await zp.stop()
             after = await zp.page.evaluate(clock)
             mic = await zp.page.evaluate("window.mic")
@@ -475,7 +533,7 @@ def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not(chrome):
             await zp.page.evaluate(
                 add, {"msgId": "a", "senderId": 2, "isMyMessage": False, "content": {"text": "Hi Valor"}}
             )
-            await wait_for(lambda: heard.chat, 3)
+            await until(lambda: heard.chat, 3)
             await asyncio.sleep(0.3)
             await browser.close()
             await heard.socket.close()

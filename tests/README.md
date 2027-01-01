@@ -26,7 +26,7 @@ The suite proves the kernel is solid, that Telegram carries messages both ways, 
 
 Each xdist worker gets its own database (`<VALOR_TEST_DB>_<worker>`) and an equal slice of `VALOR_TEST_PORTS`; unset, a worker takes 20 ports from 6600. The `MACHINE_ONLY` settings in `conftest.py` are scrubbed from the environment. Every test declares its live spend with `@pytest.mark.spend(usd=...)`; live tests run only with `VALOR_LIVE=1`.
 
-The call tests (`test_call.py`, `test_zoom.py`'s calls) run `core/call.py` on `simloop.py`'s event loop, whose clock moves only when nothing is running or outstanding, so a loaded machine never makes a call's timer fire early; their real-Chrome tests keep `asyncio.run`.
+The call tests (`test_call.py`, `test_zoom.py`'s calls) run `core/call.py` on `simloop.py`'s event loop, whose clock moves only when nothing is running or outstanding, so a loaded machine never makes a call's timer fire early; their real-Chrome tests keep `asyncio.run`, and `test_zoom.py`'s page tests wait on Chrome's audio clock (`on_the_audio_clock`), which a loaded Mac runs behind the wall's.
 
 ## Budget
 
