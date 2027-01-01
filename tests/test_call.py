@@ -847,6 +847,7 @@ class Judge:
         self.to, self.unsure, self.delay, self.fail, self.stubborn = set(to), set(unsure), delay, fail, stubborn
         self.late = set(late)  # these words answered a second on, past a test's `JUDGE_S`
         self.asked: list[dict[str, str]] = []
+        self.answered = 0  # judgements returned, for a test to wait on rather than the clock
 
     async def judge(self, task, inputs, *, task_id, ref, dsn):
         assert task.site == "call.addressed"
@@ -861,6 +862,7 @@ class Judge:
             raise self.fail
         words = inputs["line"].partition(": ")[2]
         picked = {} if words in self.unsure else {"to": "to_valor" if words in self.to else "not_to_valor"}
+        self.answered += 1
         return SimpleNamespace(answered=True, payload={"picked": picked})
 
 
@@ -1090,7 +1092,8 @@ def test_a_room_on_one_microphone_is_a_group_after_two_asides_and_says_nothing_i
             c.gemini.minds.append(mind)
             await says(c, TOMS, words)
             await settle(c.the)
-            await asyncio.sleep(1.1 if n >= 5 else 0)  # a late judgement's result comes
+            # A late judgement's result comes: waited for, not 1.1 s of a wall a loaded suite outran.
+            assert await until(lambda: judge.answered == len(judge.asked), 10)
             await settle(c.the)
             cut.append(c.the.group)
         told = c.the.context_sent
@@ -4053,13 +4056,14 @@ ctx.createBufferSource = () => { const s = made(); const stop = s.stop.bind(s);
             page = await browser.new_page()
             await page.evaluate(counted + (HERE / "page.js").read_text())
             await page.wait_for_function("window.botOutputManager.audioContext.currentTime > 0.05")
-            # Where each chunk ends on the audio clock, so the round trips' wall time drops out.
-            stream = """([b, f]) => window.valorStream(b, 24000, f)
-                .then((a) => a + window.botOutputManager.audioContext.currentTime)"""
-            ends = [await page.evaluate(stream, [chunk, i == 0]) for i in range(3)]  # 1.5 s of the first turn
-            ends.append(await page.evaluate(stream, [chunk, True]))  # the next turn, after it
-            played = await page.evaluate("window.valorStop()")
-            stopped = await page.evaluate("window.stopped")
+            # 1.5 s of the first turn, the next turn after it, and the stop, in one evaluate, each end read on
+            # the audio clock: four round trips under a loaded suite outlasted the queue, which then played.
+            ends, played, stopped = await page.evaluate("""async (b) => {
+                const clock = () => window.botOutputManager.audioContext.currentTime;
+                const ends = [];
+                for (const f of [true, false, false, true]) ends.push(await window.valorStream(b, 24000, f) + clock());
+                return [ends, window.valorStop(), window.stopped];
+            }""", chunk)
             await browser.close()
             return ends, played, stopped
 
