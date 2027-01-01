@@ -319,6 +319,28 @@ def reply(text, seconds=0.5, usage=USAGE) -> list[types.LiveServerMessage]:
     return [said(text), audio(seconds), done(usage)]
 
 
+@pytest.fixture(autouse=True)
+def converted(monkeypatch):
+    """The recording converted at once, as an m4a's header: the real `afconvert` a call runs when it
+    ends sometimes never reported its exit under the suite's load, so `finish` timed out in one run's
+    12 call tests at once (the kernel's merge runs, 2027-01-01). Every other program runs as it is."""
+    real = asyncio.create_subprocess_exec
+
+    class Done:
+        returncode = 0
+
+        async def wait(self):
+            return 0
+
+    async def exec_(*argv, **kw):
+        if argv[0] != "afconvert":
+            return await real(*argv, **kw)
+        Path(argv[-1]).write_bytes(b"\x00\x00\x00\x18ftypM4A \x00\x00\x02\x00M4A isom")
+        return Done()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", exec_)
+
+
 @pytest.fixture
 def quick(monkeypatch):
     monkeypatch.setattr(call, "STATE_S", 0.05)
@@ -3992,7 +4014,9 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
                 const clock = () => window.botOutputManager.audioContext.currentTime;
                 const ends = await Promise.all([0, 1, 2].map(
                     (i) => window.valorStream(b, 24000, i === 0).then((a) => a + clock())));
-                await new Promise((r) => setTimeout(r, 300));
+                // Stopped 0.1 s into the second chunk on the audio clock, not 300 ms of the wall's: under
+                // load the audio clock lags the wall, and a wall wait stopped it before one chunk played.
+                while (clock() < ends[0] + 0.1) await new Promise((r) => setTimeout(r, 10));
                 return [ends, window.valorStop()];
             }""", chunk)
             fresh = await page.evaluate(stream, [chunk, True])
