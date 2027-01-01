@@ -28,9 +28,9 @@ failures a run, on base 6b8668d too).
    knows its listening connections.
    Why not the `looptime` library (rule 10): it jumps the clock after 42 idle cycles even
    with a query in flight, so a loaded Postgres would move time: the same race.
-2. **`core/call.py`**: `Call` reads the running loop's clock instead of `time.monotonic`;
-   the unused `clock` parameter goes (nothing passes it; `test_what_counts_as_deaf` sets
-   `the.clock` as today). Same clock in production, where `loop.time()` is monotonic.
+2. **The call's clock**: the tests pass `Call` its loop's clock through the `clock` parameter it
+   already has, read at each call (critique: simpler than changing `core/call.py`, and a `Call`
+   used after its loop closes, as `test_what_counts_as_deaf` does, sets its own). No production change.
 3. **`tests/test_call.py`**: `run` runs on `SimLoop`; the three Playwright tests keep
    `asyncio.run` (a real browser is wall time). Carry ae60af4f's two test commits
    (e0ee6d3fc: the `afconvert` stand-in and the playback test on the audio clock;
@@ -41,7 +41,7 @@ failures a run, on base 6b8668d too).
 
 No retry, skip or longer timeout. No guard: nothing here checks, gates or refuses.
 
-## Spike (stashed, `git stash list`)
+## Spike
 
 On main plus the two carried commits: the whole file 221 passed in 47 s (load 7), and
 221 passed with `-n 4` under 12 CPU burners at load 59.
