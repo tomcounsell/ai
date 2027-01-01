@@ -15,6 +15,8 @@ task d88aebc6.
 1. **Listed organizer.** After `match`, an event is accepted and woken only
    if its organizer is one of these:
    - Tom (`operator_email`);
+   - an address at Yudame's own domain, which `_own` already treats as
+     ours. This includes teammates; a forged one is item 5;
    - one of Valor's or the specs' `google` accounts;
    - listed by the matched spec, in `invites` or `email:`, as an exact
      address or an outside `@domain`.
@@ -49,18 +51,27 @@ task d88aebc6.
    - **My reading of "always present":** Valor works in the call only while
      the inviter is in it, with the same grace period for a drop as the one
      used today.
-3. **Thread sender listed.**
-   - **Whose threads.** Under `_thread_owner`, an email in project X's
-     thread steers X's session, or its thread session, only when the sender
-     is Tom or listed by X. X's list is `listed_senders` for X, reused.
-   - **Threads from Tom's own chats.** For a thread owned by `valor`, any
-     sender in the whole `listed_senders()` list counts, so a client's reply
-     to mail sent from Tom's own chat still reaches him.
-   - **Any other sender.** The email is not X's. `_bind` goes on to its
-     existing fall-through: the mailbox's project, else
-     `owns()`/`_project_for`. So a sender listed for project A reaches A's
-     own email session as a new thread there, which is the default Tom was
-     shown. A sender listed nowhere is bound `none`.
+3. **Thread sender listed.** An email in a thread `_thread_owner` gives to
+   project X steers X's session, or its thread session, only when the
+   sender, matched by exact address or `_domain(sender)`, is in one of
+   these:
+   - **Tom's addresses:** `operator_email` plus the `valor` spec's
+     `email:` entries.
+   - **The thread's recipients:** the `to` and `cc` of Valor's own
+     `email.send` in that thread. These come from the `effect.intent`
+     payload whose `effect.outcome` has a `sent` entry with the thread's
+     root. So someone Valor wrote to in the thread may answer. They must
+     still be on some list, since `takes_email` receives nothing else.
+   - **X's entries:** `_email_entries([X])`. For a thread owned by
+     `valor`, from Tom's own chats, this adds nothing beyond Tom's
+     addresses.
+
+   Any other sender's email is not X's, and `_bind` goes on to its
+   existing fall-through: the mailbox's project, else
+   `owns()`/`_project_for`.
+   - A sender listed for project A reaches A's email session as a new
+     thread there, which is the default Tom was shown.
+   - A sender listed nowhere is bound `none`.
 4. **Docs:** the runner docstring, `core/intake.py`'s email paragraph and
    bind table, `docs/routines.md`, `docs/bridges/email.md`,
    `projects/README.md`, and `core/call.py`'s leave reasons.
@@ -100,7 +111,7 @@ real use was found.
   - Tom: handled.
   - Client domain: handled.
   - Exact teammate in `invites`: handled.
-  - Unnamed teammate: left.
+  - Teammate at our domain named in no spec: handled.
   - Organizer listed for A when the invite matches B: left.
   - Valor-organized: handled.
   - `email:`-listed organizer: handled.
@@ -125,7 +136,12 @@ real use was found.
   - Sender listed for A in X's thread: no `message.steered` on X; bound to
     A's email session on the path `_bind` takes.
   - Unlisted sender: `none`.
-  - `valor`-owned thread, a sender another project lists: steers.
+  - `valor`-owned thread:
+    - Answered by a recipient of Valor's send there: steers.
+    - Answered by a sender another project lists who was not a
+      recipient: not steered; goes to that project.
+  - A thread-owning project with no `google` account, where a sender
+    listed only for project A writes in X's thread: not steered on X.
   - The same cases after the sending session has ended.
 - **Suites:** the full suite, `test_bloat`, ruff.
 
