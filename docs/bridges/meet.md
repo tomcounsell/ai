@@ -258,7 +258,16 @@ against a new Meet with a second device of Valor's account
   The time from the end of speech to Valor's first sound is measured on a
   recorded call by `tests/test_live_replay.py` and, through Meet, by
   `tests/test_live_meet.py`. Nothing ends a call at a
-  set time: Valor stays while anyone else is in it. A notetaker bot, told
+  set time: Valor stays while anyone else is in it. An invited call whose
+  inviter the invites routine recorded (the organizer, unless Valor or a
+  project's own account organized it) waits for them: until a participant's
+  name is the inviter's (whole, by first and last word, or by first word when
+  the inviter's name is one word; any case) and while
+  they are away, Valor hears, says, posts and asks nothing, and leaves when
+  they never came after `ALONE_S` ("the person who invited Valor did not
+  come") or have been gone `EMPTY_S` ("the person who invited Valor left";
+  guard `invite.inviter_present`,
+  [d88aebc6](../plans/d88aebc6-listed-inviters-and-threads.md)). A notetaker bot, told
   by its name (`call.NOTETAKER`: Fathom, Otter, Fireflies, Read.ai, tl;dv,
   any "notetaker"), is no one: alone with one, Valor leaves as when
   everyone has left, and one with Tom is his 1:1 (Fathom's kept Valor in a
