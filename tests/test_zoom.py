@@ -22,10 +22,11 @@ from tests import test_call, test_meet
 from tests.test_call import LOGAN, TOMS, Gemini, a_call_of, effects, finish, settle, talk, until
 
 quick = test_call.quick  # the call's waits made short, a fixture
+listened, converted = test_call.listened, test_call.converted  # autouse, as in test_call
 
 pytestmark = pytest.mark.spend(usd=0)
 team = test_meet.team
-run = asyncio.run
+run = test_call.run  # the call's loop, on a simulated clock
 NUMBER = "81234567890"
 LINK = f"https://us05web.zoom.us/j/{NUMBER}?pwd=AbC123.1"
 
@@ -300,7 +301,7 @@ def test_the_page_hears_zooms_mix_under_who_zoom_shows_speaking(chrome):
             await heard.socket.close()
             return heard, switch, quiet, state
 
-    heard, switch, quiet, state = run(go())
+    heard, switch, quiet, state = asyncio.run(go())
     after = heard.loud[switch:]
     assert "2" not in after[: after.index(call.UNSHOWN)]  # no chunk after the switch went to Ann
     assert len(heard.who) == quiet  # silence sends nothing
@@ -338,7 +339,7 @@ def test_people_are_read_from_zooms_map_and_from_the_array_it_kept_before(old, c
             await heard.socket.close()
             return state
 
-    state = run(go())
+    state = asyncio.run(go())
     assert [(p["id"], p["name"], p["me"]) for p in state["people"]] == [
         ("1", "Valor Engels", True), ("2", "Ann", False), ("3", "Bob", False)
     ]  # fmt: skip
@@ -357,7 +358,7 @@ def test_two_people_of_one_name_are_two_people(chrome):
             await browser.close()
             return state
 
-    assert [p["id"] for p in run(go())["people"] if p["name"] == "Sam Lee"] == ["2", "3"]
+    assert [p["id"] for p in asyncio.run(go())["people"] if p["name"] == "Sam Lee"] == ["2", "3"]
 
 
 def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones(chrome):
@@ -385,7 +386,7 @@ def test_someone_shown_speaking_with_no_sound_heard_is_sound_arriving_as_no_ones
             return out
 
     # The first read is where her speaking is counted from; then silent while she spoke, then heard.
-    assert run(go()) == [0, 1, 2, 2, 2]
+    assert asyncio.run(go()) == [0, 1, 2, 2, 2]
 
 
 def test_zooms_chrome_has_the_fake_microphone_and_no_camera(chrome):
@@ -407,7 +408,7 @@ def test_zooms_chrome_has_the_fake_microphone_and_no_camera(chrome):
             finally:
                 await browser.close()
 
-    assert run(go()) == [False, "NotFoundError", 1]
+    assert asyncio.run(go()) == [False, "NotFoundError", 1]
 
 
 def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_played(chrome):
@@ -448,7 +449,7 @@ def test_valors_voice_goes_into_zooms_microphone_input_and_a_stop_says_what_play
             await heard.socket.close()
             return ends, played, after - began, mic, stopped
 
-    ends, played, since, mic, stopped = run(go())
+    ends, played, since, mic, stopped = asyncio.run(go())
     assert ends[2] - ends[0] == pytest.approx(0.4, abs=0.05)  # back to back
     assert 0.29 <= played <= min(since, 0.6) + 0.01 and mic > 0.1  # what had played by the stop
     assert stopped == 3
@@ -480,7 +481,7 @@ def test_the_chat_is_read_from_zooms_store_and_valors_own_posts_are_not(chrome):
             await heard.socket.close()
             return heard.chat
 
-    assert run(go()) == [("2", "Hi Valor")]
+    assert asyncio.run(go()) == [("2", "Hi Valor")]
 
 
 def test_a_post_opens_zooms_chat_panel_and_types_into_its_box(chrome):
@@ -494,7 +495,7 @@ def test_a_post_opens_zooms_chat_panel_and_types_into_its_box(chrome):
             await browser.close()
             return ok, posted
 
-    assert run(go()) == (True, ["Valor here, recording for notes."])
+    assert asyncio.run(go()) == (True, ["Valor here, recording for notes."])
 
 
 def test_a_post_types_into_the_chat_box_of_zooms_older_client_too(chrome):
@@ -511,7 +512,7 @@ def test_a_post_types_into_the_chat_box_of_zooms_older_client_too(chrome):
             await browser.close()
             return ok, posted
 
-    assert run(go()) == (True, ["Valor here."])
+    assert asyncio.run(go()) == (True, ["Valor here."])
 
 
 @pytest.mark.parametrize(
@@ -559,7 +560,7 @@ def test_zooms_screens_are_each_status_the_call_knows(setup, status, chrome):
             await browser.close()
             return got
 
-    assert run(go()) == status
+    assert asyncio.run(go()) == status
 
 
 @pytest.mark.parametrize(
@@ -585,7 +586,7 @@ def test_a_screen_shown_in_place_of_the_name_field_ends_the_join_for_the_call_to
             finally:
                 await browser.close()
 
-    assert run(go()) == ("Join", status)
+    assert asyncio.run(go()) == ("Join", status)
 
 
 def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_words(chrome):
@@ -603,9 +604,9 @@ def test_a_join_zoom_takes_for_a_bot_is_tried_once_more_then_refused_in_plain_wo
             finally:
                 await browser.close()
 
-    assert run(go(0)) == ("Join", 1, "Valor Engels")
-    assert run(go(1)) == ("Join", 2, "Valor Engels")
-    assert run(go(2)) == (zoom.BOT_REASON, 2, None)
+    assert asyncio.run(go(0)) == ("Join", 1, "Valor Engels")
+    assert asyncio.run(go(1)) == ("Join", 2, "Valor Engels")
+    assert asyncio.run(go(2)) == (zoom.BOT_REASON, 2, None)
 
 
 # -- the call on a Zoom page --
@@ -975,6 +976,6 @@ def test_what_zoom_shows_is_its_dialogs_words_and_its_stores_join_fields(chrome,
             await browser.close()
             return got
 
-    got = run(go())
+    got = asyncio.run(go())
     assert got == {"words": "Please wait, the host will start soon", "join": "joined", "hold": False}
     assert (tmp_path / "shot.png").exists()

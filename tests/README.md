@@ -26,6 +26,8 @@ The suite proves the kernel is solid, that Telegram carries messages both ways, 
 
 Each xdist worker gets its own database (`<VALOR_TEST_DB>_<worker>`) and an equal slice of `VALOR_TEST_PORTS`; unset, a worker takes 20 ports from 6600. The `MACHINE_ONLY` settings in `conftest.py` are scrubbed from the environment. Every test declares its live spend with `@pytest.mark.spend(usd=...)`; live tests run only with `VALOR_LIVE=1`.
 
+The call tests (`test_call.py`, `test_zoom.py`'s calls) run `core/call.py` on `simloop.py`'s event loop, whose clock moves only when nothing is running or outstanding, so a loaded machine never makes a call's timer fire early; their real-Chrome tests keep `asyncio.run`.
+
 ## Budget
 
 No line count bounds the suite (CLAUDE.md rule 8). `test_bloat.py` runs vulture (configured in `pyproject.toml`) over production code alone and fails on anything nothing in production uses, so code kept alive only by a test fails too.

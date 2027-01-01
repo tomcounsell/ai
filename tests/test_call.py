@@ -24,6 +24,7 @@ import json
 import re
 import shutil
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,12 +38,12 @@ from bridges.meet import google
 from core import bridge, broker, call, db, ledger, persona, spending, tasks
 from core.settings import settings
 from tests import bridges, test_meet
+from tests.simloop import SimLoop, run
 from tests.test_kernel import at
 from tests.test_meet import CODE, TOM, a_call
 
 pytestmark = pytest.mark.spend(usd=0)
 team = test_meet.team  # the project and its signed-in call profile, a fixture
-run = asyncio.run
 LOGAN, TOMS = "devices/2", "devices/1"
 FIXTURES = Path(__file__).parent / "fixtures" / "meetings"
 
@@ -341,6 +342,26 @@ def converted(monkeypatch):
     monkeypatch.setattr(asyncio, "create_subprocess_exec", exec_)
 
 
+@pytest.fixture(autouse=True)
+def listened(monkeypatch):
+    """A call's `db.listen` connection named to its `SimLoop` as quiet: it waits on notifications for the
+    whole call, and its clock would otherwise never move."""
+    listen = db.listen
+
+    async def listening(*a, **kw):
+        conn = await listen(*a, **kw)
+        if isinstance(loop := asyncio.get_running_loop(), SimLoop):
+            loop.listening(conn)
+        return conn
+
+    monkeypatch.setattr(db, "listen", listening)
+
+
+def clock() -> float:
+    """The call's clock, its loop's: simulated under `run`."""
+    return asyncio.get_running_loop().time()
+
+
 @pytest.fixture
 def quick(monkeypatch):
     monkeypatch.setattr(call, "STATE_S", 0.05)
@@ -394,7 +415,7 @@ async def a_call_of(
         gemini.updater = preparer
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
                     worker_ready=ready_now, reader=reader, project=team.project, store=str(team.profile.parent / "store" / "Meetings"),
-                    judge=judge)  # fmt: skip
+                    judge=judge, clock=clock)  # fmt: skip
     update, the.updating = the._update, 0
 
     async def counted_update():  # `settle` waits for a state update running
@@ -451,9 +472,11 @@ async def push(session, *messages):
     await asyncio.sleep(0.1)
 
 
-async def says(c, who, text, seconds=0.4) -> float:
-    """`who` speaks `text` and Live's transcript of it comes: when they stopped, on the loop's clock."""
+async def says(c, who, text, seconds=0.4, stall=0.0) -> float:
+    """`who` speaks `text` and Live's transcript of it comes: when they stopped, on the loop's clock.
+    `stall` blocks the machine that many real seconds between the two, as a loaded suite did."""
     await talk(c.the, who, seconds)
+    time.sleep(stall)  # noqa: ASYNC251  the stall is the point
     stopped = asyncio.get_running_loop().time()
     await until(lambda: not len(c.the.buffers.get(who, ())))
     await push(c.the.session or c.session, heard(text))
@@ -488,8 +511,8 @@ def loud(seconds=0.5):
 
 
 async def talk(the, who, seconds):
-    """`who` speaking for `seconds`, as Meet sends it: in real time, kept
-    0.2 s ahead of the mix however late the loop wakes. Sent 50 ms a sleep,
+    """`who` speaking for `seconds`, as Meet sends it: in time on the loop's
+    clock, kept 0.2 s ahead of the mix however late the loop wakes. Sent 50 ms a sleep,
     it fell behind under load, the mix found no sound mid-speech, and a reply
     it should have cut ran on (the kernel's suite run on fd2797fd4)."""
     loop = asyncio.get_running_loop()
@@ -1783,7 +1806,10 @@ def test_an_answer_that_comes_in_while_another_question_is_asked_does_not_open_t
     assert say not in c.gemini.prompts[2] and not c.the.say_next
 
 
-@pytest.mark.parametrize("case", ["a pause", "after valor asked", "the person goes on", "a group", "a lookup"])
+# "the person goes on, the machine stalled": the merge runs' failure (task ae60af4f, 2027-01-01), the call
+# speaking at a pause that came only because the loaded machine delayed the transcript past `QUIET_S`.
+@pytest.mark.parametrize("case", ["a pause", "after valor asked", "the person goes on",
+                                  "the person goes on, the machine stalled", "a group", "a lookup"])  # fmt: skip
 def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next_pause_in_a_one_to_one(
     dsn, team, quick, case
 ):
@@ -1816,8 +1842,8 @@ def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next
             assert await until(lambda: c.the.out is None and c.the.reply is None)
         c.gemini.minds += [["I'd walk it Monday, since the tests miss real users."], ["Fine."]]
         gate.set()
-        if case == "the person goes on":
-            await says(c, TOMS, "Valor, and the link test?")
+        if case.startswith("the person goes on"):
+            await says(c, TOMS, "Valor, and the link test?", stall=0.5 if "stalled" in case else 0.0)
         assert await until(lambda: c.the.say_next or c.the.told[-1:] and "already made" in c.the.told[-1])
         await asyncio.sleep(1.0)
         await settle(c.the)
@@ -1835,7 +1861,7 @@ def test_a_view_asked_for_is_thought_through_by_the_worker_and_given_at_the_next
     assert (len(alone_turns) == 1) == (case in ("a pause", "a lookup"))
     assert not any("chat" in now_of(p) for p in alone_turns)
     say = call.SAY_ANSWER.format(question=q, answer="Walk it Monday: the tests miss real users.")
-    if case in ("a pause", "the person goes on", "a lookup"):
+    if case in ("a pause", "the person goes on", "the person goes on, the machine stalled", "a lookup"):
         assert say in c.gemini.prompts[-1] and not c.the.say_next
     else:
         assert c.the.say_next  # for the next reply
@@ -4026,7 +4052,7 @@ def test_the_page_plays_chunks_back_to_back_and_a_stop_clears_them_saying_what_p
             await browser.close()
             return ends, played, fresh
 
-    ends, played, fresh = run(go())
+    ends, played, fresh = asyncio.run(go())  # a real Chrome, on the wall clock
     assert ends[1] - ends[0] == pytest.approx(0.2, abs=0.03)  # back to back: each starts where the last ends
     assert ends[2] - ends[1] == pytest.approx(0.2, abs=0.03)
     assert 0.2 <= played <= 0.5  # played up to the stop, not the 0.6 s queued
@@ -4067,7 +4093,7 @@ ctx.createBufferSource = () => { const s = made(); const stop = s.stop.bind(s);
             await browser.close()
             return ends, played, stopped
 
-    ends, played, stopped = run(go())
+    ends, played, stopped = asyncio.run(go())  # a real Chrome, on the wall clock
     assert ends[3] - (ends[0] - 0.5) == pytest.approx(2.0, abs=0.02)  # queued after the first turn, never over it
     assert stopped == 4  # the first turn's three chunks and the next turn's one
     assert played == 0.0  # the next turn had not begun
@@ -4136,7 +4162,7 @@ def test_the_page_hears_each_person_from_meets_own_audio_frames():
             await browser.close()
             return heard, sent
 
-    heard, sent = run(go())
+    heard, sent = asyncio.run(go())  # a real Chrome, on the wall clock
     assert {who for who, _ in sent} == {"devices/1", "devices/2"}
     assert all(n == 960 for _, n in sent)  # 20 ms at 48 kHz a frame
     assert heard["frames"] >= len(sent) and heard["packets"] > 0
@@ -4271,7 +4297,7 @@ def test_an_invited_call_joined_before_its_start_waits_for_the_others_from_the_s
             return True
 
         the = call.Call(session_id, info, page, dsn=dsn, gemini=Gemini(), worker=None,
-                        worker_ready=ready, project=team.project, store=str(team.profile.parent / "store"))  # fmt: skip
+                        worker_ready=ready, project=team.project, store=str(team.profile.parent / "store"), clock=clock)  # fmt: skip
         running = asyncio.create_task(the.run())
         await asyncio.sleep(1.0)
         still = not running.done()
