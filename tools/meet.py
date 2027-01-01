@@ -59,6 +59,11 @@ def calls_from(chat: dict[str, str] | None) -> bool:
     )
 
 
+def code_of(url: str) -> str:
+    """A call link's code: a Zoom meeting's number, else the Meet's code."""
+    return zoom.meeting(url)[1] if zoom.is_zoom(url) else MEET_URL.fullmatch(url)[1]
+
+
 async def create_space(env: dict[str, str] | None = None) -> tuple[str, str]:
     """A new Meet, open to anyone with its link, made by the account whose
     gws `env` is given (own by default): (link, meeting code)."""
@@ -161,10 +166,8 @@ class MeetJoin:
             )
         if action.target == "new":
             url, code = await self.create(who.env)
-        elif zoom.is_zoom(action.target):
-            url, code = action.target, zoom.meeting(action.target)[1]
         else:
-            url, code = action.target, MEET_URL.fullmatch(action.target)[1]
+            url, code = action.target, code_of(action.target)
         async with conn.transaction():
             session_id = await call.begin(conn, self.brief, url=url, code=code, reply_to=p.get("reply_to"),
                                           topic_id=p.get("topic_id"), prep=p.get("prep") or "", effect_key=key,

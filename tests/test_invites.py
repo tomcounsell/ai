@@ -464,3 +464,91 @@ def test_the_link_is_zoom_from_the_location_and_meet_when_no_zoom_is_written():
     assert invites._link({**meet, "location": ZOOM}) == ZOOM
     assert invites._link({"description": f"see {ZOOM} or dial in"}) == ZOOM
     assert invites._link({"description": "no call"}) is None
+
+
+# -- who may invite (guard invite.listed_organizer; docs/plans/d88aebc6-listed-inviters-and-threads.md) ----
+
+
+def test_an_invite_is_handled_only_when_its_organizer_is_listed_for_its_project(setup, tmp_path):
+    """A stranger's invite naming a client was accepted and woken with that client's context (the
+    security review, 2026-12-31): the organizer must be Tom, own's domain, one of Valor's accounts,
+    or named by the matched project's `invites` or `email:` entries (Tom, 2027-01-01)."""
+    p = tmp_path / "projects"
+    more = 'invites = ["@initech.com", "pat@yuda.me"]\n'
+    (p / "initech.toml").write_text(
+        SPEC.format(name="initech", chats='"telegram:-1003", "email:lead@partner.example"', more=more)
+    )
+    specs = workspace.Spec.all()
+
+    def handled(organizer, *attendees, **org):
+        event = {"organizer": {"email": organizer, **org}, "attendees": [{"email": a} for a in attendees]}
+        name, _ = invites.match(event, specs)
+        return name, invites.organizer_listed(event, next(s for s in specs if s.name == name), specs)
+
+    assert handled("x@stranger.example", "jo@acme.com") == ("acme", False)  # the finding
+    assert handled(bridges.OPERATOR_EMAIL, "jo@acme.com") == ("acme", True)
+    assert handled("kim@acme.com", "jo@acme.com") == ("acme", True)  # the client's domain
+    assert handled("boss@gmail.com") == ("acme", True)  # an address the spec names
+    assert handled("pat@yuda.me", "sam@yuda.me") == ("initech", True)  # a teammate named
+    assert handled("sam@yuda.me", "jo@acme.com") == ("acme", True)  # any teammate at own's domain
+    assert handled("lead@partner.example", "pat@yuda.me") == ("initech", True)  # by an `email:` entry
+    assert handled("kim@globex.com", "jo@acme.com") == ("valor", False)  # listed elsewhere, two matched
+    assert handled("x@stranger.example", "lee@initech.com") == ("initech", False)
+    assert handled("lead@partner.example", "jo@acme.com") == ("acme", False)  # listed for another project
+    assert handled("valor@yuda.me", "jo@acme.com", self=True) == ("acme", True)  # Valor's own event
+    assert handled("x@stranger.example") == ("valor", False)
+    # An event on a shared calendar has the calendar as its organizer: the person who made it counts.
+    shared = "c_0123abcd@group.calendar.google.com"
+    event = {"organizer": {"email": shared, "displayName": "Acme"}, "creator": {"email": bridges.OPERATOR_EMAIL},
+             "attendees": [{"email": "jo@acme.com"}]}  # fmt: skip
+    acme = next(s for s in specs if s.name == "acme")
+    assert invites.organizer_listed(event, acme, specs)
+    assert invites.inviter(event, specs)["email"] == bridges.OPERATOR_EMAIL
+    assert not invites.organizer_listed({**event, "creator": {"email": "x@stranger.example"}}, acme, specs)
+    assert not invites.organizer_listed({**event, "creator": None}, acme, specs)
+
+
+def test_a_strangers_invite_is_neither_accepted_nor_woken_only_counted(setup, fresh):
+    cal = setup
+    cal.put("stranger", organizer="x@stranger.example", attendees=["jo@acme.com"])
+    cal.put("tom", organizer=bridges.OPERATOR_EMAIL, attendees=["jo@acme.com"], start=START + timedelta(hours=1))
+
+    async def go(now):
+        async with await db.connect(fresh) as conn:
+            await routines.run(conn, "invites", {"invites": invites.runner(gws=str(cal.gws))}, now=now)
+            return (await (await conn.execute(
+                "SELECT payload FROM events WHERE type = 'routine.ran' ORDER BY id DESC LIMIT 1"
+            )).fetchone())  # fmt: skip
+
+    (ran,) = asyncio.run(go(START - timedelta(minutes=8)))
+    assert cal.mine("stranger") == "needsAction" and wakes(fresh) == []
+    assert cal.mine("tom") == "accepted"
+    assert ran["summary"] == "1 invites accepted, 0 call chats woken, 1 left: their organizer is on no list of their project"
+    fire(fresh, cal, START + timedelta(minutes=52))
+    assert [w["chat"] for w in wakes(fresh)] == ["slack:T0A/C0ACMECALL"] and "Call tom" in wakes(fresh)[0]["text"]
+
+
+def test_the_wake_records_the_calls_code_and_who_invited_valor(setup, fresh):
+    """The call waits for its inviter (guard invite.inviter_present): the wake names them, by their
+    calendar name else their address's words, with the code the call will join by; a call Valor or a
+    project's own account organized has none."""
+    cal = setup
+    cal.put("named", organizer="jo@acme.com", description=f"Join Zoom Meeting\n{ZOOM}")
+    events = json.loads(cal.store.read_text())
+    events["named"]["organizer"]["displayName"] = "Jo Park"
+    cal.store.write_text(json.dumps(events))
+    cal.put("unnamed", organizer="ana.reyes@acme.com", start=START + timedelta(hours=1))
+    cal.put("own", organizer="valor@yuda.me", attendees=["jo@acme.com"], me=None, start=START + timedelta(hours=2))
+    events = json.loads(cal.store.read_text())
+    events["own"]["organizer"]["self"] = True
+    cal.store.write_text(json.dumps(events))
+    for at in (START - timedelta(minutes=8), START + timedelta(minutes=52), START + timedelta(hours=1, minutes=52)):
+        fire(fresh, cal, at)
+    woke = rows(fresh, "calendar.woke")
+    assert [(w["code"], w["inviter"]) for w in woke] == [
+        ("81234567890", {"email": "jo@acme.com", "name": "Jo Park"}),
+        ("abc-defg-hij", {"email": "ana.reyes@acme.com", "name": "Ana Reyes"}),
+        ("abc-defg-hij", None),
+    ]
+    assert "Invited by Jo Park (jo@acme.com)" in wakes(fresh)[0]["text"]
+    assert "Invited by" not in wakes(fresh)[2]["text"]

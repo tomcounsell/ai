@@ -9,7 +9,9 @@ granted the same day (docs/plans/one-voice-mail.md), and the listed-senders
 mail rule granted on 2026-12-04 (docs/plans/201adcb7-email-listed-senders.md), and the
 verbatim answer and its reach granted on 2026-12-30
 (docs/plans/d985751b-verbatim-answers.md), and the send check granted on
-2026-12-30 (docs/plans/e54b8f2a-send-check.md), are seeded by `db.migrate` on the
+2026-12-30 (docs/plans/e54b8f2a-send-check.md), and the listed organizer, the
+inviter present and the listed thread sender granted on 2027-01-01
+(docs/plans/d88aebc6-listed-inviters-and-threads.md), are seeded by `db.migrate` on the
 `guards` stream, once each. A granted change to one (the web agent's model,
 2026-12-28) is its own `guard.amended` row, once per guard and date.
 
@@ -65,6 +67,19 @@ NOTE_ANSWER = (
     "the exact words in and out of the human that decided at the time. And only what a human read and said "
     "can be entered in the decision log. So, when a situation happens like this, the gap is identified and it "
     'does not count as an approval"'
+)
+
+# Outsiders pulling Valor into a client's work by naming addresses (Tom, 2027-01-01).
+SOURCE_LISTED = "docs/plans/d88aebc6-listed-inviters-and-threads.md, Grant"
+NOTE_LISTED = (
+    "Tom, #valor-dev thread 1798735437.000429, 2027-01-01 09:05 UTC: \"So I think the obvious fix is that the "
+    "from address for both calendar invites and email reply threads needs to match the whitelist of users the "
+    "Valor is allowed to work with and take instruction from. For meetings it's important that the person who "
+    'invited you also shows up to that meeting and is always present"'
+)
+INCIDENT_INVITE = (
+    "2026-12-31: the security review reproduced a stranger's calendar invite naming one client attendee being "
+    "accepted, and that client's call chat woken with its context to prep and join"
 )
 
 SEEDED: tuple[dict[str, Any], ...] = (
@@ -356,6 +371,51 @@ SEEDED: tuple[dict[str, Any], ...] = (
         # A rule each session follows in its turn; a re-ask's `Again:` line on a desk shows each time it held.
         "firing_record": False,
     },
+    *(
+        {
+            "guard_id": guard_id,
+            "term": PERMANENT,
+            "name": name,
+            "incident": incident,
+            "mission_items": [1],
+            "source": SOURCE_LISTED,
+            "granted_at": "2027-01-01",
+            "note": NOTE_LISTED,
+            "via": SOURCE_LISTED,
+            # Its catches are on the rows it already writes (named in its `name`); no firing row of its own.
+            "firing_record": False,
+        }
+        for guard_id, name, incident in (
+            (
+                "invite.listed_organizer",
+                (
+                    "an invite is accepted and woken only when its organizer is Tom, at own's domain, one of "
+                    "Valor's accounts or listed by its project (routines/invites/runner.py organizer_listed; each "
+                    "one left is counted in the routine's summary)"
+                ),
+                INCIDENT_INVITE,
+            ),
+            (
+                "invite.inviter_present",
+                (
+                    "in an invited call Valor hears, says, posts and asks nothing while its inviter is away, and "
+                    "leaves without them (core/call.py; its call.ended reason names it)"
+                ),
+                INCIDENT_INVITE,
+            ),
+            (
+                "email.thread_listed",
+                (
+                    "an email in a thread a task here sent takes instruction only from Tom, those Valor's mail "
+                    "in it went to, and those its project lists (core/intake.py _on_thread; any other is bound none)"
+                ),
+                (
+                    "2026-12-31: the security review reproduced a sender listed for one project replying in "
+                    "another project's email thread and steering that project's session"
+                ),
+            ),
+        )
+    ),
 )
 
 

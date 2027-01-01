@@ -15,7 +15,12 @@ domain, Tom's), since
 Tom organizes client calls from those. When no client address or domain
 matches, a teammate's address at own's domain that a spec names exactly
 decides (docs/plans/invite-team-addresses.md); Valor's and Tom's never do.
-None or two is `valor`, and the wake says which. Only events whose project is placed on this Mac are handled.
+None or two is `valor`, and the wake says which. Only events whose project is placed on this Mac are handled,
+and only when their organizer is listed (`organizer_listed`, guard `invite.listed_organizer`; Tom, 2027-01-01, in
+docs/plans/d88aebc6-listed-inviters-and-threads.md): Tom, an address at own's domain, one of Valor's
+accounts, or an address or outside domain the project's `invites` or `email:` entries name. Any other
+is neither accepted nor woken, only counted: a stranger's invite naming a client was accepted and
+woken with that client's context (the security review, 2026-12-31).
 
 Accepting patches Valor's `needsAction` to `accepted` on the series, through
 the account whose calendar listed it, with `sendUpdates=all`, so Google
@@ -26,9 +31,11 @@ From `WAKE` before start to the end, a `call` report goes once per event and
 start (`calendar.woke` on the objective, keyed by the `iCalUID`) to the
 project's call chat (`Spec.call_chat`), opening its session if it has none,
 naming the account to join as: the project's, when it was invited, else
-one that was. A moved event wakes again, a cancelled one never.
+one that was, the call's code and its inviter (`inviter`), whom the call waits for and leaves
+without (`core/call.py`, guard `invite.inviter_present`). A moved event wakes again, a cancelled one never.
 """
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -38,8 +45,10 @@ from bridges.meet.google import Account
 from core import call, ledger, persona, session, workspace
 from core.gws import Failed
 from core.gws import call as gws_call
+from core.intake import _email_entries
 from core.routines import Context, Ran
 from core.settings import settings
+from tools.meet import code_of
 
 DAYS = 14
 WAKE = timedelta(minutes=12)
@@ -89,11 +98,48 @@ def match(event: dict[str, Any], specs: list[workspace.Spec]) -> tuple[str, str 
     )
 
 
+def _organizer(event: dict[str, Any]) -> dict[str, Any]:
+    """Who organized the event: its organizer, or for an event on a shared calendar, whose
+    organizer is the calendar itself, the person who made it (`creator`; a client's weekly
+    call on Tom's shared calendar, 2027-01-13)."""
+    organizer = event.get("organizer") or {}
+    if str(organizer.get("email") or "").lower().endswith("@group.calendar.google.com"):
+        return event.get("creator") or {}
+    return organizer
+
+
+def organizer_listed(event: dict[str, Any], spec: workspace.Spec, specs: list[workspace.Spec]) -> bool:
+    """Whether the event's organizer (`_organizer`) is one Valor takes invites from for `spec`:
+    Tom, own's domain, one of Valor's accounts, or named by the spec's `invites` or `email:`
+    entries."""
+    organizer = str(_organizer(event).get("email") or "").lower()
+    if not organizer:
+        return False
+    domain = "@" + organizer.partition("@")[2]
+    named = {*_own(specs), *spec.invites, *_email_entries([spec])}
+    return organizer in named or domain in named
+
+
+def inviter(event: dict[str, Any], specs: list[workspace.Spec]) -> dict[str, str] | None:
+    """Who invited Valor: the organizer, by address and name (their calendar name, else their
+    address's words); none when Valor or a project's own account organized it."""
+    organizer = _organizer(event)
+    email = str(organizer.get("email") or "").lower()
+    mine = {persona.identity(settings.persona_dir)["email"].lower(), *(s.google for s in specs if s.google)}
+    if organizer.get("self") or not email or email in mine:
+        return None
+    words = re.split(r"[._-]+", email.partition("@")[0])
+    name = str(organizer.get("displayName") or "").strip() or " ".join(w.capitalize() for w in words if w)
+    return {"email": email, "name": name}
+
+
 def _mine(event: dict[str, Any]) -> dict[str, Any] | None:
     return next((a for a in event.get("attendees") or [] if a.get("self")), None)
 
 
-def _wake_text(event: dict[str, Any], start: datetime, why: str | None, join_as: Account) -> str:
+def _wake_text(
+    event: dict[str, Any], start: datetime, why: str | None, join_as: Account, by: dict[str, str] | None
+) -> str:
     who = [a.get("email") for a in event.get("attendees") or [] if not a.get("self")]
     lines = [
         (
@@ -101,9 +147,14 @@ def _wake_text(event: dict[str, Any], start: datetime, why: str | None, join_as:
             f"(starts {start.astimezone(UTC).isoformat()})."
         ),
         f"Link: {_link(event)}",
-        f"Organizer: {(event.get('organizer') or {}).get('email')}; attendees: {', '.join(who) or 'none'}.",
+        f"Organizer: {_organizer(event).get('email')}; attendees: {', '.join(who) or 'none'}.",
         f"Join as: {join_as.email} (meet.join's `account`).",
     ]
+    if by:
+        lines.append(
+            f"Invited by {by['name']} ({by['email']}): in the call Valor waits for them, works only while "
+            "they are there, and leaves without them."
+        )
     if why:
         lines.append(why)
     about = str(event.get("description") or "").strip()
@@ -188,11 +239,14 @@ def runner(
                     copies.setdefault((e["iCalUID"], at), []).append((who, e))
         if len(failed) == len(accounts):  # no calendar read: the run fails, as with one account
             raise failed[0]
-        accepted = woke = 0
+        accepted = woke = left = 0
         for (uid, _), found in copies.items():
             name, why = match(found[0][1], specs)
             spec = here.get(name)
             if spec is None:
+                continue
+            if not organizer_listed(found[0][1], spec, specs):
+                left += 1
                 continue
             wanted = Account(spec.google) if spec.google else own
             invited = [(w, e) for w, e in found if _mine(e)] or found
@@ -207,18 +261,22 @@ def runner(
                 and not await _recorded(ctx.conn, ctx.objective, "calendar.woke", key)
             ):
                 channel, _, chat_id = chat.partition(":")
+                by = inviter(e, specs)
+                text = _wake_text(e, start, why, join_as, by)
                 async with ctx.conn.transaction():
-                    target = await call.to_session(ctx.conn, channel, chat_id, key, _wake_text(e, start, why, join_as),
+                    target = await call.to_session(ctx.conn, channel, chat_id, key, text,
                                                    project={"name": name}, **{"from": "the invites routine"})  # fmt: skip
                     await ledger.append(ctx.conn, ctx.objective, "calendar.woke",
                                         {"key": key, "project": name, "chat": chat, "session": target,
-                                         "account": join_as.email})  # fmt: skip
+                                         "account": join_as.email, "code": code_of(_link(e)),
+                                         "inviter": by})  # fmt: skip
                 woke += 1
             for who, copy in found:
                 accepted += await _accept(ctx, gws_, who, copy, name)
-        if not (accepted or woke):
+        unlisted = f", {left} left: their organizer is on no list of their project" if left else ""
+        if not (accepted or woke or left):
             return Ran(None, "nothing_due", "no invite to accept or call to wake")
-        return Ran(None, "finished", f"{accepted} invites accepted, {woke} call chats woken")
+        return Ran(None, "finished", f"{accepted} invites accepted, {woke} call chats woken{unlisted}")
 
     return run
 

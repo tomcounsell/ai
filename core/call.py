@@ -274,7 +274,9 @@ async def begin(
 ) -> str:
     """Start the call session and write its first report, that Valor is
     joining, with no link, inside the caller's transaction; the call joins
-    as `account` (an address), else own. Returns the session's id."""
+    as `account` (an address), else own. A call the invites routine woke
+    the asking session for (its `calendar.woke`, by session and code) has
+    that invite's inviter in its marker. Returns the session's id."""
     chat = asking.chat or {}
     harness_name, model = resolve_seat("frontier")
     brief = tasks.Brief(
@@ -294,6 +296,15 @@ async def begin(
         call["starts"] = starts
     if account:
         call["account"] = account
+    woke = await (
+        await conn.execute(
+            "SELECT payload->'inviter' FROM events WHERE type = 'calendar.woke' AND payload->>'session' = %s "
+            "AND payload->>'code' = %s ORDER BY id DESC LIMIT 1",
+            (asking.id, code),
+        )
+    ).fetchone()
+    if woke and woke[0]:
+        call["inviter"] = woke[0]
     await tasks.start(conn, brief, marker={"sdlc": 1, "call": call, "effect_key": effect_key}, by="valor",
                       via="meet.join")  # fmt: skip
     await report(
@@ -1332,6 +1343,21 @@ JOIN_S = 90  # to get through the join screen
 LOBBY_S = 600  # waiting to be let in
 ALONE_S = 600  # with no one else ever there
 EMPTY_S = 120  # after the last other person left
+# An invited call's inviter (`inviter` in its marker, from the invites routine): Valor hears, says,
+# posts and asks nothing while they are not in the call, and leaves without them (guard
+# `invite.inviter_present`; Tom, 2027-01-01: "the person who invited you also shows up to that
+# meeting and is always present", docs/plans/d88aebc6-listed-inviters-and-threads.md).
+NO_INVITER = "the person who invited Valor did not come"
+INVITER_LEFT = "the person who invited Valor left"
+
+
+def is_inviter(name: str, inviter: dict[str, str]) -> bool:
+    """Whether a participant's display name is the inviter's: whole, or by first and last word,
+    or by first word when the inviter's name is one word; any case."""
+    a, b = name.lower().split(), str(inviter.get("name") or "").lower().split()
+    if not a or not b:
+        return False
+    return a == b or (len(a) > 1 and len(b) > 1 and (a[0], a[-1]) == (b[0], b[-1])) or (len(b) == 1 and a[0] == b[0])
 # A notetaker bot is in the call but is no person: not for leaving, nor for one other person against a
 # group. Told by its name alone, so a bot this misses is a word added here. Fathom's kept Valor in a
 # call 23 minutes after everyone said goodbye (call 601475057f23, 2026-11-30).
@@ -1637,7 +1663,11 @@ class Call:
         self.staging: Path | None = None
         self.started_at = datetime.now(UTC)
         self.t0 = clock()
-        self.tally = self._tally_start()  # what was heard since the last hearing line (`HEARING_S`)
+        self.tally = self._tally_start()
+        self.inviter: dict[str, str] | None = info.get("inviter")
+        self.inviter_here = asyncio.Event()  # set while the inviter is in the call, always with none
+        if self.inviter is None:
+            self.inviter_here.set()  # what was heard since the last hearing line (`HEARING_S`)
 
     def now(self) -> float:
         """Seconds into the recording."""
@@ -1648,7 +1678,7 @@ class Call:
     def hear(self, who: str, samples: np.ndarray, rate: int) -> None:
         if who == UNSHOWN:
             who = self.answering if self.out is not None else None
-        if not who or who == self.me:
+        if not who or who == self.me or not self.inviter_here.is_set():
             return
         x = self.downs.setdefault(who, Down())(samples, rate)
         self.tally["got"][who] = self.tally["got"].get(who, 0.0) + len(x) / RATE
@@ -1658,7 +1688,7 @@ class Call:
     def chat(self, who: str, text: str) -> None:
         # A calendar event's embedded Google Chat names a post by its account, under any device of it: Valor's
         # own came back as another's typed line, and its answer was a turn (the live test, 2026-11-30).
-        if who == self.me or not text.strip() or text.strip() in self.posted:
+        if who == self.me or not text.strip() or text.strip() in self.posted or not self.inviter_here.is_set():
             return
         self._spawn(self._typed(who, text.strip()))
 
@@ -2423,6 +2453,8 @@ class Call:
         reply = self.replies.get(payload.get("turn"))
         if reply is None or reply.over is None or reply.over.done():
             raise broker.Failed("stale: the turn was over before it was released")
+        if not self.inviter_here.is_set():
+            raise broker.Failed("the person who invited Valor is not in the call")
         if self.out is not None:
             await self._finish(self.out, cut=True)
         reply.released, reply.started, self.out = True, self.now(), reply
@@ -2572,9 +2604,19 @@ class Call:
         while True:
             post = await self.posts.get()
             try:
-                await self._send(post)
+                if await self._with_inviter():
+                    await self._send(post)
             finally:
                 self.posts.task_done()
+
+    async def _with_inviter(self) -> bool:
+        """Once the inviter is in the call: True; the call leaving first: False, and what waited is dropped."""
+        if not self.inviter_here.is_set():
+            here, gone = asyncio.ensure_future(self.inviter_here.wait()), asyncio.ensure_future(self.leaving.wait())
+            await asyncio.wait({here, gone}, return_when=asyncio.FIRST_COMPLETED)
+            here.cancel()
+            gone.cancel()
+        return self.inviter_here.is_set()
 
     async def _send(self, post: Post) -> None:
         from core import bridge
@@ -2651,6 +2693,9 @@ class Call:
             self.prepare()
         while True:
             question = await self.questions.get()
+            if not await self._with_inviter():
+                self.dropped.append(question)
+                continue
             self.asking.append(question)
             try:
                 answer = await self.worker(
@@ -2831,7 +2876,7 @@ class Call:
         told the context once it has changed (`_show`): who is here, the
         state's update, a worker's answer or a steer."""
         start, alone, down, seen, inside = self.clock(), None, None, set(), self.clock()
-        rejoined = False
+        rejoined, invited, away = False, False, None
         while not self.leaving.is_set():
             state = await self.page.state()
             if state["status"] in ENDS:
@@ -2867,7 +2912,18 @@ class Call:
                         )
             now = self.clock()
             alone = None if others else alone or now
-            if self.came and alone is not None and now - alone >= EMPTY_S:
+            if self.inviter is not None:
+                if any(is_inviter(p["name"] or "", self.inviter) for p in others):
+                    invited, away = True, None
+                    self.inviter_here.set()
+                else:
+                    self.inviter_here.clear()
+                    away = away or now
+            if self.inviter is not None and not invited and now - start >= ALONE_S + self.early:
+                self.leave(NO_INVITER)
+            elif invited and away is not None and now - away >= EMPTY_S:
+                self.leave(INVITER_LEFT)
+            elif self.came and alone is not None and now - alone >= EMPTY_S:
                 self.leave("everyone else had left")
             elif not self.came and now - start >= ALONE_S + self.early:
                 self.leave("no one else came")

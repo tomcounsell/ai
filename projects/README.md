@@ -79,7 +79,9 @@ it (they come from settings), and loading a spec names the folder.
   in the mailbox, so a teammate who writes or is copied (`email_cc`) is
   listed. An email in a thread whose root Valor sent
   (an id carrying the sending Mac's tag) is received by that Mac instead,
-  from any listed sender ([email.md](../docs/bridges/email.md), Receiving). Tom's own DMs are owned this way too
+  from any listed sender ([email.md](../docs/bridges/email.md), Receiving), and
+  steers the thread only when its sender is Tom, one Valor's mail there went
+  to, or one the thread's project lists. Tom's own DMs are owned this way too
   (`valor.toml`, which lists his address as `email:` so every Mac knows it), so only the main Mac's bridges take them. In a group chat or someone else's DM listed
   here, anyone's message is heard, not only Tom's (a team chat,
   [telegram.md](../docs/bridges/telegram.md)).
@@ -173,7 +175,11 @@ it (they come from settings), and loading a spec names the folder.
   teammate's address at Yudame's domain named exactly here, which decides
   only when no client address or domain on the invite does
   (docs/plans/invite-team-addresses.md); an invite matching none or two
-  projects goes to `valor`. `call_chat` names the group chat
+  projects goes to `valor`. An invite is handled only when its organizer
+  is Tom, at Yudame's domain, one of Valor's accounts, or named here in
+  `invites` or an `email:` entry; the organizer is the inviter Valor
+  waits for in the call (docs/plans/d88aebc6-listed-inviters-and-threads.md).
+  `call_chat` names the group chat
   those calls go to; without it, `board`, else the first group chat in
   `chats`.
 - `google` names the Google account the project works as, one a client

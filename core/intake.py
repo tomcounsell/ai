@@ -45,7 +45,10 @@ threads too"). Its id is the thread's root (`chat_id`, the first id in
 only that Mac's bridge receives its replies, `takes_email`) is the sending
 task's project's, and every email in it, whoever sent it, steers the chat
 session that sent the root while it is open (a Slack room's session hears
-Tom's reply to its email: the incident of 2026-11-21). Otherwise the thread
+Tom's reply to its email: the incident of 2026-11-21), when its sender is on
+the thread (`_on_thread`: Tom, one Valor's mail in it went to, or one the
+project lists); any other sender's is bound `none`, since the thread's
+chat is that project's. Otherwise the thread
 has one chat session of its own, under the sending task's project, else,
 for mail to a project's own Google account's mailbox (`mailbox_project`),
 that project whoever sent it, else, for an owned sender, the project listing the sender (`email:<address>`),
@@ -89,7 +92,7 @@ The binding table, first match wins:
 | In a team chat, waking the chat session | `steer`, to the chat session |
 | In a team chat, otherwise | `heard`, to the chat session |
 | An email, with no text or files | `none` |
-| An email | `steer`, to the session that sent the thread's root, else the thread's session; `none` from an unowned sender in a thread no task here sent |
+| An email | `steer`, to the session that sent the thread's root, else the thread's session; `none` from a sender not on a thread a task here sent (`_on_thread`), or an unowned sender in a thread no task here sent |
 | Not verified, or not from the operator | `none` |
 | In Tom's own chat, with no text or files | `none` |
 | In Tom's own chat, exactly `stop` | `stop`: the replied-to task, else each open task reporting to the session, stopped, and a steer to the session |
@@ -836,6 +839,32 @@ async def _thread_owner(conn, p: dict[str, Any]) -> tuple[workspace.Spec | None,
     return spec, b.id if open_ else None
 
 
+async def _on_thread(conn, p: dict[str, Any], team: workspace.Spec) -> bool:
+    """Whether an email in a thread a task here sent for `team` takes
+    instruction there (guard `email.thread_listed`; Tom, 2027-01-01, in
+    docs/plans/d88aebc6-listed-inviters-and-threads.md): its sender, by
+    address or domain, is Tom's, one Valor's own mail in the thread went
+    to, or one `team` lists. A sender listed for another project steered a
+    thread that was not theirs (the security review, 2026-12-31)."""
+    try:
+        toms = _email_entries([workspace.Spec.load("valor")])
+    except workspace.Refused, FileNotFoundError:
+        toms = []
+    rows = await (
+        await conn.execute(
+            "SELECT h.payload->'payload' FROM events o, jsonb_array_elements(o.payload->'result'->'sent') e, "
+            "events h WHERE o.type = 'effect.outcome' AND jsonb_typeof(o.payload->'result'->'sent') = 'array' "
+            "AND e->>'channel' = 'email' AND e->>'chat_id' = %s AND h.type IN ('effect.held', 'effect.intent') "
+            "AND h.payload->>'effect_id' = o.payload->>'effect_id' AND h.payload ? 'payload'",
+            (p["chat_id"],),
+        )
+    ).fetchall()
+    sent_to = [str(a) for (payload,) in rows for a in [*(payload.get("to") or []), *(payload.get("cc") or [])]]
+    on = {a.lower() for a in [*settings.operator_email, *toms, *sent_to, *_email_entries([team])]}
+    sender = str(p["sender_id"]).lower()
+    return sender in on or _domain(sender) in on
+
+
 async def _bind(conn, p: dict[str, Any]) -> str | None:
     if p.get("handed_on"):
         return await _handed_on(conn, p)
@@ -843,6 +872,8 @@ async def _bind(conn, p: dict[str, Any]) -> str | None:
     session = None
     if team is None and p["channel"] == "email":
         team, session = await _thread_owner(conn, p)
+        if team is not None and not await _on_thread(conn, p, team):
+            return await _bound(conn, p, None, "none")
         # No send here: the mailbox's project, for mail to a project's own
         # Google account; else the sender's rule, for an owned sender only,
         # since a root tagged with this Mac is received from anyone.

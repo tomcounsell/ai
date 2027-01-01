@@ -109,7 +109,7 @@ def event(**more):
 def test_an_invite_with_a_zoom_link_counts_and_its_wake_names_that_link(where):
     e = event(**where)
     assert runner._counts(e) and runner._link(e) == LINK
-    text = runner._wake_text(e, call.datetime.now(call.UTC), None, SimpleNamespace(email="valor@yuda.me"))
+    text = runner._wake_text(e, call.datetime.now(call.UTC), None, SimpleNamespace(email="valor@yuda.me"), None)
     assert f"Link: {LINK}" in text
 
 

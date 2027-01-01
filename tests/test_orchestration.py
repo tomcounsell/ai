@@ -160,6 +160,12 @@ def test_the_web_guard_is_ledgered_with_its_grant_and_term(dsn):
             == got["provenance"]["via"]
             == "docs/plans/d985751b-verbatim-answers.md, Request and grant"
         )
+    # Tom's grant of 2027-01-01 (#valor-dev thread 1798735437.000429, 09:05 UTC): three, permanent.
+    for g in ("invite.listed_organizer", "invite.inviter_present", "email.thread_listed"):
+        got = by_id[g]
+        assert (got["granted_at"], got["term"], got["mission_items"]) == ("2027-01-01", "permanent", [1])
+        assert "expires" not in got and "2026-12-31" in got["incident"] and "always present" in got["note"]
+        assert got["source"] == got["provenance"]["via"] == "docs/plans/d88aebc6-listed-inviters-and-threads.md, Grant"
 
 
 def test_a_turn_loads_valors_plugin_first_and_gives_every_subagent_the_workers_cut():

@@ -998,7 +998,8 @@ def test_a_default_given_in_a_nudge_in_a_top_level_posts_thread_reaches_the_word
 async def _reports(conn, session: str) -> list[dict]:
     got = await (
         await conn.execute(
-            "SELECT payload FROM events WHERE task_id = %s AND type = 'child.reported' AND payload->>'kind' = 'desk'",
+            "SELECT payload FROM events WHERE task_id = %s AND type = 'child.reported' AND payload->>'kind' = 'desk' "
+            "ORDER BY id",
             (session,),
         )
     ).fetchall()

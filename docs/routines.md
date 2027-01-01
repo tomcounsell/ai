@@ -190,13 +190,21 @@ The routines the kernel holds:
   such as his own test Meets, is no invitation), whose project (by the specs' `invites`: a client's address, else its
   domain, else a teammate's in-house address a spec names exactly; never
   Valor's or Tom's) is
-  placed on this Mac, patches Valor's `needsAction` to `accepted` on the
+  placed on this Mac and whose organizer is listed for it (Tom, at
+  Yudame's domain, one of Valor's accounts, or named by that project's
+  `invites` or `email:` entries; any other is left and counted, guard
+  `invite.listed_organizer`,
+  [d88aebc6](plans/d88aebc6-listed-inviters-and-threads.md)), patches Valor's `needsAction` to `accepted` on the
   series with `sendUpdates=all`, through the account whose calendar holds
   it (`calendar.accepted` on the objective,
   never twice; a failure `calendar.unaccepted`) and, from 12 minutes
   before start to the end, writes one `call` report to the project's
   `call_chat` session per event and start (`calendar.woke`), naming the
-  account to join as (the project's when invited), which preps and joins it. It starts no task and calls no model.
+  account to join as (the project's when invited), the call's code and
+  its inviter (the organizer, unless Valor or a project's own account
+  organized it), which preps and joins it. In the call Valor hears, says,
+  posts and asks nothing while the inviter is away, and leaves when they
+  never come or have gone for two minutes (guard `invite.inviter_present`). It starts no task and calls no model.
   It reads calendar events, never mail: Google's invite emails are from no
   listed sender, so the email bridge leaves them unread
   ([email.md](bridges/email.md), Listed senders).

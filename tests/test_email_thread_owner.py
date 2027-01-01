@@ -56,11 +56,15 @@ async def session_of(conn, project, chat, **kw) -> str:
     return await tasks.start(conn, brief)
 
 
-async def sends(conn, task) -> str:
-    """The task's email, sent from this Mac: the thread's root."""
+async def sends(conn, task, to=(), cc=()) -> str:
+    """The task's email to `to` and `cc`, sent from this Mac: the thread's root."""
     root = mail.message_id(ledger.new_id(), settings.email_address)
     entries = [{"channel": "email", "chat_id": root, "message_id": root}]
-    await ledger.append(conn, task, "effect.outcome", {"effect_id": ledger.new_id(), "idempotency_key": "k",
+    effect = ledger.new_id()
+    await ledger.append(conn, task, "effect.held", {"effect_id": effect, "idempotency_key": "k",
+                        "action_type": "email.send", "target": ",".join(to),
+                        "payload": {"to": list(to), "cc": list(cc), "subject": "x", "body": "y"}})  # fmt: skip
+    await ledger.append(conn, task, "effect.outcome", {"effect_id": effect, "idempotency_key": "k",
                         "kind": "done", "result": {"sent": entries}, "error": None})  # fmt: skip
     return root
 
@@ -187,7 +191,7 @@ def test_a_build_tasks_thread_gets_its_projects_email_session_and_a_stray_root_n
         with on(ALPHA):
             async with await db.connect(dsn) as conn:
                 build = await tasks.start(conn, tasks.Brief(instruction="build", project={"name": "client"}))
-                got = await replied(conn, await sends(conn, build), sender="x@nowhere.test")
+                got = await replied(conn, await sends(conn, build), sender="pat@client.test")
                 b = await tasks.brief(conn, got["task_id"])
                 steered = [r["payload"] for r in await ledger.read(conn, got["task_id"])
                            if r["type"] == "message.steered"]  # fmt: skip
@@ -223,6 +227,67 @@ def test_a_thread_valor_started_and_one_nobody_here_started(dsn, macs):
     assert (ours["as"], ours["task_id"]) == ("steer", own) and state not in tasks.TERMINAL
     assert theirs["as"] == "steer" and theirs["task_id"] != own
     assert b.chat == {"channel": "email", "chat_id": OUTSIDE} and b.project == {"name": "valor"}
+
+
+def test_only_those_on_a_thread_steer_it_never_a_sender_another_project_lists(dsn, macs):
+    """Guard `email.thread_listed` (Tom, 2027-01-01; the security review of
+    2026-12-31): a sender listed for another project, writing in the client
+    room's thread, steers neither the room's session nor, once it has ended,
+    the thread's own; the client's people and Tom still do. The client has no
+    Google account of its own, so no mailbox narrows who is listed."""
+    other = pathlib.Path(settings.projects_dir) / "other.toml"
+    other.write_text('name = "other"\nrepo = "unused"\nkind = "plain"\nsuite = "true"\n'
+                     f'machine = "{ALPHA}"\nchats = ["email:@other.test"]\n')  # fmt: skip
+
+    async def go():
+        with on(ALPHA):
+            async with await db.connect(dsn) as conn:
+                room = await session_of(conn, "client", CLIENT_ROOM)
+                root = await sends(conn, room, to=["pat@client.test"])
+                stranger = await replied(conn, root, sender="kim@other.test", name="Kim")
+                pat = await replied(conn, root, sender="pat@client.test", name="Pat")
+                tom = await replied(conn, root)
+                steered = [r["payload"]["sender_id"] for r in await ledger.read(conn, room)
+                           if r["type"] == "message.steered"]  # fmt: skip
+                none_yet = await email_sessions(conn, root)
+                await tasks.stop(conn, room, reason="test")
+                later = await replied(conn, root, sender="kim@other.test", name="Kim")
+                then = await replied(conn, root, sender="ann@client.test", name="Ann")
+                thread = [r["payload"]["sender_id"] for r in await ledger.read(conn, then["task_id"])
+                          if r["type"] == "message.steered"]  # fmt: skip
+                await tasks.stop(conn, then["task_id"], reason="test")
+        return stranger, pat, tom, steered, none_yet, later, then, thread
+
+    stranger, pat, tom, steered, none_yet, later, then, thread = run(go())
+    assert stranger["as"] == "none" and stranger.get("task_id") is None
+    assert (pat["as"], tom["as"]) == ("steer", "steer")
+    assert steered == ["pat@client.test", bridges.OPERATOR_EMAIL] and none_yet == []
+    assert later["as"] == "none" and later.get("task_id") is None
+    assert then["as"] == "steer" and thread == ["ann@client.test"]
+
+
+def test_a_thread_from_toms_own_chat_takes_those_valor_wrote_to_and_tom(dsn, macs):
+    """A thread valor's own session sent: the client Valor wrote to steers
+    it; their colleague, listed for the client but not on the thread, does
+    not."""
+
+    async def go():
+        with on(DELTA):
+            async with await db.connect(dsn) as conn:
+                own = await session_of(conn, "valor", "telegram:-1009000000778")
+                root = await sends(conn, own, to=["ann@client.test"], cc=["Lee@Client.test"])
+                ann = await replied(conn, root, sender="ann@client.test", name="Ann")
+                lee = await replied(conn, root, sender="lee@client.test", name="Lee")
+                kim = await replied(conn, root, sender="kim@client.test", name="Kim")
+                tom = await replied(conn, root)
+                steered = [r["payload"]["sender_id"] for r in await ledger.read(conn, own)
+                           if r["type"] == "message.steered"]  # fmt: skip
+                await tasks.stop(conn, own, reason="test")
+        return ann, lee, kim, tom, steered
+
+    ann, lee, kim, tom, steered = run(go())
+    assert [x["as"] for x in (ann, lee, kim, tom)] == ["steer", "steer", "none", "steer"]
+    assert steered == ["ann@client.test", "lee@client.test", bridges.OPERATOR_EMAIL]
 
 
 class Box:

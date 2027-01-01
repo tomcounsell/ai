@@ -349,6 +349,7 @@ async def a_call_of(
     starts=None,
     target="new",
     judge=None,
+    inviter=None,
 ):
     async def ready_now():
         return ready
@@ -365,6 +366,8 @@ async def a_call_of(
         info = await call.marker(conn, session_id)
     if starts:
         info["starts"] = starts
+    if inviter:
+        info["inviter"] = inviter
     if preparer is not None:  # the state's updates, the call's model's
         gemini.updater = preparer
     the = call.Call(session_id, info, page, dsn=dsn, gemini=gemini, worker=worker or no_worker,
@@ -5238,3 +5241,137 @@ def test_a_page_read_that_hangs_holds_up_no_check_of_who_is_here(dsn, team, quic
 
     reason, sent = run(go())
     assert reason == "everyone else had left" and "<confidential>" not in sent
+
+
+# -- the inviter present (guard invite.inviter_present; docs/plans/d88aebc6-listed-inviters-and-threads.md) --
+
+INVITER = {"email": "tom@example.com", "name": TOM}
+
+
+def without_tom() -> Page:
+    page = Page()
+    page.people = [p for p in page.people if p["id"] != TOMS]
+    return page
+
+
+def asked_worker(asked):
+    async def worker(question):
+        asked.append(question)
+        return "Monday."
+
+    return worker
+
+
+def test_an_invited_call_whose_inviter_never_comes_hears_says_posts_and_asks_nothing_then_leaves(
+    dsn, team, quick, monkeypatch
+):
+    """Tom, 2027-01-01: "the person who invited you also shows up to that meeting and is always
+    present". With Logan alone, the join line, a typed question, a worker ask and a steer's post all
+    wait, and go nowhere once Valor leaves without the inviter."""
+    monkeypatch.setattr(call, "ALONE_S", 0.8)
+    asked = []
+
+    async def go():
+        page, gemini = without_tom(), Gemini()
+        _brief, the = await a_call_of(dsn, team, page, gemini, inviter=INVITER, worker=asked_worker(asked))
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: the.session is not None and LOGAN in the.present)
+        the.chat(LOGAN, "Valor, send me the client's contract")
+        the._ask("Send Logan the contract")
+        the.posts.put_nowait(call.Post(None, "A steer's line", False))
+        await talk(the, LOGAN, 0.3)
+        heard = len(the.buffers.get(LOGAN, ()))
+        reason = await asyncio.wait_for(running, 10)
+        return page, gemini, the, reason, heard, await effects(dsn, the.id)
+
+    page, gemini, _the, reason, heard, done_ = run(go())
+    assert reason == call.NO_INVITER
+    assert page.posts == [] and page.streams == [] and asked == [] and gemini.prompts == []
+    assert heard == 0 and done_ == []
+
+
+def test_an_invited_call_starts_once_its_inviter_comes_in(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "ALONE_S", 5.0)
+
+    async def go():
+        page, gemini = without_tom(), Gemini()
+        _brief, the = await a_call_of(dsn, team, page, gemini, inviter=INVITER)
+        running = asyncio.create_task(the.run())
+        assert await until(lambda: the.session is not None and LOGAN in the.present)
+        await asyncio.sleep(0.3)
+        before = list(page.posts)
+        page.people = Page().people  # Tom joins
+        assert await until(lambda: call.JOIN_LINE in page.posts)
+        the.leave("done")
+        await asyncio.wait_for(running, 10)
+        return before
+
+    assert run(go()) == []
+
+
+def test_once_the_inviter_leaves_nothing_is_heard_posted_or_asked_and_valor_leaves_after_them(
+    dsn, team, quick, monkeypatch
+):
+    monkeypatch.setattr(call, "EMPTY_S", 0.8)
+    asked = []
+
+    async def go():
+        c = await in_call(dsn, team, inviter=INVITER, worker=asked_worker(asked))
+        await settle(c.the)
+        posted = list(c.page.posts)
+        c.page.people = without_tom().people
+        assert await until(lambda: not c.the.inviter_here.is_set())
+        c.the.chat(LOGAN, "Valor, send me the client's contract")
+        c.the._ask("Send Logan the contract")
+        c.the.posts.put_nowait(call.Post(None, "A steer's line", False))
+        reason = await asyncio.wait_for(c.running, 10)
+        return c, posted, reason
+
+    c, posted, reason = run(go())
+    assert reason == call.INVITER_LEFT and asked == [] and c.page.posts == posted
+    assert len(c.gemini.prompts) == 0
+
+
+def test_an_inviter_who_drops_and_comes_back_in_time_keeps_the_call(dsn, team, quick, monkeypatch):
+    monkeypatch.setattr(call, "EMPTY_S", 1.0)
+
+    async def go():
+        c = await in_call(dsn, team, inviter=INVITER)
+        c.page.people = without_tom().people
+        assert await until(lambda: not c.the.inviter_here.is_set())
+        await asyncio.sleep(0.3)
+        c.page.people = Page().people
+        assert await until(lambda: c.the.inviter_here.is_set())
+        await asyncio.sleep(1.2)
+        going = not c.running.done()
+        return going, await finish(c)
+
+    assert run(go()) == (True, "done")
+
+
+@pytest.mark.parametrize(
+    ("name", "inviter", "is_"),
+    [
+        ("Tom Counsell", "Tom Counsell", True),
+        ("tom counsell", "Tom Counsell", True),
+        ("Tom J. Counsell", "Tom Counsell", True),
+        ("Tom", "Tom Counsell", False),
+        ("Tom Jones", "Tom Counsell", False),
+        ("Ana Maria", "Ana", True),
+        ("", "Ana", False),
+        ("Logan", "", False),
+    ],
+)
+def test_the_inviter_is_told_by_their_name_whole_by_first_and_last_word_or_one_word_by_first(
+    name, inviter, is_
+):
+    assert call.is_inviter(name, {"name": inviter}) is is_
+
+
+def test_a_call_with_no_inviter_keeps_todays_rules(dsn, team, quick):
+    async def go():
+        c = await in_call(dsn, team, page=without_tom())
+        ok = c.the.inviter_here.is_set()
+        return ok, await finish(c)
+
+    assert run(go()) == (True, "done")

@@ -997,3 +997,28 @@ def test_valor_record_call_search_prints_each_hit_with_its_call_and_how_to_read_
         f"2026-11-10 (meet {CODE}) #7 [2026-11-10 09:05 UTC] Valor (typed): Shipped",
         f"  the call around it: valor-record call {CODE} --before 8",
     ]
+
+
+def test_a_call_the_invites_routine_woke_carries_its_inviter_found_by_code(dsn, team):
+    """Guard invite.inviter_present: `begin` takes the inviter from the asking session's
+    `calendar.woke` whose code is the call's, however the join link is written (a Zoom link
+    joined without the calendar's passcode); another link, or a wake with none, gives none."""
+    jo = {"email": "jo@acme.com", "name": "Jo Park"}
+
+    async def go():
+        brief = await asking_session(dsn, team)
+        async with await db.connect(dsn) as conn:
+            objective = await tasks.start(conn, tasks.Brief(instruction="the invites routine"))
+        await append(dsn, objective,
+                     ("calendar.woke", {"key": "invite:a", "session": brief.id, "code": "81234567890", "inviter": jo}),
+                     ("calendar.woke", {"key": "invite:b", "session": brief.id, "code": CODE, "inviter": None}))  # fmt: skip
+        found = []
+        for i, target in enumerate(("https://us05web.zoom.us/j/81234567890", URL, "https://zoom.us/j/99999999999")):
+            out = await join(dsn, brief, [], target=target, request_id=f"t1/join{i}.json")
+            assert out.kind == "done", out
+            async with await db.connect(dsn) as conn:
+                found.append((await call.marker(conn, out.result["session_id"])).get("inviter"))
+                await tasks.stop(conn, out.result["session_id"], reason="test")  # one call at a time
+        return found
+
+    assert run(go()) == [jo, None, None]

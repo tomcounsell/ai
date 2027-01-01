@@ -21,33 +21,36 @@ task d88aebc6.
    - listed by the matched spec, in `invites` or `email:`, as an exact
      address or an outside `@domain`.
 
-   Any other event is left. `Ran` counts the ones left.
+   An event on a shared calendar has that calendar as its organizer
+   (`@group.calendar.google.com`), so its `creator` stands in as the
+   organizer; the replay found a client's weekly call made this way. Any
+   other event is left, and `Ran` counts the ones left.
 2. **Inviter present.**
    - **Recording the inviter.** `calendar.woke` also records the call code
-     (`zoom.meeting(link)[1]`, else the `MEET_URL` code, as `tools/meet.py`
-     computes it) and the inviter: the organizer's address and name. The
-     name is the calendar `displayName`, else the person's page, else the
-     address's local part.
-   - **Handing it to the call.** `call.begin` reads the invites objective's
-     `calendar.woke` whose `session` is the asking session and whose code is
-     the call's code, and puts the inviter in the call marker.
+     (`tools.meet.code_of`, the code `meet.join` derives) and the inviter:
+     the organizer's address and name (calendar `displayName`, else the
+     address's words, `ana.reyes@` giving "Ana Reyes").
+   - **Handing it to the call.** `call.begin` puts in the call marker the
+     inviter of the latest `calendar.woke` whose `session` is the asking
+     session and whose code is the call's.
    - **Calls with no inviter.** An event Valor or a spec's `google` account
      organized records none, nor does a call a chat asked for. Those calls
      run as today.
-   - **In the call.** With an inviter recorded, `Call.run` joins and then
-     waits, polling `page.state`, until a participant's name matches the
-     inviter's: in full or on first and last word, ignoring case. Only then
-     do these start: the link copy, `JOIN_LINE`, Live, the mixer and
-     `watch`. So before the inviter arrives nothing is heard, said, posted
-     or asked.
-   - **No-show.** If the inviter hasn't come after `ALONE_S`, Valor leaves
+   - **In the call.** A participant is the inviter when their display name
+     matches in full, on first and last word, or on first word when the
+     inviter's name is one word, ignoring case (`is_inviter`). `watch` sets
+     `inviter_here` while one is present. While it is clear:
+     - `hear` and `chat` drop what comes in, so Live hears nothing;
+     - the post drain (`posts_lane`) holds every post, including the join
+       line;
+     - `_say` refuses audio;
+     - the worker lane (`work`) holds its asks.
+
+     What is held when Valor leaves without the inviter is dropped.
+   - **No-show.** If the inviter never comes within `ALONE_S`, Valor leaves
      with "the person who invited Valor did not come".
-   - **Inviter leaves.** Later, while the inviter is away, one
-     `inviter_here` event holds three places: the post drain
-     (`posts_lane`), the audio release (`_say`) and the worker's question
-     lane (`work`). Nothing goes out and no worker ask or effect runs. After
-     `EMPTY_S` away, Valor leaves with "the person who invited Valor left",
-     and the held posts and asks are dropped.
+   - **Inviter leaves.** After `EMPTY_S` away, Valor leaves with "the person
+     who invited Valor left".
    - **My reading of "always present":** Valor works in the call only while
      the inviter is in it, with the same grace period for a drop as the one
      used today.
@@ -66,12 +69,12 @@ task d88aebc6.
      `valor`, from Tom's own chats, this adds nothing beyond Tom's
      addresses.
 
-   Any other sender's email is not X's, and `_bind` goes on to its
-   existing fall-through: the mailbox's project, else
-   `owns()`/`_project_for`.
-   - A sender listed for project A reaches A's email session as a new
-     thread there, which is the default Tom was shown.
-   - A sender listed nowhere is bound `none`.
+   Any other sender's email is bound `none`, and is recorded but not
+   acted on. It does not fall through to the sender's own project. The
+   thread's chat id is X's, and `open_session` finds a chat's session by
+   that id alone. A session opened under another project for X's thread
+   would later take X's own people's replies, or an existing X thread
+   session would be steered again.
 4. **Docs:** the runner docstring, `core/intake.py`'s email paragraph and
    bind table, `docs/routines.md`, `docs/bridges/email.md`,
    `projects/README.md`, and `core/call.py`'s leave reasons.
@@ -133,13 +136,13 @@ real use was found.
 - **Email:**
   - Listed-for-X sender in X's thread: steers.
   - Tom: steers.
-  - Sender listed for A in X's thread: no `message.steered` on X; bound to
-    A's email session on the path `_bind` takes.
+  - Sender listed for A in X's thread: `none`, with no `message.steered`
+    on X, before or after X's session ends.
   - Unlisted sender: `none`.
   - `valor`-owned thread:
     - Answered by a recipient of Valor's send there: steers.
     - Answered by a sender another project lists who was not a
-      recipient: not steered; goes to that project.
+      recipient: `none`.
   - A thread-owning project with no `google` account, where a sender
     listed only for project A writes in X's thread: not steered on X.
   - The same cases after the sending session has ended.

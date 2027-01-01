@@ -158,9 +158,12 @@ is a chat (Tom, 2026-10-17: "email threads are chat threads too"), so
 email binds as a team chat's messages do (`core/intake.py`).
 
 **One session per thread.** The thread's root (`chat_id`) names its chat.
-When a task on this Mac sent the root, every email in the thread, from any
-listed sender, steers that task while it is an open chat session (a Slack room's
-session hears Tom's reply to the email it sent); otherwise the thread's
+When a task on this Mac sent the root, every email in the thread from a
+sender on it (Tom, one Valor's mail in the thread went to, or one the
+sending task's project lists: `intake._on_thread`, guard
+`email.thread_listed`) steers that task while it is an open chat session (a Slack room's
+session hears Tom's reply to the email it sent), and any other sender's is
+bound to nothing; otherwise the thread's
 first recorded email starts the thread's chat session, under the sending
 task's project, else, for mail to a project's own mailbox, that project
 (`intake.mailbox_project`, from `headers.mailbox`), else the project listing the sender (`email:<address>`),
