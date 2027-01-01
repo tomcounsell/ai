@@ -100,7 +100,7 @@ to the client's product room (`core/desk.py` `pass_on`).
 | H | Title | Valor | a few words |
 | I | Question | Valor | the one question or action, in a sentence |
 | J | Context | Valor | what the person needs to answer without opening anything else |
-| K | Options | Valor | choices, `A \| B \| C` (Choose; optional for Approve and Do) |
+| K | Options | Valor | choices, `A \| B \| C` (Choose; an Approve card's recommendation and its stated alternative, else `Not yet`) |
 | L | Proposed | Valor | the recommended choice, word for word one of the buttons |
 | M | Then | Valor | what happens after the answer |
 | N | Links | Valor | one per line, `Name: URL`; the thread first; a note's file as a `File:` line (a link, or a path: relative ones in the shared Valor folder) |

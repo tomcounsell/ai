@@ -70,6 +70,7 @@ project's Google account, on the client's Mac. `pass_on` reads its Items
 the client's product room session as a `desk` report: its keys are the
 board's own, so no wait in the ledger stands for a row."""
 
+import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable
@@ -330,7 +331,7 @@ def _lines(note: str | None) -> tuple[str, str, str, str, str]:
 
 # a note's `Desk: <person>`, `Fact: <fact name>`, `Hold: <why>`, `Urgent:`, `Important:`, `File:`
 # (`thread`), and on a person's desk `Type:` and `Options:` lines
-LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options", "again", "file")
+LABELS = ("desk", "fact", "hold", "urgent", "important", "type", "options", "again", "file", "alternative")
 
 
 def _labelled(text: str | None, label: str) -> list[str]:
@@ -410,12 +411,18 @@ def _row(machine: str, project: str, key: str, since, needed: str, context: str,
 
     urgent, important = _rated(rank, said, note, today or datetime.now(TZ).date())
     s = said or {}
+    # The card's two buttons (Tom, 2027-01-01: "This cannot be left ambiguous"): the recommendation and
+    # the alternative its writer states, the note's own line first, else the wording call's.
+    other = next(iter(_labelled(note, "alternative")), "") or s.get("alternative") or ""
+    options = _plain(s.get("options"))
+    if not options and recommend.strip() and other.strip():
+        options = " | ".join(_plain(x).replace("|", "/") for x in (recommend, other))
     where = "\n".join(x for x in (where or "", *(f"{FILE} {f}" for f in _labelled(note, "file")[:1])) if x)
     return [
         _plain(needed), _plain("\n".join(x for x in (again(note), context) if x))[:CELL], _plain(recommend), cmd, project,
         since.astimezone(TZ).strftime("%Y-%m-%d %H:%M:%S"), where, f"{machine}:{key}",
         "1" if urgent == "Yes" else "2" if important == "Yes" else "3", "", hold,
-        s.get("type") or "", _plain(s.get("title")), _plain(s.get("options")), _plain(s.get("then")),
+        s.get("type") or "", _plain(s.get("title")), options, _plain(s.get("then")),
         urgent, important,
     ]  # fmt: skip
 
@@ -447,7 +454,7 @@ WORDING = (
     "You turn one item waiting on Tom (the CEO) into a card on his desk. He meets it cold, between items "
     "from other projects, and decides from the card alone, with one tap. "
     'Reply with JSON only: {"ask": true or false, "type": "Approve", "Choose", "Do" or "Input", "title": '
-    '"...", "needed": "...", "context": "...", "recommendation": "...", "options": "...", "then": "...", '
+    '"...", "needed": "...", "context": "...", "recommendation": "...", "alternative": "...", "options": "...", "then": "...", '
     '"command": "...", "blocking": true or false, "due": "YYYY-MM-DD" or "", "important": true or false}. '
     "ask: true only when Tom himself must decide, approve, answer, or do something; false when it waits on "
     "someone else or on an event, says there is no question, is a note the writer keeps for itself, or what "
@@ -473,6 +480,10 @@ WORDING = (
     "a 'thumbs-up for X'), its meaning unchanged, worded as the button Tom taps to take it: a short "
     "imperative, e.g. 'Grant both read grants', never a bare date or number ('Launch on March 3', not "
     "'March 3'); \"\" when the text gives none. Never write that there is none. "
+    "alternative: the other answer the text itself states beside the recommendation (an 'Alternative:' "
+    "line, or the option the recommendation argues against, e.g. 'Build the guard' beside 'Accept the "
+    "risk, no guard'), worded the same way, as the second button; \"\" when the text states none. Never "
+    "invent one, and never 'Not yet' or a bare 'No'. "
     "options: for Choose, the buttons, two to four, separated by ' | ', the recommendation word for word "
     'one of them, each worded the same way; else "". '
     "then: one short sentence on what happens once Tom answers. "
@@ -517,7 +528,8 @@ def parse(said: str) -> dict[str, Any]:
     got = got[0] if isinstance(got, list) and got else got
     if not isinstance(got, dict) or "ask" not in got:
         raise ValueError(f"not a row: {said[:200]!r}")
-    keys = ("needed", "context", "recommendation", "command", "type", "title", "options", "then", "due")
+    keys = ("needed", "context", "recommendation", "alternative", "command", "type", "title", "options", "then",
+            "due")
     said = {k: str(got.get(k) or "") for k in keys}
     important = got.get("important")
     return said | {
@@ -528,8 +540,6 @@ def parse(said: str) -> dict[str, Any]:
 
 
 def digest(text: str) -> str:
-    import hashlib
-
     # The prompt is in it: a changed prompt words each ask again.
     return hashlib.sha256((WORDING + text).encode()).hexdigest()[:24]
 
@@ -738,10 +748,12 @@ TYPE, OPTIONS = map(LAPTOP_HEADER.index, ("Type", "Options"))
 
 def _typed(row: list[str], text: str | None) -> list[str]:
     """A person's row as its card type: its note's or claim's `Type:` and
-    `Options:` lines, else Input, so they answer in their own words."""
+    `Options:` lines; else Approve between its recommendation and stated
+    alternative, else Input, so they answer in their own words."""
     types = {c.lower(): c for c in CARDS}
-    row[TYPE] = next((types[t.lower()] for t in _labelled(text, "type") if t.lower() in types), "Input")
-    row[OPTIONS] = _plain(" | ".join(_labelled(text, "options")))
+    row[OPTIONS] = _plain(" | ".join(_labelled(text, "options"))) or row[OPTIONS]
+    plain = "Approve" if row[OPTIONS] else "Input"
+    row[TYPE] = next((types[t.lower()] for t in _labelled(text, "type") if t.lower() in types), plain)
     return row
 
 
@@ -932,14 +944,17 @@ def rank(item: dict[str, str]) -> tuple:
 def _buttons(a: dict[str, str], quadrant: str) -> tuple[str, str, str]:
     """An ask's Type, Options and Proposed: an Approve card's recommended
     action is its own button, so the answer says what was approved; a Drop
-    card proposes Dismiss."""
+    card proposes Dismiss. An Approve card with nothing recommended has
+    nothing to approve, so it is answered in words (Input)."""
     kind = a["Type"] if a["Type"] in CARDS else "Approve" if a["Recommendation"].strip() else "Do"
     advice = a["Recommendation"].replace("|", "/").strip()
     said = [o.strip() for o in a["Options"].split("|") if o.strip()] if kind != "Input" else []
     if kind == "Choose" and len(said) < 2:
         kind, said = "Approve", []
-    if kind == "Approve" and not said:
-        said = [advice or "Approve", "Not yet"]
+    if kind == "Approve" and not said and not advice:
+        kind = "Input"
+    elif kind == "Approve" and not said:
+        said = [advice, "Not yet"]
     elif kind == "Do" and not said:
         said = ["Done", "Not yet"]
     if quadrant == "Drop":
@@ -1011,7 +1026,7 @@ def answer_words(item: dict[str, str]) -> str:
         text = "Not yet."
     elif s == "Approve":
         text = "Approved."
-    elif s and item["Type"] == "Approve":
+    elif s and item["Type"] == "Approve" and s == item["Proposed"].strip():
         text = f"Approved: {s}"
     else:
         text = s
@@ -1031,8 +1046,28 @@ def shown_parts(item: dict[str, str]) -> list[tuple[str, str]]:
 
 
 def shown(item: dict[str, str]) -> str:
-    """`shown_parts` as one text, uncut: the words a tap is an answer to."""
-    return "\n\n".join(t for _, t in shown_parts(item))
+    """`shown_parts` as one text, uncut, and the card's worded buttons (`choices`): the words a tap is an
+    answer to."""
+    worded = choices(item)
+    return "\n\n".join([*(t for _, t in shown_parts(item)), *(["Buttons: " + " | ".join(worded)] if worded else [])])
+
+
+def choices(item: dict[str, str]) -> list[str]:
+    """The worded buttons of an item's Slack card, in order, each the words a tap on it records: its
+    Options (with none, an Approve card's Proposed, or Done, then Not yet), then its Proposed when it is
+    none of them (a Drop card's Dismiss); an Input card's only that Proposed."""
+    kind, proposed = item.get("Type", "").strip(), item.get("Proposed", "").strip()
+    said = [o.strip() for o in item.get("Options", "").split("|") if o.strip()] if kind != "Input" else []
+    if not said and kind == "Do":
+        said = ["Done", "Not yet"]
+    elif not said and kind == "Approve" and proposed:
+        said = [proposed, "Not yet"]
+    return said + ([proposed] if proposed and proposed not in said else [])
+
+
+def tag(words: str) -> str:
+    """A button's words as a short digest, which its tap carries to be matched with the row's."""
+    return hashlib.sha256(words.encode()).hexdigest()[:12]
 
 
 DEFAULTS = {"Approve": ["Approve", "Not yet"], "Do": ["Done", "Not yet"], "Choose": [], "Input": []}
@@ -1063,22 +1098,15 @@ def identity(item: dict[str, str]) -> str:
 
 def given(item: dict[str, str]) -> tuple[str, bool, str]:
     """What the person gave on an answered row, verbatim, whether it was a
-    button, and a Note written beside a button: a tap in Slack (Answered where `Slack`) is its button's label,
-    Approve or No; an option of the row's is that option; Other is their
+    button, and a Note written beside a button: a button (on the canvas, or
+    in Slack, whose buttons are the row's words) is its words; Other is their
     Note; Hand to is their words for it."""
     a, note, to = item["Answer"].strip(), item["Note"].strip(), item["Hand to"].strip()
-    slack = item.get("Answered where", "").strip().lower() == "slack"
     if to:
         return "\n".join(x for x in (f"Not mine: ask {to}.", note) if x), False, ""
     if a == "Other" or not a:
         return note, False, ""
-    if slack and a == item["Proposed"].strip():
-        label = "Approve"
-    elif slack and a == "Not yet":
-        label = "No"
-    else:
-        label = a
-    return label, True, note
+    return a, True, note
 
 
 def said_of(item: dict[str, str], by: str | None = None, via: str = "") -> dict[str, Any]:

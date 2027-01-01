@@ -50,8 +50,8 @@ def item(**cells) -> dict[str, str]:
 @pytest.mark.parametrize(
     ("cells", "gave", "chose", "note"),
     [
-        ({"Answer": "Grant both reads", "Answered where": "Slack"}, "Approve", True, ""),  # a tap: its button
-        ({"Answer": "Not yet", "Answered where": "Slack"}, "No", True, ""),
+        ({"Answer": "Grant both reads", "Answered where": "Slack"}, "Grant both reads", True, ""),  # a tap: its words
+        ({"Answer": "Not yet", "Answered where": "Slack"}, "Not yet", True, ""),
         (
             {"Answer": "Grant both reads", "Answered where": "Desk"},
             "Grant both reads",
@@ -77,7 +77,10 @@ def test_an_answered_rows_pair_is_what_its_path_showed_and_the_button_or_words_g
     said = desk.said_of(item(**cells, **{"Answered by": "Tom", "Answered at": "2026-12-29T14:20:00Z"}))
     assert (said["gave"], said["chose"], said["note"]) == (gave, chose, note)
     if cells.get("Answered where") == "Slack":
-        assert said["shown"] == "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads"
+        assert said["shown"] == (
+            "Grant both reads?\n\nA start read and a finish read.\n\nValor recommends: Grant both reads\n\n"
+            "Buttons: Grant both reads | Not yet"
+        )
     else:
         assert said["shown"] == (
             "Grant both reads\n\nGrant both reads?\n\nA start read and a finish read.\n\n"

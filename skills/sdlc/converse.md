@@ -474,7 +474,7 @@ teammate would (in Tom's own chat, a good deputy):
      waiting" is never a default. A one-way door (money, a send, a delete,
      anything not undone) keeps waiting, on Tom's Desk.
    - **Waiting on Tom, not past its deadline**: its wake note is his Desk
-     row (below): set it again a day on, with `Recommend:` and what you will
+     row (below): set it again a day on, with `Recommend:`, `Alternative:` and what you will
      do if he leaves it, by when.
    - **Waiting on someone else**: a wake to remind them once in their DM,
      in their daytime; still nothing after that, the next best person.
@@ -558,8 +558,11 @@ its first line says in plain words what he must decide or do and what it
 holds up; then two or three short lines that bring him up to speed from
 cold (what is decided, why now, what doing nothing costs, and where it
 cannot all fit, the link or the event that raised it: who, when, where);
-then a line `Recommend: <your recommendation>`, `Command: <the
-command>` when his part is one to run, and `Urgent: yes` (work stopped on
+then a line `Recommend: <your recommendation>` and one `Alternative: <the
+other answer>`, each worded as the button he taps (the card's two buttons
+are exactly these words, so each says what it does: "Accept the risk, no
+guard", "Build the guard"; with no alternative the second is "Not yet"),
+`Command: <the command>` when his part is one to run, and `Urgent: yes` (work stopped on
 him now, or due within a working day) or `Important: no` (routine, easy to
 undo, your default would do) when the watch's own rating would miss it. No bare id, number or letter he cannot open
 ("P-097", "Q1", "item 4"): name it in words, an id only beside them;

@@ -42,7 +42,7 @@ from core.settings import settings
 log = logging.getLogger("valor.desk")
 
 STREAM = "desk"
-CHOICES = ("approve", "no", "later", "note")
+CHOICES = ("pick", "approve", "no", "later", "note")  # approve and no: the buttons of a card posted before they were worded
 UNDO_S = 10
 TAB = "desk:tab"  # the lock of whoever reads the laptop tab to write it
 DOWN = timedelta(minutes=30)  # Tom, 2026-12-29: longer than this, Valor says so once
@@ -81,10 +81,12 @@ def face(item: Item) -> str:
     return hashlib.sha256(f"{item['Question']}\n{item['Proposed']}".encode()).hexdigest()[:16]
 
 
-def cells(choice: str, item: Item, note: str | None) -> tuple[str, str]:
+def cells(choice: str, item: Item, note: str | None, picked: str = "") -> tuple[str, str]:
     """A tap as the row's Answer and Note, as the canvas would write them:
-    approve is the proposal, no is "Not yet", words are "Other" and the
-    note. `later` writes nothing."""
+    a pick is the button's words (`picked`), approve the proposal, no
+    "Not yet", words "Other" and the note. `later` writes nothing."""
+    if choice == "pick":
+        return picked, ""
     if choice == "note":
         return "Other", (note or "").strip()
     if choice == "approve":
@@ -93,27 +95,29 @@ def cells(choice: str, item: Item, note: str | None) -> tuple[str, str]:
     return ("Not yet", "") if choice == "no" else ("", "")
 
 
-LABELS = {"approve": "Approve", "no": "No", "later": "Later"}  # the buttons' labels (`cards.BUTTONS`)
-
-
-def pair(choice: str, item: Item, note: str | None, *, cut: tuple[str, ...] = (), cut_at: int = 0) -> dict[str, Any]:
+def pair(
+    choice: str, item: Item, note: str | None, picked: str = "", *, cut: tuple[str, ...] = (), cut_at: int = 0
+) -> dict[str, Any]:
     """The tap's record (`ledger.said`): the card's words (`desk.shown`),
-    uncut, the fields the card `cut`, and the button's label or Tom's words."""
-    s, t = cells(choice, item, note)
+    uncut, the fields the card `cut`, and the button's words, as its row
+    gets them (a card before the worded buttons: its Approve the proposal it
+    sat under, its No "Not yet"), or Tom's words."""
+    s, t = cells(choice, item, note, picked)
     written = item | {"Answer": s, "Note": t, "Hand to": ""}
+    gave = (note or "").strip() if choice == "note" else "Later" if choice == "later" else s
     return ledger.said(
-        desk.shown(item), (note or "").strip() if choice == "note" else LABELS[choice], chose=choice != "note",
+        desk.shown(item), gave, chose=choice != "note",
         by="Tom", via=f"{desk.VIA}, Slack card", at=datetime.now(UTC), cut=cut, cut_at=cut_at,
         identity=desk.identity(written),
     )  # fmt: skip
 
 
-def words(choice: str, item: Item, note: str | None) -> str:
+def words(choice: str, item: Item, note: str | None, picked: str = "") -> str:
     """The answer as the waiting task reads it: the same words the
     reconcile reads off the row (`desk.answer_words`)."""
     if choice == "later":
         return "Later."
-    s, t = cells(choice, item, note)
+    s, t = cells(choice, item, note, picked)
     return desk.answer_words(item | {"Answer": s, "Note": t, "Hand to": ""})
 
 
@@ -273,12 +277,15 @@ async def record_desk_answer(
     seen: str | None = None,
     cut: tuple[str, ...] = (),
     cut_at: int = 0,
+    pick: tuple[int, str] | None = None,
     google: desk.Google = desk.own,
 ) -> Recorded:
     """Tom's answer to the open item `key`, from the front end `source`.
     The same choice again is a no-op; another choice replaces one not yet
     passed on. `seen` is the `face` of the item he read; `cut`, the fields
-    its card cut at `cut_at` characters. Its row holds the pair (`said`),
+    its card cut at `cut_at` characters; `pick`, for the choice `pick`, the
+    button's place among the item's worded buttons (`desk.choices`) and
+    its words' `desk.tag`. Its row holds the pair (`said`),
     its `text` the pair as read (`ledger.heard`), its `words` the row's
     words, which tell one answer from another. Raises `Gone`, `Changed` or
     `Passed`, with nothing recorded."""
@@ -288,27 +295,32 @@ async def record_desk_answer(
         raise ValueError("a note has words")
     items = await _items(google)
     item = next((i for i in items if i["Key"] == key), None)
+    worded = desk.choices(item) if item is not None else []
+    n, tagged = pick or (-1, "")
+    picked = worded[n] if choice == "pick" and 0 <= n < len(worded) and desk.tag(worded[n]) == tagged else ""
     async with conn.transaction():
         await ledger.lock(conn, f"desk:{key}")
         latest = await _latest(conn)
         was = latest.get(key)
         standing = was if was and (item is None or _answers(was, item)) else None
-        if standing and standing["choice"] == choice:
+        # The same answer: the same choice, and the same words on the row (a pick of another button is not).
+        same = item is None or (standing or {}).get("answer", "") == cells(choice, item, note, picked)[0]
+        if standing and standing["choice"] == choice and same:
             left = _open(items, latest)
             return Recorded(False, gave(standing), next(iter(left), None), tuple(left))
         if standing and standing["passed"]:
             raise Passed(key)
         if item is None or desk.answered(item) or item["Closed"].strip():
             raise Gone(key)
-        if seen is not None and seen != face(item):
+        if (seen is not None and seen != face(item)) or (choice == "pick" and not picked):
             raise Changed(item)
-        said = pair(choice, item, note, cut=cut, cut_at=cut_at)
-        cell, noted = cells(choice, item, note)
+        said = pair(choice, item, note, picked, cut=cut, cut_at=cut_at)
+        cell, noted = cells(choice, item, note, picked)
         answer = {
             "key": key,
             "choice": choice,
             "text": ledger.heard(said),
-            "words": words(choice, item, note),
+            "words": words(choice, item, note, picked),
             "said": said,
             "by": "tom",
             "source": source,

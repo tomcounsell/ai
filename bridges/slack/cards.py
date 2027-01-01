@@ -1,5 +1,8 @@
 """Tom's Desk as cards in Tom's DM (docs/plans/desk-one-tap.md): one open
-item at a time, with Approve, No, Later and "Answer in words" (a modal).
+item at a time. Its buttons are its own words (`desk.choices`: the
+recommendation, then the alternative its writer stated, else "Not yet";
+Tom, 2027-01-01: "This cannot be left ambiguous for future cards"), then
+Later and "Answer in words" (a modal). A tap records the button's words.
 
 A tap is recorded (`record_desk_answer`), the card shows the answer with
 an Undo button, and the next item is posted. Once the time to undo is over
@@ -53,7 +56,8 @@ AWAY = timedelta(minutes=3)  # no beat for this long: the bridge was down, not s
 BARE = re.compile(r"https://slack\.com/archives/([CDG][A-Z0-9]+)/p(\d{7,})(?:\?.*)?")
 IN_THREAD = "1 file in the thread"
 IMAGES = (".png", ".jpg", ".jpeg", ".gif")  # shown on the card itself as well (Slack's image block)
-BUTTONS = (("approve", "Approve"), ("no", "No"), ("later", "Later"), ("note", "Answer in words"))
+LAST = (("later", "Later"), ("note", "Answer in words"))  # after the card's own worded buttons
+LABEL = 75  # the most characters Slack shows on a button
 
 
 def _cut(text: str, limit: int = CUT) -> str:
@@ -70,9 +74,19 @@ def _button(action: str, label: str, value: dict[str, str]) -> dict[str, Any]:
     return {
         "type": "button",
         "action_id": f"desk:{action}",
-        "text": {"type": "plain_text", "text": label},
+        "text": {"type": "plain_text", "text": _cut(label, LABEL)},
         "value": json.dumps(value),
     }
+
+
+def _choices(item: dict[str, str], value: dict[str, str]) -> list[dict[str, Any]]:
+    """The answer buttons: each worded one with its own id (`pick:<n>`; Slack refuses two alike in one
+    block) and the tag of its words, in a value kept short (Slack's is at most 2000 characters), then `LAST`."""
+    worded = [
+        _button(f"pick:{n}", words, value | {"tag": core_desk.tag(words)})
+        for n, words in enumerate(core_desk.choices(item))
+    ]
+    return worded + [_button(a, label, value) for a, label in LAST]
 
 
 def blocks(
@@ -109,10 +123,14 @@ def blocks(
     elif file and (item.get("Filed") or item.get("Missing")):
         told = IN_THREAD if item.get("Filed") else f"The file {Path(file).name} is not on this Mac yet."
         parts.append({"type": "text", "text": f"\n{told}"})
+    worded = core_desk.choices(item)
+    if buttons and not undo and any(len(w) > LABEL for w in worded):  # a cut button's words, whole
+        parts.append({"type": "text", "text": "\n\n" + _cut("Buttons: " + " | ".join(worded))})
     if said:
         parts.append({"type": "text", "text": f"\n\n{_cut(said)}", "style": {"italic": True}})
     value = {"key": item["Key"], "seen": face}
-    choices = (("undo", "Undo"),) if undo else BUTTONS if buttons else ()
+    answering = buttons and not undo
+    shown = [_button("undo", "Undo", value)] if undo else _choices(item, value) if buttons else []
     return [
         *(
             [
@@ -133,12 +151,8 @@ def blocks(
             if item.get("Shown") and item.get("Filed")
             else []
         ),
-        *(
-            [{"type": "actions", "elements": [_button(a, label, value) for a, label in choices]}]
-            if choices
-            else []
-        ),
-        *([_hint()] if choices is BUTTONS else []),
+        *([{"type": "actions", "elements": shown}] if shown else []),
+        *([_hint()] if answering else []),
     ]
 
 
@@ -333,7 +347,7 @@ class Cards:
             if await self._known(wire, where):
                 await self._answer(wire, where, "note", said, time.time())
             return
-        action = (payload.get("actions") or [{}])[0]
+        action = (payload.get("actions") or [{}])[0]  # its id `desk:<choice>`, a worded one's `desk:pick:<n>`
         kind, _, choice = (action.get("action_id") or "").partition(":")
         if payload.get("type") != "block_actions" or kind != "desk":
             return
@@ -368,13 +382,15 @@ class Cards:
         self, wire: SlackWire, where: dict[str, str], choice: str, note: str | None, tapped: float
     ) -> None:
         desk = self.kernel.desk
+        choice, _, n = choice.partition(":")
+        pick = (int(n), where.get("tag", "")) if choice == "pick" and n.isdigit() else None
         async with self._lock, self.kernel.conn() as conn:
             card = await desk.card(conn, where["ts"])
             try:
                 item = (card or {}).get("item") or {}
                 got = await desk.record_desk_answer(
                     conn, where["key"], choice, note, source="slack", seen=where["seen"],
-                    cut=cut(item) if item else (), cut_at=CUT,
+                    cut=cut(item) if item else (), cut_at=CUT, pick=pick,
                 )  # fmt: skip
             except desk.Changed as e:
                 await self._mark(conn, wire, card | {"item": card["item"] | e.item}, "")  # its Link, file kept

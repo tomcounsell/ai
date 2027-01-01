@@ -688,6 +688,7 @@ def test_the_wording_reply_is_read_fenced_or_as_a_list_of_one_and_anything_else_
         "needed": "Approve it",
         "context": "It is the invoice.\nUnpaid, it is late.",
         "recommendation": "Pay it",
+        "alternative": "Hold it a week",
         "command": "",
         "type": "Approve",
         "title": "The invoice",
@@ -2371,3 +2372,41 @@ def test_email_shares_a_live_desk_as_a_writer_and_never_lowers_a_role(
     assert len(sheets.shared) == len(held) + added  # once, though asked twice
     assert [p["role"] for p in sheets.shared] == [role]
     assert all(p.get("sendNotificationEmail") is False for p in sheets.shared[len(held) :])
+
+
+def test_a_notes_recommendation_and_alternative_are_its_cards_two_buttons():
+    """Tom, 2027-01-01: each button says what it does. The writer's `Alternative:` line, else the wording
+    call's, is the second button beside the recommendation; with none stated it is Not yet; a `|` in
+    either stays one button."""
+    since = datetime(2027, 1, 1, 9, tzinfo=UTC)
+
+    def buttons(note, said=None, person=False):
+        first, rest, recommend, cmd, rank = desk._lines(note)
+        r = desk._row("m", "p", "post:x", since, first, rest, recommend, cmd, None, rank, said=said, note=note)
+        if person:
+            desk._typed(r, note)
+        c = dict(zip(desk.ITEMS_HEADER, desk.card(r, TODAY)))
+        return c["Type"], c["Options"], c["Proposed"], rest
+
+    note = "Decide on the guard\nNothing like it has happened.\nRecommend: Accept the risk, no guard\n"
+    assert buttons(note + "Alternative: Build the guard") == (
+        "Approve", "Accept the risk, no guard | Build the guard", "Accept the risk, no guard",
+        "Nothing like it has happened.")  # fmt: skip
+    assert buttons(note)[1] == "Accept the risk, no guard | Not yet"
+    worded = {"recommendation": "Accept the risk, no guard", "alternative": "Build the guard now", "type": "Approve"}
+    assert buttons(note, worded)[1] == "Accept the risk, no guard | Build the guard now"
+    assert buttons(note + "Alternative: Build the guard", worded)[1] == "Accept the risk, no guard | Build the guard"
+    assert buttons(note + "Alternative: Build it | or not")[1] == "Accept the risk, no guard | Build it / or not"
+    # A person's desk: the same two buttons; their note's own Options lines win.
+    assert buttons(note + "Alternative: Build the guard", person=True)[:2] == (
+        "Approve", "Accept the risk, no guard | Build the guard")
+    assert buttons(note + "Alternative: Build the guard\nType: Choose\nOptions: A | B", person=True)[:2] == (
+        "Choose", "A | B")
+    assert buttons("Tell me the date\nIt is for the launch.", person=True)[0] == "Input"
+
+
+def test_an_approve_card_with_nothing_recommended_is_answered_in_words():
+    r = dict.fromkeys(desk.LAPTOP_HEADER, "") | {"Needed": "Decide", "Type": "Approve", "Priority": "2"}
+    c = dict(zip(desk.ITEMS_HEADER, desk.card(list(r.values()), TODAY)))
+    assert (c["Type"], c["Options"], c["Proposed"]) == ("Input", "", "")
+    assert desk.choices(c) == []

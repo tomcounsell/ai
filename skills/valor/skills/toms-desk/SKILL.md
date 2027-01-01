@@ -40,6 +40,11 @@ When Tom says "put it on my desk", or something waits on him:
      why now, then what doing nothing costs.
    - `Recommend: <your recommendation>`. Always give one, in words he can
      say yes to.
+   - `Alternative: <the other answer>`, worded the same way, when there is
+     one (Tom, 2027-01-01: "This cannot be left ambiguous for future
+     cards"). The two are the card's first two buttons, each its own words:
+     "Accept the risk, no guard" and "Build the guard", never a bare
+     Approve or No. With no `Alternative:` the second button is "Not yet".
    - Every line in Tom's terms. No bare id, number or letter for something
      he cannot see (a backlog row like "P-097", "Q1", "item 4", "option b",
      a task id): name the thing in words, and keep an id only beside its
@@ -99,7 +104,9 @@ good card has:
   why now, what doing nothing costs.
 - One decision per card, so one tap answers one thing. Your
   recommendation, worded as the button he taps ("Grant both read
-  grants"), so one tap is a complete answer, and it covers only what the
+  grants"), and the alternative, worded as the other button ("Grant the
+  start read only"), so each button says what it does and one tap is a
+  complete answer, and it covers only what the
   card says: a tap on a grant approves the grant, not a build the context
   describes. When the work needs a go to build, the card asks for that
   go in its own words. A Drop card proposes Dismiss.
@@ -146,7 +153,8 @@ Keep the wake set while the item is open, and drop it once it is settled.
   human that decided at the time"): "Shown to Tom (<where>, <when>):",
   the card's words as he read them (its question, context and "Valor
   recommends: ..."), then what he gave: `Tom chose the button "<label>".`
-  (Approve, No, an option, Dismiss), or "Tom wrote:" and his words (Other,
+  (the button's own words: your recommendation, the alternative, "Not yet",
+  an option, Dismiss), or "Tom wrote:" and his words (Other,
   "Not mine: ask <name>."), and any note as "Tom also wrote:". The record
   of his decision is that pair and nothing else; the task's answer and
   any decision fact hold it as is. Treat it as his reply in the thread:
@@ -168,10 +176,15 @@ Keep the wake set while the item is open, and drop it once it is settled.
 - **A task's question** answered on a card is recorded as Tom's answer
   "via Tom's Desk". The task carries on like any other answer.
 - **From his phone.** Tom also answers with one tap on a card in his Slack
-  DM (Approve, No, "Answer in words", or Later, which hides it for the
-  day). That reaches you about 10 seconds later, whichever Mac you are on,
-  as the pair: the card's words and `Tom chose the button "Approve"` (or
-  "No", or his words), with a line naming any field the card cut short.
+  DM: the card's own worded buttons (your recommendation, then the
+  alternative or "Not yet"; a Choose card's options; Dismiss on a Drop
+  card), then "Answer in words", or Later, which hides it for the day.
+  That reaches you about 10 seconds later, whichever Mac you are on, as the
+  pair: the card's words with its buttons, and `Tom chose the button
+  "<its words>"` (or his words), with a line naming any field the card
+  cut short. A card posted before the buttons were worded still works: its
+  Approve is recorded as the recommendation it sat under, its No as "Not
+  yet".
   The Items row is written as the canvas would write it.
 - **Timing on the canvas.** On the main Mac, a card's answer is delivered on the next
   watch run, about 30 minutes. On another Mac it takes up to about an hour,
@@ -231,11 +244,12 @@ Valor's, so nothing is done with it; record the item instead.
   alias from their dossier, because they read it. On a post wait, it is a
   line of the wake note; on a held question, a line of the `question`
   fact's claim. Write the rest of that note or claim for them: first line
-  what they must decide or do, then the context, `Recommend:` and
-  `Urgent:`/`Important:` as for Tom's card, with no internal names or
-  private notes. The card is Input (they type the answer; your
-  `Recommend:` shows in its context) unless you add `Type: Approve`,
-  `Choose` or `Do`, with `Options: A | B` for Choose.
+  what they must decide or do, then the context, `Recommend:`,
+  `Alternative:` and `Urgent:`/`Important:` as for Tom's card, with no
+  internal names or private notes. With both `Recommend:` and
+  `Alternative:` the card's buttons are those two; else it is Input (they
+  type the answer; your `Recommend:` shows in its context) unless you add
+  `Type: Approve`, `Choose` or `Do`, with `Options: A | B` for Choose.
   A held question with no `Desk:` line stays private.
 - **One item, one row.** When you ask a held question in the chat and set
   a wake on that post, add `Fact: <the fact's name>` to the wake note, so

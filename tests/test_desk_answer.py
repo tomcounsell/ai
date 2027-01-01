@@ -104,14 +104,15 @@ def test_an_answer_is_logged_written_on_its_row_passed_on_once_and_the_next_item
 
     with bridges.operator(tmp_path):
         first, again, after, logged, left = run(go())
-    assert first.new and first.words == "Approve" and first.next["Key"] == "m-test:q:t3:q1"
+    assert first.new and first.words == "ship it" and first.next["Key"] == "m-test:q:t3:q1"
     assert not again.new and again.next == first.next and not after.new
     assert len(logged) == 1
     assert (logged[0]["by"], logged[0]["source"], logged[0]["choice"]) == ("tom", "slack", "approve")
-    # The pair: the card's words, verbatim, and the button Tom chose; nothing in between.
+    # The pair: the card's words, verbatim, and the button Tom chose, as the row got it (a card posted
+    # before the buttons were worded: its Approve the proposal it sat under); nothing in between.
     said = logged[0]["said"]
     assert (said["shown"], said["gave"], said["chose"], said["by"]) == (
-        "Approve the copy\n\nValor recommends: ship it", "Approve", True, "Tom")
+        "Approve the copy\n\nValor recommends: ship it\n\nButtons: ship it | Not yet", "ship it", True, "Tom")
     assert logged[0]["text"] == ledger.heard(said) and logged[0]["words"] == "Approved: ship it"
     assert decision(g) == "Approved: ship it" and decision(g, 3) == ""
     first_row = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
@@ -168,7 +169,7 @@ def test_a_waiting_session_hears_the_answer_and_the_watch_reading_it_off_the_she
     text = heard[0]["text"]
     assert text.startswith("Shown to Tom (Tom's Desk, Slack card, ")
     text, named = text.rsplit("\n", 1)
-    assert text.endswith("\nTom: long pages?\n\nValor recommends: yes\nTom wrote:\nyes, but shorter\n" + ledger.REACH)
+    assert text.endswith("\nTom: long pages?\n\nValor recommends: yes\n\nButtons: yes | Not yet\nTom wrote:\nyes, but shorter\n" + ledger.REACH)
     assert named == f"Its record, for --from or --answer: report:{heard[0]['about_key']}" and heard[0]["said"]
     assert left == []
 
@@ -293,12 +294,12 @@ def test_another_macs_item_goes_to_that_mac_and_waits_for_the_sheet_when_it_cann
             assert run(far()) == 1
     assert [d[up]["decision"] for d in delivered] == ["Approved: ship it"]
     # The pair goes with it, so that Mac passes on what Tom read and tapped, not words built there.
-    assert sent[0][2]["said"]["gave"] == "Approve" and delivered[0][up]["said"] == sent[0][2]["said"]
+    assert sent[0][2]["said"]["gave"] == "ship it" and delivered[0][up]["said"] == sent[0][2]["said"]
     # The Mac it could not reach takes it off the Sheet: the row Slack wrote is still his tap, its button.
     written = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][2]))
     assert (written["Answer"], written["Answered where"]) == ("ship it", "Slack")
     off_sheet = desk.said_of(written)
-    assert (off_sheet["gave"], off_sheet["chose"], off_sheet["shown"]) == ("Approve", True, sent[0][2]["said"]["shown"])
+    assert (off_sheet["gave"], off_sheet["chose"], off_sheet["shown"]) == ("ship it", True, sent[0][2]["said"]["shown"])
 
 
 INCIDENT = {
@@ -309,6 +310,7 @@ INCIDENT = {
         "plus Valor's deliveries to Tom."
     ),
 }
+INCIDENT["Options"] = f"{INCIDENT['Proposed']} | Not yet"
 
 
 def test_the_incident_card_tapped_passes_on_what_tom_read_and_the_button_and_never_approved_words(
@@ -331,8 +333,9 @@ def test_the_incident_card_tapped_passes_on_what_tom_read_and_the_button_and_nev
     text = ledger.heard(d["said"])
     assert text.startswith("Shown to Tom (Tom's Desk, Slack card, ")
     assert text.endswith(
-        f"):\n{INCIDENT['needed']}\n\n{INCIDENT['Context']}\n\nValor recommends: {INCIDENT['Proposed']}\n"
-        f'Tom chose the button "Approve".\n{ledger.REACH}'
+        f"):\n{INCIDENT['needed']}\n\n{INCIDENT['Context']}\n\nValor recommends: {INCIDENT['Proposed']}\n\n"
+        f"Buttons: {INCIDENT['Options']}\n"
+        f'Tom chose the button "{INCIDENT["Proposed"]}".\n{ledger.REACH}'
     )
     assert "Approved: " not in text and "Tom wrote:" not in text
 
@@ -364,7 +367,7 @@ def test_a_question_answered_by_a_tap_and_read_again_off_the_sheet_is_answered_o
     with bridges.operator(tmp_path):
         rows_, gone = run(go())
     (answered,) = [r["payload"] for r in rows_ if r["type"] == "question.answered"]
-    assert answered["said"]["gave"] == "Approve" and answered["text"] == ledger.heard(answered["said"])
+    assert answered["said"]["gave"] == "ship it" and answered["text"] == ledger.heard(answered["said"])
     assert answered["provenance"]["via"] == desk.VIA and not gone
 
 
@@ -484,7 +487,7 @@ def press(w, ts, choice, user=TOM):
 
 
 A, B = "1797000000.0", "1797000001.0"
-ALL = {"approve", "no", "later", "note"}
+ALL = {"pick:0", "pick:1", "later", "note"}
 
 
 def test_a_tap_shows_the_answer_with_undo_posts_the_next_and_then_passes_it_on(
@@ -498,14 +501,14 @@ def test_a_tap_shows_the_answer_with_undo_posts_the_next_and_then_passes_it_on(
         await cards.tick()
         await cards.tick()
         assert list(w.shown) == [A] and set(w.buttons(A)) == ALL  # one card at a time
-        await cards.tap(w, press(w, A, "approve", user="USOMEONE"))
+        await cards.tap(w, press(w, A, "pick:0", user="USOMEONE"))
         assert set(w.buttons(A)) == ALL
-        tapped = press(w, A, "approve")
+        tapped = press(w, A, "pick:0")
         first = asyncio.create_task(cards.tap(w, tapped))
         second = asyncio.create_task(cards.tap(w, tapped))  # Slack, or Tom, twice
         while len(w.shown) < 2:
             await asyncio.sleep(0.01)
-        assert set(w.buttons(A)) == {"undo"} and "You answered: Approve" in w.said(A)
+        assert set(w.buttons(A)) == {"undo"} and "You answered: ship it" in w.said(A)
         assert set(w.buttons(B)) == ALL and w.shown[B][0] == "Second" and delivered == []
         await asyncio.gather(first, second)
 
@@ -522,13 +525,13 @@ def test_undo_reopens_the_card_and_closes_the_one_shown_after_it(fresh, tmp_path
 
     async def go():
         await cards.tick()
-        tapped = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        tapped = asyncio.create_task(cards.tap(w, press(w, A, "pick:1")))
         while len(w.shown) < 2 or "undo" not in w.buttons(A):
             await asyncio.sleep(0.01)
         await cards.tap(w, press(w, A, "undo"))
         await tapped
         assert set(w.buttons(A)) == ALL and w.buttons(B) == {} and delivered == []
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
 
     with bridges.operator(tmp_path):
         run(go())
@@ -545,12 +548,12 @@ def test_an_answer_changed_after_an_undo_never_shows_the_first_and_keeps_its_und
 
     async def go():
         await cards.tick()
-        first = asyncio.create_task(cards.tap(w, press(w, A, "approve")))
+        first = asyncio.create_task(cards.tap(w, press(w, A, "pick:0")))
         while "undo" not in w.buttons(A):
             await asyncio.sleep(0.01)
         await cards.tap(w, press(w, A, "undo"))
         await asyncio.sleep(0.2)
-        second = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        second = asyncio.create_task(cards.tap(w, press(w, A, "pick:1")))
         while "undo" not in w.buttons(A):  # the no is in, however slow the run
             await asyncio.sleep(0.01)
         assert not first.done()
@@ -597,7 +600,7 @@ def test_a_tap_that_could_not_be_recorded_keeps_its_buttons(fresh, tmp_path, mon
             raise gws.Failed("no network")
 
         monkeypatch.setattr(desk_answer, "record_desk_answer", fails)
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
 
     with bridges.operator(tmp_path):
         run(go())
@@ -708,7 +711,7 @@ def test_a_card_says_what_an_unheard_tap_looks_like_until_it_is_answered(
     async def go():
         await cards.tick()
         before = hints(A)
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
         return before
 
     with bridges.operator(tmp_path):
@@ -828,7 +831,7 @@ def test_a_tap_the_ledger_cannot_take_or_does_not_know_says_so_on_its_card(
 
     async def go():
         await round_(cards)
-        tapped = press(w, A, "approve")
+        tapped = press(w, A, "pick:0")
         cards.kernel.conn = none
         await cards.tap(w, tapped)
         assert text(A) == slack_cards.MISSED
@@ -898,7 +901,7 @@ def test_no_rewrite_brings_back_an_item_answered_or_sent_to_later(fresh, tmp_pat
 
     async def go():
         await cards.tick()
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
         await cards.tap(w, press(w, B, "later"))
         for rows in ([asked(a, "Reworded"), asked(b, since="2026-12-29 11:00:00")], [], [asked(b), asked(a)]):
             await desk.reconcile_items(mine(*rows), g)
@@ -1059,14 +1062,14 @@ def test_a_card_names_its_project_once_at_the_start_of_its_run_and_keeps_it_when
     async def go():
         await cards.tick()
         assert w.heading(A) == "a"
-        await cards.tap(w, press(w, A, "approve"))  # A closed, redrawn with the answer; B posted
+        await cards.tap(w, press(w, A, "pick:0"))  # A closed, redrawn with the answer; B posted
         assert "You answered" in w.said(A) and w.heading(A) == "a" and w.heading(B) == ""
-        await cards.tap(w, press(w, B, "no"))
+        await cards.tap(w, press(w, B, "pick:1"))
         assert w.heading(C) == "b"
         g.tabs[desk.ITEMS][3][desk.ITEMS_HEADER.index("Question")] = (
             "Third, reworded"  # the watch rewords it under the open card
         )
-        await cards.tap(w, press(w, C, "approve"))  # refused as changed: redrawn with the new words
+        await cards.tap(w, press(w, C, "pick:0"))  # refused as changed: redrawn with the new words
         assert w.said(C).startswith("Third, reworded") and w.heading(C) == "b" and set(w.buttons(C)) == ALL
 
     with bridges.operator(tmp_path):
@@ -1091,7 +1094,7 @@ def test_a_cards_thread_link_is_the_workspaces_own_from_whichever_workspace_know
     async def go():
         await cards.tick()
         assert w.link(A) == own
-        await cards.tap(w, press(w, A, "approve"))  # A redrawn with the answer and Undo; B posted
+        await cards.tap(w, press(w, A, "pick:0"))  # A redrawn with the answer and Undo; B posted
         assert w.link(A) == own and w.link(B) == dm  # no workspace gave B's: shown as it is
         assert other.asked == w.asked == [("C7", "1797564900.000100"), ("D9", "1797564847.985189")]
         assert (
@@ -1172,7 +1175,7 @@ def test_starting_over_retires_each_card_still_waiting_and_posts_the_top_one_wit
 
     async def go():
         await cards.tick()
-        await cards.tap(w, press(w, A, "approve"))  # answered and passed on: A stays as it is
+        await cards.tap(w, press(w, A, "pick:0"))  # answered and passed on: A stays as it is
         await cards.tap(w, press(w, B, "later"))  # closed, but waits on Tom again tomorrow
         monkeypatch.setattr(desk_answer, "_answers", lambda a, i: a is not None and a["choice"] != "later")
         cards._looked = float("-inf")
@@ -1191,14 +1194,14 @@ def test_starting_over_retires_each_card_still_waiting_and_posts_the_top_one_wit
     with bridges.operator(tmp_path):
         before, after, answered, pending = run(go())
     assert before == after == ["m-test:q:t2:q1", "m-test:q:t3:q1"] and pending is None
-    assert "You answered: Approve" in w.said(A)
+    assert "You answered: ship it" in w.said(A)
     for ts in (B, C):
         assert w.shown[ts][0] == slack_cards.REPLACED and w.buttons(ts) == {}
         assert [b["type"] for b in w.shown[ts][1]] == ["section"]
     assert list(w.shown) == [A, B, C, D] and w.shown[D][0] == "Second"
     assert w.heading(D) == "a" and set(w.buttons(D)) == ALL  # the same project as C, named again
     assert w.kinds(D)[0] == "header"  # a restart's first card: no line between projects
-    assert [a["choice"] for a in answered] == ["approve", "later"]
+    assert [a["choice"] for a in answered] == ["pick", "later"]
     assert [decision(g, n) for n in (2, 3, 4)] == ["Approved: ship it", "", ""]
     assert E not in w.shown and len(delivered) == 1
 
@@ -1293,7 +1296,7 @@ def test_an_answer_still_in_its_undo_time_keeps_its_undo_through_a_restart(
 
     async def go():
         await cards.tick()
-        tapped = asyncio.create_task(cards.tap(w, press(w, A, "no")))
+        tapped = asyncio.create_task(cards.tap(w, press(w, A, "pick:1")))
         while "undo" not in w.buttons(A) or B not in w.shown:
             await asyncio.sleep(0.01)
         async with await db.connect(fresh) as conn:
@@ -1474,13 +1477,13 @@ def test_the_first_card_of_the_next_project_opens_with_the_line_between_them_and
     async def go():
         await cards.tick()
         assert w.kinds(A) == ["header", "rich_text", "actions", "context"]  # the first card: no line
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
         assert w.kinds(B) == ["context", "divider", "header", "rich_text", "actions", "context"]
         assert w.shown[B][1][0]["elements"][0]["text"] == line and w.heading(B) == "b"
         g.tabs[desk.ITEMS][2][desk.ITEMS_HEADER.index("Question")] = "Second, reworded"
-        await cards.tap(w, press(w, B, "approve"))  # refused as changed: redrawn, the line kept
+        await cards.tap(w, press(w, B, "pick:0"))  # refused as changed: redrawn, the line kept
         assert w.said(B).startswith("Second, reworded") and w.shown[B][1][0]["elements"][0]["text"] == line
-        await cards.tap(w, press(w, B, "no"))
+        await cards.tap(w, press(w, B, "pick:1"))
         assert w.kinds(B)[:3] == ["context", "divider", "header"]  # kept once answered
         assert w.kinds(C)[0] == "rich_text"  # the same project: no line, no heading
 
@@ -1570,7 +1573,7 @@ def test_an_image_shows_on_the_card_once_slack_takes_it_and_stays_when_redrawn(
         await _look(cards)
         assert w.kinds(A) == ["header", "rich_text", "image", "actions", "context"]
         assert w.shown[A][1][2]["slack_file"] == {"id": "F1"} and await shown() == "yes"
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
         assert "image" in w.kinds(A) and "You answered" in w.said(A)
 
     with bridges.operator(tmp_path):
@@ -1597,7 +1600,7 @@ def test_an_upload_slack_refuses_leaves_the_card_answerable_and_the_next_look_tr
         w.upload = real
         await _look(cards)
         assert w.said(A).endswith(slack_cards.IN_THREAD)
-        await cards.tap(w, press(w, A, "approve"))
+        await cards.tap(w, press(w, A, "pick:0"))
         assert "You answered" in w.said(A)  # recorded all along: not out of date
 
     with bridges.operator(tmp_path):
@@ -1646,3 +1649,179 @@ def test_a_notes_file_line_goes_to_the_links_after_the_thread_and_not_the_contex
     assert links == "Thread: https://slack.com/archives/C1/p1\nFile: projects/post.png"
     assert desk.card(plain, when.date())[desk.ITEMS_HEADER.index("Links")] == "Thread: https://slack.com/archives/C1/p1"
     assert desk.filed(links) == "projects/post.png" and desk.thread(links) == "https://slack.com/archives/C1/p1"
+
+
+GUARD = {"Question": "Decide whether to add a guard", "Options": "Accept the risk, no guard | Build the guard",
+         "Proposed": "Accept the risk, no guard"}  # fmt: skip
+
+
+def labels(w, ts):
+    return [(b["action_id"], b["text"]["text"]) for block in w.shown[ts][1] if block["type"] == "actions"
+            for b in block["elements"]]  # fmt: skip
+
+
+def test_a_card_s_buttons_are_its_recommendation_and_alternative_and_a_tap_records_those_words(
+    fresh, tmp_path, monkeypatch, delivered
+):
+    """Tom, 2027-01-01, #valor-dev: "Is approve button approving the recommendation? Or approving the fix? This
+    cannot be left ambiguous for future cards." Each button is the card's own words, and a tap records them:
+    the recommendation tapped, then the alternative before the time to undo is over, is the alternative."""
+    monkeypatch.setattr(desk_answer, "UNDO_S", 0.3)
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, **GUARD))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        shown = labels(w, A)
+        tapped = asyncio.create_task(cards.tap(w, press(w, A, "pick:0")))
+        while "undo" not in w.buttons(A):
+            await asyncio.sleep(0.01)
+        first = w.said(A)
+        await cards.tap(w, press(w, A, "undo"))
+        await tapped
+        await cards.tap(w, press(w, A, "pick:1"))
+        async with await db.connect(fresh) as conn:
+            answered = await rows(conn, "desk.answered")
+        await asyncio.sleep(0.4)
+        async with await db.connect(fresh) as conn:
+            await desk_answer.settle(conn)
+        return shown, first, answered
+
+    with bridges.operator(tmp_path):
+        shown, first, answered = run(go())
+    assert shown == [
+        ("desk:pick:0", "Accept the risk, no guard"), ("desk:pick:1", "Build the guard"),
+        ("desk:later", "Later"), ("desk:note", "Answer in words"),
+    ]  # fmt: skip
+    assert "You answered: Accept the risk, no guard" in first
+    last = answered[-1]
+    assert (last["choice"], last["answer"], last["said"]["gave"], last["words"]) == (
+        "pick", "Build the guard", "Build the guard", "Build the guard")
+    assert "Buttons: Accept the risk, no guard | Build the guard" in last["said"]["shown"]
+    written = dict(zip(desk.ITEMS_HEADER, g.tabs[desk.ITEMS][1]))
+    assert written["Answer"] == "Build the guard" and desk.said_of(written)["gave"] == "Build the guard"
+    assert desk.said_of(written)["shown"] == last["said"]["shown"]
+    assert [d[key]["decision"] for d in delivered] == ["Build the guard"]  # never "Approved: Build the guard"
+
+
+def test_the_recommendation_tapped_is_approved_in_its_words_and_tapping_the_other_button_replaces_it(fresh, tmp_path):
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, **GUARD))
+    rec, alt = (0, desk.tag("Accept the risk, no guard")), (1, desk.tag("Build the guard"))
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            first = await tap(conn, g, key, "pick", pick=rec)
+            same = await tap(conn, g, key, "pick", pick=rec)
+            other = await tap(conn, g, key, "pick", pick=alt)
+            return first, same, other, await rows(conn, "desk.answered")
+
+    with bridges.operator(tmp_path):
+        first, same, other, answered = run(go())
+    assert first.new and not same.new and other.new and other.words == "Build the guard"
+    assert [a["words"] for a in answered] == ["Approved: Accept the risk, no guard", "Build the guard"]
+
+
+@pytest.mark.parametrize(
+    ("cells", "worded"),
+    [
+        ({"Options": "ship it | Not yet"}, ["ship it", "Not yet"]),  # no alternative stated
+        ({"Type": "Choose", "Options": "Blue | Green | Red", "Proposed": "Green"}, ["Blue", "Green", "Red"]),
+        ({"Proposed": "Dismiss"}, ["ship it", "Not yet", "Dismiss"]),  # a Drop card
+        ({"Type": "Input", "Options": "", "Proposed": ""}, []),
+        ({"Type": "Input", "Options": "", "Proposed": "Dismiss"}, ["Dismiss"]),
+    ],
+    ids=["not-yet", "choose", "drop", "input", "input-drop"],
+)
+def test_each_worded_button_has_its_own_id_and_records_its_own_words(fresh, tmp_path, monkeypatch, cells, worded):
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, **cells))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        got = labels(w, A), [b["elements"][0]["text"] for b in w.shown[A][1] if b["type"] == "context"]
+        if worded:
+            await cards.tap(w, press(w, A, f"pick:{len(worded) - 1}"))
+        async with await db.connect(fresh) as conn:
+            return got, await rows(conn, "desk.answered")
+
+    with bridges.operator(tmp_path):
+        (got, hints), answered = run(go())
+    ids = [i for i, _ in got]
+    assert len(set(ids)) == len(ids)  # Slack refuses two alike in one block
+    assert got == [*((f"desk:pick:{n}", t) for n, t in enumerate(worded)),
+                   ("desk:later", "Later"), ("desk:note", "Answer in words")]  # fmt: skip
+    assert hints == [slack_cards.HINT]
+    if worded:
+        assert [(a["answer"], a["said"]["gave"]) for a in answered] == [(worded[-1], worded[-1])]
+
+
+def test_a_tap_on_words_the_card_no_longer_has_records_nothing_and_redraws_it(fresh, tmp_path, monkeypatch):
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, **GUARD))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        tapped = press(w, A, "pick:1")
+        g.tabs[desk.ITEMS][1][desk.ITEMS_HEADER.index("Options")] = "Accept the risk, no guard | Build it later"
+        await cards.tap(w, tapped)
+        async with await db.connect(fresh) as conn:
+            with pytest.raises(desk_answer.Changed):
+                await tap(conn, g, key, "pick", pick=(5, desk.tag("Build the guard")))
+            return await rows(conn, "desk.answered")
+
+    with bridges.operator(tmp_path):
+        answered = run(go())
+    assert answered == [] and ("desk:pick:1", "Build it later") in labels(w, A)
+
+
+def test_a_long_button_is_cut_on_the_card_shown_whole_in_its_text_and_recorded_whole(
+    fresh, tmp_path, monkeypatch
+):
+    long = "Grant the read " + "and the write " * 105  # about 1,500 characters
+    long = long.strip()
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key, Options=f"{long} | Not yet", Proposed=long))
+    cards, w = board(fresh, g, monkeypatch)
+
+    async def go():
+        await cards.tick()
+        await cards.tap(w, press(w, A, "pick:0"))
+        async with await db.connect(fresh) as conn:
+            return await rows(conn, "desk.answered")
+
+    with bridges.operator(tmp_path):
+        answered = run(go())
+    values = [b["value"] for block in w.shown[A][1] if block["type"] == "actions" for b in block["elements"]]
+    (a,) = answered
+    assert a["said"]["gave"] == long and a["answer"] == long
+    assert all(len(v) < 200 for v in values)
+
+
+def test_a_card_s_label_over_slack_s_limit_is_cut_and_its_words_shown_in_full():
+    long = "Accept the risk and write no guard, since nothing like it has happened in a year of running"
+    item = dict(zip(desk.ITEMS_HEADER, row("k", Options=f"{long} | Build the guard", Proposed=long)))
+    shown = slack_cards.blocks(item, "face")
+    (actions,) = [b for b in shown if b["type"] == "actions"]
+    first = actions["elements"][0]["text"]["text"]
+    assert len(first) <= slack_cards.LABEL and first.endswith("…")
+    text = "".join(e["text"] for e in shown[0]["elements"][0]["elements"] if e["type"] == "text")
+    assert f"Buttons: {long} | Build the guard" in text
+
+
+def test_a_no_on_a_card_posted_before_the_worded_buttons_records_not_yet_as_its_row_does(fresh, tmp_path):
+    key = "m-test:q:t1:q1"
+    g = sheet(row(key))
+
+    async def go():
+        async with await db.connect(fresh) as conn:
+            await tap(conn, g, key, "no")
+            return await rows(conn, "desk.answered")
+
+    with bridges.operator(tmp_path):
+        (a,) = run(go())
+    written = dict(zip(desk.ITEMS_HEADER, row(key))) | {"Answer": a["answer"], "Answered where": "Slack"}
+    assert a["said"]["gave"] == "Not yet" == desk.said_of(written)["gave"] and a["words"] == "Not yet."

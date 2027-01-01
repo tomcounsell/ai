@@ -468,7 +468,15 @@ closed `superseded` by the outbox and never added.
 
 **Tom's Desk cards** (Tom, 2026-12-29; [plan](../plans/desk-one-tap.md)).
 On the main Mac the bridge shows the top open item of Tom's Desk in his DM:
-a Block Kit card with Approve, No, Later and Answer in words (a modal).
+a Block Kit card whose buttons are its own words (`desk.choices`; Tom,
+2027-01-01, [plan](../plans/264a2e4b-worded-buttons.md)): the recommendation,
+then the alternative its writer stated (else "Not yet"), a Choose card's
+options, Dismiss on a Drop card, each `desk:pick:<n>` with a tag of its words,
+then Later and Answer in words (a modal). A tap records the button's words
+verbatim; one whose words the row no longer has records nothing and redraws
+the card. A label over 75 characters is cut, and the card then shows the
+buttons in full in its text. A card posted before this keeps its Approve and
+No, recorded as the recommendation and "Not yet".
 Items come one project at a time, from the Items tab (the project whose
 own first card ranks highest first; within it Do now, Delegate, Schedule,
 Drop, then Order, then age), and a card that opens a project's run, or
