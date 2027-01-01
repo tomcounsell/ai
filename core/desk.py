@@ -72,6 +72,7 @@ board's own, so no wait in the ledger stands for a row."""
 
 import hashlib
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
@@ -82,6 +83,8 @@ from psycopg.types.json import Jsonb
 
 from core import gws, restart
 from core.settings import settings
+
+log = logging.getLogger("valor.desk")
 
 SHEET = "1tBSX_WRBUatqHqEhC7UvxoxqQAoztHzjPNRKk1y_F04"
 URL = f"https://docs.google.com/spreadsheets/d/{SHEET}/edit"
@@ -776,28 +779,34 @@ async def _dossier(conn, spec, person: str | None) -> dict[str, Any] | None:
 
 async def _person(conn, specs: list, asked: str) -> tuple[str, dict[str, dict[str, Any]]]:
     """Who `asked` names among `specs`' people (one client's): one person
-    across them all, by exact name or alias anywhere, else by every word
-    asked (`memory.facts._words`) in their name or an alias, as
-    `valor-record person` finds them; their name and dossier by spec name.
-    No one (or only filler words asked): `asked` itself and none. Several:
-    a `LookupError` naming each."""
+    across them all, by their exact name anywhere, else by an exact alias,
+    else by every word asked (`memory.facts._words`) in their name or an
+    alias, as `valor-record person` finds them; their name and dossier by
+    spec name. A name outranks an alias: one project's "Jo" is the "Jo"
+    another project knows as an alias of "Jo Park" (observed 2026-12-29),
+    whose dossier there is theirs too. No one (or only filler words
+    asked): `asked` itself and none. Several at the first rank that finds
+    any: a `LookupError` naming each."""
     from core import memory
     from memory.facts import _words
 
     if not memory.on():
         return asked, {}
-    exact: dict[str, dict[str, dict[str, Any]]] = {}  # folded name: spec name: dossier
+    named: dict[str, dict[str, dict[str, Any]]] = {}  # folded name: spec name: dossier
+    alias: dict[str, dict[str, dict[str, Any]]] = {}
     part: dict[str, dict[str, dict[str, Any]]] = {}
     words = _words(asked)
     for spec in specs:
         got = await _recall(memory.people(conn, spec, asked))
         for d in got["people"] if got else []:
             names = (d["name"], *d["aliases"])
-            if _fold(asked) in {_fold(n) for n in names}:
-                exact.setdefault(_fold(d["name"]), {})[spec.name] = d
+            if _fold(asked) == _fold(d["name"]):
+                named.setdefault(_fold(d["name"]), {})[spec.name] = d
+            elif _fold(asked) in {_fold(n) for n in d["aliases"]}:
+                alias.setdefault(_fold(d["name"]), {})[spec.name] = d
             elif words and words <= {w for n in names for w in _words(n)}:
                 part.setdefault(_fold(d["name"]), {})[spec.name] = d
-    found = exact or part
+    found = named or alias or part
     if not found:
         return asked, {}
     if len(found) > 1:
@@ -1537,13 +1546,17 @@ async def write_items(conn, sheet: str, who: str, rows: list[list[str]], google:
 
 async def keep(conn, specs: list | None = None, google: Callable[[str], Google] = account) -> None:
     """Every desk of `specs` (default this Mac's) to what waits on its
-    person now (`write_items`), as its client's project's Google account (`google`)."""
+    person now (`write_items`), as its client's project's Google account
+    (`google`); a desk that fails is logged and the rest are kept."""
     from core import workspace
 
     for who, sheet, group, reply in await desks(conn, workspace.Spec.here() if specs is None else specs):
-        await write_items(
-            conn, sheet, who, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name)
-        )
+        try:
+            await write_items(
+                conn, sheet, who, await asks(conn, person=who, specs=group, reply=reply), google(group[0].name)
+            )
+        except Exception:  # one desk's failure holds up no other's, nor the rest of the pass
+            log.exception("%s's desk %s was not kept; the next pass tries again", who, sheet)
 
 
 async def boards(conn, specs: list) -> list[tuple[str, str, list, datetime]]:

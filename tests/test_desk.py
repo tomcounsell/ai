@@ -1638,6 +1638,71 @@ def test_a_desk_answers_by_its_own_route_set_when_opened_and_on_a_live_desk_in_e
     }
 
 
+def test_a_persons_own_name_outranks_anothers_alias_and_one_desk_failing_keeps_the_rest(
+    fresh, tmp_path, monkeypatch, caplog
+):
+    """Observed 2026-12-29 to 2027-01-01: every watch pass died with "'X' fits more than one person:
+    X, X Y", one project of a client holding a person named by a first name and another the same
+    first name as an alias of the full name; and since `keep` stopped at that desk, no other desk was
+    kept either. The name resolves the person, whose dossier in the other project is theirs too; a
+    desk that fails is logged and the next desk is still kept."""
+    from core import db
+    from tests import bridges
+    from tests.test_record import SPEC
+
+    with bridges.operator(tmp_path):
+        for name in ("a", "b"):
+            (tmp_path / "projects" / f"{name}.toml").write_text(
+                SPEC.format(name=name, chats='"telegram:-1001"') + 'client = "acme"\n')  # fmt: skip
+        kim = {"name": "Kim Example", "aliases": [], "facts": [
+            _fact("D/0", "GONE", kind="desk"), _fact("Q/0", "Sign the order\nDesk: Kim")]}  # fmt: skip
+        jo = {"name": "Jo", "aliases": [], "facts": [
+            _fact("D/1", "S1", kind="desk"), _fact("Q/1", "Pick the domain\nDesk: Jo")]}  # fmt: skip
+        park = {"name": JO, "aliases": ["Jo"], "facts": [_fact("Q/2", "Book the van\nDesk: Jo")]}
+        Memory({"a": [kim, jo], "b": [park]}).install(monkeypatch)
+        sheets = Sheets()  # no Sheet GONE: Kim's desk fails, first
+        sheets.sheets["S1"] = Google(sheet="S1", tabs={"Sheet1": []})
+
+        async def go():
+            from core import workspace
+
+            async with await db.connect(fresh) as conn:
+                found = [(who, sheet) for who, sheet, _, _ in await desk.desks(conn, workspace.Spec.all())]
+                await desk.keep(conn, workspace.Spec.all(), google=sheets)
+                return found, await desk.rows(conn, "b", "Jo")
+
+        found, shown = asyncio.run(go())
+    assert found == [("Kim Example", "GONE"), ("Jo", "S1")]
+    assert sorted(i["Question"] for i in sheets.tab("S1")) == ["Book the van", "Pick the domain"]
+    assert sorted(r[NEEDED] for r in shown) == ["Book the van", "Pick the domain"]
+    assert "Kim Example's desk GONE was not kept" in caplog.text
+
+
+def test_a_name_two_people_hold_or_only_two_aliases_fit_is_still_more_than_one_person(monkeypatch):
+    """A name outranks an alias only: a name held in two of the client's projects is one person, in
+    both; two whom it fits only as an alias, with no one named it, are still two, and it is asked again."""
+    from types import SimpleNamespace as Spec
+
+    specs = [Spec(name="a"), Spec(name="b")]
+    person = lambda name, *aliases: {"name": name, "aliases": list(aliases), "facts": []}
+    cases = {
+        "both named": {"a": [person("Jo Park")], "b": [person("Jo park ")]},
+        "two aliases": {"a": [person("Jo Park", "Jo")], "b": [person("Jo Lee", "Jo")]},
+    }
+    got = {}
+    for case, people in cases.items():
+        Memory(people).install(monkeypatch)
+        try:
+            who, theirs = asyncio.run(desk._person(None, specs, "Jo" if case != "both named" else "jo park"))
+            got[case] = (who, sorted(theirs))
+        except LookupError as e:
+            got[case] = str(e)
+    assert got == {
+        "both named": ("Jo Park", ["a", "b"]),
+        "two aliases": "'Jo' fits more than one person: Jo Lee, Jo Park; name one",
+    }
+
+
 CARD = "Answer on this card"
 
 
