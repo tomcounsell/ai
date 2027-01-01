@@ -225,8 +225,11 @@ def test_the_command_prints_the_facts_with_no_spec_readable(fresh, monkeypatch, 
     monkeypatch.setattr(sys, "argv", ["core", "delegation", "--since", since, "--until", until])
     printed: list[str] = []
     monkeypatch.setattr("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a))))
-    with configure(projects_dir=str(shut)):
-        __main__.main()
+    try:
+        with configure(projects_dir=str(shut)):
+            __main__.main()
+    finally:
+        shut.chmod(0o700)
     got = json.loads(printed[-1])
     assert got["machine"] == settings.machine and len(got["turns"]) == 4
 
