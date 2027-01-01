@@ -466,7 +466,8 @@ scheduler, supervisor, or watchdog on the machine.
   task's question in Tom's own chat, which is worded as his ask (the task
   is stopped until he answers) and stays until it is answered, its own
   first sentence the line where the wording gives none, and a wake note a
-  session wrote as his row (a `Recommend:` line and lines of context),
+  session wrote as his row (a `Recommend:` line, an `Alternative:` line
+  and lines of context),
   which is used as it is when the wording fails. Every row is worded, a
   note's own recommendation too (Approve passes it on), its `Command:`
   kept as written; a held question is worded and stays whatever the
@@ -476,7 +477,9 @@ scheduler, supervisor, or watchdog on the machine.
   `Important:` lines, else its old `Priority:` line, else the wording's,
   urgent too once the wording's due date is within a working day, worked
   out each run), which set the label and what the card proposes (an
-  Approve card's recommended action is its own button; a Drop card
+  Approve card's recommended action is its own button, then its writer's
+  stated alternative (the note's `Alternative:` line, else the wording's),
+  else "Not yet"; a Drop card
   proposes Dismiss); a note's `Hold:` line makes it an FYI line, no card,
   and its `Again: <the gap> | <link>` line starts the Context with "Asked
   again: <the gap> (earlier: <link>)" (`desk.again`).
