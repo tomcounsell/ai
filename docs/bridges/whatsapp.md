@@ -127,7 +127,9 @@ launchd's PATH has no Homebrew. Its packages are pinned by
 directory first on PATH, when they were not installed from that lockfile
 (the stamp `node_modules/.valor-lock`), and reloads the job
 (`permissions.whatsapp` runs `python -m bridges.whatsapp install`). Only a Mac whose specs
-list a `whatsapp:` chat runs npm.
+list a `whatsapp:` chat runs npm. A kernel start ending a rollout runs
+this before it restarts any bridge, so the new child never loads a
+`node_modules` being rewritten (VALOR-QF, #3698).
 
 ## Which Mac
 

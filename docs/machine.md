@@ -242,7 +242,9 @@ scheduler, supervisor, or watchdog on the machine.
   each bridge holds its lock on a connection named
   `valor-<channel>@<commit>`, the commit it started at (`@none` when it
   could not read it). When a kernel start ends one of its own rollouts
-  (after the migrate, before `rollout.ended`), it reads the connection
+  (after the migrate and the update's setup check, `permissions.ensure`,
+  whose `npm ci` must finish before a WhatsApp child loads its modules;
+  before `rollout.ended`), it reads the connection
   holding each bridge's lock in the kernel database, and restarts with
   `launchctl kickstart -k gui/<uid>/<label>`, one at a time, waiting at
   most 10 s each, every bridge whose diff from that commit to the running
