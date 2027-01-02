@@ -23,8 +23,7 @@ project's Slack ops room, which is also Tom's working room.
    #valor-dev for anything built in Valor. Nothing else in the file changes;
    `diff` against the backup shows only additions.
 3. **No code change.** Basic-group ids, the ops role and non-mentions
-   Telegram chats already work (psyoptimal's product group, satsol's ops
-   group).
+   Telegram chats already work: other projects' Telegram groups use them.
 4. **Taking effect, on the Mac the spec names (the Bald).** Confirm iCloud
    synced the file there; the spec is re-read on every lookup, so no restart
    is expected. If the Bald's Telegram bridge does not own the chat, restart
